@@ -78,6 +78,42 @@ def _load_prereg(root: Path, relative: str, runner_sha: str) -> tuple[ResearchPr
     return payload, None
 
 
+def _failed_attempt_errors(
+    root: Path, prereg_relative: str, runner_sha: str
+) -> tuple[bool, list[str]]:
+    """Recognize a bound failed attempt without weakening live contracts."""
+    prereg_path = root / prereg_relative
+    stem = prereg_path.name.removesuffix("_preregistration.json")
+    round_prefix = stem.split("_", 1)[0]
+    candidates = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
+    for path in candidates:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if payload.get("attempted_preregistration") != prereg_relative:
+            continue
+        side = path.with_name(path.name + ".sha256")
+        if not side.is_file() or side.read_text(encoding="ascii").split()[0] != digest(path):
+            return True, [f"failed_attempt_sidecar_invalid:{_relative(root, path)}"]
+        if not str(payload.get("status") or "").startswith("attempt_") or not str(
+            payload.get("status")
+        ).endswith("_failed_before_result_publication"):
+            return True, [f"failed_attempt_status_invalid:{_relative(root, path)}"]
+        if payload.get("attempted_preregistration_sha256") != digest(prereg_path):
+            return True, [f"failed_attempt_preregistration_hash_mismatch:{_relative(root, path)}"]
+        if payload.get("attempted_runner_sha256") != runner_sha:
+            return True, [f"failed_attempt_runner_hash_mismatch:{_relative(root, path)}"]
+        if (payload.get("impact") or {}).get("result_published") is not False:
+            return True, [f"failed_attempt_result_not_false:{_relative(root, path)}"]
+        result_path = prereg_path.with_name(stem + "_result.json")
+        markdown_path = prereg_path.with_name(stem + "_result.md")
+        if result_path.exists() or markdown_path.exists():
+            return True, [f"failed_attempt_has_published_result:{_relative(root, path)}"]
+        return True, []
+    return False, []
+
+
 def _result_errors(
     root: Path, prereg: ResearchPreregistration, prereg_path: Path
 ) -> list[str]:
@@ -140,6 +176,18 @@ def audit_repository(root: Path) -> dict[str, Any]:
             continue
         prereg, prereg_error = _load_prereg(root, declared_prereg, current)
         if prereg_error:
+            failed, failed_errors = _failed_attempt_errors(root, declared_prereg, current)
+            if failed:
+                errors.extend(failed_errors)
+                rows.append({
+                    "path": relative,
+                    "sha256": current,
+                    "status": "failed_attempt" if not failed_errors else "contract_invalid",
+                    "research_type": declared_type,
+                    "preregistration": declared_prereg,
+                    "contract_required": True,
+                })
+                continue
             errors.append(prereg_error)
         if prereg is not None and prereg.research_type != declared_type:
             errors.append(f"research_type_mismatch:{relative}")
@@ -180,6 +228,7 @@ def audit_repository(root: Path) -> dict[str, Any]:
             "contract_valid": sum(row["status"] == "contract_valid" for row in rows),
             "contract_invalid": sum(row["status"] == "contract_invalid" for row in rows),
             "contract_required": sum(row["status"] == "contract_required" for row in rows),
+            "failed_attempt": sum(row["status"] == "failed_attempt" for row in rows),
         },
         "errors": errors,
         "runners": rows,

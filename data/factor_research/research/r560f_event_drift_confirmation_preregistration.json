@@ -1,0 +1,157 @@
+{
+  "created_at": "2026-11-29T05:01:33+08:00",
+  "data_source": "project_data_with_r560c_event_identity_and_r526_pit_context",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "announcement_next_session_close_to_t_plus_two_open",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "announcement_is_post_close",
+    "confirmation_is_t_plus_one_close",
+    "entry_is_t_plus_two_open",
+    "r560c_returns_are_not_reused",
+    "r560d_failed_attempt_is_bound_as_input",
+    "r560e_failed_attempt_and_preregistration_are_bound_as_inputs",
+    "incomplete_forward_windows_are_not_shortened_or_backfilled",
+    "event_strength_is_bounded_without_future_ranking",
+    "missing_leg_makes_interaction_null",
+    "market_and_industry_context_are_asof_t_plus_one",
+    "industry_context_missing_fails_closed",
+    "interaction_must_beat_event_and_confirmation",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "confirmation_ic_months_min": 10,
+    "fdr_q_max": 0.2,
+    "interaction_must_beat_both_legs_train_and_validation": true,
+    "minimum_monthly_events": 5,
+    "recent_policy": "report_only_not_used_for_selection",
+    "sign_ratio_min": 0.55,
+    "train_mean_min": 0.01,
+    "validation_mean_min": 0.005
+  },
+  "hypothesis": "The interaction between announcement surprise and T+1 confirmation outperforms both standalone legs.",
+  "input_hashes": {
+    "ext_timeseries": "59f8d548515a8b19dbabcc2b864051f7b2f1ffb93da4f4550b4257db21b8a606",
+    "industry": "43e312566fb95bf13f548a8ec2e58f83e64ba1ee1842c092e5ce97bcdbeefed3",
+    "kline_daily_enriched": "b35169fe072eed78cd37e2e0c260da93dde73ceb4dffaa7f64589692931ddf7a",
+    "kline_index_daily": "31d7286b8b661b5bfcb47c1de2e17091b7660d57b10115e3be4d974ab11f6f37",
+    "membership": "8ca99a1a31972e54a8e0e48def31b0a251de77c539096271e3092981a59e500a",
+    "r560c_events": "6514de9c38d764b262bdad7bf1cb335e66c78c27f7fb98548634346ba0639615",
+    "r560c_result": "07f38885d6fd67f5947b066b5df4f1688c313bd9a3af52b9b96710b774a1dc00",
+    "r560d_attempt_failure": "dc85a8ecadd9af2843a876b4b489ad58fac40aaa88be231851e90871695897ed",
+    "r560d_attempt_preregistration": "42afdab42988c48723095b0f2a9fa8fb73d2f7739fd7a80f36c79344a081e1ce",
+    "r560e_attempt_failure": "42c1ec7b1e653210c676076ef427046be4e4d62fd1304207d33e8ce128e4e6b0",
+    "r560e_attempt_preregistration": "211ba1ba1ec4fff37f72a8142b2e8fa31e225e84cb5344a34985390e33ab0144",
+    "regime": "f9ef192cd9086210b0b4f22d81838a04f4afc7f8b221694b511d3da4e2150a9d"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amend_reason": "R560E failed at publication because its strict execution contract rejected extra timing fields; R560F preserves every statistical rule and maps timing to matching, while R560D's empty-schema failure remains hash-bound.",
+    "amends_failed_attempt": "data/factor_research/research/r560e_attempt1_preregistration_contract_failure.json",
+    "benchmark": "000300.SH index open-to-open",
+    "candidates": [
+      "positive_event_x_turnover",
+      "positive_event_x_close_position",
+      "positive_event_x_market",
+      "positive_event_x_industry",
+      "negative_event_x_quiet_turnover"
+    ],
+    "confirmation_formulas": {
+      "negative_event_x_quiet_turnover": "negative_event * (-turnover_z_60d)",
+      "positive_event_x_close_position": "positive_event * close_position",
+      "positive_event_x_industry": "positive_event * stock_rel_industry_20d",
+      "positive_event_x_market": "positive_event * market_score",
+      "positive_event_x_turnover": "positive_event * turnover_z_60d"
+    },
+    "confirmation_signals": [
+      "turnover_confirm",
+      "close_position_confirm",
+      "market_confirm",
+      "industry_confirm",
+      "quiet_turnover_risk_filter"
+    ],
+    "confirmation_timing": "announcement_next_session_close",
+    "cost_multipliers": [
+      3,
+      5
+    ],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "cross_section_minimum": 30,
+    "cross_section_sample_rule": "audit only confirmation dates with an entry session and full 60-session open-to-open exit window; never backfill or shorten the horizon",
+    "entry_timing": "confirmation_next_session_open",
+    "event_strength_transform": "sign(x)*abs(x)/(1+abs(x))",
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "announcement_next_session_close_to_t_plus_two_open",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "confirmation_ic_months_min": 10,
+      "fdr_q_max": 0.2,
+      "interaction_must_beat_both_legs_train_and_validation": true,
+      "minimum_monthly_events": 5,
+      "recent_policy": "report_only_not_used_for_selection",
+      "sign_ratio_min": 0.55,
+      "train_mean_min": 0.01,
+      "validation_mean_min": 0.005
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "preserves_failed_preregistration": "data/factor_research/research/r560e_event_drift_confirmation_preregistration.json",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Event study produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Confirmation formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do earnings event surprises become tradeable only after T+1 volume, market and industry confirmation?",
+  "research_id": "R560F",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r560f_event_drift_confirmation.py",
+  "runner_sha256": "983509edf3f10d47d95400033a8032138c0d2944b76b1a1d76e65607aac92d48",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

@@ -422,6 +422,81 @@ def test_contract_audit_accepts_complete_new_contract(tmp_path: Path) -> None:
     assert payload["runners"][0]["status"] == "contract_valid"
 
 
+def _fixture_failed_attempt(
+    tmp_path: Path,
+    *,
+    with_sidecar: bool = True,
+    with_published_result: bool = False,
+    attempted_preregistration: str | None = None,
+):
+    module = _load_audit_module()
+    runner = _fixture_root(
+        tmp_path,
+        'RESEARCH_TYPE = "statistical_screen"\n'
+        'RESEARCH_PREREGISTRATION = "data/factor_research/research/r-audit_event_drift_preregistration.json"\n',
+    )
+    research = tmp_path / "data/factor_research/research"
+    prereg_path = research / "r-audit_event_drift_preregistration.json"
+    prereg_raw = json.dumps({"schema_version": 1}, sort_keys=True) + "\n"
+    prereg_path.write_text(prereg_raw, encoding="utf-8")
+    prereg_path.with_name(prereg_path.name + ".sha256").write_text(
+        hashlib.sha256(prereg_raw.encode()).hexdigest() + "  " + prereg_path.name + "\n",
+        encoding="ascii",
+    )
+    failure_path = research / "r-audit_attempt1_contract_failure.json"
+    failure = {
+        "status": "attempt_1_failed_before_result_publication",
+        "attempted_preregistration": attempted_preregistration
+        or "data/factor_research/research/r-audit_event_drift_preregistration.json",
+        "attempted_preregistration_sha256": hashlib.sha256(prereg_raw.encode()).hexdigest(),
+        "attempted_runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
+        "impact": {"result_published": False},
+    }
+    failure_raw = json.dumps(failure, sort_keys=True) + "\n"
+    failure_path.write_text(failure_raw, encoding="utf-8")
+    if with_sidecar:
+        failure_path.with_name(failure_path.name + ".sha256").write_text(
+            hashlib.sha256(failure_raw.encode()).hexdigest() + "  " + failure_path.name + "\n",
+            encoding="ascii",
+        )
+    if with_published_result:
+        (research / "r-audit_event_drift_result.json").write_text("{}\n", encoding="utf-8")
+    return module, research
+
+
+def test_contract_audit_accepts_bound_failed_attempt(tmp_path: Path) -> None:
+    module, _research = _fixture_failed_attempt(tmp_path)
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == []
+    assert payload["runners"][0]["status"] == "failed_attempt"
+    assert payload["gates"]["failed_attempt"] == 1
+
+
+def test_contract_audit_rejects_failed_attempt_without_sidecar(tmp_path: Path) -> None:
+    module, _research = _fixture_failed_attempt(tmp_path, with_sidecar=False)
+    payload = module.audit_repository(tmp_path)
+    assert payload["runners"][0]["status"] == "contract_invalid"
+    assert "failed_attempt_sidecar_invalid:data/factor_research/research/r-audit_attempt1_contract_failure.json" in payload["errors"]
+
+
+def test_contract_audit_rejects_failed_attempt_with_published_result(tmp_path: Path) -> None:
+    module, _research = _fixture_failed_attempt(tmp_path, with_published_result=True)
+    payload = module.audit_repository(tmp_path)
+    assert payload["runners"][0]["status"] == "contract_invalid"
+    assert "failed_attempt_has_published_result:data/factor_research/research/r-audit_attempt1_contract_failure.json" in payload["errors"]
+
+
+def test_contract_audit_rejects_failed_attempt_bound_to_wrong_preregistration(tmp_path: Path) -> None:
+    module, _research = _fixture_failed_attempt(
+        tmp_path,
+        attempted_preregistration="data/factor_research/research/r-other_preregistration.json",
+    )
+    payload = module.audit_repository(tmp_path)
+    assert payload["runners"][0]["status"] == "contract_invalid"
+    assert payload["gates"]["failed_attempt"] == 0
+    assert any(error.startswith("preregistration_invalid:") for error in payload["errors"])
+
+
 def test_contract_audit_script_is_gated_in_ci() -> None:
     root = Path(__file__).resolve().parents[2]
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
