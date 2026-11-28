@@ -1,0 +1,140 @@
+{
+  "created_at": "2026-11-29T03:27:15+08:00",
+  "data_source": "project_data_with_r526_pit_membership_and_project_event_cache",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "announcement_t_plus_one_open_to_horizon_open",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "forecast_principal_indicator_precedes_fallback",
+    "excluded_nonrecurring_indicator_does_not_supply_strength",
+    "occurrence_retained_when_strength_missing",
+    "entry_is_next_trading_day_open",
+    "same_symbol_events_are_deoverlapped_by_60_sessions",
+    "controls_exclude_forward_event_contamination",
+    "industry_and_size_neutralization_reported",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "fdr_q_max": 0.2,
+    "occurrence_p_max": 0.2,
+    "occurrence_pairs_min": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "sign_ratio_min": 0.55,
+    "train_mean_min": 0.01,
+    "validation_mean_min": 0.005
+  },
+  "hypothesis": "Event occurrence and signed earnings surprise are distinct signals; positive surprises should drift upward and negative surprises downward after the announcement.",
+  "input_hashes": {
+    "express_events": "3232860e34c9753479a50f7c98b85d76f483fb18461c175566b0347af3ddfb0c",
+    "express_manifest": "451e60b587ae37252968480757d7a9977f0e069829807255d00834ae16fea5da",
+    "forecast_events": "35b684ab259502419148e247d866818c13bbc92465d6ae035cd711db14a39987",
+    "forecast_manifest": "451e60b587ae37252968480757d7a9977f0e069829807255d00834ae16fea5da",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r560b_result": "b5c75ac483a3c5b504663dd6f642903182e29bf659b16df568eef057d4881085"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "candidates": [
+      "event_occurrence",
+      "positive_event_surprise_60d",
+      "negative_event_surprise_60d",
+      "event_signed_surprise_60d"
+    ],
+    "cost_multipliers": [
+      3,
+      5
+    ],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "event_rules": {
+      "aggregate_duplicates": "median_by_symbol_report_date_announce_date",
+      "deoverlap_trading_sessions": 60,
+      "excluded_forecast_indicators": [
+        "扣除非经常性损益后的净利润",
+        "扣除非经常性损益后的净利润(元)"
+      ],
+      "express_strength": "net_income_yoy, fallback net_income/prior_net_income-1",
+      "forecast_priority": [
+        "归属于上市公司股东的净利润",
+        "净利润"
+      ],
+      "matching": "same_industry_nearest_log_float_mv_event_free_within_60_sessions",
+      "minimum_monthly_events_for_ic": 10
+    },
+    "event_sources": [
+      "forecast",
+      "express"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "announcement_t_plus_one_open_to_horizon_open",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "fdr_q_max": 0.2,
+      "occurrence_p_max": 0.2,
+      "occurrence_pairs_min": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "sign_ratio_min": 0.55,
+      "train_mean_min": 0.01,
+      "validation_mean_min": 0.005
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Event study produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Event formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do HS300 earnings forecast and express announcements produce tradeable 20/60-day drift after announcement-time gating?",
+  "research_id": "R560C",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r560c_event_aware_earnings_surprises.py",
+  "runner_sha256": "5b3bfecc7b05daa3f4cd1bd6b49d3d3ff8b265883c33409e3eac97b511394802",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
