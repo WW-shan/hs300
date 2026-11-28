@@ -1,0 +1,2863 @@
+{
+  "conclusion": "rejected",
+  "formal_evidence": null,
+  "gate_results": {
+    "data_gaps": [
+      "cf_r561_dividend_cash_gate"
+    ],
+    "finalists": [],
+    "selection_uses_recent": false
+  },
+  "generated_at": "2026-11-29T06:05:35+08:00",
+  "known_limits": [
+    "This is a statistical incremental screen, not a portfolio backtest or trading recommendation.",
+    "The 20/60-day forward returns overlap and use Newey-West lag equal to the horizon.",
+    "Financial fields use project PIT announcement gating; dividend events use the project backward as-of cache.",
+    "Recent-year values are diagnostic only; selection uses training and validation.",
+    "Industry and size neutralization is a robustness disclosure and does not add a selection gate.",
+    "The candidate definitions remain draft and no active version, orders or leverage are produced."
+  ],
+  "metrics": {
+    "baseline": {
+      "coverage": {
+        "factor_non_null_ratio": 1.0,
+        "median_cross_section": 298.0,
+        "minimum_cross_section": 193,
+        "rows": 418268,
+        "valid_dates": 1414,
+        "valid_factor_rows": 418268
+      },
+      "dataset_rows": 418268,
+      "members": [
+        {
+          "family_id": "amount_level",
+          "parameter": 120,
+          "tier": "P2"
+        },
+        {
+          "family_id": "bollinger_width",
+          "parameter": 10,
+          "tier": "P2"
+        },
+        {
+          "family_id": "dividend_yield_quantile",
+          "parameter": 0.7,
+          "tier": "P4"
+        },
+        {
+          "family_id": "fund_holding_ratio_absolute",
+          "parameter": -0.05,
+          "tier": "P3"
+        },
+        {
+          "family_id": "max_return",
+          "parameter": 60,
+          "tier": "P2"
+        },
+        {
+          "family_id": "turnover_level",
+          "parameter": 120,
+          "tier": "P2"
+        },
+        {
+          "family_id": "vol_of_vol",
+          "parameter": 20,
+          "tier": "P1"
+        }
+      ]
+    },
+    "candidates": {
+      "cf_r561_cash_safety": {
+        "factor_id": "cf_r561_cash_safety",
+        "gate": {
+          "conclusion": "rejected",
+          "diagnostics": {
+            "recent_ic_positive": false,
+            "recent_is_diagnostic_only": true,
+            "selection_requires_60d": true,
+            "twenty_day_confirmation": false
+          },
+          "horizon_checks": {
+            "20": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "20",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              }
+            },
+            "60": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "60",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              }
+            }
+          },
+          "primary_horizon": null,
+          "selection_pass": false
+        },
+        "horizons": {
+          "20": {
+            "correlation_to_stable7": 0.071137,
+            "coverage": {
+              "factor_non_null_ratio": 0.807335,
+              "median_cross_section": 248.0,
+              "minimum_cross_section": 208,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 272893
+            },
+            "horizon": 20,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.007069,
+                "n_dates": 1073,
+                "nw_t": 1.31283,
+                "p_value": 0.18924027
+              },
+              "recent": {
+                "directional_delta": 0.017829,
+                "n_dates": 238,
+                "nw_t": 2.688975,
+                "p_value": 0.00716718
+              },
+              "train": {
+                "directional_delta": 0.003564,
+                "n_dates": 649,
+                "nw_t": 0.484797,
+                "p_value": 0.62782016
+              },
+              "validation": {
+                "directional_delta": 0.005532,
+                "n_dates": 186,
+                "nw_t": 0.384029,
+                "p_value": 0.70095726
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 248.722,
+                "directional_ic": 0.027839,
+                "n_dates": 1073,
+                "nw_t": 3.231452,
+                "p_value": 0.00123163,
+                "yearly": [
+                  {
+                    "directional_ic": 0.024768,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.058185,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.014881,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": -0.002234,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.047764,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 284.437,
+                "directional_ic": 0.04801,
+                "n_dates": 238,
+                "nw_t": 4.322663,
+                "p_value": 1.542e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.048794,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.047764,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 230.683,
+                "directional_ic": 0.033542,
+                "n_dates": 649,
+                "nw_t": 2.747062,
+                "p_value": 0.00601318,
+                "yearly": [
+                  {
+                    "directional_ic": 0.024768,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.058185,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.014881,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 265.968,
+                "directional_ic": -0.017871,
+                "n_dates": 186,
+                "nw_t": -1.445621,
+                "p_value": 0.14828358,
+                "yearly": [
+                  {
+                    "directional_ic": -0.017871,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 248.722,
+                "directional_ic": 0.023314,
+                "n_dates": 1073,
+                "nw_t": 1.633798,
+                "p_value": 0.10230125,
+                "yearly": [
+                  {
+                    "directional_ic": 0.013814,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.050618,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": -0.011388,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.007345,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.063305,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 284.437,
+                "directional_ic": 0.068417,
+                "n_dates": 238,
+                "nw_t": 4.263711,
+                "p_value": 2.011e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.084651,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.063305,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 230.683,
+                "directional_ic": 0.01814,
+                "n_dates": 649,
+                "nw_t": 0.915154,
+                "p_value": 0.36011073,
+                "yearly": [
+                  {
+                    "directional_ic": 0.013814,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.050618,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": -0.011388,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 0.666667
+              },
+              "validation": {
+                "average_cross_section": 265.968,
+                "directional_ic": -0.016346,
+                "n_dates": 186,
+                "nw_t": -0.485285,
+                "p_value": 0.62747398,
+                "yearly": [
+                  {
+                    "directional_ic": -0.016346,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "recent_ic": 0.068417,
+            "train_ic": 0.01814,
+            "validation_ic": -0.016346
+          },
+          "60": {
+            "correlation_to_stable7": 0.07239,
+            "coverage": {
+              "factor_non_null_ratio": 0.807335,
+              "median_cross_section": 248.0,
+              "minimum_cross_section": 208,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 272893
+            },
+            "horizon": 60,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.008999,
+                "n_dates": 1033,
+                "nw_t": 1.094838,
+                "p_value": 0.27358781
+              },
+              "recent": {
+                "directional_delta": 0.031196,
+                "n_dates": 198,
+                "nw_t": 2.169248,
+                "p_value": 0.03006384
+              },
+              "train": {
+                "directional_delta": 0.00078,
+                "n_dates": 649,
+                "nw_t": 0.081381,
+                "p_value": 0.935139
+              },
+              "validation": {
+                "directional_delta": 0.014045,
+                "n_dates": 186,
+                "nw_t": 0.632583,
+                "p_value": 0.5270057
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 246.737,
+                "directional_ic": 0.051489,
+                "n_dates": 1033,
+                "nw_t": 3.873117,
+                "p_value": 0.00010745,
+                "yearly": [
+                  {
+                    "directional_ic": 0.080431,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.083804,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.025314,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.020032,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.061294,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 281.293,
+                "directional_ic": 0.075195,
+                "n_dates": 198,
+                "nw_t": 4.913809,
+                "p_value": 8.9e-07,
+                "yearly": [
+                  {
+                    "directional_ic": 0.10958,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.061294,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 230.683,
+                "directional_ic": 0.061137,
+                "n_dates": 649,
+                "nw_t": 3.532467,
+                "p_value": 0.0004117,
+                "yearly": [
+                  {
+                    "directional_ic": 0.080431,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.083804,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.025314,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 265.968,
+                "directional_ic": -0.00741,
+                "n_dates": 186,
+                "nw_t": -0.489324,
+                "p_value": 0.62461245,
+                "yearly": [
+                  {
+                    "directional_ic": -0.00741,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 246.737,
+                "directional_ic": 0.038673,
+                "n_dates": 1033,
+                "nw_t": 1.760832,
+                "p_value": 0.07826691,
+                "yearly": [
+                  {
+                    "directional_ic": 0.055498,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.053143,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": -0.018715,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.048828,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.075146,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 281.293,
+                "directional_ic": 0.108658,
+                "n_dates": 198,
+                "nw_t": 3.186776,
+                "p_value": 0.00143868,
+                "yearly": [
+                  {
+                    "directional_ic": 0.191557,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.075146,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 230.683,
+                "directional_ic": 0.026947,
+                "n_dates": 649,
+                "nw_t": 0.97746,
+                "p_value": 0.32834137,
+                "yearly": [
+                  {
+                    "directional_ic": 0.055498,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.053143,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": -0.018715,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 0.666667
+              },
+              "validation": {
+                "average_cross_section": 265.968,
+                "directional_ic": 0.005089,
+                "n_dates": 186,
+                "nw_t": 0.104924,
+                "p_value": 0.91643614,
+                "yearly": [
+                  {
+                    "directional_ic": 0.005089,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "recent_ic": 0.108658,
+            "train_ic": 0.026947,
+            "validation_ic": 0.005089
+          }
+        },
+        "kind": "composite",
+        "label": "R561 现金安全",
+        "members": {
+          "debt_ratio_latest": -0.25,
+          "ext_alt_hs300_cash_flow_stability_4q_low": 0.3,
+          "ocf_debt": 0.25,
+          "ocf_ni": 0.2
+        }
+      },
+      "cf_r561_dividend": {
+        "factor_id": "cf_r561_dividend",
+        "gate": {
+          "conclusion": "rejected",
+          "diagnostics": {
+            "recent_ic_positive": false,
+            "recent_is_diagnostic_only": true,
+            "selection_requires_60d": true,
+            "twenty_day_confirmation": false
+          },
+          "horizon_checks": {
+            "20": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": false,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "20",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": false,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              }
+            },
+            "60": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "60",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              }
+            }
+          },
+          "primary_horizon": null,
+          "selection_pass": false
+        },
+        "horizons": {
+          "20": {
+            "correlation_to_stable7": 0.610655,
+            "coverage": {
+              "factor_non_null_ratio": 0.957014,
+              "median_cross_section": 217.0,
+              "minimum_cross_section": 191,
+              "rows": 338017,
+              "valid_dates": 1414,
+              "valid_factor_rows": 323487
+            },
+            "horizon": 20,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.002219,
+                "n_dates": 1073,
+                "nw_t": 0.702025,
+                "p_value": 0.48266347
+              },
+              "recent": {
+                "directional_delta": 0.010767,
+                "n_dates": 238,
+                "nw_t": 2.170579,
+                "p_value": 0.02996304
+              },
+              "train": {
+                "directional_delta": -9.7e-05,
+                "n_dates": 649,
+                "nw_t": -0.021553,
+                "p_value": 0.98280462
+              },
+              "validation": {
+                "directional_delta": -0.000637,
+                "n_dates": 186,
+                "nw_t": -0.115284,
+                "p_value": 0.9082203
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 237.588,
+                "directional_ic": 0.059673,
+                "n_dates": 1073,
+                "nw_t": 4.271612,
+                "p_value": 1.941e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.01973,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.124312,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.040398,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.013265,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.097741,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 271.021,
+                "directional_ic": 0.087502,
+                "n_dates": 238,
+                "nw_t": 2.631344,
+                "p_value": 0.00850479,
+                "yearly": [
+                  {
+                    "directional_ic": 0.054991,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.097741,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.066433,
+                "n_dates": 649,
+                "nw_t": 3.916249,
+                "p_value": 8.994e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.01973,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.124312,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.040398,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.000478,
+                "n_dates": 186,
+                "nw_t": 0.018942,
+                "p_value": 0.98488723,
+                "yearly": [
+                  {
+                    "directional_ic": 0.000478,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 237.588,
+                "directional_ic": 0.072698,
+                "n_dates": 1073,
+                "nw_t": 2.372804,
+                "p_value": 0.01765364,
+                "yearly": [
+                  {
+                    "directional_ic": 0.023591,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.153644,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.067579,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": -0.033647,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.158853,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 271.021,
+                "directional_ic": 0.114672,
+                "n_dates": 238,
+                "nw_t": 1.570371,
+                "p_value": 0.11632878,
+                "yearly": [
+                  {
+                    "directional_ic": -0.025619,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.158853,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.5
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.088488,
+                "n_dates": 649,
+                "nw_t": 2.499907,
+                "p_value": 0.01242261,
+                "yearly": [
+                  {
+                    "directional_ic": 0.023591,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.153644,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.067579,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": -0.036107,
+                "n_dates": 186,
+                "nw_t": -0.486376,
+                "p_value": 0.6267009,
+                "yearly": [
+                  {
+                    "directional_ic": -0.036107,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "recent_ic": 0.114672,
+            "train_ic": 0.088488,
+            "validation_ic": -0.036107
+          },
+          "60": {
+            "correlation_to_stable7": 0.60844,
+            "coverage": {
+              "factor_non_null_ratio": 0.957014,
+              "median_cross_section": 217.0,
+              "minimum_cross_section": 191,
+              "rows": 338017,
+              "valid_dates": 1414,
+              "valid_factor_rows": 323487
+            },
+            "horizon": 60,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.005439,
+                "n_dates": 1033,
+                "nw_t": 1.184366,
+                "p_value": 0.23626819
+              },
+              "recent": {
+                "directional_delta": 0.01672,
+                "n_dates": 198,
+                "nw_t": 3.391709,
+                "p_value": 0.00069458
+              },
+              "train": {
+                "directional_delta": 0.001182,
+                "n_dates": 649,
+                "nw_t": 0.178991,
+                "p_value": 0.85794448
+              },
+              "validation": {
+                "directional_delta": 0.008286,
+                "n_dates": 186,
+                "nw_t": 1.537672,
+                "p_value": 0.12412879
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 235.946,
+                "directional_ic": 0.096822,
+                "n_dates": 1033,
+                "nw_t": 4.471483,
+                "p_value": 7.77e-06,
+                "yearly": [
+                  {
+                    "directional_ic": 0.091162,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.209791,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.029476,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.031727,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.137328,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 269.207,
+                "directional_ic": 0.121375,
+                "n_dates": 198,
+                "nw_t": 2.539985,
+                "p_value": 0.01108572,
+                "yearly": [
+                  {
+                    "directional_ic": 0.081914,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.137328,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.112395,
+                "n_dates": 649,
+                "nw_t": 4.221845,
+                "p_value": 2.423e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.091162,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.209791,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.029476,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.016347,
+                "n_dates": 186,
+                "nw_t": 0.70015,
+                "p_value": 0.4838336,
+                "yearly": [
+                  {
+                    "directional_ic": 0.016347,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 235.946,
+                "directional_ic": 0.118469,
+                "n_dates": 1033,
+                "nw_t": 2.890143,
+                "p_value": 0.00385066,
+                "yearly": [
+                  {
+                    "directional_ic": 0.082398,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.282429,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.039603,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": -0.005528,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.228327,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 269.207,
+                "directional_ic": 0.15212,
+                "n_dates": 198,
+                "nw_t": 1.52432,
+                "p_value": 0.12742889,
+                "yearly": [
+                  {
+                    "directional_ic": -0.036392,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.228327,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.5
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.141029,
+                "n_dates": 649,
+                "nw_t": 3.23098,
+                "p_value": 0.00123367,
+                "yearly": [
+                  {
+                    "directional_ic": 0.082398,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.282429,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.039603,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.00393,
+                "n_dates": 186,
+                "nw_t": 0.036832,
+                "p_value": 0.9706193,
+                "yearly": [
+                  {
+                    "directional_ic": 0.00393,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "recent_ic": 0.15212,
+            "train_ic": 0.141029,
+            "validation_ic": 0.00393
+          }
+        },
+        "kind": "single",
+        "label": "R561 股息率",
+        "members": {
+          "ext_alt_hs300_dividend_yield": 1.0
+        }
+      },
+      "cf_r561_dividend_cash_additive": {
+        "factor_id": "cf_r561_dividend_cash_additive",
+        "gate": {
+          "conclusion": "rejected",
+          "diagnostics": {
+            "recent_ic_positive": false,
+            "recent_is_diagnostic_only": true,
+            "selection_requires_60d": true,
+            "twenty_day_confirmation": false
+          },
+          "horizon_checks": {
+            "20": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "20",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              }
+            },
+            "60": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "60",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              }
+            }
+          },
+          "primary_horizon": null,
+          "selection_pass": false
+        },
+        "horizons": {
+          "20": {
+            "correlation_to_stable7": 0.392569,
+            "coverage": {
+              "factor_non_null_ratio": 0.770766,
+              "median_cross_section": 239.0,
+              "minimum_cross_section": 198,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 260532
+            },
+            "horizon": 20,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.007202,
+                "n_dates": 1073,
+                "nw_t": 1.592794,
+                "p_value": 0.11120652
+              },
+              "recent": {
+                "directional_delta": 0.020118,
+                "n_dates": 238,
+                "nw_t": 3.252596,
+                "p_value": 0.00114356
+              },
+              "train": {
+                "directional_delta": 0.00443,
+                "n_dates": 649,
+                "nw_t": 0.6707,
+                "p_value": 0.50241138
+              },
+              "validation": {
+                "directional_delta": 0.000347,
+                "n_dates": 186,
+                "nw_t": 0.04614,
+                "p_value": 0.96319869
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 237.588,
+                "directional_ic": 0.060087,
+                "n_dates": 1073,
+                "nw_t": 4.509519,
+                "p_value": 6.5e-06,
+                "yearly": [
+                  {
+                    "directional_ic": 0.034478,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.127325,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.043449,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.008615,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.084883,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 271.021,
+                "directional_ic": 0.088082,
+                "n_dates": 238,
+                "nw_t": 3.911568,
+                "p_value": 9.17e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.098238,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.084883,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.072444,
+                "n_dates": 649,
+                "nw_t": 4.065782,
+                "p_value": 4.787e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.034478,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.127325,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.043449,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": -0.01885,
+                "n_dates": 186,
+                "nw_t": -1.017779,
+                "p_value": 0.30878302,
+                "yearly": [
+                  {
+                    "directional_ic": -0.01885,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 237.588,
+                "directional_ic": 0.069249,
+                "n_dates": 1073,
+                "nw_t": 2.696956,
+                "p_value": 0.00699764,
+                "yearly": [
+                  {
+                    "directional_ic": 0.035366,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.148214,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.040492,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": -0.020523,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.153531,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 271.021,
+                "directional_ic": 0.127267,
+                "n_dates": 238,
+                "nw_t": 2.280206,
+                "p_value": 0.02259547,
+                "yearly": [
+                  {
+                    "directional_ic": 0.043866,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.153531,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.079356,
+                "n_dates": 649,
+                "nw_t": 2.486658,
+                "p_value": 0.01289495,
+                "yearly": [
+                  {
+                    "directional_ic": 0.035366,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.148214,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.040492,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": -0.040256,
+                "n_dates": 186,
+                "nw_t": -0.763893,
+                "p_value": 0.44493072,
+                "yearly": [
+                  {
+                    "directional_ic": -0.040256,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "recent_ic": 0.127267,
+            "train_ic": 0.079356,
+            "validation_ic": -0.040256
+          },
+          "60": {
+            "correlation_to_stable7": 0.390595,
+            "coverage": {
+              "factor_non_null_ratio": 0.770766,
+              "median_cross_section": 239.0,
+              "minimum_cross_section": 198,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 260532
+            },
+            "horizon": 60,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.011464,
+                "n_dates": 1033,
+                "nw_t": 1.471048,
+                "p_value": 0.14127807
+              },
+              "recent": {
+                "directional_delta": 0.032925,
+                "n_dates": 198,
+                "nw_t": 3.348076,
+                "p_value": 0.00081375
+              },
+              "train": {
+                "directional_delta": 0.004925,
+                "n_dates": 649,
+                "nw_t": 0.451337,
+                "p_value": 0.65174647
+              },
+              "validation": {
+                "directional_delta": 0.011438,
+                "n_dates": 186,
+                "nw_t": 1.016732,
+                "p_value": 0.30928117
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 235.946,
+                "directional_ic": 0.101145,
+                "n_dates": 1033,
+                "nw_t": 4.623853,
+                "p_value": 3.77e-06,
+                "yearly": [
+                  {
+                    "directional_ic": 0.123076,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.198716,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.042815,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.037159,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.118408,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 269.207,
+                "directional_ic": 0.125226,
+                "n_dates": 198,
+                "nw_t": 4.05832,
+                "p_value": 4.943e-05,
+                "yearly": [
+                  {
+                    "directional_ic": 0.142092,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.118408,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.121353,
+                "n_dates": 649,
+                "nw_t": 4.424234,
+                "p_value": 9.68e-06,
+                "yearly": [
+                  {
+                    "directional_ic": 0.123076,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.198716,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.042815,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.005002,
+                "n_dates": 186,
+                "nw_t": 0.20388,
+                "p_value": 0.83844707,
+                "yearly": [
+                  {
+                    "directional_ic": 0.005002,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 235.946,
+                "directional_ic": 0.113566,
+                "n_dates": 1033,
+                "nw_t": 2.947728,
+                "p_value": 0.00320118,
+                "yearly": [
+                  {
+                    "directional_ic": 0.112602,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.240138,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.016015,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.027863,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.212584,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 269.207,
+                "directional_ic": 0.182669,
+                "n_dates": 198,
+                "nw_t": 2.744125,
+                "p_value": 0.00606725,
+                "yearly": [
+                  {
+                    "directional_ic": 0.108669,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.212584,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.124142,
+                "n_dates": 649,
+                "nw_t": 2.556045,
+                "p_value": 0.01058693,
+                "yearly": [
+                  {
+                    "directional_ic": 0.112602,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.240138,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.016015,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.0031,
+                "n_dates": 186,
+                "nw_t": 0.039697,
+                "p_value": 0.96833502,
+                "yearly": [
+                  {
+                    "directional_ic": 0.0031,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "recent_ic": 0.182669,
+            "train_ic": 0.124142,
+            "validation_ic": 0.0031
+          }
+        },
+        "kind": "composite",
+        "label": "R561 股息现金安全加法",
+        "members": {
+          "cf_r561_cash_safety": 0.5,
+          "cf_r561_dividend": 0.5
+        }
+      },
+      "cf_r561_dividend_cash_gate": {
+        "dominance": {
+          "checks": {
+            "20d_beats_cf_r561_dividend_cash_additive_train": false,
+            "20d_beats_cf_r561_dividend_cash_additive_validation": false,
+            "60d_beats_cf_r561_dividend_cash_additive_train": false,
+            "60d_beats_cf_r561_dividend_cash_additive_validation": false
+          },
+          "pass": false
+        },
+        "factor_id": "cf_r561_dividend_cash_gate",
+        "gate": {
+          "conclusion": "rejected",
+          "diagnostics": {
+            "recent_ic_positive": false,
+            "recent_is_diagnostic_only": true,
+            "selection_requires_60d": true,
+            "twenty_day_confirmation": false
+          },
+          "dominance_failed": true,
+          "horizon_checks": {
+            "20": {
+              "checks": {
+                "coverage_ge_0_75": false,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": false,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": false,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "20",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": false,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": false,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": false,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              }
+            },
+            "60": {
+              "checks": {
+                "coverage_ge_0_75": false,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": false,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": false,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "60",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": false,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": false,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": false,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              }
+            }
+          },
+          "primary_horizon": null,
+          "selection_pass": false
+        },
+        "horizons": {
+          "20": {
+            "correlation_to_stable7": 0.145489,
+            "coverage": {
+              "factor_non_null_ratio": 0.068467,
+              "median_cross_section": 20.0,
+              "minimum_cross_section": 13,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 23143
+            },
+            "horizon": 20,
+            "incremental": {
+              "full": {
+                "directional_delta": null,
+                "n_dates": 15,
+                "nw_t": null,
+                "p_value": null
+              },
+              "recent": {
+                "directional_delta": null,
+                "n_dates": 15,
+                "nw_t": null,
+                "p_value": null
+              },
+              "train": {
+                "directional_delta": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null
+              },
+              "validation": {
+                "directional_delta": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 30.467,
+                "directional_ic": 0.050823,
+                "n_dates": 15,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.045921,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.055113,
+                    "n_dates": 8,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 30.467,
+                "directional_ic": 0.050823,
+                "n_dates": 15,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.045921,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.055113,
+                    "n_dates": 8,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              },
+              "validation": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              }
+            },
+            "q_value": null,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 30.467,
+                "directional_ic": 0.093693,
+                "n_dates": 15,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.018751,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.159267,
+                    "n_dates": 8,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 30.467,
+                "directional_ic": 0.093693,
+                "n_dates": 15,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.018751,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.159267,
+                    "n_dates": 8,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              },
+              "validation": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              }
+            },
+            "recent_ic": 0.093693,
+            "train_ic": null,
+            "validation_ic": null
+          },
+          "60": {
+            "correlation_to_stable7": 0.136848,
+            "coverage": {
+              "factor_non_null_ratio": 0.068467,
+              "median_cross_section": 20.0,
+              "minimum_cross_section": 13,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 23143
+            },
+            "horizon": 60,
+            "incremental": {
+              "full": {
+                "directional_delta": null,
+                "n_dates": 14,
+                "nw_t": null,
+                "p_value": null
+              },
+              "recent": {
+                "directional_delta": null,
+                "n_dates": 14,
+                "nw_t": null,
+                "p_value": null
+              },
+              "train": {
+                "directional_delta": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null
+              },
+              "validation": {
+                "directional_delta": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 30.5,
+                "directional_ic": 0.204299,
+                "n_dates": 14,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.279105,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.129493,
+                    "n_dates": 7,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 30.5,
+                "directional_ic": 0.204299,
+                "n_dates": 14,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.279105,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.129493,
+                    "n_dates": 7,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              },
+              "validation": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              }
+            },
+            "q_value": null,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 30.5,
+                "directional_ic": 0.270567,
+                "n_dates": 14,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.316336,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.224798,
+                    "n_dates": 7,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 30.5,
+                "directional_ic": 0.270567,
+                "n_dates": 14,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [
+                  {
+                    "directional_ic": 0.316336,
+                    "n_dates": 7,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.224798,
+                    "n_dates": 7,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              },
+              "validation": {
+                "average_cross_section": null,
+                "directional_ic": null,
+                "n_dates": 0,
+                "nw_t": null,
+                "p_value": null,
+                "yearly": [],
+                "yearly_sign_consistency": null
+              }
+            },
+            "recent_ic": 0.270567,
+            "train_ic": null,
+            "validation_ic": null
+          }
+        },
+        "kind": "threshold",
+        "label": "R561 股息现金安全双门槛",
+        "members": {
+          "cf_r561_cash_safety": 1.0,
+          "cf_r561_dividend": 1.0
+        }
+      },
+      "cf_r561_dividend_cash_interaction": {
+        "dominance": {
+          "checks": {
+            "20d_beats_cf_r561_cash_safety_train": true,
+            "20d_beats_cf_r561_cash_safety_validation": false,
+            "20d_beats_cf_r561_dividend_train": false,
+            "20d_beats_cf_r561_dividend_validation": false,
+            "60d_beats_cf_r561_cash_safety_train": true,
+            "60d_beats_cf_r561_cash_safety_validation": false,
+            "60d_beats_cf_r561_dividend_train": false,
+            "60d_beats_cf_r561_dividend_validation": false
+          },
+          "pass": false
+        },
+        "factor_id": "cf_r561_dividend_cash_interaction",
+        "gate": {
+          "conclusion": "rejected",
+          "diagnostics": {
+            "recent_ic_positive": false,
+            "recent_is_diagnostic_only": true,
+            "selection_requires_60d": true,
+            "twenty_day_confirmation": false
+          },
+          "dominance_failed": true,
+          "horizon_checks": {
+            "20": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "20",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": false
+              }
+            },
+            "60": {
+              "checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              },
+              "diagnostics": {
+                "recent_ic_positive": true,
+                "recent_is_diagnostic_only": true
+              },
+              "horizon": "60",
+              "pass": false,
+              "selection_checks": {
+                "coverage_ge_0_75": true,
+                "fdr_q_le_0_20": false,
+                "incremental_nw_p_le_0_20": false,
+                "incremental_train_positive": true,
+                "stable7_corr_le_0_85": true,
+                "train_ic_ge_0_005": true,
+                "valid_dates_ge_500": true,
+                "validation_ic_positive": true
+              }
+            }
+          },
+          "primary_horizon": null,
+          "selection_pass": false
+        },
+        "horizons": {
+          "20": {
+            "correlation_to_stable7": 0.341894,
+            "coverage": {
+              "factor_non_null_ratio": 0.770766,
+              "median_cross_section": 239.0,
+              "minimum_cross_section": 198,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 260532
+            },
+            "horizon": 20,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.006305,
+                "n_dates": 1073,
+                "nw_t": 1.381365,
+                "p_value": 0.16716662
+              },
+              "recent": {
+                "directional_delta": 0.018441,
+                "n_dates": 238,
+                "nw_t": 2.667473,
+                "p_value": 0.0076424
+              },
+              "train": {
+                "directional_delta": 0.003509,
+                "n_dates": 649,
+                "nw_t": 0.537405,
+                "p_value": 0.59098765
+              },
+              "validation": {
+                "directional_delta": 0.000528,
+                "n_dates": 186,
+                "nw_t": 0.063061,
+                "p_value": 0.94971762
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 237.588,
+                "directional_ic": 0.062554,
+                "n_dates": 1073,
+                "nw_t": 5.030296,
+                "p_value": 4.9e-07,
+                "yearly": [
+                  {
+                    "directional_ic": 0.042716,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.119626,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.043457,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.012623,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.096901,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 271.021,
+                "directional_ic": 0.094699,
+                "n_dates": 238,
+                "nw_t": 3.791444,
+                "p_value": 0.00014977,
+                "yearly": [
+                  {
+                    "directional_ic": 0.087708,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.096901,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.071671,
+                "n_dates": 649,
+                "nw_t": 4.564611,
+                "p_value": 5e-06,
+                "yearly": [
+                  {
+                    "directional_ic": 0.042716,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.119626,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.043457,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": -0.010387,
+                "n_dates": 186,
+                "nw_t": -0.544843,
+                "p_value": 0.58586137,
+                "yearly": [
+                  {
+                    "directional_ic": -0.010387,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 237.588,
+                "directional_ic": 0.061916,
+                "n_dates": 1073,
+                "nw_t": 2.606719,
+                "p_value": 0.00914145,
+                "yearly": [
+                  {
+                    "directional_ic": 0.037143,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.139186,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.022949,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": -0.016161,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.138109,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 271.021,
+                "directional_ic": 0.117266,
+                "n_dates": 238,
+                "nw_t": 2.148777,
+                "p_value": 0.03165206,
+                "yearly": [
+                  {
+                    "directional_ic": 0.051081,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.138109,
+                    "n_dates": 181,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.0699,
+                "n_dates": 649,
+                "nw_t": 2.40045,
+                "p_value": 0.01637493,
+                "yearly": [
+                  {
+                    "directional_ic": 0.037143,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.139186,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.022949,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": -0.036767,
+                "n_dates": 186,
+                "nw_t": -0.788385,
+                "p_value": 0.43047133,
+                "yearly": [
+                  {
+                    "directional_ic": -0.036767,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 0.0
+              }
+            },
+            "recent_ic": 0.117266,
+            "train_ic": 0.0699,
+            "validation_ic": -0.036767
+          },
+          "60": {
+            "correlation_to_stable7": 0.339272,
+            "coverage": {
+              "factor_non_null_ratio": 0.770766,
+              "median_cross_section": 239.0,
+              "minimum_cross_section": 198,
+              "rows": 338017,
+              "valid_dates": 1093,
+              "valid_factor_rows": 260532
+            },
+            "horizon": 60,
+            "incremental": {
+              "full": {
+                "directional_delta": 0.009131,
+                "n_dates": 1033,
+                "nw_t": 1.102397,
+                "p_value": 0.27028892
+              },
+              "recent": {
+                "directional_delta": 0.028145,
+                "n_dates": 198,
+                "nw_t": 2.315544,
+                "p_value": 0.0205832
+              },
+              "train": {
+                "directional_delta": 0.002825,
+                "n_dates": 649,
+                "nw_t": 0.246999,
+                "p_value": 0.80490888
+              },
+              "validation": {
+                "directional_delta": 0.010892,
+                "n_dates": 186,
+                "nw_t": 0.780547,
+                "p_value": 0.43506879
+              }
+            },
+            "neutral_ic": {
+              "full": {
+                "average_cross_section": 235.946,
+                "directional_ic": 0.103508,
+                "n_dates": 1033,
+                "nw_t": 5.060463,
+                "p_value": 4.2e-07,
+                "yearly": [
+                  {
+                    "directional_ic": 0.12102,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.19307,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.048788,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.044612,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.124716,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "recent": {
+                "average_cross_section": 269.207,
+                "directional_ic": 0.132188,
+                "n_dates": 198,
+                "nw_t": 3.671066,
+                "p_value": 0.00024154,
+                "yearly": [
+                  {
+                    "directional_ic": 0.150672,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.124716,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.120952,
+                "n_dates": 649,
+                "nw_t": 4.767922,
+                "p_value": 1.86e-06,
+                "yearly": [
+                  {
+                    "directional_ic": 0.12102,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.19307,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": 0.048788,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.01211,
+                "n_dates": 186,
+                "nw_t": 0.70154,
+                "p_value": 0.48296628,
+                "yearly": [
+                  {
+                    "directional_ic": 0.01211,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "q_value": 0.98280462,
+            "raw_ic": {
+              "full": {
+                "average_cross_section": 235.946,
+                "directional_ic": 0.099063,
+                "n_dates": 1033,
+                "nw_t": 2.710758,
+                "p_value": 0.00671297,
+                "yearly": [
+                  {
+                    "directional_ic": 0.107438,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.222251,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": -0.005558,
+                    "n_dates": 242,
+                    "year": 2024
+                  },
+                  {
+                    "directional_ic": 0.027414,
+                    "n_dates": 243,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.180873,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 0.8
+              },
+              "recent": {
+                "average_cross_section": 269.207,
+                "directional_ic": 0.160252,
+                "n_dates": 198,
+                "nw_t": 2.354739,
+                "p_value": 0.01853574,
+                "yearly": [
+                  {
+                    "directional_ic": 0.109242,
+                    "n_dates": 57,
+                    "year": 2025
+                  },
+                  {
+                    "directional_ic": 0.180873,
+                    "n_dates": 141,
+                    "year": 2026
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              },
+              "train": {
+                "average_cross_section": 219.988,
+                "directional_ic": 0.108116,
+                "n_dates": 649,
+                "nw_t": 2.269571,
+                "p_value": 0.02323361,
+                "yearly": [
+                  {
+                    "directional_ic": 0.107438,
+                    "n_dates": 165,
+                    "year": 2022
+                  },
+                  {
+                    "directional_ic": 0.222251,
+                    "n_dates": 242,
+                    "year": 2023
+                  },
+                  {
+                    "directional_ic": -0.005558,
+                    "n_dates": 242,
+                    "year": 2024
+                  }
+                ],
+                "yearly_sign_consistency": 0.666667
+              },
+              "validation": {
+                "average_cross_section": 256.22,
+                "directional_ic": 0.002337,
+                "n_dates": 186,
+                "nw_t": 0.037581,
+                "p_value": 0.97002162,
+                "yearly": [
+                  {
+                    "directional_ic": 0.002337,
+                    "n_dates": 186,
+                    "year": 2025
+                  }
+                ],
+                "yearly_sign_consistency": 1.0
+              }
+            },
+            "recent_ic": 0.160252,
+            "train_ic": 0.108116,
+            "validation_ic": 0.002337
+          }
+        },
+        "kind": "interaction",
+        "label": "R561 股息现金安全乘法交互",
+        "members": {
+          "cf_r561_cash_safety": 1.0,
+          "cf_r561_dividend": 1.0
+        }
+      }
+    },
+    "data_gaps": [
+      "cf_r561_dividend_cash_gate"
+    ],
+    "design": {
+      "baseline": "stable7 rank-percentile composite from R547",
+      "candidates": [
+        "cf_r561_cash_safety",
+        "cf_r561_dividend",
+        "cf_r561_dividend_cash_additive",
+        "cf_r561_dividend_cash_gate",
+        "cf_r561_dividend_cash_interaction"
+      ],
+      "cash_safety_members": {
+        "debt_ratio_latest": -0.25,
+        "ext_alt_hs300_cash_flow_stability_4q_low": 0.3,
+        "ocf_debt": 0.25,
+        "ocf_ni": 0.2
+      },
+      "cost_multipliers": [
+        3,
+        5
+      ],
+      "cost_policy": "2x baseline; 3x stress; 5x warning only",
+      "dividend_member": "ext_alt_hs300_dividend_yield",
+      "execution": {
+        "cost_multiplier": 2,
+        "leverage": "none",
+        "matching": "signal_close_to_horizon_close_return",
+        "max_exposure_pct": 1.0
+      },
+      "gates": {
+        "coverage_min": 0.75,
+        "fdr_q_max": 0.2,
+        "gate_must_beat_additive": true,
+        "incremental_nw_p_max": 0.2,
+        "incremental_train_positive": true,
+        "interaction_must_beat_both_legs": true,
+        "minimum_cross_section": 30,
+        "recent_policy": "report_only_not_used_for_selection",
+        "stable7_correlation_max": 0.85,
+        "train_ic_min": 0.005,
+        "valid_dates_min": 500,
+        "validation_ic_positive": true
+      },
+      "horizons": [
+        20,
+        60
+      ],
+      "interaction": "dividend_rank_pct * cash_safety_rank_pct",
+      "joint_gate": "additive_score when both daily ranks >= 0.70; otherwise null",
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "selection_policy": "60-day train+validation gates; 20-day confirmation; recent report-only",
+      "standard_validation": {
+        "gbm": {
+          "reason": "Statistical factor screen produces no portfolio path",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "Factor formulas are frozen before evaluation",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "windows": {
+        "end": "2026-11-05",
+        "recent_start": "2025-10-14",
+        "start": "2022-05-05",
+        "train_end": "2024-12-31",
+        "validation_end": "2025-10-13",
+        "validation_start": "2025-01-01"
+      }
+    },
+    "finalists": [],
+    "known_limits": [
+      "This is a statistical incremental screen, not a portfolio backtest or trading recommendation.",
+      "The 20/60-day forward returns overlap and use Newey-West lag equal to the horizon.",
+      "Financial fields use project PIT announcement gating; dividend events use the project backward as-of cache.",
+      "Recent-year values are diagnostic only; selection uses training and validation.",
+      "Industry and size neutralization is a robustness disclosure and does not add a selection gate.",
+      "The candidate definitions remain draft and no active version, orders or leverage are produced."
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "negative_knowledge": [
+    "The frozen dividend and cash-safety definitions did not pass the train-plus-validation 60-day gates; this does not invalidate the wider factor library.",
+    "cf_r561_dividend_cash_interaction failed its pre-registered dominance check; this is construction-specific negative knowledge.",
+    "cf_r561_dividend_cash_gate failed its pre-registered dominance check; this is construction-specific negative knowledge."
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "55a3140bec8d484325ed895da5bce5f16290c7f7d89d4e192c73a3d37e222dd0",
+  "research_id": "R561B",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r561_dividend_cash_safety.py",
+  "runner_sha256": "7baced53275fd3db5ca6b3edbdac54a904c8f520e9d3f2de8726a3f5b0447849",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195",
+    "739e5e0969227f1488d06b19a8e481b4d18572005e3dd011216105d88d6d5959",
+    "e04c9007eceefc6f4a2f59b9491a40a9de95c7234eb93ee1e71a415c9d017154",
+    "98f85970fb05fab30a580dd5be217b96419e450bce328c7a72ad0b4700e61f40",
+    "700d6cfbd12ce980e466d4c20cf82e842bde669fa23cd8e16f8e53ee912210ad",
+    "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8"
+  ]
+}
