@@ -1,0 +1,193 @@
+{
+  "created_at": "2026-11-29T09:29:18+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "pre_freeze_only_coverage_diagnostics",
+    "pit_membership_uses_r526_daily_snapshots",
+    "missing_composite_leg_stays_null",
+    "industry_group_below_five_stays_null",
+    "additive_must_beat_all_three_components_at_60d",
+    "interaction_must_beat_value_quality_and_additive_at_60d",
+    "controls_cannot_become_finalists",
+    "financial_pit_deadline_and_t1_gate_reported",
+    "industry_and_size_neutralization_reported",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "additive_must_beat_all_components": true,
+    "coverage_min": 0.75,
+    "dominance_horizon": 60,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "interaction_must_beat_value_quality_and_additive": true,
+    "min_industry_members": 5,
+    "minimum_cross_section": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "Comparing valuation, growth and quality inside each PIT industry removes the industry-level level effect and leaves a cleaner stock-selection signal; the three legs should be complementary rather than substitutes.",
+  "input_hashes": {
+    "alt_timeseries": "71ad0c9b0c46dfd068ac2c88d49e138cf99f2bb3146365e93be66fc5a9782567",
+    "financial_balance_sheet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "financial_cash_flow": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "financial_income": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "financial_metrics": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r543_result": "700d6cfbd12ce980e466d4c20cf82e842bde669fa23cd8e16f8e53ee912210ad",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "additive_weights": {
+      "industry_growth": 0.35,
+      "industry_quality": 0.3,
+      "industry_value": 0.35
+    },
+    "baseline": "stable7 rank-percentile composite from R547",
+    "blindness_status": "coverage_only_no_ic_observed",
+    "candidate_definitions": {
+      "cf_r565_industry_fundamental_additive": "5644aa6f23b2e077eb1c62d64525eb8fb5d03df0ed3ba4841e521c482b2cc70e",
+      "cf_r565_industry_growth": "8d252b32740ce4338ec35c90251115cbe2a3bd4de5dcc8b8a15c47f4295e70ce",
+      "cf_r565_industry_quality": "9296d3ab852e98b11149bbfcb2e9022cf50f06f19ef685ffba0e3aca1cfcfb66",
+      "cf_r565_industry_value": "5d92e350cb81908b99a7568e92ef45322708f0c9040900dae0e6b72042eef073",
+      "cf_r565_industry_value_quality_interaction": "2042dd0c5177c43a3c9a45ffe7e8082a240cefc78b611efe6d7ebcb842772d67"
+    },
+    "candidates": [
+      "cf_r565_industry_value",
+      "cf_r565_industry_growth",
+      "cf_r565_industry_quality",
+      "cf_r565_industry_fundamental_additive",
+      "cf_r565_industry_value_quality_interaction"
+    ],
+    "continuous_fields": [
+      "pb_latest",
+      "ocf_debt",
+      "debt_ratio_latest",
+      "revenue_yoy_latest",
+      "net_income_yoy_latest",
+      "gross_margin_latest",
+      "roe_latest",
+      "ocf_ni"
+    ],
+    "controls": [
+      "cf_r565_pb_control",
+      "cf_r565_ocf_debt_control",
+      "cf_r565_debt_control",
+      "cf_r565_revenue_growth_control",
+      "cf_r565_net_income_growth_control",
+      "cf_r565_gross_margin_control",
+      "cf_r565_roe_control",
+      "cf_r565_ocf_ni_control"
+    ],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "additive_must_beat_all_components": true,
+      "coverage_min": 0.75,
+      "dominance_horizon": 60,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "interaction_must_beat_value_quality_and_additive": true,
+      "min_industry_members": 5,
+      "minimum_cross_section": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "stable7_correlation_max": 0.85,
+      "train_ic_min": 0.005,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "hypothesis": "Comparing valuation, growth and quality inside each PIT industry removes the industry-level level effect and leaves a cleaner stock-selection signal; the three legs should be complementary rather than substitutes.",
+    "industry_growth_weights": {
+      "gross_margin": 0.3,
+      "net_income": 0.35,
+      "revenue": 0.35
+    },
+    "industry_quality_weights": {
+      "debt": 0.25,
+      "ocf_ni": 0.35,
+      "roe": 0.4
+    },
+    "industry_value_weights": {
+      "debt": 0.2,
+      "ocf_debt": 0.35,
+      "pb": 0.45
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": false,
+    "pre_freeze_exploratory_observations": [],
+    "pre_freeze_exposure_disclosure": "Only field coverage was inspected before the protocol freeze; no candidate IC or return was computed.",
+    "protocol_status": "confirmatory_no_pre_freeze_ic_exposure",
+    "question": "Do industry-relative value, growth and quality add stable7 information, and do their additive or interaction constructions dominate their component legs?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do industry-relative value, growth and quality add stable7 information, and do their additive or interaction constructions dominate their component legs?",
+  "research_id": "R565",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r565_industry_relative_fundamentals.py",
+  "runner_sha256": "351096470e77299915ec14b699c87d399bd1f190990a1919b627164c68e029f4",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
