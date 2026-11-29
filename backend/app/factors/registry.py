@@ -397,6 +397,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "net_debt_to_equity_improvement_yoy", "净负债权益比同比改善",
         "(总负债-现金)/净资产较四个季度前下降的幅度; 两期净资产均须为正且季度连续",
     ),
+    _financial(
+        "roa_ttm", "总资产回报率(TTM)",
+        "TTM净利润/总资产; 需要四个连续季度且总资产>0, 缺失或分母非正时为空",
+    ),
 )
 
 _REGISTRY: dict[str, FactorSpec] = {spec.id: spec for spec in _CATALOG}
