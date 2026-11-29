@@ -1,0 +1,193 @@
+{
+  "created_at": "2026-11-29T09:06:38+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "pre_freeze_only_coverage_and_event_rate_diagnostics",
+    "r564_attempt1_failure_and_preregistration_are_bound_as_inputs",
+    "pit_membership_uses_r526_daily_snapshots",
+    "missing_composite_leg_stays_null",
+    "additive_must_beat_all_three_components_at_60d",
+    "interaction_must_beat_capital_return_supply_and_additive_at_60d",
+    "controls_cannot_become_finalists",
+    "event_nonzero_rate_reported_separately_from_non_null_coverage",
+    "block_trade_coverage_below_75_kept_control_only",
+    "industry_and_size_neutralization_reported",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "additive_must_beat_all_components": true,
+    "coverage_min": 0.75,
+    "dominance_horizon": 60,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "interaction_must_beat_capital_return_and_supply": true,
+    "minimum_cross_section": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "Capital return captures shareholder distribution, low equity supply captures lower share overhang, and important-shareholder net buying captures informed alignment; the three should be complementary rather than substitutes.",
+  "input_hashes": {
+    "alt_config": "d77596336a8095aee140fc953406cbad67afb61df4782d4b26c57eaa12cd4323",
+    "alt_timeseries": "71ad0c9b0c46dfd068ac2c88d49e138cf99f2bb3146365e93be66fc5a9782567",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r543_result": "700d6cfbd12ce980e466d4c20cf82e842bde669fa23cd8e16f8e53ee912210ad",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195",
+    "r564_attempt1_failure": "9f9eaa50cb81aa72d5d8fca5b6351f4c7865d248094372fed192072906ef3137",
+    "r564_attempt1_preregistration": "bbad4e10d826fb093bf7b5131a8a33516add504fbc825517489e0dfbda56bff2"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "additive_weights": {
+      "capital_return": 0.4,
+      "shareholder_alignment": 0.25,
+      "supply_discipline": 0.35
+    },
+    "amend_reason": "R564 attempt 1 failed before any result publication because the holder-alignment control loaded only the holder-ratio leg; R564B preserves all formulas and gates while materializing both holder legs.",
+    "amends_failed_attempt": "data/factor_research/research/r564_attempt1_missing_dependency_failure.json",
+    "baseline": "stable7 rank-percentile composite from R547",
+    "blindness_status": "coverage_only_no_ic_observed",
+    "candidate_definitions": {
+      "cf_r564_capital_allocation_additive": "449aa8eb2526944f746066fca07d73f3e248cc3778023a14ef7794df0236cd75",
+      "cf_r564_capital_allocation_interaction": "12f1db31d435a7b926b23cd004b7589f021209c4f6906e305d162ee504f1a19f",
+      "cf_r564_capital_return": "00df24efdd4c548cfca554544344e60b140d2957025157b114ebf03c811bb016",
+      "cf_r564_shareholder_alignment": "4e22eb7a2a0beb7045162314a14d1e62837267bce52c0804714cfa05a7e08cd8",
+      "cf_r564_supply_discipline": "3c0ca7c2aa64d5a796d0cb3f55ddb7ca7067dc1534affde1d2e509382700fa69"
+    },
+    "candidates": [
+      "cf_r564_capital_return",
+      "cf_r564_supply_discipline",
+      "cf_r564_shareholder_alignment",
+      "cf_r564_capital_allocation_additive",
+      "cf_r564_capital_allocation_interaction"
+    ],
+    "capital_return_weights": {
+      "dividend_growth": 0.45,
+      "dividend_initiation": 0.2,
+      "repurchase": 0.35
+    },
+    "continuous_fields": [
+      "ext_alt_hs300_dividend_growth_ttm",
+      "ext_alt_hs300_equity_supply_ratio_180d_low",
+      "ext_alt_hs300_net_financing_4q_low",
+      "ext_alt_hs300_holder_net_buy_ratio_90d",
+      "ext_alt_hs300_holder_net_buy_count_90d"
+    ],
+    "controls": [
+      "cf_r564_dividend_growth_control",
+      "cf_r564_repurchase_control",
+      "cf_r564_dividend_initiation_control",
+      "cf_r564_equity_supply_control",
+      "cf_r564_net_financing_control",
+      "cf_r564_holder_alignment_control",
+      "cf_r564_block_trade_control"
+    ],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "event_fields": [
+      "ext_alt_hs300_repurchase_event_60d",
+      "ext_alt_hs300_dividend_initiation_flag",
+      "ext_alt_hs300_block_trade_ratio_20d_low"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "additive_must_beat_all_components": true,
+      "coverage_min": 0.75,
+      "dominance_horizon": 60,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "interaction_must_beat_capital_return_and_supply": true,
+      "minimum_cross_section": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "stable7_correlation_max": 0.85,
+      "train_ic_min": 0.005,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "hypothesis": "Capital return captures shareholder distribution, low equity supply captures lower share overhang, and important-shareholder net buying captures informed alignment; the three should be complementary rather than substitutes.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": false,
+    "pre_freeze_exploratory_observations": [],
+    "pre_freeze_exposure_disclosure": "Only field coverage and nonzero-event rates were inspected before the protocol freeze; no candidate IC or return was computed.",
+    "preserves_failed_preregistration": "data/factor_research/research/r564_capital_allocation_preregistration.json",
+    "protocol_status": "confirmatory_no_pre_freeze_ic_exposure",
+    "question": "Do capital return, supply discipline and shareholder alignment add stable7 information, and do their additive or interaction constructions dominate their component legs?",
+    "shareholder_weights": {
+      "holder_count": 0.4,
+      "holder_ratio": 0.6
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "supply_weights": {
+      "equity_supply": 0.55,
+      "net_financing": 0.45
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do capital return, supply discipline and shareholder alignment add stable7 information, and do their additive or interaction constructions dominate their component legs?",
+  "research_id": "R564B",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r564b_capital_allocation.py",
+  "runner_sha256": "c72a8e3e331cc0a28830342750b674a1f219c87d01b6fe50a014f825268defe7",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

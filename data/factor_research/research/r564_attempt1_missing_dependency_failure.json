@@ -1,0 +1,36 @@
+{
+  "attempted_preregistration": "data/factor_research/research/r564_capital_allocation_preregistration.json",
+  "attempted_preregistration_sha256": "bbad4e10d826fb093bf7b5131a8a33516add504fbc825517489e0dfbda56bff2",
+  "attempted_runner": "scripts/research_r564_capital_allocation.py",
+  "attempted_runner_sha256": "c7741fa63bc5105a5eabdc996c51d4e453e5218be290a2e287753dd8f148ddd2",
+  "correction": {
+    "regression_test": "test_r564b_loads_both_holder_legs_from_the_two_leg_control",
+    "round": "R564B",
+    "rule": "Preserve every R564 candidate formula and gate; make cf_r564_holder_alignment_control a two-leg composite that materializes both holder ratio and holder count before add_shareholder_alignment."
+  },
+  "failed_stage": "run_study:_add_sources",
+  "failure": "ValueError: R564 cf_r564_shareholder_alignment missing columns: [ext_alt_hs300_holder_net_buy_count_90d]",
+  "generated_at": "2026-11-29T09:04:39+08:00",
+  "impact": {
+    "candidate_results_observed_for_selection": false,
+    "result_published": false,
+    "returns_used_to_change_rules_or_parameters": false,
+    "rules_or_parameters_changed_after_observation": false,
+    "statistics_computed": false
+  },
+  "known_limits": [
+    "This is an execution-contract failure record, not a factor result."
+  ],
+  "original_preregistration_remains_immutable": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "research_id": "R564-ATTEMPT1",
+  "research_type": "non_return_research",
+  "root_cause": "The attempt-1 control dependency map loaded only the holder ratio leg, while the frozen shareholder-alignment composite required both holder ratio and holder count.",
+  "schema_version": 1,
+  "status": "attempt_1_failed_before_result_publication"
+}

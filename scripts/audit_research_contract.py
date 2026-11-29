@@ -96,10 +96,14 @@ def _failed_attempt_errors(
         side = path.with_name(path.name + ".sha256")
         if not side.is_file() or side.read_text(encoding="ascii").split()[0] != digest(path):
             return True, [f"failed_attempt_sidecar_invalid:{_relative(root, path)}"]
-        if not str(payload.get("status") or "").startswith("attempt_") or not str(
-            payload.get("status")
-        ).endswith("_failed_before_result_publication"):
-            return True, [f"failed_attempt_status_invalid:{_relative(root, path)}"]
+        status = str(payload.get("status") or "")
+        if not (
+            status.startswith("attempt_")
+            and status.endswith("_failed_before_result_publication")
+        ):
+            # Other attempt records (for example a published result with a CLI
+            # failure) remain governed by the normal result contract.
+            continue
         if payload.get("attempted_preregistration_sha256") != digest(prereg_path):
             return True, [f"failed_attempt_preregistration_hash_mismatch:{_relative(root, path)}"]
         if payload.get("attempted_runner_sha256") != runner_sha:
@@ -189,6 +193,18 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 })
                 continue
             errors.append(prereg_error)
+        failed, failed_errors = _failed_attempt_errors(root, declared_prereg, current)
+        if failed:
+            errors.extend(failed_errors)
+            rows.append({
+                "path": relative,
+                "sha256": current,
+                "status": "failed_attempt" if not failed_errors else "contract_invalid",
+                "research_type": declared_type,
+                "preregistration": declared_prereg,
+                "contract_required": True,
+            })
+            continue
         if prereg is not None and prereg.research_type != declared_type:
             errors.append(f"research_type_mismatch:{relative}")
         runner_text = path.read_text(encoding="utf-8")
