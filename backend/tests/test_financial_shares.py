@@ -139,8 +139,7 @@ def test_historical_turnover_uses_only_available_share_capital(monkeypatch):
         historical_shares=shares,
     )
 
-    # 2024-06-30 的记录缺公告日: 不得用报告期提前生效，回退最新流通股本。
-    # 严格公告日门控优先于旧口径的 50,000,000 股回退。
+    # 缺失 announce_date 的 2024-06-30 记录不得按 period_end 提前生效，继续沿用 2024-04-15 已公告股本
     assert result["turnover_rate"].to_list() == pytest.approx([0.5, 0.5, 1.0, 1.0, 0.5])
 
 
