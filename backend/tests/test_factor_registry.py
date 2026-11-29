@@ -116,6 +116,7 @@ GOLDEN_COLUMNS: list[dict] = [
     {"id": "fcf_proxy_to_revenue_ttm", "label": "自由现金流代理/营收(TTM)", "group": "财务", "desc": "(TTM 经营现金流 + 净投资现金流) / TTM 营业收入; 投资现金流代理资本开支，非真实 capex"},
     {"id": "cash_to_assets_latest", "label": "现金资产比(最新公告)", "group": "财务", "desc": "现金及等价物 / 总资产; 高值代表资产负债表现金缓冲"},
     {"id": "payables_to_cogs_ttm", "label": "应付款/营业成本(TTM)", "group": "财务", "desc": "应付账款 / TTM 营业成本; 低值代表对供应商资金占用较少"},
+    {"id": "net_margin_stability_8q_low", "label": "净利率8季稳定性", "group": "财务", "desc": "单季净利润率连续8个季度的总体标准差反向; 高值表示净利率更稳定"},
 ]
 
 GOLDEN_VIRTUAL_DEPS: dict[str, frozenset[str]] = {
@@ -247,12 +248,12 @@ def test_scoring_warmup_snapshot() -> None:
 
 def test_catalog_counts_and_kinds() -> None:
     specs = all_factors()
-    assert len(specs) == 93
-    assert len({spec.id for spec in specs}) == 93  # id 唯一
+    assert len(specs) == 94
+    assert len({spec.id for spec in specs}) == 94  # id 唯一
     virtual = [spec for spec in specs if spec.kind == "virtual"]
     assert len(virtual) == 52  # ma/ema 10 + 原有 26 + 扩充批次 16
     financial = [spec for spec in specs if spec.pit]
-    assert len(financial) == 23
+    assert len(financial) == 24
     assert all(spec.pit_source == "financial_announce" for spec in financial)
     assert all(spec.asset_types == frozenset({"stock"}) for spec in financial)
 
@@ -278,7 +279,7 @@ def test_get_factor_and_dependencies() -> None:
 def test_asset_type_filter() -> None:
     stock = all_factors(asset_type="stock")
     etf = all_factors(asset_type="etf")
-    assert len(stock) == 93
+    assert len(stock) == 94
     assert len(etf) == 70  # 财务 7 项仅股票
 
 
@@ -342,7 +343,7 @@ def test_factors_api_contract() -> None:
     assert response.status_code == 200
     payload = response.json()
     factors = payload["factors"]
-    assert len(factors) == 93
+    assert len(factors) == 94
     first = factors[0]
     assert first["id"] == "momentum_5d"
     assert first["kind"] == "base"
