@@ -1,0 +1,164 @@
+{
+  "created_at": "2026-11-29T22:56:13+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "pre_freeze_only_coverage_diagnostics",
+    "pit_membership_uses_r526_daily_snapshots",
+    "pit_industry_mapped_backward_by_effective_date",
+    "missing_composite_leg_stays_null",
+    "additive_must_beat_both_components_at_60d",
+    "interaction_must_beat_both_legs_and_additive_at_60d",
+    "controls_cannot_become_finalists",
+    "industry_and_size_neutralization_reported",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "additive_must_beat_all_components": true,
+    "coverage_min": 0.75,
+    "dominance_horizon": 60,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "interaction_must_beat_both_legs_and_additive": true,
+    "minimum_cross_section": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "Breadth captures the fraction of a PIT industry participating in an uptrend, while stock-relative strength isolates leaders inside that industry; requiring both may distinguish broad leadership from isolated or fragile moves.",
+  "input_hashes": {
+    "alt_timeseries": "0f0176722e9fccd53f190a25eab9556f263273ddbf3b9f674700b986026288de",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "a09586f70eb77ad839db9cbed3a197e5943fa15bac4f21a0fba70b17aded38ac",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "parameter_registry": "a6b4c2b85c22fdacf7d6232a55e3526f6e05ff9183b9189911968f0d8b2efa84",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r543_result": "700d6cfbd12ce980e466d4c20cf82e842bde669fa23cd8e16f8e53ee912210ad",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "additive_weights": {
+      "industry_breadth": 0.5,
+      "stock_relative_strength": 0.5
+    },
+    "baseline": "stable7 rank-percentile composite from R547",
+    "blindness_status": "coverage_only_no_ic_observed",
+    "candidate_definitions": {
+      "cf_r567_breadth_relative_interaction": "9d58c14b03f56e5052fcaf162a6369eea609f7b98094a0e23006b7702fe709dc",
+      "cf_r567_industry_breadth": "5993d5cc34f6f16eb0abfac93a5f93a94cac8c8d9564b415de0daeab16f53b94",
+      "cf_r567_industry_context_additive": "5b7ecb99e179147ec8adde86542b2135de3900aa0a679dbc9314f4eb240febf8",
+      "cf_r567_stock_relative_strength": "0caa0d45bf88fa4f99ee16209c9a8b366f7ad9ed4f072d9cfaf9af57b730673c"
+    },
+    "candidates": [
+      "cf_r567_industry_breadth",
+      "cf_r567_stock_relative_strength",
+      "cf_r567_industry_context_additive",
+      "cf_r567_breadth_relative_interaction"
+    ],
+    "continuous_fields": [
+      "industry_breadth",
+      "stock_rel_industry_strength",
+      "industry_momentum",
+      "industry_rps"
+    ],
+    "controls": [
+      "cf_r567_industry_momentum_control",
+      "cf_r567_industry_rps_control"
+    ],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "additive_must_beat_all_components": true,
+      "coverage_min": 0.75,
+      "dominance_horizon": 60,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "interaction_must_beat_both_legs_and_additive": true,
+      "minimum_cross_section": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "stable7_correlation_max": 0.85,
+      "train_ic_min": 0.005,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "hypothesis": "Breadth captures the fraction of a PIT industry participating in an uptrend, while stock-relative strength isolates leaders inside that industry; requiring both may distinguish broad leadership from isolated or fragile moves.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": false,
+    "pre_freeze_exploratory_observations": [],
+    "pre_freeze_exposure_disclosure": "Only field coverage was inspected before the protocol freeze; no candidate IC or return was computed.",
+    "protocol_status": "confirmatory_no_pre_freeze_ic_exposure",
+    "question": "Do PIT industry breadth and stock-relative industry strength add stable7 information, and do additive or interaction constructions dominate their legs?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do PIT industry breadth and stock-relative industry strength add stable7 information, and do additive or interaction constructions dominate their legs?",
+  "research_id": "R567",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r567_industry_context.py",
+  "runner_sha256": "b770123d2c8efa4aa73fdabd48df24da81e85fffcba116a7a8e5ec51066fd393",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
