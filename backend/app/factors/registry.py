@@ -381,6 +381,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "payables_to_cogs_ttm", "应付款/营业成本(TTM)",
         "应付账款 / TTM 营业成本; 低值代表对供应商资金占用较少",
     ),
+    _financial(
+        "net_margin_stability_8q_low", "净利率8季稳定性",
+        "单季净利润率连续8个季度的总体标准差反向; 高值表示净利率更稳定",
+    ),
 )
 
 _REGISTRY: dict[str, FactorSpec] = {spec.id: spec for spec in _CATALOG}

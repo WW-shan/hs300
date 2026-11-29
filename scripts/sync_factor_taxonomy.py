@@ -21,6 +21,10 @@ SOURCE = ROOT / "scripts" / "build_alt_factor_data.py"
 TAXONOMY = DATA / "factor_research" / "catalog" / "field_taxonomy.json"
 CUSTOM_EVIDENCE = DATA / "factor_research" / "catalog" / "classification_evidence" / "custom_core_watch_v1.json"
 PIT_LATEST = DATA / "factor_research" / "pit" / "latest.json"
+EXPLICIT_FUTURE_DATA_CLEAR_FIELDS = frozenset({
+    "ext_alt_hs300_cash_flow_stability_4q_low",
+    "ext_alt_hs300_ocf_margin_4q",
+})
 
 BUILTIN_FINANCIAL_DEFINITIONS = (
     ("pb_latest", "low"),
@@ -46,6 +50,7 @@ BUILTIN_FINANCIAL_DEFINITIONS = (
     ("fcf_proxy_to_revenue_ttm", "high"),
     ("cash_to_assets_latest", "high"),
     ("payables_to_cogs_ttm", "low"),
+    ("net_margin_stability_8q_low", "high"),
 )
 
 
@@ -615,6 +620,8 @@ def main() -> int:
         }
         if name in STALENESS_DAYS_OVERRIDES:
             record["staleness_days_override"] = STALENESS_DAYS_OVERRIDES[name]
+        if factor_id in EXPLICIT_FUTURE_DATA_CLEAR_FIELDS:
+            record["future_data_status"] = "clear"
         records.append(record)
     _promote_pit_records(records, verified_ids, pit_evidence)
     records.extend(_existing_extra_records())

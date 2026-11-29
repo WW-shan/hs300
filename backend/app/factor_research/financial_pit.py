@@ -56,6 +56,7 @@ BUILTIN_FINANCIAL_DIRECTIONS = {
     "fcf_proxy_to_revenue_ttm": "high",
     "cash_to_assets_latest": "high",
     "payables_to_cogs_ttm": "low",
+    "net_margin_stability_8q_low": "high",
 }
 
 

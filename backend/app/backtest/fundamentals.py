@@ -125,6 +125,11 @@ DERIVED_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
         "price_ratio": False,
         "announce_column": "_announce_payables_to_cogs_ttm",
     },
+    "net_margin_stability_8q_low": {
+        "column": "net_margin_stability_8q_low",
+        "price_ratio": False,
+        "announce_column": "_announce_net_margin_stability_8q_low",
+    },
 }
 
 FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
@@ -351,8 +356,10 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         ])
     period_index = pl.col("period_end").dt.year() * 4 + pl.col("period_end").dt.quarter()
     lag_four_consecutive = (period_index - period_index.shift(4).over("symbol")) == 4
+    lag_seven_consecutive = (period_index - period_index.shift(7).over("symbol")) == 7
     lag_eight_consecutive = (period_index - period_index.shift(8).over("symbol")) == 8
     q_net_income = _quarterly_flow("net_income")
+    q_revenue = _quarterly_flow("revenue")
     q_ocf = _quarterly_flow("net_operating_cash_flow")
     q_operating_profit = _quarterly_flow("operating_profit")
     q_total_profit = _quarterly_flow("total_profit")
@@ -362,6 +369,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
     q_management_expenses = _quarterly_flow("management_expenses")
     enriched = snapshot.with_columns([
         q_net_income.alias("_q_net_income"),
+        q_revenue.alias("_q_revenue"),
         q_ocf.alias("_q_ocf"),
         q_operating_profit.alias("_q_operating_profit"),
         q_total_profit.alias("_q_total_profit"),
@@ -369,6 +377,11 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         q_income_operating_costs.alias("_q_income_operating_costs"),
         q_selling_expenses.alias("_q_selling_expenses"),
         q_management_expenses.alias("_q_management_expenses"),
+    ]).with_columns([
+        pl.when(pl.col("_q_revenue") > 0)
+        .then(pl.col("_q_net_income") / pl.col("_q_revenue"))
+        .otherwise(None)
+        .alias("_q_net_margin"),
     ]).with_columns([
         pl.col("_q_net_income").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_net_income"),
         pl.col("_q_ocf").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_ocf"),
@@ -379,6 +392,14 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         pl.col("_q_selling_expenses").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_selling_expenses"),
         pl.col("_q_management_expenses").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_management_expenses"),
         pl.col("_q_ocf").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_ocf_cost"),
+        pl.when(lag_seven_consecutive)
+        .then(
+            -pl.col("_q_net_margin")
+            .rolling_std(window_size=8, min_samples=8, ddof=0)
+            .over("symbol")
+        )
+        .otherwise(None)
+        .alias("net_margin_stability_8q_low"),
         pl.when(lag_four_consecutive)
         .then(pl.col("inventory").shift(4).over("symbol"))
         .otherwise(None)
@@ -531,6 +552,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_fcf_proxy_to_revenue_ttm"),
         pl.col("_announce_balance").alias("_announce_cash_to_assets_latest"),
         _rowwise_max_dates("_announce_balance", "_announce_income").alias("_announce_payables_to_cogs_ttm"),
+        pl.col("_announce_metrics").alias("_announce_net_margin_stability_8q_low"),
         pl.col("_announce_income").alias("_announce_core_earnings"),
         _rowwise_max_dates(
             "_announce_balance", "_announce_balance_lag4", "_announce_income",
@@ -558,8 +580,8 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         ).alias("_announce_inventory_growth_minus_cogs_growth"),
     ])
     return enriched.drop([
-        "_q_net_income", "_q_ocf", "_q_operating_profit", "_q_total_profit",
-        "_q_income_revenue", "_q_income_operating_costs",
+        "_q_net_income", "_q_revenue", "_q_ocf", "_q_operating_profit", "_q_total_profit",
+        "_q_income_revenue", "_q_income_operating_costs", "_q_net_margin",
         "_ttm_net_income", "_ttm_ocf", "_ttm_operating_profit", "_ttm_total_profit",
         "_ttm_income_revenue", "_ttm_income_operating_costs",
         "_ttm_income_revenue_lag4", "_ttm_income_operating_costs_lag4",
@@ -674,6 +696,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_fcf_proxy_to_revenue_ttm",
         "_announce_cash_to_assets_latest",
         "_announce_payables_to_cogs_ttm",
+        "_announce_net_margin_stability_8q_low",
         *sorted({spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}),
         "ocf_ni", "accrual", "ocf_debt", "core_earnings_ratio",
         "inventory_turnover_ttm", "receivable_turnover_ttm",
@@ -682,6 +705,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "sales_expense_ratio_ttm_low", "management_expense_ratio_ttm_low",
         "ocf_to_revenue_ttm", "fcf_proxy_to_revenue_ttm",
         "cash_to_assets_latest", "payables_to_cogs_ttm",
+        "net_margin_stability_8q_low",
         "_ttm_complete",
     ]
     return snapshot.select(keep).sort(["symbol", "period_end"])
