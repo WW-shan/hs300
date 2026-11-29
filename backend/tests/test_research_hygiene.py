@@ -108,6 +108,17 @@ def test_preregistration_chain_audit_is_checksummed_and_explicit() -> None:
     assert payload["mismatch_count"] == 4
 
 
+def _current_asset_ledger_path() -> Path:
+    import re
+
+    source = (ROOT / "scripts" / "audit_research_research_assets.py").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r'OUTPUT = RESEARCH / "([^"]+)"', source)
+    assert match is not None
+    return E / match.group(1)
+
+
 def test_research_asset_ledger_matches_current_strategy_contract() -> None:
     """Every versioned AI strategy must be research-only and contract-complete."""
     from app.strategy.engine import StrategyEngine
@@ -130,9 +141,7 @@ def test_research_asset_ledger_matches_current_strategy_contract() -> None:
     )
     assert all(s.execution_backend in {"polars_expr", "matrix_native"} for s in definitions)
 
-    ledger = json.loads(
-        (E / "research_asset_ledger_2026-11-28_v50.json").read_text(encoding="utf-8")
-    )
+    ledger = json.loads(_current_asset_ledger_path().read_text(encoding="utf-8"))
     strategy_rows = [
         row for row in ledger["rows"]
         if row.get("kind") == "strategy" and row["path"].startswith("data/strategies/ai/")
@@ -143,7 +152,7 @@ def test_research_asset_ledger_matches_current_strategy_contract() -> None:
 
 
 def test_strategy_audit_ledger_is_checksummed_and_all_ai_strategies_are_kept() -> None:
-    path = E / "research_asset_ledger_2026-11-28_v50.json"
+    path = _current_asset_ledger_path()
     assert _assert_sidecar(path)
     payload = json.loads(path.read_text(encoding="utf-8"))
     rows = payload["rows"]
@@ -184,26 +193,11 @@ def test_strategy_audit_ledger_is_checksummed_and_all_ai_strategies_are_kept() -
 
 
 def test_research_asset_audit_output_is_checksummed_and_current() -> None:
-    import re
-
-    source = (ROOT / "scripts" / "audit_research_research_assets.py").read_text(
-        encoding="utf-8"
-    )
-    match = re.search(r'OUTPUT = RESEARCH / "([^"]+)"', source)
-    assert match is not None
-    path = E / match.group(1)
-    assert _assert_sidecar(path)
+    assert _assert_sidecar(_current_asset_ledger_path())
 
 
 def test_research_asset_ledger_covers_every_conformance_runner() -> None:
-    import re
-
-    source = (ROOT / "scripts" / "audit_research_research_assets.py").read_text(
-        encoding="utf-8"
-    )
-    match = re.search(r'OUTPUT = RESEARCH / "([^"]+)"', source)
-    assert match is not None
-    ledger = json.loads((E / match.group(1)).read_text(encoding="utf-8"))
+    ledger = json.loads(_current_asset_ledger_path().read_text(encoding="utf-8"))
     conformance = json.loads(
         (E / "research_conformance_audit_2026-11-23.json").read_text(encoding="utf-8")
     )

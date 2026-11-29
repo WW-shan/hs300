@@ -1,0 +1,179 @@
+{
+  "created_at": "2026-11-29T08:19:44+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "pre_freeze_exploratory_ic_disclosed",
+    "pit_membership_uses_r526_daily_snapshots",
+    "missing_composite_leg_stays_null",
+    "additive_must_beat_both_single_legs",
+    "interaction_must_beat_core_and_additive",
+    "controls_cannot_become_finalists",
+    "event_nonzero_rate_reported_separately_from_non_null_coverage",
+    "fund_missing_not_treated_as_low_crowding",
+    "industry_and_size_neutralization_reported",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "minimum_cross_section": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "Capital confirmation reduces single-event noise; low fund crowding adds an independent attention/crowding condition rather than a replacement leg.",
+  "input_hashes": {
+    "alt_config": "d77596336a8095aee140fc953406cbad67afb61df4782d4b26c57eaa12cd4323",
+    "alt_timeseries": "71ad0c9b0c46dfd068ac2c88d49e138cf99f2bb3146365e93be66fc5a9782567",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r543_result": "700d6cfbd12ce980e466d4c20cf82e842bde669fa23cd8e16f8e53ee912210ad",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "additive_weights": {
+      "fund_crowding": 0.25,
+      "lhb": 0.4,
+      "repurchase": 0.35
+    },
+    "baseline": "stable7 rank-percentile composite from R547",
+    "blindness_status": "not_fully_blind_pre_freeze_ic_observed",
+    "candidate_definitions": {
+      "cf_r563_capital_confirmation_additive": "55434129e8e4009c51242c514ec5290042fb4b07cb86962c8c4e4a8e1db8baf4",
+      "cf_r563_capital_confirmation_interaction": "e2c56050c33aea9e52ae4dac4b59381185dcc7836bee36e1becbb871c88df875",
+      "cf_r563_lhb_institutional_net_buy": "56de93a90e44c3b8b40ed50c6208e0aacc3c0f4b97843b9e3662cfaddb07b79c",
+      "cf_r563_repurchase_event": "05b30599eee9408e61f08f799dfb1166a3ff629512b1fa481b8e584291f72992"
+    },
+    "candidates": [
+      "cf_r563_lhb_institutional_net_buy",
+      "cf_r563_repurchase_event",
+      "cf_r563_capital_confirmation_additive",
+      "cf_r563_capital_confirmation_interaction"
+    ],
+    "confirmation_core_weights": {
+      "lhb": 0.55,
+      "repurchase": 0.45
+    },
+    "continuous_fields": [
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_fund_count_low"
+    ],
+    "controls": [
+      "cf_r563_low_fund_crowding_control",
+      "cf_r563_lhb_event_count_control"
+    ],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "event_fields": [
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_repurchase_event_60d",
+      "ext_alt_hs300_lhb_event_count_20d_low"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "coverage_min": 0.75,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "minimum_cross_section": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "stable7_correlation_max": 0.85,
+      "train_ic_min": 0.005,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "hypothesis": "Capital confirmation reduces single-event noise; low fund crowding adds an independent attention/crowding condition rather than a replacement leg.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": true,
+    "pre_freeze_exploratory_observations": [
+      {
+        "factor": "lhb_inst_net_buy_event",
+        "horizon": 20,
+        "primary_failed_gate": "fdr",
+        "recent_ic": 0.008335,
+        "train_ic": 0.021472,
+        "validation_ic": 0.008421
+      },
+      {
+        "factor": "repurchase_holding",
+        "horizon": 10,
+        "primary_failed_gate": "fdr",
+        "recent_ic": 0.002144,
+        "train_ic": 0.029953,
+        "validation_ic": 0.004194
+      }
+    ],
+    "pre_freeze_exposure_disclosure": "Exploratory ICs were observed before this protocol freeze. The frozen run is confirmatory under a disclosed contaminated protocol, not a virgin holdout.",
+    "protocol_status": "confirmatory_with_disclosed_pre_freeze_exposure",
+    "question": "Do institutional LHB net buying, repurchase events and low fund crowding add stable7 information, and do their additive or interaction constructions dominate their component legs?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do institutional LHB net buying, repurchase events and low fund crowding add stable7 information, and do their additive or interaction constructions dominate their component legs?",
+  "research_id": "R563",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r563_capital_confirmation.py",
+  "runner_sha256": "e5a210289c9ae2459ec7ff5d6ec5e1d532c2eb8cb7fcde2ff3bbeff73f81cb3f",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
