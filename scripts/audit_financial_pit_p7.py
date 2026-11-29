@@ -2,6 +2,7 @@
 """Publish the P7 financial point-in-time audit and bind it to the ledger."""
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -61,6 +62,14 @@ def _render_markdown(payload: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _write_sidecar(path: Path) -> None:
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    atomic_write_text(
+        path.with_name(path.name + ".sha256"),
+        f"{digest}  {path.name}\n",
+    )
+
+
 def _publish(payload: dict[str, Any]) -> tuple[dict[str, Any], Path, Path]:
     token = hash_token(payload["research_id"])
     run_json = RUNS / f"{token}.json"
@@ -71,9 +80,13 @@ def _publish(payload: dict[str, Any]) -> tuple[dict[str, Any], Path, Path]:
             raise FileExistsError(f"PIT run identity mismatch: {run_json}")
         if not run_markdown.exists():
             raise FileNotFoundError(run_markdown)
+        _write_sidecar(run_json)
+        _write_sidecar(run_markdown)
         return existing, run_json, run_markdown
     atomic_write_json(run_json, payload)
     atomic_write_text(run_markdown, _render_markdown(payload))
+    _write_sidecar(run_json)
+    _write_sidecar(run_markdown)
     return payload, run_json, run_markdown
 
 
@@ -126,9 +139,9 @@ def _publish_latest(
         "ledger_record_hash": ledger["record_hash"],
         "verified_factor_ids": payload["verified_factor_ids"],
     }
-    if LATEST.exists() and _load_json(LATEST) == pointer:
-        return
-    atomic_write_json(LATEST, pointer)
+    if not (LATEST.exists() and _load_json(LATEST) == pointer):
+        atomic_write_json(LATEST, pointer)
+    _write_sidecar(LATEST)
 
 
 def main() -> int:

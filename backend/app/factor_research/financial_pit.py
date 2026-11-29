@@ -57,6 +57,7 @@ BUILTIN_FINANCIAL_DIRECTIONS = {
     "cash_to_assets_latest": "high",
     "payables_to_cogs_ttm": "low",
     "net_margin_stability_8q_low": "high",
+    "cash_buffer_improvement_yoy": "high",
 }
 
 

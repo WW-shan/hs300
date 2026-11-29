@@ -1,6 +1,7 @@
 """Append-only research ledger with a deterministic hash chain."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from collections.abc import Mapping
@@ -8,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.factor_research.fingerprints import content_hash, hash_token, utc_now
-from app.factor_research.locking import FileLock, atomic_write_json
+from app.factor_research.locking import FileLock, atomic_write_json, atomic_write_text
 from app.factor_research.models import LedgerHead, LedgerRecord
 
 
@@ -37,6 +38,20 @@ class ResearchLedger:
 
     def _make_id(self, record_hash: str) -> str:
         return f"lr_{hash_token(record_hash)[:24]}"
+
+    def refresh_sidecars(self) -> None:
+        with FileLock(self.lock_path):
+            self._refresh_sidecars_unlocked()
+
+    def _refresh_sidecars_unlocked(self) -> None:
+        for path in (self.path, self.schema_path, self.head_path):
+            if not path.is_file():
+                continue
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            atomic_write_text(
+                path.with_name(path.name + ".sha256"),
+                f"{digest}  {path.name}\n",
+            )
 
     def records(self) -> list[LedgerRecord]:
         self.verify()
@@ -138,6 +153,7 @@ class ResearchLedger:
                     "description": "Append-only factor research ledger",
                 })
             atomic_write_json(self.head_path, self.head().model_dump(mode="json"))
+            self._refresh_sidecars_unlocked()
             return record
 
     def head(self) -> LedgerHead:

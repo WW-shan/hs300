@@ -385,6 +385,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "net_margin_stability_8q_low", "净利率8季稳定性",
         "单季净利润率连续8个季度的总体标准差反向; 高值表示净利率更稳定",
     ),
+    _financial(
+        "cash_buffer_improvement_yoy", "现金缓冲同比改善",
+        "现金及等价物/总资产较四个季度前的改善; 两期均需非空且季度连续",
+    ),
 )
 
 _REGISTRY: dict[str, FactorSpec] = {spec.id: spec for spec in _CATALOG}

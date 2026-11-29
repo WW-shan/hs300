@@ -51,6 +51,7 @@ BUILTIN_FINANCIAL_DEFINITIONS = (
     ("cash_to_assets_latest", "high"),
     ("payables_to_cogs_ttm", "low"),
     ("net_margin_stability_8q_low", "high"),
+    ("cash_buffer_improvement_yoy", "high"),
 )
 
 
@@ -658,6 +659,10 @@ def main() -> int:
     }
     TAXONOMY.parent.mkdir(parents=True, exist_ok=True)
     TAXONOMY.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    digest = hashlib.sha256(TAXONOMY.read_bytes()).hexdigest()
+    TAXONOMY.with_name(TAXONOMY.name + ".sha256").write_text(
+        f"{digest}  {TAXONOMY.name}\n", encoding="ascii"
+    )
     print(json.dumps({
         "taxonomy": str(TAXONOMY.relative_to(ROOT)),
         "records": len(records),

@@ -28,7 +28,7 @@ def test_published_p7_audit_is_verified_and_content_addressed() -> None:
     payload = json.loads((DATA / latest["run_json"]).read_text(encoding="utf-8"))
 
     assert payload["status"] == "verified"
-    assert len(payload["verified_factor_ids"]) == 28
+    assert len(payload["verified_factor_ids"]) == 29
     assert set(payload["verified_factor_ids"]) == set(payload["factors"])
     assert {
         "inventory_turnover_ttm",
@@ -38,6 +38,7 @@ def test_published_p7_audit_is_verified_and_content_addressed() -> None:
         "receivable_growth_minus_revenue_growth",
         "inventory_growth_minus_cogs_growth",
         "net_margin_stability_8q_low",
+        "cash_buffer_improvement_yoy",
     } <= set(payload["verified_factor_ids"])
     assert latest["research_id"] == payload["research_id"]
     assert sha256_json({
@@ -87,3 +88,17 @@ def test_p7_rerun_is_idempotent() -> None:
     )
 
     assert _hash(paths) == before
+
+
+def _assert_sidecar(path: Path) -> None:
+    sidecar = path.with_name(path.name + ".sha256")
+    assert sidecar.is_file()
+    parts = sidecar.read_text(encoding="ascii").strip().split()
+    assert parts == [hashlib.sha256(path.read_bytes()).hexdigest(), path.name]
+
+
+def test_p7_published_artifacts_have_matching_sidecars() -> None:
+    latest = json.loads((PIT / "latest.json").read_text(encoding="utf-8"))
+    _assert_sidecar(PIT / "latest.json")
+    _assert_sidecar(DATA / latest["run_json"])
+    _assert_sidecar(DATA / latest["run_markdown"])

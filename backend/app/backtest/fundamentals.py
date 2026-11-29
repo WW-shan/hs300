@@ -130,6 +130,11 @@ DERIVED_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
         "price_ratio": False,
         "announce_column": "_announce_net_margin_stability_8q_low",
     },
+    "cash_buffer_improvement_yoy": {
+        "column": "cash_buffer_improvement_yoy",
+        "price_ratio": False,
+        "announce_column": "_announce_cash_buffer_improvement_yoy",
+    },
 }
 
 FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
@@ -416,6 +421,10 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("_announce_balance").shift(4).over("symbol"))
         .otherwise(None)
         .alias("_announce_balance_lag4"),
+        pl.when(pl.col("total_assets") > 0)
+        .then(pl.col("cash_and_equivalents") / pl.col("total_assets"))
+        .otherwise(None)
+        .alias("_cash_to_assets"),
         *[
             pl.col("_announce_income").shift(lag).over("symbol").alias(
                 f"_announce_income_lag{lag}"
@@ -423,6 +432,10 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
             for lag in range(1, 8)
         ],
     ]).with_columns([
+        pl.when(lag_four_consecutive)
+        .then(pl.col("_cash_to_assets").shift(4).over("symbol"))
+        .otherwise(None)
+        .alias("_cash_to_assets_lag4"),
         ((pl.col("inventory") + pl.col("_inventory_lag4")) / 2.0).alias("_inventory_avg4"),
         ((pl.col("accounts_receivable") + pl.col("_receivable_lag4")) / 2.0).alias("_receivable_avg4"),
         pl.when(lag_four_consecutive)
@@ -492,6 +505,17 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("accounts_payable") / pl.col("_ttm_income_operating_costs"))
         .otherwise(None)
         .alias("payables_to_cogs_ttm"),
+        pl.when(
+            (pl.col("total_assets") > 0)
+            & (pl.col("cash_and_equivalents").is_not_null())
+            & pl.col("_cash_to_assets_lag4").is_not_null()
+        )
+        .then(
+            pl.col("cash_and_equivalents") / pl.col("total_assets")
+            - pl.col("_cash_to_assets_lag4")
+        )
+        .otherwise(None)
+        .alias("cash_buffer_improvement_yoy"),
     ]).with_columns([
         pl.when(lag_four_consecutive)
         .then(pl.col("inventory_turnover_ttm").shift(4).over("symbol"))
@@ -552,6 +576,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_fcf_proxy_to_revenue_ttm"),
         pl.col("_announce_balance").alias("_announce_cash_to_assets_latest"),
         _rowwise_max_dates("_announce_balance", "_announce_income").alias("_announce_payables_to_cogs_ttm"),
+        _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_cash_buffer_improvement_yoy"),
         pl.col("_announce_metrics").alias("_announce_net_margin_stability_8q_low"),
         pl.col("_announce_income").alias("_announce_core_earnings"),
         _rowwise_max_dates(
@@ -586,6 +611,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         "_ttm_income_revenue", "_ttm_income_operating_costs",
         "_ttm_income_revenue_lag4", "_ttm_income_operating_costs_lag4",
         "_inventory_lag4", "_receivable_lag4", "_inventory_avg4", "_receivable_avg4",
+        "_cash_to_assets", "_cash_to_assets_lag4",
         "_inventory_turnover_lag4", "_receivable_turnover_lag4",
         "_announce_balance_lag4", "_announce_balance_lag8",
         *[f"_announce_income_lag{lag}" for lag in range(1, 8)],
@@ -696,6 +722,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_fcf_proxy_to_revenue_ttm",
         "_announce_cash_to_assets_latest",
         "_announce_payables_to_cogs_ttm",
+        "_announce_cash_buffer_improvement_yoy",
         "_announce_net_margin_stability_8q_low",
         *sorted({spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}),
         "ocf_ni", "accrual", "ocf_debt", "core_earnings_ratio",
@@ -705,6 +732,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "sales_expense_ratio_ttm_low", "management_expense_ratio_ttm_low",
         "ocf_to_revenue_ttm", "fcf_proxy_to_revenue_ttm",
         "cash_to_assets_latest", "payables_to_cogs_ttm",
+        "cash_buffer_improvement_yoy",
         "net_margin_stability_8q_low",
         "_ttm_complete",
     ]
