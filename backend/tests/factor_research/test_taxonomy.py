@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,16 @@ import pytest
 from app.factor_research.taxonomy import validate_field_taxonomy
 
 ROOT = Path(__file__).resolve().parents[3]
+SYNC_SCRIPT = ROOT / "scripts" / "sync_factor_taxonomy.py"
+
+
+def _taxonomy_sync_module():
+    spec = importlib.util.spec_from_file_location("sync_factor_taxonomy_contract", SYNC_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_alt_hs300_taxonomy_covers_every_extension_field() -> None:
@@ -53,3 +65,39 @@ def test_taxonomy_rejects_missing_evidence_and_unknown_enums() -> None:
     assert any("cross_section_type" in item for item in errors)
     assert any("pit_hint" in item for item in errors)
     assert any("evidence_refs" in item for item in errors)
+
+
+def test_extension_data_detection_skips_config_only_sources(tmp_path: Path) -> None:
+    module = _taxonomy_sync_module()
+    config_path = tmp_path / "ext_data" / "ext_empty" / "config.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(
+        json.dumps({"id": "ext_empty", "mode": "timeseries", "fields": []}),
+        encoding="utf-8",
+    )
+
+    assert not module._has_collected_extension_data(
+        {"id": "ext_empty", "mode": "timeseries"}, config_path
+    )
+
+
+def test_extension_data_detection_accepts_snapshot_partition(tmp_path: Path) -> None:
+    module = _taxonomy_sync_module()
+    config_path = tmp_path / "ext_data" / "ext_snapshot" / "config.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text("{}", encoding="utf-8")
+    (config_path.parent / "part.parquet").write_bytes(b"snapshot")
+
+    assert module._has_collected_extension_data({"mode": "snapshot"}, config_path)
+
+
+def test_extension_data_detection_accepts_timeseries_partition(tmp_path: Path) -> None:
+    module = _taxonomy_sync_module()
+    config_path = tmp_path / "ext_data" / "ext_timeseries" / "config.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text("{}", encoding="utf-8")
+    partition = config_path.parent / "timeseries" / "date=2026-11-28"
+    partition.mkdir(parents=True)
+    (partition / "part.parquet").write_bytes(b"timeseries")
+
+    assert module._has_collected_extension_data({"mode": "timeseries"}, config_path)

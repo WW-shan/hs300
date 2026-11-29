@@ -535,6 +535,17 @@ def _promote_pit_records(
     return records
 
 
+def _has_collected_extension_data(config: dict[str, Any], config_path: Path) -> bool:
+    """Return whether an extension has a collected data file, not just config."""
+    mode = config.get("mode")
+    config_dir = config_path.parent
+    if mode == "snapshot":
+        return (config_dir / "part.parquet").is_file()
+    if mode == "timeseries":
+        return any((config_dir / "timeseries").glob("date=*/part.parquet"))
+    return False
+
+
 def main() -> int:
     source_hash = _digest(SOURCE)
     field_lines = _field_lines()
@@ -545,6 +556,8 @@ def main() -> int:
     numeric_fields: dict[str, tuple[str, str]] = {}
     for config_path in configs:
         config = json.loads(config_path.read_text(encoding="utf-8"))
+        if not _has_collected_extension_data(config, config_path):
+            continue
         ext_id = str(config["id"])
         for field in config.get("fields", []):
             if field.get("dtype") not in {"int", "float"}:
