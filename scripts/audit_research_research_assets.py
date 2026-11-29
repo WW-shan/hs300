@@ -12,7 +12,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-11-29_v58.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-11-29_v59.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -241,7 +241,11 @@ def main() -> int:
     conformance_path = RESEARCH / "research_conformance_audit_2026-11-23.json"
     conformance = json.loads(conformance_path.read_text(encoding="utf-8"))
     conformance_by_runner = {row["runner"]: row for row in conformance["runners"]}
-    runner_rows = [runner_row(path) for path in sorted((ROOT / "scripts").glob("research_*.py"))]
+    runner_paths = sorted({
+        *((ROOT / "scripts").glob("research_*.py")),
+        *((ROOT / "scripts").glob("verify_r*.py")),
+    })
+    runner_rows = [runner_row(path) for path in runner_paths]
     for row in runner_rows:
         status_row = conformance_by_runner.get(row["path"])
         if status_row is not None:

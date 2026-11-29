@@ -193,3 +193,32 @@ def test_research_asset_audit_output_is_checksummed_and_current() -> None:
     assert match is not None
     path = E / match.group(1)
     assert _assert_sidecar(path)
+
+
+def test_research_asset_ledger_covers_every_conformance_runner() -> None:
+    import re
+
+    source = (ROOT / "scripts" / "audit_research_research_assets.py").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r'OUTPUT = RESEARCH / "([^"]+)"', source)
+    assert match is not None
+    ledger = json.loads((E / match.group(1)).read_text(encoding="utf-8"))
+    conformance = json.loads(
+        (E / "research_conformance_audit_2026-11-23.json").read_text(encoding="utf-8")
+    )
+    ledger_runners = {
+        row["path"]: row
+        for row in ledger["rows"]
+        if row.get("kind") == "runner"
+    }
+    conformance_runners = {row["runner"]: row for row in conformance["runners"]}
+    assert set(ledger_runners) == set(conformance_runners)
+    for path, conformance_row in conformance_runners.items():
+        ledger_row = ledger_runners[path]
+        assert ledger_row["status"] == conformance_row["status"], path
+        assert ledger_row["formal_evidence"] == conformance_row["formal_run_with_evidence"], path
+        assert ledger_row["research_type"] == (
+            conformance_row.get("research_type")
+            or conformance_row.get("standard_research_type")
+        ), path
