@@ -12,7 +12,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-11-29_v62.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-11-29_v64.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -232,6 +232,16 @@ def factor_row(path: Path) -> dict[str, Any]:
     }
 
 
+def contract_amendment_row(path: Path) -> dict[str, Any]:
+    return {
+        "kind": "research_contract_amendment",
+        "path": rel(path),
+        "sha256": sha(path),
+        "status": "valid",
+        "disposition": "keep",
+    }
+
+
 def main() -> int:
     # Idempotent audit: rebuild in memory, then publish only when the immutable
     # payload is unchanged or the output does not yet exist.  Never rewrite a
@@ -283,6 +293,9 @@ def main() -> int:
     for directory in (DATA / "user_data/custom_factors", DATA / "factor_research/candidates"):
         if directory.exists():
             rows.extend(factor_row(path) for path in sorted(directory.rglob("*.json")))
+    amendment = RESEARCH / "research_contract_declaration_amendment.json"
+    if amendment.exists():
+        rows.append(contract_amendment_row(amendment))
     counts: dict[str, int] = {}
     dispositions: dict[str, int] = {}
     for row in rows:

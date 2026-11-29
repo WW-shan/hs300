@@ -23,6 +23,7 @@ from app.factor_research.research_contract import (  # noqa: E402
 
 RESEARCH = ROOT / "data/factor_research/research"
 GRANDFATHER = RESEARCH / "research_contract_grandfather_2026-11-24.json"
+DECLARATION_AMENDMENT = RESEARCH / "research_contract_declaration_amendment.json"
 OUTPUT = RESEARCH / "research_contract_audit_2026-11-24.json"
 
 
@@ -60,6 +61,49 @@ def top_level_assignments(path: Path) -> dict[str, Any]:
 
 def _relative(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
+
+
+def _load_declaration_amendments(
+    root: Path,
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Load declaration-only exemptions for immutable published runners."""
+    path = root / DECLARATION_AMENDMENT.relative_to(ROOT)
+    if not path.exists():
+        return {}, []
+    relative = _relative(root, path)
+    side = path.with_name(path.name + ".sha256")
+    if not side.is_file():
+        return {}, [f"declaration_amendment_sidecar_invalid:{relative}"]
+    try:
+        if side.read_text(encoding="ascii").split()[0] != digest(path):
+            return {}, [f"declaration_amendment_sidecar_invalid:{relative}"]
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        rows = payload["rows"]
+        if (
+            payload.get("schema_version") != 1
+            or payload.get("count") != len(rows)
+            or not isinstance(rows, list)
+        ):
+            return {}, [f"declaration_amendment_invalid:{relative}"]
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError):
+        return {}, [f"declaration_amendment_invalid:{relative}"]
+
+    amendments: dict[str, dict[str, Any]] = {}
+    errors: list[str] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            errors.append(f"declaration_amendment_invalid:{relative}")
+            continue
+        runner = row.get("path")
+        if not isinstance(runner, str) or runner in amendments:
+            errors.append(f"declaration_amendment_invalid:{relative}")
+            continue
+        required = ("sha256", "research_type", "preregistration", "reason")
+        if not all(isinstance(row.get(key), str) and row[key] for key in required):
+            errors.append(f"declaration_amendment_invalid:{relative}")
+            continue
+        amendments[runner] = row
+    return amendments, errors
 
 
 def _load_prereg(root: Path, relative: str, runner_sha: str) -> tuple[ResearchPreregistration | None, str | None]:
@@ -150,14 +194,22 @@ def audit_repository(root: Path) -> dict[str, Any]:
     grandfather_path = root / "data/factor_research/research/research_contract_grandfather_2026-11-24.json"
     grandfather = json.loads(grandfather_path.read_text(encoding="utf-8"))
     frozen = {row["path"]: row["sha256"] for row in grandfather["rows"]}
+    amendments, amendment_errors = _load_declaration_amendments(root)
     rows: list[dict[str, Any]] = []
-    errors: list[str] = []
+    errors: list[str] = list(amendment_errors)
     for path in runner_paths(root):
         relative = _relative(root, path)
         current = digest(path)
         assigned = top_level_assignments(path)
         declared_type = assigned.get("RESEARCH_TYPE")
         declared_prereg = assigned.get("RESEARCH_PREREGISTRATION")
+        amendment = amendments.get(relative)
+        if amendment is not None:
+            if amendment["sha256"] != current:
+                errors.append(f"declaration_amendment_runner_hash_mismatch:{relative}")
+            else:
+                declared_type = amendment["research_type"]
+                declared_prereg = amendment["preregistration"]
         grandfathered = frozen.get(relative) == current
         if grandfathered:
             rows.append({

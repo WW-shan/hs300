@@ -49,8 +49,30 @@ class ResearchOutputPolicy(FactorResearchModel):
 class ResearchExecutionContext(FactorResearchModel):
     matching: str = Field(min_length=1)
     cost_multiplier: float = Field(gt=0)
+    cost_stress_multiplier: float | None = Field(default=None, gt=0)
+    cost_warning_multiplier: float | None = Field(default=None, gt=0)
     leverage: str = Field(min_length=1)
     max_exposure_pct: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _validate_cost_ladder(self):
+        if (
+            self.cost_stress_multiplier is not None
+            and self.cost_stress_multiplier < self.cost_multiplier
+        ):
+            raise ValueError("cost_stress_multiplier must be >= cost_multiplier")
+        warning = self.cost_warning_multiplier
+        if warning is not None and warning < self.cost_multiplier:
+            raise ValueError("cost_warning_multiplier must be >= cost_multiplier")
+        if (
+            self.cost_stress_multiplier is not None
+            and warning is not None
+            and warning < self.cost_stress_multiplier
+        ):
+            raise ValueError(
+                "cost_warning_multiplier must be >= cost_stress_multiplier"
+            )
+        return self
 
 
 class SyntheticMarketSpec(FactorResearchModel):

@@ -87,6 +87,43 @@ def _result(**updates):
     return payload
 
 
+def test_execution_context_accepts_optional_cost_stress_and_warning() -> None:
+    from app.factor_research.research_contract import ResearchPreregistration
+
+    payload = _prereg(
+        execution={
+            "matching": "open_t+1",
+            "cost_multiplier": 2,
+            "cost_stress_multiplier": 3,
+            "cost_warning_multiplier": 5,
+            "leverage": "none",
+            "max_exposure_pct": 1.0,
+        }
+    )
+    prereg = ResearchPreregistration.model_validate(payload)
+    assert prereg.execution.cost_stress_multiplier == 3
+    assert prereg.execution.cost_warning_multiplier == 5
+
+
+def test_execution_context_rejects_non_increasing_cost_multipliers() -> None:
+    from app.factor_research.research_contract import ResearchPreregistration
+
+    payload = _prereg(
+        execution={
+            "matching": "open_t+1",
+            "cost_multiplier": 2,
+            "cost_stress_multiplier": 1.5,
+            "leverage": "none",
+            "max_exposure_pct": 1.0,
+        }
+    )
+    try:
+        ResearchPreregistration.model_validate(payload)
+    except ValueError:
+        return
+    raise AssertionError("cost stress multiplier must be at least the baseline")
+
+
 def test_research_preregistration_rejects_execution_outputs() -> None:
     from app.factor_research.research_contract import ResearchPreregistration
 
@@ -370,6 +407,178 @@ def test_contract_audit_accepts_exact_grandfather_and_rejects_drift(tmp_path: Pa
     assert module.audit_repository(tmp_path)["errors"] == [
         "grandfathered_runner_changed:scripts/research_contract_fixture.py",
         "contract_declarations_missing:scripts/research_contract_fixture.py",
+    ]
+
+
+def _write_declaration_amendment(
+    tmp_path: Path,
+    *,
+    runner: Path,
+    prereg_path: Path,
+    with_sidecar: bool = True,
+) -> Path:
+    research = tmp_path / "data/factor_research/research"
+    amendment = research / "research_contract_declaration_amendment.json"
+    payload = {
+        "schema_version": 1,
+        "generated_at": "2026-11-29",
+        "count": 1,
+        "rows": [
+            {
+                "path": runner.relative_to(tmp_path).as_posix(),
+                "sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
+                "research_type": "statistical_screen",
+                "preregistration": prereg_path.relative_to(tmp_path).as_posix(),
+                "reason": "Declaration added after immutable publication; research logic unchanged.",
+            }
+        ],
+    }
+    raw = json.dumps(payload, sort_keys=True, indent=2) + "\n"
+    amendment.write_text(raw, encoding="utf-8")
+    side = amendment.with_name(amendment.name + ".sha256")
+    if with_sidecar:
+        side.write_text(
+            hashlib.sha256(raw.encode()).hexdigest() + "  " + amendment.name + "\n",
+            encoding="ascii",
+        )
+    else:
+        side.unlink(missing_ok=True)
+    return amendment
+
+
+def _write_contract_result(
+    research: Path,
+    *,
+    prereg_path: Path,
+    runner: Path,
+) -> None:
+    result_path = research / "r-audit_result.json"
+    markdown_path = research / "r-audit_result.md"
+    result = _result(
+        research_type="statistical_screen",
+        preregistration_sha256=hashlib.sha256(prereg_path.read_bytes()).hexdigest(),
+        runner=runner.relative_to(research.parents[2]).as_posix(),
+        runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+        metrics={"coverage": 1.0},
+        conclusion="inconclusive",
+    )
+    result_raw = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    result_path.write_text(result_raw, encoding="utf-8")
+    result_path.with_name(result_path.name + ".sha256").write_text(
+        hashlib.sha256(result_raw.encode()).hexdigest() + "  " + result_path.name + "\n",
+        encoding="ascii",
+    )
+    markdown_path.write_text("result\n", encoding="utf-8")
+    markdown_path.with_name(markdown_path.name + ".sha256").write_text(
+        hashlib.sha256(b"result\n").hexdigest() + "  " + markdown_path.name + "\n",
+        encoding="ascii",
+    )
+
+
+def _fixture_declaration_amendment(tmp_path: Path):
+    module = _load_audit_module()
+    runner = _fixture_root(tmp_path, "# immutable published runner\n")
+    research = tmp_path / "data/factor_research/research"
+    prereg_path = research / "r-audit_preregistration.json"
+    payload = _prereg(
+        research_type="statistical_screen",
+        data_source="project",
+        synthetic_model=None,
+        input_hashes={"input": "a" * 64},
+        runner=runner.relative_to(tmp_path).as_posix(),
+        runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+    )
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    prereg_path.write_text(raw, encoding="utf-8")
+    prereg_path.with_name(prereg_path.name + ".sha256").write_text(
+        hashlib.sha256(raw.encode()).hexdigest() + "  " + prereg_path.name + "\n",
+        encoding="ascii",
+    )
+    _write_contract_result(research, prereg_path=prereg_path, runner=runner)
+    amendment = _write_declaration_amendment(
+        tmp_path, runner=runner, prereg_path=prereg_path
+    )
+    return module, runner, prereg_path, amendment
+
+
+def test_contract_audit_accepts_sidecar_bound_declaration_amendment(tmp_path: Path) -> None:
+    module, _runner, _prereg_path, _amendment = _fixture_declaration_amendment(tmp_path)
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == []
+    assert payload["runners"][0]["status"] == "contract_valid"
+    assert payload["runners"][0]["preregistration"].endswith("r-audit_preregistration.json")
+
+
+def test_contract_audit_rejects_declaration_amendment_runner_drift(tmp_path: Path) -> None:
+    module, runner, _prereg_path, _amendment = _fixture_declaration_amendment(tmp_path)
+    runner.write_text("# changed after declaration\n", encoding="utf-8")
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == [
+        "declaration_amendment_runner_hash_mismatch:scripts/research_contract_fixture.py",
+        "contract_declarations_missing:scripts/research_contract_fixture.py",
+    ]
+
+
+def test_contract_audit_rejects_declaration_amendment_without_sidecar(tmp_path: Path) -> None:
+    module, runner, prereg_path, _amendment = _fixture_declaration_amendment(tmp_path)
+    _write_declaration_amendment(
+        tmp_path, runner=runner, prereg_path=prereg_path, with_sidecar=False
+    )
+    payload = module.audit_repository(tmp_path)
+    assert "declaration_amendment_sidecar_invalid:data/factor_research/research/research_contract_declaration_amendment.json" in payload["errors"]
+    assert "contract_declarations_missing:scripts/research_contract_fixture.py" in payload["errors"]
+
+
+def test_declaration_amendment_does_not_waive_other_new_runner(tmp_path: Path) -> None:
+    module, _runner, _prereg_path, _amendment = _fixture_declaration_amendment(tmp_path)
+    other = tmp_path / "scripts/research_other_fixture.py"
+    other.write_text("# another undeclared runner\n", encoding="utf-8")
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == [
+        "contract_declarations_missing:scripts/research_other_fixture.py"
+    ]
+
+
+def test_r566_declaration_amendment_matches_frozen_runner() -> None:
+    root = Path(__file__).resolve().parents[2]
+    amendment_path = (
+        root
+        / "data/factor_research/research/research_contract_declaration_amendment.json"
+    )
+    payload = json.loads(amendment_path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["count"] == len(payload["rows"]) == 1
+    row = payload["rows"][0]
+    runner = root / row["path"]
+    prereg = root / row["preregistration"]
+    assert row["path"] == "scripts/research_r566_intraday_overnight_structure.py"
+    assert row["sha256"] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    assert row["sha256"] == "42db761dfa89174e2eff143bf42f75e0cca208bbd9478e6dd5a3c69fe35d2e02"
+    assert row["research_type"] == "statistical_screen"
+    assert json.loads(prereg.read_text(encoding="utf-8"))["runner_sha256"] == row["sha256"]
+    side = amendment_path.with_name(amendment_path.name + ".sha256")
+    assert side.read_text(encoding="ascii").split()[0] == hashlib.sha256(
+        amendment_path.read_bytes()
+    ).hexdigest()
+
+    ledger_path = (
+        root
+        / "data/factor_research/research/research_asset_ledger_2026-11-29_v64.json"
+    )
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    amendment_rows = [
+        item
+        for item in ledger["rows"]
+        if item.get("path") == amendment_path.relative_to(root).as_posix()
+    ]
+    assert amendment_rows == [
+        {
+            "kind": "research_contract_amendment",
+            "path": "data/factor_research/research/research_contract_declaration_amendment.json",
+            "sha256": hashlib.sha256(amendment_path.read_bytes()).hexdigest(),
+            "status": "valid",
+            "disposition": "keep",
+        }
     ]
 
 
