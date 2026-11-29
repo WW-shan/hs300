@@ -49,6 +49,7 @@ BUILTIN_FINANCIAL_DEFINITIONS = (
     ("ocf_to_revenue_ttm", "high"),
     ("fcf_proxy_to_revenue_ttm", "high"),
     ("cash_to_assets_latest", "high"),
+    ("cash_to_liabilities_latest", "high"),
     ("payables_to_cogs_ttm", "low"),
     ("net_margin_stability_8q_low", "high"),
     ("cash_buffer_improvement_yoy", "high"),

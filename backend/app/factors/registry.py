@@ -378,6 +378,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "现金及等价物 / 总资产; 高值代表资产负债表现金缓冲",
     ),
     _financial(
+        "cash_to_liabilities_latest", "现金负债覆盖(最新公告)",
+        "现金及等价物 / 总负债; 高值代表存量现金对全部负债的覆盖更强, 分母<=0时为空",
+    ),
+    _financial(
         "payables_to_cogs_ttm", "应付款/营业成本(TTM)",
         "应付账款 / TTM 营业成本; 低值代表对供应商资金占用较少",
     ),

@@ -120,6 +120,11 @@ DERIVED_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
         "price_ratio": False,
         "announce_column": "_announce_cash_to_assets_latest",
     },
+    "cash_to_liabilities_latest": {
+        "column": "cash_to_liabilities_latest",
+        "price_ratio": False,
+        "announce_column": "_announce_cash_to_liabilities_latest",
+    },
     "payables_to_cogs_ttm": {
         "column": "payables_to_cogs_ttm",
         "price_ratio": False,
@@ -519,6 +524,13 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("cash_and_equivalents") / pl.col("total_assets"))
         .otherwise(None)
         .alias("cash_to_assets_latest"),
+        pl.when(
+            (pl.col("total_liabilities") > 0)
+            & pl.col("cash_and_equivalents").is_not_null()
+        )
+        .then(pl.col("cash_and_equivalents") / pl.col("total_liabilities"))
+        .otherwise(None)
+        .alias("cash_to_liabilities_latest"),
         pl.when(pl.col("_ttm_income_operating_costs") > 0)
         .then(pl.col("accounts_payable") / pl.col("_ttm_income_operating_costs"))
         .otherwise(None)
@@ -613,6 +625,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_ocf_to_revenue_ttm"),
         _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_fcf_proxy_to_revenue_ttm"),
         pl.col("_announce_balance").alias("_announce_cash_to_assets_latest"),
+        pl.col("_announce_balance").alias("_announce_cash_to_liabilities_latest"),
         _rowwise_max_dates("_announce_balance", "_announce_income").alias("_announce_payables_to_cogs_ttm"),
         _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_cash_buffer_improvement_yoy"),
         _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_net_debt_to_equity_improvement_yoy"),
@@ -767,6 +780,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_ocf_to_revenue_ttm",
         "_announce_fcf_proxy_to_revenue_ttm",
         "_announce_cash_to_assets_latest",
+        "_announce_cash_to_liabilities_latest",
         "_announce_payables_to_cogs_ttm",
         "_announce_cash_buffer_improvement_yoy",
         "_announce_net_debt_to_equity_improvement_yoy",
@@ -778,7 +792,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "receivable_growth_minus_revenue_growth", "inventory_growth_minus_cogs_growth",
         "sales_expense_ratio_ttm_low", "management_expense_ratio_ttm_low",
         "ocf_to_revenue_ttm", "fcf_proxy_to_revenue_ttm",
-        "cash_to_assets_latest", "payables_to_cogs_ttm",
+        "cash_to_assets_latest", "cash_to_liabilities_latest", "payables_to_cogs_ttm",
         "cash_buffer_improvement_yoy",
         "net_debt_to_equity_improvement_yoy",
         "net_margin_stability_8q_low",
