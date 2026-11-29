@@ -135,6 +135,11 @@ DERIVED_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
         "price_ratio": False,
         "announce_column": "_announce_cash_buffer_improvement_yoy",
     },
+    "net_debt_to_equity_improvement_yoy": {
+        "column": "net_debt_to_equity_improvement_yoy",
+        "price_ratio": False,
+        "announce_column": "_announce_net_debt_to_equity_improvement_yoy",
+    },
 }
 
 FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
@@ -351,6 +356,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         "management_expenses",
         "accounts_payable",
         "cash_and_equivalents",
+        "total_equity",
         "net_investing_cash_flow",
     )
     missing_inputs = [column for column in optional_inputs if column not in snapshot.columns]
@@ -436,6 +442,18 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("_cash_to_assets").shift(4).over("symbol"))
         .otherwise(None)
         .alias("_cash_to_assets_lag4"),
+        pl.when(lag_four_consecutive)
+        .then(pl.col("total_equity").shift(4).over("symbol"))
+        .otherwise(None)
+        .alias("_total_equity_lag4"),
+        pl.when(lag_four_consecutive)
+        .then(pl.col("total_liabilities").shift(4).over("symbol"))
+        .otherwise(None)
+        .alias("_total_liabilities_lag4"),
+        pl.when(lag_four_consecutive)
+        .then(pl.col("cash_and_equivalents").shift(4).over("symbol"))
+        .otherwise(None)
+        .alias("_cash_and_equivalents_lag4"),
         ((pl.col("inventory") + pl.col("_inventory_lag4")) / 2.0).alias("_inventory_avg4"),
         ((pl.col("accounts_receivable") + pl.col("_receivable_lag4")) / 2.0).alias("_receivable_avg4"),
         pl.when(lag_four_consecutive)
@@ -516,6 +534,26 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         )
         .otherwise(None)
         .alias("cash_buffer_improvement_yoy"),
+        pl.when(
+            (pl.col("total_equity") > 0)
+            & (pl.col("_total_equity_lag4") > 0)
+            & pl.col("total_liabilities").is_not_null()
+            & pl.col("cash_and_equivalents").is_not_null()
+            & pl.col("_total_liabilities_lag4").is_not_null()
+            & pl.col("_cash_and_equivalents_lag4").is_not_null()
+        )
+        .then(
+            (
+                (pl.col("_total_liabilities_lag4") - pl.col("_cash_and_equivalents_lag4"))
+                / pl.col("_total_equity_lag4")
+            )
+            - (
+                (pl.col("total_liabilities") - pl.col("cash_and_equivalents"))
+                / pl.col("total_equity")
+            )
+        )
+        .otherwise(None)
+        .alias("net_debt_to_equity_improvement_yoy"),
     ]).with_columns([
         pl.when(lag_four_consecutive)
         .then(pl.col("inventory_turnover_ttm").shift(4).over("symbol"))
@@ -577,6 +615,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         pl.col("_announce_balance").alias("_announce_cash_to_assets_latest"),
         _rowwise_max_dates("_announce_balance", "_announce_income").alias("_announce_payables_to_cogs_ttm"),
         _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_cash_buffer_improvement_yoy"),
+        _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_net_debt_to_equity_improvement_yoy"),
         pl.col("_announce_metrics").alias("_announce_net_margin_stability_8q_low"),
         pl.col("_announce_income").alias("_announce_core_earnings"),
         _rowwise_max_dates(
@@ -635,7 +674,13 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "balance_sheet",
         "balance",
         ["total_assets", "total_liabilities"],
-        optional_columns=["inventory", "accounts_receivable", "accounts_payable", "cash_and_equivalents"],
+        optional_columns=[
+            "inventory",
+            "accounts_receivable",
+            "accounts_payable",
+            "cash_and_equivalents",
+            "total_equity",
+        ],
     )
     cash = _load_optional_table(
         data_dir,
@@ -668,6 +713,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
             pl.lit(None, dtype=pl.Float64).alias("accounts_receivable"),
             pl.lit(None, dtype=pl.Float64).alias("accounts_payable"),
             pl.lit(None, dtype=pl.Float64).alias("cash_and_equivalents"),
+            pl.lit(None, dtype=pl.Float64).alias("total_equity"),
         ])
     else:
         snapshot = _coalesce_full_join_keys(
@@ -723,6 +769,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_cash_to_assets_latest",
         "_announce_payables_to_cogs_ttm",
         "_announce_cash_buffer_improvement_yoy",
+        "_announce_net_debt_to_equity_improvement_yoy",
         "_announce_net_margin_stability_8q_low",
         *sorted({spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}),
         "ocf_ni", "accrual", "ocf_debt", "core_earnings_ratio",
@@ -733,6 +780,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "ocf_to_revenue_ttm", "fcf_proxy_to_revenue_ttm",
         "cash_to_assets_latest", "payables_to_cogs_ttm",
         "cash_buffer_improvement_yoy",
+        "net_debt_to_equity_improvement_yoy",
         "net_margin_stability_8q_low",
         "_ttm_complete",
     ]

@@ -1,0 +1,152 @@
+{
+  "created_at": "2026-11-30T03:05:30+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "pre_freeze_only_coverage_diagnostics",
+    "pit_membership_uses_r526_daily_snapshots",
+    "financial_availability_uses_project_pit_and_t_plus_one",
+    "four_consecutive_quarters_required",
+    "missing_quarters_stay_null",
+    "industry_and_size_neutralization_reported",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "industry_size_neutral_train_ic_positive": true,
+    "industry_size_neutral_validation_ic_positive": true,
+    "minimum_cross_section": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "selection_requires_60d_and_20d_confirmation": true,
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "Firms that reduce net debt relative to equity may have improving balance-sheet resilience and lower funding risk.",
+  "input_hashes": {
+    "balance_sheet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "cash_flow": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "income": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "kline_daily_enriched": "a09586f70eb77ad839db9cbed3a197e5943fa15bac4f21a0fba70b17aded38ac",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "metrics": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r543_result": "700d6cfbd12ce980e466d4c20cf82e842bde669fa23cd8e16f8e53ee912210ad",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": "stable7 rank-percentile composite from R547",
+    "blindness_status": "coverage_only_no_ic_observed",
+    "candidate_definitions": {
+      "cf_r570_net_debt_to_equity_improvement_yoy": "a5d467efabb6cb90b0db70a6ea8754f734ed115d03068cb467bada32b9bf5ea4"
+    },
+    "candidates": [
+      "cf_r570_net_debt_to_equity_improvement_yoy"
+    ],
+    "controls": [],
+    "cost_policy": "2x baseline; 3x stress; 5x warning only",
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "factor": {
+      "construction": "negative_delta_net_debt_to_equity_yoy",
+      "direction": "high",
+      "id": "cf_r570_net_debt_to_equity_improvement_yoy",
+      "member": "net_debt_to_equity_improvement_yoy",
+      "missing_quarters": "null_no_fill",
+      "window_quarters": 4
+    },
+    "gates": {
+      "coverage_min": 0.75,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "industry_size_neutral_train_ic_positive": true,
+      "industry_size_neutral_validation_ic_positive": true,
+      "minimum_cross_section": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "selection_requires_60d_and_20d_confirmation": true,
+      "stable7_correlation_max": 0.85,
+      "train_ic_min": 0.005,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true
+    },
+    "horizons": [
+      20,
+      60
+    ],
+    "hypothesis": "Firms that reduce net debt relative to equity may have improving balance-sheet resilience and lower funding risk.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": false,
+    "pre_freeze_exploratory_observations": [],
+    "pre_freeze_exposure_disclosure": "Only coverage, valid dates and cross-section size were inspected before the protocol freeze; no candidate IC or return was computed.",
+    "protocol_status": "confirmatory_no_pre_freeze_ic_exposure",
+    "question": "Does a four-quarter increase in net-debt-to-equity add stable7 information in the project PIT HS300 universe?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formula is frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Does a four-quarter increase in net-debt-to-equity add stable7 information in the project PIT HS300 universe?",
+  "research_id": "R570",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r570_net_debt_to_equity_improvement.py",
+  "runner_sha256": "9f718add72313d148e18d056b88fccb9ffba1ef52f2e3ec3af4ca87edca9c2e1",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

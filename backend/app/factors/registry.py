@@ -389,6 +389,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "cash_buffer_improvement_yoy", "现金缓冲同比改善",
         "现金及等价物/总资产较四个季度前的改善; 两期均需非空且季度连续",
     ),
+    _financial(
+        "net_debt_to_equity_improvement_yoy", "净负债权益比同比改善",
+        "(总负债-现金)/净资产较四个季度前下降的幅度; 两期净资产均须为正且季度连续",
+    ),
 )
 
 _REGISTRY: dict[str, FactorSpec] = {spec.id: spec for spec in _CATALOG}
