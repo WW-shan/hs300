@@ -28,7 +28,7 @@ Stability = Literal["stable", "experimental", "deprecated"]
 
 _ALL_ASSETS = frozenset({"stock", "etf"})
 _STOCK_ONLY = frozenset({"stock"})
-RAW_CLOSE_FACTORS = frozenset({"pb_latest", "vwap_bias", "log_float_mv"})
+RAW_CLOSE_FACTORS = frozenset({"pb_latest", "ep_latest", "vwap_bias", "log_float_mv"})
 
 
 @dataclass(frozen=True)
@@ -400,6 +400,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
     _financial(
         "roa_ttm", "总资产回报率(TTM)",
         "TTM净利润/总资产; 需要四个连续季度且总资产>0, 缺失或分母非正时为空",
+    ),
+    _financial(
+        "ep_latest", "盈利收益率(最新公告)",
+        "最新已公告每股收益/原始收盘价; 价格<=0或数据缺失时为空",
     ),
 )
 

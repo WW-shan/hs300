@@ -55,6 +55,7 @@ BUILTIN_FINANCIAL_DEFINITIONS = (
     ("cash_buffer_improvement_yoy", "high"),
     ("net_debt_to_equity_improvement_yoy", "high"),
     ("roa_ttm", "high"),
+    ("ep_latest", "high"),
 )
 
 

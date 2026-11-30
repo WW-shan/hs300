@@ -47,6 +47,12 @@ PIT_FALLBACK_BUFFER_DAYS = 3
 # price_ratio=True 使用面板中的原始收盘价; 没有 raw_close 时兼容回退 close。
 BASE_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
     "pb_latest": {"column": "bps", "price_ratio": True, "announce_column": "_announce_metrics"},
+    "ep_latest": {
+        "column": "eps_basic",
+        "price_ratio": False,
+        "inverse_price_ratio": True,
+        "announce_column": "_announce_metrics",
+    },
     "roe_latest": {"column": "roe", "price_ratio": False, "announce_column": "_announce_metrics"},
     "gross_margin_latest": {"column": "gross_margin", "price_ratio": False, "announce_column": "_announce_metrics"},
     "net_margin_latest": {"column": "net_margin", "price_ratio": False, "announce_column": "_announce_metrics"},
@@ -298,19 +304,29 @@ def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
     if frame is None:
         return None
     base_columns = {spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}
-    required = {"symbol", "announce_date", *base_columns}
+    optional_base_columns = {"eps_basic"}
+    required = {"symbol", "announce_date", *(base_columns - optional_base_columns)}
     if not required.issubset(frame.columns):
         logger.warning("财务指标快照缺少列: %s", sorted(required - set(frame.columns)))
         return None
     has_period_end = "period_end" in frame.columns
     derived_inputs = {"revenue", "net_income"}
+    optional_present = optional_base_columns & set(frame.columns)
     select_columns = sorted(
         required
         | ({"period_end"} if has_period_end else set())
         | (derived_inputs & set(frame.columns))
+        | optional_present
     )
+    metrics = frame.select(select_columns)
+    missing_optional = optional_base_columns - set(metrics.columns)
+    if missing_optional:
+        metrics = metrics.with_columns([
+            pl.lit(None, dtype=pl.Float64).alias(column)
+            for column in sorted(missing_optional)
+        ])
     metrics = (
-        frame.select(select_columns)
+        metrics
         .filter(pl.col("symbol").is_not_null() & pl.col("announce_date").is_not_null())
         .with_columns(
             pl.col("announce_date").cast(pl.Utf8).str.slice(0, 10).alias("announce_date"),
@@ -870,6 +886,12 @@ def attach_fundamental_factors(
                     .then(quote / source)
                     .otherwise(None)
                 )
+            elif spec.get("inverse_price_ratio"):
+                value = (
+                    pl.when(quote > 0)
+                    .then(source / quote)
+                    .otherwise(None)
+                )
             else:
                 value = source
             expressions.append(pl.when(announced).then(value).otherwise(None).alias(name))
@@ -968,6 +990,12 @@ def build_fundamental_matrices(
             with np.errstate(divide="ignore", invalid="ignore"):
                 matrix = (quote / raw).astype(np.float32)
             matrix[~(raw > 0)] = np.nan
+            matrix[np.isinf(matrix)] = np.nan
+        elif spec.get("inverse_price_ratio"):
+            quote = market.fields.get("raw_close", market.close)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                matrix = (raw / quote).astype(np.float32)
+            matrix[~(quote > 0)] = np.nan
             matrix[np.isinf(matrix)] = np.nan
         else:
             matrix = raw

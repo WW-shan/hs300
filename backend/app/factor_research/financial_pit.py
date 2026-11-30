@@ -34,6 +34,7 @@ DIVIDEND_FINANCIAL_FACTOR_IDS = (
 
 BUILTIN_FINANCIAL_DIRECTIONS = {
     "pb_latest": "low",
+    "ep_latest": "high",
     "roe_latest": "high",
     "gross_margin_latest": "high",
     "net_margin_latest": "high",
@@ -145,9 +146,14 @@ def _expected_factor_panel(
         check_sortedness=False,
     )
     announced = pl.col(announce_column).is_not_null() & (pl.col("date") > pl.col(announce_column))
+    quote = pl.col("raw_close" if "raw_close" in panel.columns else "close")
     if spec["price_ratio"]:
         value = pl.when(pl.col(source_column) > 0).then(
-            pl.col("close") / pl.col(source_column)
+            quote / pl.col(source_column)
+        ).otherwise(None)
+    elif spec.get("inverse_price_ratio"):
+        value = pl.when(quote > 0).then(
+            pl.col(source_column) / quote
         ).otherwise(None)
     else:
         value = pl.col(source_column)
