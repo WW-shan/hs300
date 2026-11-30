@@ -154,7 +154,7 @@ P6 自动化现在同时校验：
 
 ## 11. 本次验证
 
-- 后端：`uv run --frozen pytest tests -q` → 6826 passed，16 skipped，1 xfailed。
+- 后端：`uv run --frozen pytest tests -q` → 6839 passed，7 skipped，1 xfailed。
 - 前端：`pnpm build` → 通过（仅 Vite 大 chunk 提示，无构建错误）。
 - 合同审计：0 errors；conformance 与 research asset audit 均通过。
 - `git diff --check`：通过。
