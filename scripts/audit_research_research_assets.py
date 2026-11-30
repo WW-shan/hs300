@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +144,37 @@ def runner_row(path: Path) -> dict[str, Any]:
             "convert_or_quarantine"
         ),
     }
+
+
+def tracked_files(
+    root: Path,
+    directory: Path,
+    pattern: str,
+    *,
+    recursive: bool,
+) -> list[Path]:
+    """List only repository-tracked files under a runtime-data directory."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return []
+    relative = directory.resolve().relative_to(Path(root).resolve()).as_posix()
+    completed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--", relative],
+        check=True,
+        capture_output=True,
+    )
+    candidates = [
+        Path(root) / item.decode("utf-8")
+        for item in completed.stdout.split(b"\0")
+        if item
+    ]
+    selected = []
+    for path in candidates:
+        if not path.is_file() or not fnmatch.fnmatch(path.name, pattern):
+            continue
+        if recursive or path.parent == directory:
+            selected.append(path)
+    return sorted(selected)
 
 
 def strategy_row(path: Path) -> dict[str, Any]:
@@ -288,11 +321,15 @@ def main() -> int:
                 raise RuntimeError(f"unclassified runner status: {status}")
     rows.extend(runner_rows)
     for directory in STRATEGY_DIRS:
-        if directory.exists():
-            rows.extend(strategy_row(path) for path in sorted(directory.glob("*.py")))
+        rows.extend(
+            strategy_row(path)
+            for path in tracked_files(ROOT, directory, "*.py", recursive=False)
+        )
     for directory in (DATA / "user_data/custom_factors", DATA / "factor_research/candidates"):
-        if directory.exists():
-            rows.extend(factor_row(path) for path in sorted(directory.rglob("*.json")))
+        rows.extend(
+            factor_row(path)
+            for path in tracked_files(ROOT, directory, "*.json", recursive=True)
+        )
     amendment = RESEARCH / "research_contract_declaration_amendment.json"
     if amendment.exists():
         rows.append(contract_amendment_row(amendment))
