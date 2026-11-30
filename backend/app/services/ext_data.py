@@ -509,18 +509,26 @@ class ExtConfig:
 # load_all 进程内缓存: kline/screener/watchlist 等热路径每请求调用, 每次都
 # iterdir + 逐 config.json read_text+parse 纯重复; 以配置目录的
 # (目录名, mtime_ns, size) 签名失效 (新增/编辑/删除配置都会改变签名)。
-_load_all_cache: dict[str, tuple[tuple, list[ExtConfig]]] = {}
+_load_all_cache: dict[tuple[str, bool], tuple[tuple, list[ExtConfig]]] = {}
+INTERNAL_CONFIG_MARKER = ".research_internal"
 
 
 def _ext_config_dir_signature(base: Path) -> tuple | None:
-    """配置目录下所有 config.json 的 (目录名, mtime_ns, size) 签名; 出错返回 None (禁用缓存)。"""
+    """配置目录签名; marker 变化也要失效缓存。"""
     try:
         sig = []
         for d in sorted(base.iterdir()):
             cp = d / "config.json"
             if d.is_dir() and cp.exists():
                 st = cp.stat()
-                sig.append((d.name, st.st_mtime_ns, st.st_size))
+                sig.append(
+                    (
+                        d.name,
+                        st.st_mtime_ns,
+                        st.st_size,
+                        (d / INTERNAL_CONFIG_MARKER).exists(),
+                    )
+                )
         return tuple(sig)
     except Exception:  # noqa: BLE001
         return None
@@ -541,11 +549,12 @@ class ExtConfigStore:
             raise ValueError(f"非法 config_id: {config_id!r}")
         return self._base / config_id / "config.json"
 
-    def load_all(self) -> list[ExtConfig]:
+    def load_all(self, *, include_internal: bool = False) -> list[ExtConfig]:
         # 兼容旧版: 如果目录为空且旧配置文件存在则迁移
         sig = _ext_config_dir_signature(self._base)
+        cache_key = (str(self._base), bool(include_internal))
         if sig is not None:
-            cached = _load_all_cache.get(str(self._base))
+            cached = _load_all_cache.get(cache_key)
             if cached is not None and cached[0] == sig:
                 return copy.deepcopy(cached[1])
         if not self._base.exists() or not any(self._base.iterdir()):
@@ -560,6 +569,8 @@ class ExtConfigStore:
         for d in sorted(self._base.iterdir()):
             cp = d / "config.json"
             if d.is_dir() and cp.exists():
+                if not include_internal and (d / INTERNAL_CONFIG_MARKER).exists():
+                    continue
                 try:
                     raw = json.loads(cp.read_text(encoding="utf-8"))
                     configs.append(ExtConfig.from_dict(raw))
@@ -567,7 +578,7 @@ class ExtConfigStore:
                     logger.warning("扩展表配置解析失败 %s: %s", cp, e)
         if sig is not None and configs:
             # 缓存存私有副本, 命中时返回深拷贝, 调用方改配置对象不会污染缓存。
-            _load_all_cache[str(self._base)] = (sig, copy.deepcopy(configs))
+            _load_all_cache[cache_key] = (sig, copy.deepcopy(configs))
         return configs
 
     def get(self, config_id: str) -> ExtConfig | None:

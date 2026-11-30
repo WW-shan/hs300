@@ -26,6 +26,7 @@
 ## 2.1 数据准入、标签窗口与全库试验
 
 - 研究输入清单由 `app.factor_research.research_data_manifest` 生成；`strict_pit` 必须提供 `available_at`，缺少发布时间的历史重建只能标为 `reconstruction_proxy`。
+- 扩展表审计必须同时绑定配置哈希、数据集路径、分区数和最后分区；任一变化都标为 `audit_stale`，缺少数据集状态标为 `audit_unverifiable`。
 - 预测标签必须记录 `label_end`，训练和验证按标签完成日切分；跨边界标签进入 purge 区，recent 只能披露。
 - 正式试验进入 `app.factor_research.trial_registry`。一个 `trial_family` 完成后必须关闭，关闭后不得再加入新候选；审计重算该 family 的 BH-FDR 与 scope hash。
 

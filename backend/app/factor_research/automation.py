@@ -59,6 +59,19 @@ def _audit_status(
         return "audit_unverifiable"
     if audited_config_sha256 != current_config_sha256:
         return "audit_stale"
+    dataset_state = audit.get("dataset_state")
+    if not isinstance(dataset_state, Mapping):
+        return "audit_unverifiable"
+    if any(
+        dataset_state.get(key) is False
+        for key in ("path_current", "partition_count_current", "last_partition_current")
+    ):
+        return "audit_stale"
+    if not any(
+        isinstance(dataset_state.get(key), bool)
+        for key in ("path_current", "partition_count_current", "last_partition_current")
+    ):
+        return "audit_unverifiable"
     finding = findings.get(factor_id)
     if not isinstance(finding, Mapping):
         return "audit_missing"
@@ -366,15 +379,46 @@ def _audit_metadata(
         if isinstance(ext_fingerprint, Mapping)
         else None
     )
+    audited_timeseries_path = (
+        ext_fingerprint.get("timeseries_path")
+        if isinstance(ext_fingerprint, Mapping)
+        else None
+    )
+    audited_partition_count = (
+        ext_fingerprint.get("partition_count")
+        if isinstance(ext_fingerprint, Mapping)
+        else None
+    )
+    audited_last_partition = (
+        ext_fingerprint.get("last_partition")
+        if isinstance(ext_fingerprint, Mapping)
+        else None
+    )
+    dataset_state = audit.get("dataset_state") if audit else None
+    dataset = dataset_state if isinstance(dataset_state, Mapping) else {}
+    config_current = bool(
+        isinstance(audited_config_sha256, str)
+        and current_config_sha256
+        and audited_config_sha256 == current_config_sha256
+    )
+    dataset_checks = [
+        dataset.get(key)
+        for key in ("path_current", "partition_count_current", "last_partition_current")
+        if isinstance(dataset.get(key), bool)
+    ]
     return {
         "audit_id": manifest.get("audit_id") if isinstance(manifest, Mapping) else None,
         "audited_config_sha256": audited_config_sha256,
         "current_config_sha256": current_config_sha256,
-        "config_current": bool(
-            isinstance(audited_config_sha256, str)
-            and current_config_sha256
-            and audited_config_sha256 == current_config_sha256
-        ),
+        "config_current": config_current,
+        "audited_timeseries_path": audited_timeseries_path,
+        "current_timeseries_path": dataset.get("timeseries_path"),
+        "expected_timeseries_path": dataset.get("expected_timeseries_path"),
+        "audited_partition_count": audited_partition_count,
+        "current_partition_count": dataset.get("partition_count"),
+        "audited_last_partition": audited_last_partition,
+        "current_last_partition": dataset.get("last_partition"),
+        "dataset_current": all(dataset_checks) if dataset_checks else None,
     }
 
 

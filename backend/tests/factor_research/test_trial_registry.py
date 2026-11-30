@@ -230,3 +230,19 @@ def test_registry_sidecar_and_append_only_bytes(tmp_path: Path) -> None:
     assert sidecar[0] == hashlib.sha256(after).hexdigest()
     records = [json.loads(line) for line in after.decode().splitlines()]
     assert all(record["previous_record_hash"] for record in records)
+
+
+def test_registry_initializes_and_exposes_epoch_metadata(tmp_path: Path) -> None:
+    registry = _registry(tmp_path)
+    metadata = registry.initialize(
+        epoch=date(2026, 11, 30),
+        scope="stable7 and later trials",
+        historical_policy="pre-epoch evidence remains exploratory",
+    )
+    assert metadata["registry_epoch"] == "2026-11-30"
+    assert registry.metadata_path.is_file()
+    assert registry.metadata_path.with_name("registry.json.sha256").is_file()
+    assert registry.audit()["metadata"]["registry_epoch"] == "2026-11-30"
+
+    with pytest.raises(ValueError, match="epoch mismatch"):
+        registry.initialize(epoch=date(2026, 12, 1))

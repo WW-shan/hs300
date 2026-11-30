@@ -204,8 +204,8 @@ def test_p1_manifest_covers_eight_families_and_all_catalog_members() -> None:
     assert catalog is not None
     registry = load_parameter_registry(root / "data")
 
-    assert catalog.factor_count == 246
-    assert len(catalog.factors) == 246
+    assert catalog.factor_count == 258
+    assert len(catalog.factors) == 258
     assert {
         "idio_vol",
         "cs_spread",
@@ -219,7 +219,7 @@ def test_p1_manifest_covers_eight_families_and_all_catalog_members() -> None:
     assert validate_parameter_registry(registry, {item.factor_id for item in catalog.factors}) == []
 
     rows = classify_factor_parameters(catalog.factors, registry)
-    assert len(rows) == 246
+    assert len(rows) == 258
     r550_fixed = {
         "uf_r550_amount_120",
         "uf_r550_turnover_120",

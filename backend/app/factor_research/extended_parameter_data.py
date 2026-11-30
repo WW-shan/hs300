@@ -377,7 +377,13 @@ _EVENT_PARITY_FIELDS = frozenset({
     "block_premium_20d",
 })
 _EVENT_PARITY_DATASET = "alt_hs300_event_parity_2026_11_30"
-_VERSIONED_FULL_DATASET = "alt_hs300_v2_2026_11_30"
+VERSIONED_FULL_EXT_DATASET = "alt_hs300_v2_2026_11_30"
+
+
+def versioned_ext_factor_dataset_root(data_dir: Path) -> Path | None:
+    """Return the complete parity-corrected extension dataset when present."""
+    root = Path(data_dir) / "ext_data" / VERSIONED_FULL_EXT_DATASET / "timeseries"
+    return root if any(root.glob("date=*/part.parquet")) else None
 
 
 def _scan_timeseries_fields(root: Path, fields: Sequence[str]) -> pl.DataFrame:
@@ -414,15 +420,15 @@ def load_existing_ext_factors(
     corrected_root = (
         data_dir / "ext_data" / _EVENT_PARITY_DATASET / "timeseries"
     )
-    versioned_root = (
-        data_dir / "ext_data" / _VERSIONED_FULL_DATASET / "timeseries"
-    )
+    versioned_root = versioned_ext_factor_dataset_root(data_dir)
     fields = sorted(set(factor_fields.values()))
     event_fields = sorted(set(fields) & _EVENT_PARITY_FIELDS)
     ordinary_fields = sorted(set(fields) - _EVENT_PARITY_FIELDS)
-    versioned_paths = sorted(versioned_root.glob("date=*/part.parquet"))
+    versioned_paths = (
+        sorted(versioned_root.glob("date=*/part.parquet")) if versioned_root else []
+    )
     corrected_paths = sorted(corrected_root.glob("date=*/part.parquet"))
-    if versioned_paths:
+    if versioned_root is not None and versioned_paths:
         frame = _scan_timeseries_fields(versioned_root, fields)
     elif event_fields and corrected_paths:
         corrected = _scan_timeseries_fields(corrected_root, event_fields)

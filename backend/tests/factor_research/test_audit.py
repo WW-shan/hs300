@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from app.factor_research.audit import AuditService
+from app.factor_research.audit import AuditService, load_audit
 from app.factor_research.models import FactorSetVersion, SetMember, SetPreflight
 from app.factor_research.policies import load_policy
 from app.factor_research.scoring_adapter import factor_set_to_scoring
@@ -225,3 +225,118 @@ def test_ext_data_audit_reads_date_partitions_without_materializing_panel(tmp_pa
     assert loaded["manifest"]["input_fingerprints"]["ext_data"]["config_path"] == (
         "ext_data/demo/config.json"
     )
+
+
+def test_ext_data_audit_can_audit_versioned_data_under_canonical_factor_prefix(
+    tmp_path: Path,
+) -> None:
+    config_dir = tmp_path / "ext_data" / "demo"
+    config_dir.mkdir(parents=True)
+    config = {
+        "id": "demo",
+        "label": "demo",
+        "mode": "timeseries",
+        "fields": [{"name": "event", "dtype": "float", "label": "event"}],
+    }
+    (config_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    canonical = config_dir / "timeseries" / "date=2026-11-03" / "part.parquet"
+    canonical.parent.mkdir(parents=True)
+    pl.DataFrame({"symbol": ["a"], "event": [0.0]}).write_parquet(canonical)
+    versioned = tmp_path / "ext_data" / "demo_v2" / "timeseries"
+    for day, value in {"2026-11-04": 1.0, "2026-11-05": 2.0}.items():
+        path = versioned / f"date={day}" / "part.parquet"
+        path.parent.mkdir(parents=True)
+        pl.DataFrame({"symbol": ["a"], "event": [value]}).write_parquet(path)
+    taxonomy = {
+        "ext_alias_event": {
+            **_taxonomy()["factor_x"],
+            "data_class": "flow",
+            "cross_section_type": "event_sparse",
+        }
+    }
+
+    result = AuditService(tmp_path, load_policy(None), taxonomy=taxonomy).audit_ext_data(
+        "demo",
+        ["ext_alias_event"],
+        factor_prefix="alias",
+        timeseries_path="ext_data/demo_v2/timeseries",
+    )
+
+    record = result.factors["ext_alias_event"]
+    assert record.valid_dates == 2
+    assert record.latest_non_null_date == "2026-11-05"
+    loaded = load_audit(tmp_path, result.audit_id)
+    assert loaded is not None
+    ext = loaded["manifest"]["input_fingerprints"]["ext_data"]
+    assert ext["config_path"] == "ext_data/demo/config.json"
+    assert ext["timeseries_path"] == "ext_data/demo_v2/timeseries"
+    assert ext["factor_prefix"] == "alias"
+
+
+def test_load_audit_reports_live_dataset_freshness(tmp_path: Path) -> None:
+    audit_id = "sha256:" + "a" * 64
+    audit_root = tmp_path / "factor_research" / "audits" / ("a" * 64)
+    audit_root.mkdir(parents=True)
+    manifest = {
+        "schema_version": 1,
+        "audit_id": audit_id,
+        "generated_at": "2026-11-30T00:00:00Z",
+        "input_fingerprints": {
+            "ext_data": {
+                "config_path": "ext_data/alt_hs300/config.json",
+                "config_sha256": "sha256:" + "b" * 64,
+                "timeseries_path": (
+                    "ext_data/alt_hs300_v2_2026_11_30/timeseries"
+                ),
+                "partition_count": 1,
+                "last_partition": "date=2026-11-20",
+            }
+        },
+    }
+    (audit_root / "manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    (audit_root / "findings.json").write_text("{}", encoding="utf-8")
+    partition = (
+        tmp_path
+        / "ext_data"
+        / "alt_hs300_v2_2026_11_30"
+        / "timeseries"
+        / "date=2026-11-20"
+        / "part.parquet"
+    )
+    partition.parent.mkdir(parents=True)
+    partition.write_bytes(b"x")
+
+    loaded = load_audit(tmp_path, audit_id)
+
+    assert loaded is not None
+    assert loaded["dataset_state"] == {
+        "timeseries_path": "ext_data/alt_hs300_v2_2026_11_30/timeseries",
+        "expected_timeseries_path": (
+            "ext_data/alt_hs300_v2_2026_11_30/timeseries"
+        ),
+        "partition_count": 1,
+        "last_partition": "date=2026-11-20",
+        "path_current": True,
+        "partition_count_current": True,
+        "last_partition_current": True,
+    }
+
+    extra = (
+        tmp_path
+        / "ext_data"
+        / "alt_hs300_v2_2026_11_30"
+        / "timeseries"
+        / "date=2026-11-21"
+        / "part.parquet"
+    )
+    extra.parent.mkdir(parents=True)
+    extra.write_bytes(b"x")
+    refreshed = load_audit(tmp_path, audit_id)
+
+    assert refreshed is not None
+    assert refreshed["dataset_state"]["partition_count"] == 2
+    assert refreshed["dataset_state"]["last_partition"] == "date=2026-11-21"
+    assert refreshed["dataset_state"]["partition_count_current"] is False
+    assert refreshed["dataset_state"]["last_partition_current"] is False

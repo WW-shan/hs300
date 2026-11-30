@@ -21,7 +21,12 @@ for path in (ROOT / "backend", ROOT / "scripts"):
         sys.path.insert(0, str(path))
 
 from app.factor_research.ledger import ResearchLedger  # noqa: E402
-from app.services.ext_data import ExtConfig, ExtConfigStore, ExtField  # noqa: E402
+from app.services.ext_data import (  # noqa: E402
+    INTERNAL_CONFIG_MARKER,
+    ExtConfig,
+    ExtConfigStore,
+    ExtField,
+)
 from app.services.fs_utils import atomic_write_parquet  # noqa: E402
 
 CORRECTED_ID = "alt_hs300_event_parity_2026_11_30"
@@ -183,6 +188,8 @@ def write_corrected_dataset(
         ),
     )
     ExtConfigStore(data_dir).upsert(cfg)
+    marker = data_dir / "ext_data" / CORRECTED_ID / INTERNAL_CONFIG_MARKER
+    marker.write_text("internal versioned research dataset\n", encoding="utf-8")
     output_directory.mkdir(parents=True, exist_ok=False)
     count = 0
     for part in frame.sort(["date", "symbol"]).partition_by("date", maintain_order=True):

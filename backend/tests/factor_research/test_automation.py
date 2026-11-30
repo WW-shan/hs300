@@ -73,11 +73,25 @@ def _classification(
     )
 
 
-def _audit(*, integrity: str = "pass", config_sha256: str = "sha256:" + "a" * 64):
+def _audit(
+    *,
+    integrity: str = "pass",
+    config_sha256: str = "sha256:" + "a" * 64,
+    timeseries_path: str | None = "ext_data/alt_hs300_v2_2026_11_30/timeseries",
+    partition_count: int | None = 2155,
+    last_partition: str | None = "date=2026-11-20",
+):
+    ext_data = {"config_sha256": config_sha256}
+    if timeseries_path is not None:
+        ext_data["timeseries_path"] = timeseries_path
+    if partition_count is not None:
+        ext_data["partition_count"] = partition_count
+    if last_partition is not None:
+        ext_data["last_partition"] = last_partition
     return {
         "manifest": {
             "input_fingerprints": {
-                "ext_data": {"config_sha256": config_sha256},
+                "ext_data": ext_data,
             }
         },
         "findings": {
@@ -89,6 +103,17 @@ def _audit(*, integrity: str = "pass", config_sha256: str = "sha256:" + "a" * 64
                 "overall": "watch_only",
                 "reasons": [],
             }
+        },
+        "dataset_state": {
+            "timeseries_path": timeseries_path,
+            "expected_timeseries_path": timeseries_path,
+            "partition_count": partition_count,
+            "last_partition": last_partition,
+            "path_current": True if timeseries_path is not None else None,
+            "partition_count_current": (
+                True if partition_count is not None else None
+            ),
+            "last_partition_current": True if last_partition is not None else None,
         },
     }
 
@@ -131,6 +156,41 @@ def test_stale_extension_audit_blocks_both_gates() -> None:
     assert readiness["portfolio_ready"] is False
     assert readiness["audit_status"] == "audit_stale"
     assert "audit_stale" in readiness["reasons"]
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["path_current", "partition_count_current", "last_partition_current"],
+)
+def test_extension_audit_dataset_drift_blocks_both_gates(field: str) -> None:
+    audit = _audit()
+    audit["dataset_state"][field] = False
+
+    readiness = evaluate_factor_readiness(
+        _catalog(_factor("ext_factor", source_type="extension", pit_status="declared")),
+        [_classification("ext_factor")],
+        audit,
+        current_audit_config_sha256="sha256:" + "a" * 64,
+    )["ext_factor"]
+
+    assert readiness["scan_ready"] is False
+    assert readiness["portfolio_ready"] is False
+    assert readiness["audit_status"] == "audit_stale"
+
+
+def test_extension_audit_without_dataset_state_is_unverifiable() -> None:
+    audit = _audit(timeseries_path=None, partition_count=None, last_partition=None)
+    audit.pop("dataset_state")
+    readiness = evaluate_factor_readiness(
+        _catalog(_factor("ext_factor", source_type="extension", pit_status="declared")),
+        [_classification("ext_factor")],
+        audit,
+        current_audit_config_sha256="sha256:" + "a" * 64,
+    )["ext_factor"]
+
+    assert readiness["scan_ready"] is False
+    assert readiness["portfolio_ready"] is False
+    assert readiness["audit_status"] == "audit_unverifiable"
 
 
 def test_custom_source_requires_explicit_future_admission() -> None:

@@ -62,6 +62,7 @@ class TrialRegistry:
         self.root = self.data_dir / "factor_research" / "trials"
         self.path = self.root / "records.jsonl"
         self.head_path = self.root / "head.json"
+        self.metadata_path = self.root / "registry.json"
         self.lock_path = self.root / ".write.lock"
 
     @staticmethod
@@ -108,6 +109,98 @@ class TrialRegistry:
     def _records(self) -> list[dict[str, Any]]:
         with FileLock(self.lock_path):
             return self._read_records_unlocked()
+
+    @staticmethod
+    def _read_metadata_unlocked(path: Path) -> dict[str, Any]:
+        if not path.is_file():
+            raise ValueError("trial registry metadata is missing")
+        sidecar = path.with_name(path.name + ".sha256")
+        if not sidecar.is_file():
+            raise ValueError("trial registry metadata sidecar is missing")
+        raw = path.read_bytes()
+        parts = sidecar.read_text(encoding="ascii").strip().split()
+        if (
+            len(parts) != 2
+            or parts[1] != path.name
+            or parts[0] != hashlib.sha256(raw).hexdigest()
+        ):
+            raise ValueError("trial registry metadata sidecar mismatch")
+        payload = json.loads(raw)
+        if payload.get("schema_version") != 1:
+            raise ValueError("trial registry metadata schema is invalid")
+        epoch = date.fromisoformat(str(payload.get("registry_epoch") or ""))
+        if not payload.get("scope") or not payload.get("historical_policy"):
+            raise ValueError("trial registry metadata policy is incomplete")
+        payload["registry_epoch"] = epoch.isoformat()
+        return payload
+
+    def _ensure_metadata_unlocked(
+        self,
+        *,
+        epoch: date | None = None,
+        scope: str | None = None,
+        historical_policy: str | None = None,
+    ) -> dict[str, Any]:
+        if self.metadata_path.is_file():
+            existing = self._read_metadata_unlocked(self.metadata_path)
+            if epoch is not None and existing["registry_epoch"] != epoch.isoformat():
+                raise ValueError(
+                    f"trial registry epoch mismatch: {existing['registry_epoch']}"
+                )
+            return existing
+        payload = {
+            "schema_version": 1,
+            "registry_epoch": (epoch or date.today()).isoformat(),
+            "scope": scope
+            or "all trials registered from this epoch forward",
+            "historical_policy": historical_policy
+            or (
+                "historical results published before the epoch remain exploratory "
+                "and are excluded from current family FDR scopes"
+            ),
+            "created_at": utc_now(),
+        }
+        atomic_write_json(self.metadata_path, payload)
+        raw = self.metadata_path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        atomic_write_text(
+            self.metadata_path.with_name(self.metadata_path.name + ".sha256"),
+            f"{digest}  {self.metadata_path.name}\n",
+        )
+        from app.factor_research.ledger import ResearchLedger
+
+        ResearchLedger(self.data_dir).append(
+            "trial_registry_initialized",
+            payload={
+                "evidence_refs": [
+                    {
+                        "path": self.metadata_path.relative_to(self.data_dir).as_posix(),
+                        "sha256": digest,
+                    }
+                ],
+                "input_fingerprints": {
+                    "registry_epoch": payload["registry_epoch"],
+                    "scope": payload["scope"],
+                },
+                "verdict": "initialized",
+                "reason": payload["historical_policy"],
+            },
+        )
+        return payload
+
+    def initialize(
+        self,
+        *,
+        epoch: date | None = None,
+        scope: str | None = None,
+        historical_policy: str | None = None,
+    ) -> dict[str, Any]:
+        with FileLock(self.lock_path):
+            return self._ensure_metadata_unlocked(
+                epoch=epoch,
+                scope=scope,
+                historical_policy=historical_policy,
+            )
 
     def _append_unlocked(self, records: list[dict[str, Any]]) -> None:
         existing = self._read_records_unlocked()
@@ -167,6 +260,7 @@ class TrialRegistry:
             "registered_at": utc_now(),
         }
         with FileLock(self.lock_path):
+            self._ensure_metadata_unlocked()
             existing = self._read_records_unlocked()
             if trial_family in self._closed_families(existing):
                 raise ValueError(f"trial family is closed: {trial_family}")
@@ -470,9 +564,19 @@ class TrialRegistry:
 
     def audit(self) -> dict[str, Any]:
         """Verify append-only bytes, family closure, result files, and FDR q values."""
-        if not self.path.exists():
-            return {"pass": True, "errors": [], "families": {}}
         errors: list[str] = []
+        try:
+            metadata = self._read_metadata_unlocked(self.metadata_path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            metadata = None
+            errors.append(f"trial_registry_metadata_invalid:{exc}")
+        if not self.path.exists():
+            return {
+                "pass": not errors,
+                "errors": errors,
+                "metadata": metadata,
+                "families": {},
+            }
         for path in (self.path, self.head_path):
             sidecar = path.with_name(path.name + ".sha256")
             if not sidecar.is_file() or sidecar.read_text(encoding="ascii").split()[0] != hashlib.sha256(path.read_bytes()).hexdigest():
@@ -483,6 +587,7 @@ class TrialRegistry:
             return {
                 "pass": False,
                 "errors": [f"trial_registry_invalid:{exc}"],
+                "metadata": metadata,
                 "families": {},
             }
         if self.head_path.is_file():
@@ -555,7 +660,12 @@ class TrialRegistry:
                 "closed": closure is not None,
                 "fdr_scope_sha256": closure.get("fdr_scope_sha256") if closure else None,
             }
-        return {"pass": not errors, "errors": errors, "families": family_rows}
+        return {
+            "pass": not errors,
+            "errors": errors,
+            "metadata": metadata,
+            "families": family_rows,
+        }
 
     def family_summary(self, trial_family: str) -> dict[str, Any]:
         records = self._records()

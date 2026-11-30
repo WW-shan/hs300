@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the approved research input inventory without mutating source data."""
+"""Build an immutable, explicitly versioned research input inventory."""
 
 from __future__ import annotations
 
@@ -25,9 +25,7 @@ from app.factor_research.research_data_manifest import (  # noqa: E402
 )
 
 BUNDLE = Path("data/factor_research/research/r526_unified_pit_bundle_window")
-OUTPUT = Path(
-    "data/factor_research/research/research_data_manifest_2026-11-30.json"
-)
+VERSIONED_ALT = Path("data/ext_data/alt_hs300_v2_2026_11_30")
 MANIFEST_VERSION = "research-data-manifest-v1"
 
 
@@ -80,8 +78,8 @@ def build_assets(source_root: Path) -> list[ResearchDataAsset]:
     source_root = source_root.resolve()
     membership = source_root / BUNDLE / "daily_snapshots.parquet"
     industry = source_root / BUNDLE / "industry_history.parquet"
-    membership_query_end, _ = _date_range(membership, "query_date")
-    membership_update_end, _ = _date_range(membership, "update_date")
+    _, membership_query_end = _date_range(membership, "query_date")
+    _, membership_update_end = _date_range(membership, "update_date")
     _, industry_end = _date_range(industry, "effective_date")
     build_sha = _sha256(source_root / "scripts" / "build_alt_factor_data.py")
     financial_assets = []
@@ -195,13 +193,57 @@ def build_assets(source_root: Path) -> list[ResearchDataAsset]:
             notes="Frozen derived comparison panel; no new return or promotion claim.",
         ),
     ]
+    versioned_table = source_root / VERSIONED_ALT / "timeseries"
+    if versioned_table.is_dir():
+        assets.extend(
+            [
+                _asset(
+                    dataset="alt_hs300_v2_timeseries",
+                    path=(VERSIONED_ALT / "timeseries").as_posix(),
+                    source="project alt_hs300 full parity rebuild",
+                    provider="tick-stock-panel research",
+                    provider_version=build_sha[:16],
+                    effective_date=None,
+                    query_date=None,
+                    available_at=None,
+                    restated=None,
+                    pit_class="declared",
+                    notes=(
+                        "Primary current extension dataset used by the shared research loader. "
+                        "All 25 registered P3 variants pass parity against the project builder."
+                    ),
+                    path_kind="directory",
+                ),
+                _asset(
+                    dataset="alt_hs300_v2_config",
+                    path=(VERSIONED_ALT / "config.json").as_posix(),
+                    source="project alt_hs300 full parity rebuild",
+                    provider="tick-stock-panel research",
+                    provider_version=build_sha[:16],
+                    effective_date=None,
+                    query_date=None,
+                    available_at=None,
+                    restated=None,
+                    pit_class="declared",
+                    notes=(
+                        "Internal research dataset marker keeps this versioned table out of "
+                        "the public extension-factor namespace."
+                    ),
+                ),
+            ]
+        )
     return assets
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=ROOT)
-    parser.add_argument("--output", type=Path, default=ROOT / OUTPUT)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="immutable, versioned manifest path; the target must not exist",
+    )
     args = parser.parse_args()
     source_root = args.source_root.resolve()
     output = args.output.resolve()

@@ -35,6 +35,18 @@ def test_configure_builder_redirects_data_and_config_id(tmp_path: Path) -> None:
     assert builder.CONFIG_ID == "alt_hs300_v2_2026_11_30"
 
 
+def test_mark_internal_marks_versioned_dataset(tmp_path: Path) -> None:
+    module = _module()
+    marker = module.mark_internal(tmp_path, "alt_hs300_v2_2026_11_30")
+    assert marker == (
+        tmp_path
+        / "ext_data"
+        / "alt_hs300_v2_2026_11_30"
+        / ".research_internal"
+    )
+    assert marker.is_file()
+
+
 def test_configure_builder_rejects_unsafe_config_id(tmp_path: Path) -> None:
     module = _module()
     with pytest.raises(ValueError, match="config_id"):

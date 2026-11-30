@@ -374,6 +374,22 @@ def _fixture_root(tmp_path: Path, runner_text: str) -> Path:
     (research / "research_contract_grandfather_2026-11-24.json").write_text(
         json.dumps(manifest), encoding="utf-8"
     )
+    trials = tmp_path / "data/factor_research/trials"
+    trials.mkdir(parents=True, exist_ok=True)
+    registry = {
+        "schema_version": 1,
+        "registry_epoch": "2026-11-30",
+        "scope": "fixture",
+        "historical_policy": "fixture",
+        "created_at": "2026-11-30T00:00:00Z",
+    }
+    registry_raw = json.dumps(registry, sort_keys=True) + "\n"
+    registry_path = trials / "registry.json"
+    registry_path.write_text(registry_raw, encoding="utf-8")
+    registry_path.with_name("registry.json.sha256").write_text(
+        hashlib.sha256(registry_raw.encode()).hexdigest() + "  registry.json\n",
+        encoding="ascii",
+    )
     return runner
 
 

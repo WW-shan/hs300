@@ -97,3 +97,18 @@ def test_load_all_without_config_dir_returns_empty(tmp_path):
     store = ExtConfigStore(tmp_path)
     assert store.load_all() == []
     assert store.load_all() == []
+
+
+def test_internal_config_marker_hides_dataset_from_public_loading(tmp_path):
+    store = ExtConfigStore(tmp_path)
+    store.upsert(_config("cfg_public", "Public"))
+    store.upsert(_config("cfg_internal", "Internal"))
+    marker = tmp_path / "ext_data" / "cfg_internal" / ".research_internal"
+    marker.write_text("internal research dataset\n", encoding="utf-8")
+
+    public = store.load_all()
+    internal = store.load_all(include_internal=True)
+
+    assert [item.id for item in public] == ["cfg_public"]
+    assert {item.id for item in internal} == {"cfg_public", "cfg_internal"}
+    assert store.get("cfg_internal").label == "Internal"

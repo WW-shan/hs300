@@ -111,11 +111,15 @@ def _scan_ext_daily_stats(
     taxonomy: Mapping[str, Mapping[str, Any]],
     *,
     config_reference: str,
+    timeseries_path: Path | None = None,
+    timeseries_reference: str | None = None,
 ) -> tuple[pl.DataFrame, list[date], dict[str, Any]]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, Mapping) or config.get("mode") != "timeseries":
         raise ValueError(f"extension config is not timeseries: {config_path}")
-    root = config_path.parent / "timeseries"
+    root = Path(timeseries_path) if timeseries_path is not None else (
+        config_path.parent / "timeseries"
+    )
     paths = sorted(root.glob("date=*/part.parquet"))
     if not paths:
         raise FileNotFoundError(f"extension timeseries partitions not found: {root}")
@@ -173,6 +177,10 @@ def _scan_ext_daily_stats(
     fingerprint = {
         "config_path": config_reference,
         "config_sha256": sha256_file(config_path),
+        "timeseries_path": timeseries_reference
+        or config_path.parent.joinpath("timeseries").relative_to(
+            config_path.parents[1]
+        ).as_posix(),
         "partition_count": len(paths),
         "first_partition": paths[0].parent.name,
         "last_partition": paths[-1].parent.name,
@@ -489,6 +497,8 @@ class AuditService:
         ext_id: str,
         factor_ids: list[str] | None = None,
         *,
+        factor_prefix: str | None = None,
+        timeseries_path: str | Path | None = None,
         generated_at: str | None = None,
         set_id: str | None = None,
         set_version: int | None = None,
@@ -503,19 +513,36 @@ class AuditService:
         fields = config.get("fields") if isinstance(config, Mapping) else None
         if not isinstance(fields, list):
             raise ValueError(f"extension config has no fields: {config_path}")
+        prefix = factor_prefix or ext_id
+        if not _EXT_ID_RE.fullmatch(prefix):
+            raise ValueError(f"invalid factor prefix: {prefix}")
         all_factor_to_field = {
-            f"ext_{ext_id}_{field['name']}": str(field["name"])
+            f"ext_{prefix}_{field['name']}": str(field["name"])
             for field in fields
             if isinstance(field, Mapping) and isinstance(field.get("name"), str)
         }
         selected_ids = list(factor_ids) if factor_ids is not None else list(all_factor_to_field)
         factor_to_field = {factor_id: all_factor_to_field[factor_id] for factor_id in selected_ids if factor_id in all_factor_to_field}
+        resolved_timeseries = None
+        timeseries_reference = None
+        if timeseries_path is not None:
+            raw = Path(timeseries_path)
+            if raw.is_absolute() or ".." in raw.parts:
+                raise ValueError("timeseries_path must be a relative path inside data")
+            resolved_timeseries = (self.data_dir / raw).resolve()
+            root = self.data_dir.resolve()
+            if resolved_timeseries != root and root not in resolved_timeseries.parents:
+                raise ValueError("timeseries_path escapes data directory")
+            timeseries_reference = raw.as_posix()
         daily, panel_dates, source_fingerprint = _scan_ext_daily_stats(
             config_path,
             factor_to_field,
             self.taxonomy,
             config_reference=config_path.relative_to(self.data_dir).as_posix(),
+            timeseries_path=resolved_timeseries,
+            timeseries_reference=timeseries_reference,
         )
+        source_fingerprint["factor_prefix"] = prefix
         stats_by_factor = {
             factor_id: daily.filter(pl.col("factor_id") == factor_id)
             if factor_id in factor_to_field
@@ -574,13 +601,72 @@ class AuditService:
         atomic_write_text(root / "report.md", "\n".join(lines) + "\n")
 
 
+def _dataset_state(
+    data_dir: Path, manifest: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """Report live partition facts for the dataset named by an audit manifest."""
+    from app.factor_research.extended_parameter_data import (
+        versioned_ext_factor_dataset_root,
+    )
+
+    data_dir = Path(data_dir)
+    fingerprints = manifest.get("input_fingerprints")
+    ext = (
+        fingerprints.get("ext_data")
+        if isinstance(fingerprints, Mapping)
+        else None
+    )
+    if not isinstance(ext, Mapping):
+        return None
+    raw_path = ext.get("timeseries_path")
+    if not isinstance(raw_path, str) or Path(raw_path).is_absolute():
+        return None
+    root = data_dir / raw_path
+    root_resolved = root.resolve()
+    data_resolved = data_dir.resolve()
+    if root_resolved != data_resolved and not root_resolved.is_relative_to(data_resolved):
+        return None
+    paths = sorted(root.glob("date=*/part.parquet"))
+    expected_raw: str | None = None
+    if ext.get("config_path") == "ext_data/alt_hs300/config.json":
+        versioned = versioned_ext_factor_dataset_root(data_dir)
+        expected = versioned or (
+            data_dir / "ext_data" / "alt_hs300" / "timeseries"
+        )
+        expected_raw = expected.relative_to(data_dir).as_posix()
+    audited_count = ext.get("partition_count")
+    audited_last = ext.get("last_partition")
+    live_last = paths[-1].parent.name if paths else None
+    return {
+        "timeseries_path": raw_path,
+        "expected_timeseries_path": expected_raw,
+        "partition_count": len(paths),
+        "last_partition": live_last,
+        "path_current": (
+            None if expected_raw is None else expected_raw == raw_path
+        ),
+        "partition_count_current": (
+            None
+            if not isinstance(audited_count, int)
+            else len(paths) == audited_count
+        ),
+        "last_partition_current": (
+            None
+            if not isinstance(audited_last, str)
+            else live_last == audited_last
+        ),
+    }
+
+
 def load_audit(data_dir: Path, audit_id: str) -> dict[str, Any] | None:
     root = Path(data_dir) / "factor_research" / "audits" / hash_token(audit_id)
-    manifest = root / "manifest.json"
+    manifest_path = root / "manifest.json"
     findings = root / "findings.json"
-    if not manifest.exists() or not findings.exists():
+    if not manifest_path.exists() or not findings.exists():
         return None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     return {
-        "manifest": json.loads(manifest.read_text(encoding="utf-8")),
+        "manifest": manifest,
         "findings": json.loads(findings.read_text(encoding="utf-8")),
+        "dataset_state": _dataset_state(Path(data_dir), manifest),
     }

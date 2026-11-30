@@ -10,6 +10,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "backend") not in sys.path:
+    sys.path.insert(0, str(ROOT / "backend"))
+
+from app.services.ext_data import INTERNAL_CONFIG_MARKER  # noqa: E402
 
 
 def load_builder() -> Any:
@@ -29,6 +33,13 @@ def configure_builder(module: Any, *, source_root: Path, config_id: str) -> None
     module.CONFIG_ID = config_id
 
 
+def mark_internal(data_dir: Path, config_id: str) -> Path:
+    marker = Path(data_dir) / "ext_data" / config_id / INTERNAL_CONFIG_MARKER
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("internal versioned research dataset\n", encoding="utf-8")
+    return marker
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=ROOT)
@@ -36,7 +47,9 @@ def main() -> int:
     args = parser.parse_args()
     builder = load_builder()
     configure_builder(builder, source_root=args.source_root, config_id=args.config_id)
-    return int(builder.main())
+    status = int(builder.main())
+    mark_internal(builder.DATA, args.config_id)
+    return status
 
 
 if __name__ == "__main__":

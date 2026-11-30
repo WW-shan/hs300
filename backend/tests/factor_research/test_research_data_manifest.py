@@ -129,3 +129,50 @@ def test_publish_is_immutable_and_verification_detects_file_drift(tmp_path: Path
     path.write_bytes(b"members-drift")
     with pytest.raises(ValueError, match="hash mismatch"):
         verify_research_data_manifest(target, tmp_path)
+
+
+def test_build_assets_uses_latest_membership_query_and_update_dates(tmp_path: Path) -> None:
+    import importlib.util
+    import sys
+
+    import polars as pl
+
+    root = Path(__file__).resolve().parents[3]
+    script = root / "scripts" / "build_research_data_manifest.py"
+    spec = importlib.util.spec_from_file_location("build_research_data_manifest_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+
+    bundle = (
+        tmp_path
+        / "data"
+        / "factor_research"
+        / "research"
+        / "r526_unified_pit_bundle_window"
+    )
+    bundle.mkdir(parents=True)
+    pl.DataFrame(
+        {
+            "query_date": [date(2020, 12, 31), date(2026, 11, 5)],
+            "update_date": [date(2020, 12, 28), date(2026, 11, 2)],
+        }
+    ).write_parquet(bundle / "daily_snapshots.parquet")
+    pl.DataFrame(
+        {"effective_date": [date(1990, 1, 1), date(2026, 10, 14)]}
+    ).write_parquet(bundle / "industry_history.parquet")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "build_alt_factor_data.py").write_text("# builder\n", encoding="utf-8")
+    for directory in ("metrics", "income", "balance_sheet", "cash_flow", "shares"):
+        target = tmp_path / "data" / "financials" / directory / "part.parquet"
+        target.parent.mkdir(parents=True)
+        pl.DataFrame({"announce_date": [date(2026, 10, 1)]}).write_parquet(target)
+
+    assets = module.build_assets(tmp_path)
+    membership = next(item for item in assets if item.dataset == "hs300_membership")
+
+    assert membership.query_date == date(2026, 11, 5)
+    assert membership.effective_date == date(2026, 11, 5)
+    assert "update=2026-11-02" in membership.notes
