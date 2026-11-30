@@ -15,9 +15,14 @@ def _module():
     return module
 
 
-def test_r528_pins_framework_membership_and_restores_it() -> None:
+def test_r528_pins_framework_membership_and_restores_it(monkeypatch) -> None:
     module = _module()
     from app.backtest import strategy as strategy_module
+    monkeypatch.setattr(
+        module,
+        "require_formal_evidence",
+        lambda result, *, label: result.evidence,
+    )
 
     membership = module.bundle_membership()
     original = strategy_module._hs300_membership_frame

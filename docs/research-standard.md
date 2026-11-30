@@ -23,9 +23,15 @@
 - 图像与 JSON/Markdown 一样必须有 sidecar、进入 ResearchLedger，并使用不可覆盖发布。
 - 历史结果按 grandfather hash 保持原样；新结果没有标准验证回执时合同审计 fail-closed。
 
+## 2.1 数据准入、标签窗口与全库试验
+
+- 研究输入清单由 `app.factor_research.research_data_manifest` 生成；`strict_pit` 必须提供 `available_at`，缺少发布时间的历史重建只能标为 `reconstruction_proxy`。
+- 预测标签必须记录 `label_end`，训练和验证按标签完成日切分；跨边界标签进入 purge 区，recent 只能披露。
+- 正式试验进入 `app.factor_research.trial_registry`。一个 `trial_family` 完成后必须关闭，关闭后不得再加入新候选；审计重算该 family 的 BH-FDR 与 scope hash。
+
 ## 3. 正式回测的硬门禁
 
-`backend/app/factor_research/evidence_guard.py` 的 `require_formal_evidence()` 必须直接跟在 `run_with_evidence()` 之后调用。缺少 `evidence`、持久化未保存、前视检查失败或执行时点检查失败，研究脚本必须抛错终止，不能生成“看似完整”的结论文件。
+`backend/app/factor_research/evidence_guard.py` 的 `require_formal_evidence()` 必须直接跟在 `run_with_evidence()` 之后调用。除 `evidence`、持久化、前视和执行时点检查外，还必须验证实际 `data/backtest_runs/<run_id>.json` 的 SHA-256。合同生效后的 `project_formal` 结果使用 `formal_evidence.schema_version=2` 并携带 `manifest_path`、`manifest_sha256`。
 
 5x 成本是压力诊断，不是硬否决条件；没有杠杆时，最大敞口不得超过 100%，`active_version` 必须为空。
 

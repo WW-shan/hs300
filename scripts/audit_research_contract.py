@@ -20,6 +20,7 @@ from app.factor_research.research_contract import (  # noqa: E402
     ResearchResultEnvelope,
     validate_result_for_preregistration,
 )
+from app.factor_research.trial_registry import TrialRegistry  # noqa: E402
 
 RESEARCH = ROOT / "data/factor_research/research"
 GRANDFATHER = RESEARCH / "research_contract_grandfather_2026-11-24.json"
@@ -287,6 +288,8 @@ def audit_repository(root: Path) -> dict[str, Any]:
             "preregistration": declared_prereg,
             "contract_required": True,
         })
+    trial_audit = TrialRegistry(root / "data").audit()
+    errors.extend(trial_audit["errors"])
     return {
         "schema_version": 1,
         "generated_at": "2026-11-24",
@@ -297,7 +300,12 @@ def audit_repository(root: Path) -> dict[str, Any]:
             "contract_invalid": sum(row["status"] == "contract_invalid" for row in rows),
             "contract_required": sum(row["status"] == "contract_required" for row in rows),
             "failed_attempt": sum(row["status"] == "failed_attempt" for row in rows),
+            "trial_registry_errors": len(trial_audit["errors"]),
+            "trial_families_closed": sum(
+                row["closed"] for row in trial_audit["families"].values()
+            ),
         },
+        "trial_registry": trial_audit,
         "errors": errors,
         "runners": rows,
     }

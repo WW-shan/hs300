@@ -1,0 +1,179 @@
+{
+  "created_at": "2026-11-30T12:44:45+08:00",
+  "data_source": "project_data_with_reconstructed_pit",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "train_and_validation_use_label_end_after_horizon",
+    "recent_not_used_for_selection",
+    "raw_and_size_neutral_ic_positive",
+    "incremental_ic_over_two_factor_control",
+    "global_family_bh_fdr",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "bootstrap_ci_low_positive": true,
+    "coverage_min": 0.75,
+    "global_fdr_q_max": 0.2,
+    "incremental_train_positive": true,
+    "incremental_validation_nonnegative": true,
+    "nw_p_max": 0.2,
+    "recent_policy": "diagnostic_only_not_used_for_selection",
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "Stable7 has positive train and validation 5-day IC, adds incremental IC over the frozen dividend-yield plus ATR-risk control, and survives global family FDR.",
+  "input_hashes": {
+    "alt_hs300_config": "d77596336a8095aee140fc953406cbad67afb61df4782d4b26c57eaa12cd4323",
+    "analyst_events": "7d031900f0e0e1884cd737351465efc7d1a3e1589d0057b803c5c9d644c6c8bc",
+    "data_manifest": "75b26489cce4ed9bbbcbe4da70bb23568860f389c53057641619c5ac32640e85",
+    "etf_flow": "137398be9dcb4abc718e1d691c3bad92043b4b6b8503632ceddce5ff5a04e4a3",
+    "hong_kong": "96614b0b49861503dbf0b934a04db7fbdaf1c256f2d217c319e894060a0be7a0",
+    "industry_extension": "702605875a44b978baaef9a6815ad64561bf69c0cc25f803a65875df24dc41f2",
+    "insider_events": "6ad405270fb95918abc21653ed77d96101f4e73c904b080c25c0f5f678a6c996",
+    "kline_daily_enriched": "a09586f70eb77ad839db9cbed3a197e5943fa15bac4f21a0fba70b17aded38ac",
+    "kline_index_daily": "bfe2172ab5eb7f29ab04610862001a42126f3cc3056fbfb813a3536ee265e1e9",
+    "lhb_events": "d05cbe14424a0094c0a9361b64830a38164ad9ca9aca226f758bf8d09547cdcb",
+    "preregistration_amendment": "8795c9e954a3e769007b29de8478150c683f8e55a859c659545d1f0301b49677",
+    "qvix": "ddc7c84770d8616c42f4c0349aeeb01db9fc834ba6cd4d2501cb302693b5e9c4",
+    "r526_manifest": "6f8d6bb474cf5a443aff6f3851b302771e6560f1b2acefe4c45ea6de5aaf2b1d",
+    "r530_runner": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591",
+    "r531_runner": "5f40c17440e5438fae23a361c61b69cd8d3a00ca1678fa182f04387022189bff",
+    "r547_preregistration": "739e5e0969227f1488d06b19a8e481b4d18572005e3dd011216105d88d6d5959",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195",
+    "r547_runner": "85964675f1f13eca74cfeea6ad85b4a74ca62dd7680af335016fffbb8a65ee25",
+    "repurchase_and_block_events": "b2bb68d4627a8c87491b25bafadaf6350bbbaba281ac19a8947dbd3b598d9461",
+    "superseded_preregistration": "491ab8b1fa78b3ce41716e3e9dadb94f31396d1d468aa550f7e3a843401d1f75",
+    "treasury": "cf50c02ba2656e2730655e6803198fc4bc53f90fd75998c763a738f827793c35"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amendment": "data/factor_research/research/stable7_minimum_5d_rerun_amendment_2026-11-30.json",
+    "amendment_sha256": "8795c9e954a3e769007b29de8478150c683f8e55a859c659545d1f0301b49677",
+    "bootstrap": {
+      "block_size": 20,
+      "method": "moving_block_bootstrap",
+      "paths": 5000,
+      "seed": 547
+    },
+    "candidates": [
+      "stable7_raw",
+      "stable7_size_neutral",
+      "control_raw",
+      "stable7_incremental_vs_control"
+    ],
+    "control_factors": [
+      "dividend_yield_absolute",
+      "atr_risk"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "signal_close_to_t5_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "fdr_q_max": 0.2,
+    "label": "forward_return_5d from enriched close with global trading calendar",
+    "masking": {
+      "embargo_sessions": 0,
+      "purge": "labels crossing train/validation boundaries are excluded",
+      "recent": "date >= recent_start; disclosure only",
+      "train": "label_end <= train_end",
+      "validation": "date >= validation_start and label_end <= validation_end"
+    },
+    "minimum_coverage": 0.75,
+    "minimum_cross_section": 30,
+    "minimum_train_ic": 0.005,
+    "minimum_valid_dates": 500,
+    "neutralization": {
+      "industry": "sensitivity only because publication time is reconstructed",
+      "primary": "raw and size-neutral"
+    },
+    "nw_max_p": 0.2,
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "stable7_spec": [
+      {
+        "family_id": "amount_level",
+        "parameter": 120,
+        "tier": "P2"
+      },
+      {
+        "family_id": "bollinger_width",
+        "parameter": 10,
+        "tier": "P2"
+      },
+      {
+        "family_id": "dividend_yield_quantile",
+        "parameter": 0.7,
+        "tier": "P4"
+      },
+      {
+        "family_id": "fund_holding_ratio_absolute",
+        "parameter": -0.05,
+        "tier": "P3"
+      },
+      {
+        "family_id": "max_return",
+        "parameter": 60,
+        "tier": "P2"
+      },
+      {
+        "family_id": "turnover_level",
+        "parameter": 120,
+        "tier": "P2"
+      },
+      {
+        "family_id": "vol_of_vol",
+        "parameter": 20,
+        "tier": "P1"
+      }
+    ],
+    "supersedes_preregistration": "data/factor_research/research/stable7_minimum_5d_rerun_preregistration.json",
+    "supersedes_preregistration_sha256": "491ab8b1fa78b3ce41716e3e9dadb94f31396d1d468aa550f7e3a843401d1f75",
+    "trial_family": "stable7_minimum_5d_rerun",
+    "window": {
+      "embargo_sessions": 0,
+      "end": "2026-11-05",
+      "label_horizon": 5,
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "train_start": "2022-05-05",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Does the frozen R547 stable7 signal retain positive five-day rank IC under label-completion purge, size-neutralization, and a two-factor control?",
+  "research_id": "R547-STABLE7-5D-A2",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_stable7_minimum_rerun.py",
+  "runner_sha256": "461669baa643b5b9a8bce168cc679257fceea982832767d9568af12c96c25060",
+  "sample": {
+    "embargo_sessions": 0,
+    "end": "2026-11-05",
+    "label_horizon": 5,
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "train_start": "2022-05-05",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

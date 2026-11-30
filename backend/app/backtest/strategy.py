@@ -1500,7 +1500,10 @@ class StrategyBacktestService:
         result.evidence = recorder.finish(result, effective)
         try:
             # 保存状态是结果的一部分；写入失败时不会宣称记录已经落盘。
-            result.evidence["persistence"] = {"status": "saved"}
+            result.evidence["persistence"] = {
+                "status": "saved",
+                "path": f"backtest_runs/{result.run_id}.json",
+            }
             save_evidence(data_dir, result.evidence)
         except (OSError, ValueError):
             result.evidence["persistence"] = {"status": "error", "error": "版本记录未能保存，请导出本次报告"}

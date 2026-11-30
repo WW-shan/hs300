@@ -226,6 +226,11 @@ def test_p5_watch_requires_p6_portfolio_admission(monkeypatch) -> None:
 def test_run_prepared_accepts_cost_override_without_new_engine(monkeypatch) -> None:
     module = _module()
     captured: dict[str, float] = {}
+    monkeypatch.setattr(
+        module,
+        "require_formal_evidence",
+        lambda result, *, label: result.evidence,
+    )
     result = SimpleNamespace(
         error=None,
         stats={},

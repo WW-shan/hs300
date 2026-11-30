@@ -563,7 +563,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
 
     ledger_path = (
         root
-        / "data/factor_research/research/research_asset_ledger_2026-11-30_v73.json"
+        / "data/factor_research/research/research_asset_ledger_2026-11-30_v75.json"
     )
     ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
     amendment_rows = [

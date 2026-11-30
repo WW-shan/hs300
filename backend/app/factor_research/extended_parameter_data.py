@@ -368,30 +368,73 @@ def load_market_series(data_dir: Path) -> dict[str, pl.DataFrame]:
     }
 
 
+_EVENT_PARITY_FIELDS = frozenset({
+    "lhb_net_buy_ratio_20d",
+    "lhb_inst_net_buy_ratio_20d",
+    "lhb_event_count_20d_low",
+    "repurchase_event_60d",
+    "block_trade_ratio_20d_low",
+    "block_premium_20d",
+})
+_EVENT_PARITY_DATASET = "alt_hs300_event_parity_2026_11_30"
+_VERSIONED_FULL_DATASET = "alt_hs300_v2_2026_11_30"
+
+
+def _scan_timeseries_fields(root: Path, fields: Sequence[str]) -> pl.DataFrame:
+    paths = sorted(root.glob("date=*/part.parquet"))
+    if not paths:
+        raise FileNotFoundError(root)
+    return (
+        pl.scan_parquet(
+            [str(path) for path in paths],
+            include_file_paths="_source_path",
+        )
+        .select(
+            [
+                pl.col("symbol").cast(pl.String),
+                pl.col("_source_path")
+                .str.extract(r"date=(\d{4}-\d{2}-\d{2})", 1)
+                .str.to_date(strict=False)
+                .alias("date"),
+                *[pl.col(field).cast(pl.Float64).alias(field) for field in fields],
+            ]
+        )
+        .collect()
+        .sort(["symbol", "date"])
+    )
+
+
 def load_existing_ext_factors(
     data_dir: Path,
     factor_fields: Mapping[str, str],
 ) -> pl.DataFrame:
-    """Load selected extension factor columns keyed by symbol/date."""
-    root = Path(data_dir) / "ext_data" / "alt_hs300" / "timeseries"
-    paths = sorted(root.glob("date=*/part.parquet"))
-    if not paths:
-        raise FileNotFoundError(root)
-    fields = sorted(set(factor_fields.values()))
-    scan = pl.scan_parquet(
-        [str(path) for path in paths],
-        include_file_paths="_source_path",
-    ).select(
-        [
-            pl.col("symbol").cast(pl.String),
-            pl.col("_source_path")
-            .str.extract(r"date=(\d{4}-\d{2}-\d{2})", 1)
-            .str.to_date(strict=False)
-            .alias("date"),
-            *[pl.col(field).cast(pl.Float64).alias(field) for field in fields],
-        ]
+    """Load selected extension columns, preferring the parity-corrected event table."""
+    data_dir = Path(data_dir)
+    root = data_dir / "ext_data" / "alt_hs300" / "timeseries"
+    corrected_root = (
+        data_dir / "ext_data" / _EVENT_PARITY_DATASET / "timeseries"
     )
-    frame = scan.collect()
+    versioned_root = (
+        data_dir / "ext_data" / _VERSIONED_FULL_DATASET / "timeseries"
+    )
+    fields = sorted(set(factor_fields.values()))
+    event_fields = sorted(set(fields) & _EVENT_PARITY_FIELDS)
+    ordinary_fields = sorted(set(fields) - _EVENT_PARITY_FIELDS)
+    versioned_paths = sorted(versioned_root.glob("date=*/part.parquet"))
+    corrected_paths = sorted(corrected_root.glob("date=*/part.parquet"))
+    if versioned_paths:
+        frame = _scan_timeseries_fields(versioned_root, fields)
+    elif event_fields and corrected_paths:
+        corrected = _scan_timeseries_fields(corrected_root, event_fields)
+        if ordinary_fields:
+            ordinary = _scan_timeseries_fields(root, ordinary_fields)
+            frame = corrected.join(
+                ordinary, on=["symbol", "date"], how="left"
+            )
+        else:
+            frame = corrected
+    else:
+        frame = _scan_timeseries_fields(root, fields)
     return frame.select(
         [
             "symbol",

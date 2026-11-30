@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -37,6 +38,7 @@ _RETURN_METRIC_KEYS = frozenset(
 )
 _ADMITTED_CONCLUSIONS = frozenset({"admitted_for_research", "watch_only"})
 STANDARD_VALIDATION_EFFECTIVE_AT = datetime(2026, 11, 28, tzinfo=UTC)
+FORMAL_EVIDENCE_HASH_EFFECTIVE_AT = datetime(2026, 11, 30, tzinfo=UTC)
 
 
 class ResearchOutputPolicy(FactorResearchModel):
@@ -168,7 +170,7 @@ class ResearchResultEnvelope(FactorResearchModel):
     gate_results: dict[str, Any] = Field(default_factory=dict)
     metrics: dict[str, Any] = Field(default_factory=dict)
     source_result_hashes: list[str] = Field(default_factory=list)
-    formal_evidence: dict[str, str] | None = None
+    formal_evidence: dict[str, Any] | None = None
     known_limits: list[str] = Field(default_factory=list)
     negative_knowledge: list[str] = Field(default_factory=list)
     output_policy: ResearchOutputPolicy
@@ -185,6 +187,28 @@ class ResearchResultEnvelope(FactorResearchModel):
                 raise ValueError("project_formal lookahead must pass")
             if evidence.get("execution_timing") != "passed":
                 raise ValueError("project_formal execution timing must pass")
+            generated = self.generated_at
+            if generated.tzinfo is None:
+                generated = generated.replace(tzinfo=UTC)
+            if generated >= FORMAL_EVIDENCE_HASH_EFFECTIVE_AT:
+                if evidence.get("schema_version") != 2:
+                    raise ValueError(
+                        "new project_formal formal_evidence requires schema_version=2"
+                    )
+                manifest_path = evidence.get("manifest_path")
+                manifest_sha256 = evidence.get("manifest_sha256")
+                if not isinstance(manifest_path, str) or not manifest_path.startswith(
+                    "backtest_runs/"
+                ):
+                    raise ValueError(
+                        "new project_formal formal_evidence requires manifest_path"
+                    )
+                if not isinstance(manifest_sha256, str) or not re.fullmatch(
+                    r"[0-9a-f]{64}", manifest_sha256
+                ):
+                    raise ValueError(
+                        "new project_formal formal_evidence requires manifest_sha256"
+                    )
         if self.research_type in {"attribution", "derived_analysis_only"} and not self.source_result_hashes:
             raise ValueError(
                 "attribution and derived_analysis_only require source_result_hashes"
@@ -382,6 +406,9 @@ def publish_research_artifacts(
                     "result_sha256": stored_result_hash,
                     "markdown_sha256": stored_markdown_hash,
                     "attachments": stored_attachment_hashes,
+                    "formal_evidence_manifest_sha256": (
+                        (result.formal_evidence or {}).get("manifest_sha256")
+                    ),
                 },
                 "metrics": result.metrics,
             },
@@ -451,6 +478,9 @@ def publish_research_artifacts(
                     "result_sha256": result_hash,
                     "markdown_sha256": markdown_hash,
                     "attachments": attachment_hashes,
+                    "formal_evidence_manifest_sha256": (
+                        (result.formal_evidence or {}).get("manifest_sha256")
+                    ),
                 },
                 "metrics": result.metrics,
             },

@@ -126,29 +126,45 @@ def test_conformance_classifier_rejects_handwritten_return_simulation_as_derived
     assert result["status"] == "diagnostic_custom_simulation"
 
 
-def test_formal_evidence_guard_rejects_missing_or_failed_audits() -> None:
+def test_formal_evidence_guard_rejects_missing_or_failed_audits(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
     from app.factor_research.evidence_guard import require_formal_evidence
 
-    class Result:
-        run_id = "run-contract"
-
-    result = Result()
-    result.evidence = {
-        "persistence": {"status": "saved"},
+    run_id = "012345abcd"
+    manifest = {
+        "persistence": {
+            "status": "saved",
+            "path": f"backtest_runs/{run_id}.json",
+        },
         "lookahead": {"status": "passed"},
         "execution_timing": {"status": "passed"},
     }
-    guarded = require_formal_evidence(result, label="contract")
+    path = tmp_path / "backtest_runs" / f"{run_id}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+
+    class Result:
+        pass
+
+    result = Result()
+    result.run_id = run_id
+    result.evidence = manifest
+    guarded = require_formal_evidence(result, label="contract", data_dir=tmp_path)
     assert guarded["formal_status"] == {
-        "run_id": "run-contract",
+        "schema_version": 2,
+        "run_id": run_id,
         "persistence": "saved",
         "lookahead": "passed",
         "execution_timing": "passed",
+        "manifest_path": f"backtest_runs/{run_id}.json",
+        "manifest_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
     }
 
     result.evidence["lookahead"] = {"status": "failed"}
     try:
-        require_formal_evidence(result, label="contract")
+        require_formal_evidence(result, label="contract", data_dir=tmp_path)
     except RuntimeError as exc:
         assert "lookahead" in str(exc)
     else:
@@ -307,24 +323,37 @@ def test_all_retained_legacy_backtest_helpers_use_formal_evidence() -> None:
     assert not unguarded, unguarded
 
 
-def test_formal_run_wrapper_uses_guarded_evidence() -> None:
+def test_formal_run_wrapper_uses_guarded_evidence(tmp_path: Path) -> None:
+    import json
+
     from app.factor_research.evidence_guard import formal_run
 
+    run_id = "012345abcd"
+    manifest = {
+        "persistence": {
+            "status": "saved",
+            "path": f"backtest_runs/{run_id}.json",
+        },
+        "lookahead": {"status": "passed"},
+        "execution_timing": {"status": "passed"},
+    }
+    path = tmp_path / "backtest_runs" / f"{run_id}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+
+    expected_run_id = run_id
+
     class Result:
-        run_id = "wrapper-contract"
-        evidence: ClassVar[dict] = {
-            "persistence": {"status": "saved"},
-            "lookahead": {"status": "passed"},
-            "execution_timing": {"status": "passed"},
-        }
+        run_id = expected_run_id
+        evidence: ClassVar[dict] = manifest
 
     class Service:
         def run_with_evidence(self, config):
             assert config == "config"
             return Result()
 
-    result = formal_run(Service(), "config")
-    assert result.run_id == "wrapper-contract"
+    result = formal_run(Service(), "config", data_dir=tmp_path)
+    assert result.run_id == run_id
 
 
 def test_declared_derived_analysis_contract_is_classified_without_heuristics() -> None:

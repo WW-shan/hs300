@@ -1,0 +1,137 @@
+{
+  "after": {
+    "fields": {
+      "block_premium_20d": {
+        "actual_nonzero_rows": 24507,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 24507,
+        "max_abs_difference": 0.0,
+        "mismatch_rows": 0
+      },
+      "block_trade_ratio_20d_low": {
+        "actual_nonzero_rows": 41964,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 41964,
+        "max_abs_difference": 0.0,
+        "mismatch_rows": 0
+      },
+      "lhb_event_count_20d_low": {
+        "actual_nonzero_rows": 21646,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 21646,
+        "max_abs_difference": 0.0,
+        "mismatch_rows": 0
+      },
+      "lhb_inst_net_buy_ratio_20d": {
+        "actual_nonzero_rows": 20167,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 20167,
+        "max_abs_difference": 0.0,
+        "mismatch_rows": 0
+      },
+      "lhb_net_buy_ratio_20d": {
+        "actual_nonzero_rows": 21639,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 21639,
+        "max_abs_difference": 0.0,
+        "mismatch_rows": 0
+      },
+      "repurchase_event_60d": {
+        "actual_nonzero_rows": 20889,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 20889,
+        "max_abs_difference": 0.0,
+        "mismatch_rows": 0
+      }
+    },
+    "missing_dates": [],
+    "observed_date_count": 2155,
+    "pass": true,
+    "required_date_count": 2155
+  },
+  "before": {
+    "fields": {
+      "block_premium_20d": {
+        "actual_nonzero_rows": 48482,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 24507,
+        "max_abs_difference": 0.950503218183,
+        "mismatch_rows": 24298
+      },
+      "block_trade_ratio_20d_low": {
+        "actual_nonzero_rows": 92058,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 41964,
+        "max_abs_difference": 5.829604189546,
+        "mismatch_rows": 50684
+      },
+      "lhb_event_count_20d_low": {
+        "actual_nonzero_rows": 36858,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 21646,
+        "max_abs_difference": 16.55,
+        "mismatch_rows": 16186
+      },
+      "lhb_inst_net_buy_ratio_20d": {
+        "actual_nonzero_rows": 32652,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 20167,
+        "max_abs_difference": 139.483294357317,
+        "mismatch_rows": 13231
+      },
+      "lhb_net_buy_ratio_20d": {
+        "actual_nonzero_rows": 36831,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 21639,
+        "max_abs_difference": 292.171831294233,
+        "mismatch_rows": 16166
+      },
+      "repurchase_event_60d": {
+        "actual_nonzero_rows": 40888,
+        "checked_rows": 989145,
+        "expected_nonzero_rows": 20889,
+        "max_abs_difference": 2.0,
+        "mismatch_rows": 21224
+      }
+    },
+    "missing_dates": [
+      "2026-10-15",
+      "2026-11-06",
+      "2026-11-09",
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20"
+    ],
+    "observed_date_count": 2143,
+    "pass": false,
+    "required_date_count": 2155
+  },
+  "corrected_dataset": "data/ext_data/alt_hs300_event_parity_2026_11_30/timeseries",
+  "corrected_dataset_sha256": "d1b34d4e18b4ed8ba0a15d958fbc135039d31cc75d5282e2fb95ee81f32273fb",
+  "corrected_partition_count": 2155,
+  "field_disposition": {
+    "block_premium_20d": "retained_and_recomputed",
+    "block_trade_ratio_20d_low": "retained_and_recomputed",
+    "lhb_event_count_20d_low": "retained_and_recomputed",
+    "lhb_inst_net_buy_ratio_20d": "retained_and_recomputed",
+    "lhb_net_buy_ratio_20d": "retained_and_recomputed",
+    "repurchase_event_60d": "retained_and_recomputed"
+  },
+  "generated_at": "2026-11-30",
+  "kind": "alt_event_parity_correction",
+  "known_limits": [
+    "The original historical extension table is not overwritten.",
+    "The corrected dataset is a versioned local input and must be selected explicitly.",
+    "Parity proves agreement with the current project builder and raw caches, not source-vendor authenticity."
+  ],
+  "root_cause": "The existing alt_hs300 timeseries was built before the current calendar/source snapshot. It omits 2026-10-15 and its stale event decay/source values diverge from a rebuild using the current raw LHB, repurchase and block-trade caches. The original dataset is left unchanged for historical reproducibility.",
+  "schema_version": 1,
+  "source_dataset": "data/ext_data/alt_hs300/timeseries",
+  "source_dataset_sha256": "0f0176722e9fccd53f190a25eab9556f263273ddbf3b9f674700b986026288de"
+}
