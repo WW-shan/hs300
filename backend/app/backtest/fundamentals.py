@@ -66,6 +66,11 @@ DERIVED_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
     "ocf_ni": {"column": "ocf_ni", "price_ratio": False, "announce_column": "_announce_ocf_ni"},
     "accrual": {"column": "accrual", "price_ratio": False, "announce_column": "_announce_accrual"},
     "roa_ttm": {"column": "roa_ttm", "price_ratio": False, "announce_column": "_announce_roa_ttm"},
+    "operating_margin_ttm": {
+        "column": "operating_margin_ttm",
+        "price_ratio": False,
+        "announce_column": "_announce_operating_margin_ttm",
+    },
     "ocf_debt": {"column": "ocf_debt", "price_ratio": False, "announce_column": "_announce_ocf_debt"},
     "core_earnings_ratio": {
         "column": "core_earnings_ratio",
@@ -504,6 +509,10 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("_ttm_net_income") / pl.col("total_assets"))
         .otherwise(None)
         .alias("roa_ttm"),
+        pl.when(pl.col("_ttm_income_revenue") > 0)
+        .then(pl.col("_ttm_operating_profit") / pl.col("_ttm_income_revenue"))
+        .otherwise(None)
+        .alias("operating_margin_ttm"),
         pl.when(pl.col("total_liabilities") > 0)
         .then(pl.col("_ttm_ocf") / pl.col("total_liabilities"))
         .otherwise(None)
@@ -644,6 +653,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         _rowwise_max_dates("_announce_metrics", "_announce_cash").alias("_announce_ocf_ni"),
         _rowwise_max_dates("_announce_metrics", "_announce_cash", "_announce_balance").alias("_announce_accrual"),
         _rowwise_max_dates("_announce_metrics", "_announce_balance").alias("_announce_roa_ttm"),
+        pl.col("_announce_income").alias("_announce_operating_margin_ttm"),
         _rowwise_max_dates("_announce_cash", "_announce_balance").alias("_announce_ocf_debt"),
         _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_sales_expense_ratio_ttm_low"),
         _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_management_expense_ratio_ttm_low"),
@@ -793,7 +803,8 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
     keep = [
         "symbol", "period_end", "announce_date",
         "_announce", "_announce_metrics", "_announce_balance", "_announce_cash", "_announce_income",
-        "_announce_debt_ratio", "_announce_ocf_ni", "_announce_accrual", "_announce_roa_ttm", "_announce_ocf_debt",
+        "_announce_debt_ratio", "_announce_ocf_ni", "_announce_accrual", "_announce_roa_ttm",
+        "_announce_operating_margin_ttm", "_announce_ocf_debt",
         "_announce_core_earnings",
         "_announce_inventory_turnover_ttm", "_announce_receivable_turnover_ttm",
         "_announce_inventory_turnover_improvement_yoy",
@@ -811,7 +822,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_net_debt_to_equity_improvement_yoy",
         "_announce_net_margin_stability_8q_low",
         *sorted({spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}),
-        "ocf_ni", "accrual", "roa_ttm", "ocf_debt", "core_earnings_ratio",
+        "ocf_ni", "accrual", "roa_ttm", "operating_margin_ttm", "ocf_debt", "core_earnings_ratio",
         "inventory_turnover_ttm", "receivable_turnover_ttm",
         "inventory_turnover_improvement_yoy", "receivable_turnover_improvement_yoy",
         "receivable_growth_minus_revenue_growth", "inventory_growth_minus_cogs_growth",

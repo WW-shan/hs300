@@ -44,6 +44,7 @@ BUILTIN_FINANCIAL_DIRECTIONS = {
     "ocf_ni": "high",
     "accrual": "low",
     "roa_ttm": "high",
+    "operating_margin_ttm": "high",
     "ocf_debt": "high",
     "core_earnings_ratio": "high",
     "inventory_turnover_ttm": "high",

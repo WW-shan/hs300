@@ -405,6 +405,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "ep_latest", "盈利收益率(最新公告)",
         "最新已公告每股收益/原始收盘价; 价格<=0或数据缺失时为空",
     ),
+    _financial(
+        "operating_margin_ttm", "营业利润率(TTM)",
+        "TTM营业利润/TTM营业收入; 四个连续季度且营收>0, 缺失或分母非正时为空",
+    ),
 )
 
 _REGISTRY: dict[str, FactorSpec] = {spec.id: spec for spec in _CATALOG}

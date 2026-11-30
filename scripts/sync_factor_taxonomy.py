@@ -56,6 +56,7 @@ BUILTIN_FINANCIAL_DEFINITIONS = (
     ("net_debt_to_equity_improvement_yoy", "high"),
     ("roa_ttm", "high"),
     ("ep_latest", "high"),
+    ("operating_margin_ttm", "high"),
 )
 
 
