@@ -31,6 +31,7 @@ def _factor(
     data_class: str = "price",
     pit_status: str = "not_applicable",
     future_data_status: str = "clear",
+    config_id: str | None = None,
 ) -> FactorRecord:
     return FactorRecord(
         factor_id=factor_id,
@@ -42,7 +43,7 @@ def _factor(
         direction="high",
         pit_status=pit_status,
         future_data_status=future_data_status,
-        source=SourceLocator(type=source_type),
+        source=SourceLocator(type=source_type, config_id=config_id),
         data_class=data_class,
         cross_section_type="stock_cross_sectional",
         definition_fingerprint=f"sha256:{factor_id:0>64}"[-71:],
@@ -80,6 +81,7 @@ def _audit(
     timeseries_path: str | None = "ext_data/alt_hs300_v2_2026_11_30/timeseries",
     partition_count: int | None = 2155,
     last_partition: str | None = "date=2026-11-20",
+    factor_id: str = "ext_factor",
 ):
     ext_data = {"config_sha256": config_sha256}
     if timeseries_path is not None:
@@ -95,7 +97,7 @@ def _audit(
             }
         },
         "findings": {
-            "ext_factor": {
+            factor_id: {
                 "integrity": integrity,
                 "signal": "unassessed",
                 "incremental": "unknown",
@@ -176,6 +178,63 @@ def test_extension_audit_dataset_drift_blocks_both_gates(field: str) -> None:
     assert readiness["scan_ready"] is False
     assert readiness["portfolio_ready"] is False
     assert readiness["audit_status"] == "audit_stale"
+
+
+def test_extension_factors_select_their_matching_config_audit() -> None:
+    readiness = evaluate_factor_readiness(
+        _catalog(
+            _factor(
+                "ext_a_factor",
+                source_type="extension",
+                pit_status="declared",
+                config_id="a",
+            ),
+            _factor(
+                "ext_b_factor",
+                source_type="extension",
+                pit_status="declared",
+                config_id="b",
+            ),
+        ),
+        [_classification("ext_a_factor"), _classification("ext_b_factor")],
+        None,
+        current_audit_config_sha256=None,
+        audits={
+            "a": _audit(factor_id="ext_a_factor"),
+            "b": _audit(
+                factor_id="ext_b_factor",
+                config_sha256="sha256:" + "b" * 64,
+            ),
+        },
+        current_audit_config_sha256s={
+            "a": "sha256:" + "a" * 64,
+            "b": "sha256:" + "b" * 64,
+        },
+    )
+
+    assert readiness["ext_a_factor"]["audit_status"] == "current"
+    assert readiness["ext_b_factor"]["audit_status"] == "current"
+
+
+def test_extension_factor_without_matching_config_audit_is_missing() -> None:
+    readiness = evaluate_factor_readiness(
+        _catalog(
+            _factor(
+                "ext_a_factor",
+                source_type="extension",
+                pit_status="declared",
+                config_id="a",
+            )
+        ),
+        [_classification("ext_a_factor")],
+        None,
+        current_audit_config_sha256=None,
+        audits={},
+        current_audit_config_sha256s={},
+    )["ext_a_factor"]
+
+    assert readiness["audit_status"] == "audit_missing"
+    assert "audit_missing" in readiness["reasons"]
 
 
 def test_extension_audit_without_dataset_state_is_unverifiable() -> None:

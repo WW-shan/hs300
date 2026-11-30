@@ -273,6 +273,51 @@ def test_ext_data_audit_can_audit_versioned_data_under_canonical_factor_prefix(
     assert ext["factor_prefix"] == "alias"
 
 
+def test_load_audit_accepts_symlinked_dataset_root(tmp_path: Path) -> None:
+    audit_id = "sha256:" + "c" * 64
+    audit_root = tmp_path / "repo" / "data" / "factor_research" / "audits" / ("c" * 64)
+    audit_root.mkdir(parents=True)
+    manifest = {
+        "schema_version": 1,
+        "audit_id": audit_id,
+        "generated_at": "2026-11-30T00:00:00Z",
+        "input_fingerprints": {
+            "ext_data": {
+                "config_path": "ext_data/alt_hs300/config.json",
+                "timeseries_path": (
+                    "ext_data/alt_hs300_v2_2026_11_30/timeseries"
+                ),
+                "partition_count": 1,
+                "last_partition": "date=2026-11-20",
+            }
+        },
+    }
+    (audit_root / "manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    (audit_root / "findings.json").write_text("{}", encoding="utf-8")
+    external = tmp_path / "external" / "timeseries"
+    partition = external / "date=2026-11-20" / "part.parquet"
+    partition.parent.mkdir(parents=True)
+    partition.write_bytes(b"x")
+    logical = (
+        tmp_path
+        / "repo"
+        / "data"
+        / "ext_data"
+        / "alt_hs300_v2_2026_11_30"
+        / "timeseries"
+    )
+    logical.parent.mkdir(parents=True)
+    logical.symlink_to(external, target_is_directory=True)
+
+    loaded = load_audit(tmp_path / "repo" / "data", audit_id)
+
+    assert loaded is not None
+    assert loaded["dataset_state"]["partition_count"] == 1
+    assert loaded["dataset_state"]["last_partition"] == "date=2026-11-20"
+
+
 def test_load_audit_reports_live_dataset_freshness(tmp_path: Path) -> None:
     audit_id = "sha256:" + "a" * 64
     audit_root = tmp_path / "factor_research" / "audits" / ("a" * 64)

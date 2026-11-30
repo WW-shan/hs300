@@ -1,6 +1,7 @@
 """Small cross-platform file lock and atomic JSON writer."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
@@ -112,3 +113,14 @@ def atomic_write_json(path: Path, payload: Any) -> None:
         payload = payload.model_dump(mode="json")
     text = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     atomic_write_text(path, text)
+
+
+def atomic_write_sidecar(path: Path) -> str:
+    """Write a standard sha256 sidecar for an existing immutable artifact."""
+    target = Path(path)
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    atomic_write_text(
+        target.with_name(target.name + ".sha256"),
+        f"{digest}  {target.name}\n",
+    )
+    return digest

@@ -10,6 +10,7 @@ from typing import Any
 
 from app.factor_research.fingerprints import sha256_file, sha256_json
 from app.factor_research.ledger import ResearchLedger
+from app.factor_research.locking import atomic_write_sidecar
 from app.factor_research.models import CatalogSnapshot, LedgerRecord
 from app.factor_research.parameters import (
     FactorParameterClassification,
@@ -86,6 +87,8 @@ def evaluate_factor_readiness(
     audit: Mapping[str, Any] | None,
     *,
     current_audit_config_sha256: str | None,
+    audits: Mapping[str, Mapping[str, Any]] | None = None,
+    current_audit_config_sha256s: Mapping[str, str | None] | None = None,
     extended_financial_pit_verified: Collection[str] = frozenset(),
 ) -> dict[str, dict[str, Any]]:
     """Evaluate research and portfolio readiness for every catalog factor."""
@@ -110,10 +113,17 @@ def evaluate_factor_readiness(
             scan_reasons.append("source_not_automatable")
 
         if factor.source.type == "extension":
+            selected_audit = audit
+            selected_config_sha256 = current_audit_config_sha256
+            if audits is not None:
+                selected_config_sha256 = (
+                    current_audit_config_sha256s or {}
+                ).get(factor.source.config_id or "")
+                selected_audit = audits.get(factor.source.config_id or "")
             audit_status = _audit_status(
                 factor.factor_id,
-                audit,
-                current_config_sha256=current_audit_config_sha256,
+                selected_audit,
+                current_config_sha256=selected_config_sha256,
             )
             if audit_status != "current":
                 scan_reasons.append(audit_status)
@@ -368,6 +378,8 @@ def _audit_metadata(
     audit: Mapping[str, Any] | None,
     *,
     current_config_sha256: str | None,
+    audits: Mapping[str, Mapping[str, Any]] | None = None,
+    current_audit_config_sha256s: Mapping[str, str | None] | None = None,
 ) -> dict[str, Any]:
     manifest = audit.get("manifest") if audit else None
     fingerprints = manifest.get("input_fingerprints") if isinstance(manifest, Mapping) else None
@@ -406,7 +418,7 @@ def _audit_metadata(
         for key in ("path_current", "partition_count_current", "last_partition_current")
         if isinstance(dataset.get(key), bool)
     ]
-    return {
+    payload = {
         "audit_id": manifest.get("audit_id") if isinstance(manifest, Mapping) else None,
         "audited_config_sha256": audited_config_sha256,
         "current_config_sha256": current_config_sha256,
@@ -420,6 +432,15 @@ def _audit_metadata(
         "current_last_partition": dataset.get("last_partition"),
         "dataset_current": all(dataset_checks) if dataset_checks else None,
     }
+    if audits is not None:
+        payload["audits"] = {
+            config_id: _audit_metadata(
+                selected,
+                current_config_sha256=(current_audit_config_sha256s or {}).get(config_id),
+            )
+            for config_id, selected in sorted(audits.items())
+        }
+    return payload
 
 
 def build_automation_payload(
@@ -436,6 +457,8 @@ def build_automation_payload(
     audit: Mapping[str, Any] | None,
     generated_at: str,
     extended_financial_pit_verified: Collection[str] = frozenset(),
+    audits: Mapping[str, Mapping[str, Any]] | None = None,
+    current_audit_config_sha256s: Mapping[str, str | None] | None = None,
 ) -> dict[str, Any]:
     """Build the complete deterministic P6 automation payload."""
     factor_ids = {factor.factor_id for factor in catalog.factors}
@@ -458,6 +481,8 @@ def build_automation_payload(
         classifications,
         audit,
         current_audit_config_sha256=current_audit_config_sha256,
+        audits=audits,
+        current_audit_config_sha256s=current_audit_config_sha256s,
         extended_financial_pit_verified=extended_financial_pit_verified,
     )
     coverage = build_research_coverage(
@@ -596,6 +621,8 @@ def build_automation_payload(
         "audit": _audit_metadata(
             audit,
             current_config_sha256=current_audit_config_sha256,
+            audits=audits,
+            current_audit_config_sha256s=current_audit_config_sha256s,
         ),
         "ledger_bindings": [dict(item) for item in ledger_bindings],
         "window_families": [
@@ -830,6 +857,17 @@ def bind_research_evidence(
     """Append one research run to ledger, or reuse its exact existing binding."""
     data_dir = Path(data_dir)
     refs, fingerprints = _evidence_fingerprint(data_dir, evidence_paths)
+    for path in evidence_paths:
+        fingerprint = next(
+            item["sha256"]
+            for item in fingerprints
+            if item["path"] == Path(path).relative_to(data_dir).as_posix()
+        )
+        sidecar = Path(path).with_name(Path(path).name + ".sha256")
+        expected = f"{fingerprint}  {Path(path).name}\n"
+        if not sidecar.is_file() or sidecar.read_text(encoding="ascii") != expected:
+            atomic_write_sidecar(Path(path))
+
     existing = _matching_binding(
         data_dir,
         operation=operation,

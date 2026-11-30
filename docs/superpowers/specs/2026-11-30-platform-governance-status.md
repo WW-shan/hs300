@@ -19,7 +19,7 @@
 | --- | --- |
 | Catalog snapshot | `sha256:b06d101aa0796bec99459a0f062bb7a95e947972d9103dc0c95920ccc421d034` |
 | 扩展表审计 | `sha256:2a5f9a78612733dc8b54f4c7e6460c8d707e8badc6a682974191ff93c953e2a7` |
-| P6 自动准入 | `sha256:e4cc1d32974bff5fef80a7510370ff679253c78d11b0588c3458d15ba9862e05` |
+| P6 自动准入 | `sha256:0e3a7512fd60d854c6e249a1a7821bca9e528b4ded54c7f120aabb6166ebc5c4` |
 | 数据清单 v2 | `data/factor_research/research/research_data_manifest_2026-11-30_v2.json`；文件 SHA-256 `864b5a39fe460c30fe542b432bbffdb5419508e44c7b605038689474d90a45eb`；资产聚合 `b24a0f55a39f5ddc951922d8debc2395f6ff00dede226bb93ab7f17295ce021b` |
 | 试验注册表 epoch | `2026-11-30` |
 | 合同审计 | `data/factor_research/research/research_contract_audit_2026-11-24.json`：0 errors，211 grandfathered，50 contract-valid，2 failed attempts，2 closed trial families |
@@ -74,6 +74,7 @@ P6 自动化现在同时校验：
 - 审计记录的 `timeseries_path` 与当前共享研究加载器选择的数据路径；
 - 实时 `partition_count` 与 `last_partition`；
 - 任一不一致 → `audit_stale`；缺少数据集状态 → `audit_unverifiable`。
+- P6 按扩展表 `config_id` 分别选择最新审计；不同扩展表可以并存，不再由最后一份审计覆盖其他 config 的上下文。
 
 因此“配置未变、v2 数据却新增/删除分区”不会再被误判为审计有效。该检查在 `load_audit()` 读取审计时生成实时数据集状态，测试覆盖了分区新增导致 stale 的场景。
 
@@ -114,7 +115,7 @@ P6 自动化现在同时校验：
 
 ## 9. 证据、集合与安全边界
 
-- 211 个 legacy runner 哈希被冻结在 grandfather manifest；50 个 runner 满足当前研究合同，0 个合同无效，2 个失败尝试有独立证据。
+- 211 个 legacy runner 哈希被冻结在 grandfather manifest；其中 P6 是非结果自动化发布器，hash 随治理改动刷新但不产生研究结论。50 个 runner 满足当前研究合同，0 个合同无效，2 个失败尝试有独立证据。
 - 19 个历史 `project_formal` 结果文件早于 manifest-hash 绑定合同，仍保留原字节；它们不能冒充新合同的正式证据。
 - `core_v1` 与 `multi_dimension_v1` 均处于 `watch`，没有 active 版本。
 - 所有自动化报告明确 `active_version=null`、`orders_generated=false`；不使用杠杆，不生成订单、纸面目标或生产启用。
@@ -126,8 +127,8 @@ P6 自动化现在同时校验：
 3. **拍卖扫描 5 个因子未审计**：`ext_auction_scan` 当前没有 `timeseries` 数据，不能把“未审计”误报为“审计通过”；需要先恢复采集器并积累历史。
 4. **历史正式结果未绑定 manifest SHA-256**：19 个旧 `project_formal` 结果不满足新合同；只有新结果才要求 `schema_version=2` 的 `manifest_path` 与 `manifest_sha256`。
 5. **无新 alpha 结论**：stable7 复跑为负知识；当前没有 active set、没有组合收益发布、没有策略启用。
-6. **P6 目前只消费单份最新扩展审计**：若未来同时发布多个扩展表审计，需要把 `_latest_audit` 扩展为按 `config_id` 选择，否则新审计会覆盖旧的 `alt_hs300` 审计上下文。
-7. **latest 指针 sidecar 需随发布刷新**：当前 `catalog/latest.json`、`automation/latest.json` 的 sidecar 已校验一致；发布新指针时必须同步更新 sidecar，否则 hygiene 审计会 fail-closed。
+6. **多扩展表审计已支持**：P6 按 `config_id` 分别加载最新审计；`alt_hs300` 与未来 `ext_auction_scan` 等审计可以并存。
+7. **latest 指针 sidecar 已自动维护**：catalog 发布、P6 latest 发布和 `bind_research_evidence` 均会自动写 sidecar；hygiene 审计仍会 fail-closed 检查。
 
 ### 10.1 扩展表审计缺口明细
 

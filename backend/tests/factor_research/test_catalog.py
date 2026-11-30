@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -34,6 +35,11 @@ def test_catalog_snapshot_roundtrip(tmp_path: Path, monkeypatch) -> None:
     assert path.exists()
     assert load_catalog(tmp_path, snapshot.snapshot_id) == snapshot
     assert load_latest_catalog(tmp_path) == snapshot
+    latest = tmp_path / "factor_research" / "catalog" / "latest.json"
+    sidecar = latest.with_name(latest.name + ".sha256")
+    assert sidecar.read_text(encoding="ascii").split()[0] == hashlib.sha256(
+        latest.read_bytes()
+    ).hexdigest()
 
 
 def test_catalog_fingerprints_are_stable(tmp_path: Path, monkeypatch) -> None:
@@ -56,6 +62,10 @@ def test_latest_pointer_can_be_rebuilt_after_delete(tmp_path: Path, monkeypatch)
     latest.unlink()
     save_catalog(tmp_path, snapshot)
     assert latest.exists()
+    sidecar = latest.with_name(latest.name + ".sha256")
+    assert sidecar.read_text(encoding="ascii").split()[0] == hashlib.sha256(
+        latest.read_bytes()
+    ).hexdigest()
 
 
 def test_catalog_applies_explicit_taxonomy_classification(tmp_path: Path, monkeypatch) -> None:

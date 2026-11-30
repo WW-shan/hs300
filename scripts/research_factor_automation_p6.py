@@ -23,7 +23,6 @@ from app.factor_research.threshold_parameters import load_threshold_registry
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 AUTOMATION_DIR = DATA / "factor_research" / "automation"
-CONFIG_FINGERPRINTS = AUTOMATION_DIR / "config_fingerprints.json"
 LATEST_PATH = AUTOMATION_DIR / "latest.json"
 OPERATION = "factor_research_automation_published"
 RESEARCH_PATHS = {
@@ -109,23 +108,60 @@ def _latest_audit(data_dir: Path) -> dict[str, Any] | None:
     return load_audit(data_dir, audit_id) if audit_id else None
 
 
-def _extension_config_sha256(data_dir: Path) -> str:
-    fingerprints = _load_json(CONFIG_FINGERPRINTS)
-    extensions = fingerprints.get("extensions")
-    if not isinstance(extensions, dict):
-        raise ValueError("extension fingerprint manifest is malformed")
-    expected = extensions.get("alt_hs300")
-    if not isinstance(expected, str):
-        raise ValueError("alt_hs300 extension fingerprint is missing")
-    actual_path = data_dir / "ext_data" / "alt_hs300" / "config.json"
-    if actual_path.exists():
-        actual = sha256_file(actual_path)
-        if actual != expected:
-            raise RuntimeError(
-                "alt_hs300 config fingerprint drift: "
-                f"manifest={expected} actual={actual}"
-            )
-    return expected
+def _audit_config_id(manifest: dict[str, Any]) -> str | None:
+    fingerprints = manifest.get("input_fingerprints")
+    ext = (
+        fingerprints.get("ext_data")
+        if isinstance(fingerprints, dict)
+        else None
+    )
+    config_path = ext.get("config_path") if isinstance(ext, dict) else None
+    if not isinstance(config_path, str):
+        return None
+    parts = Path(config_path).parts
+    if len(parts) != 3 or parts[0] != "ext_data" or parts[2] != "config.json":
+        return None
+    return parts[1]
+
+
+def _latest_audits(data_dir: Path) -> dict[str, dict[str, Any]]:
+    """Load the latest immutable audit independently for every extension config."""
+    manifests = sorted((data_dir / "factor_research" / "audits").glob("*/manifest.json"))
+    ranked: dict[str, tuple[str, str, Path, str]] = {}
+    for path in manifests:
+        try:
+            manifest = _load_json(path)
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        config_id = _audit_config_id(manifest)
+        if config_id is None:
+            continue
+        audit_id = str(manifest.get("audit_id") or path.parent.name)
+        candidate = (
+            str(manifest.get("generated_at") or ""),
+            audit_id,
+            path,
+            config_id,
+        )
+        current = ranked.get(config_id)
+        if current is None or candidate[:2] > current[:2]:
+            ranked[config_id] = candidate
+    selected: dict[str, dict[str, Any]] = {}
+    for config_id, (_, audit_id, _, _) in sorted(ranked.items()):
+        audit = load_audit(data_dir, audit_id)
+        if audit is not None:
+            selected[config_id] = audit
+    return selected
+
+
+def _extension_config_sha256s(
+    data_dir: Path, audits: dict[str, dict[str, Any]]
+) -> dict[str, str | None]:
+    result: dict[str, str | None] = {}
+    for config_id in sorted(audits):
+        config_path = data_dir / "ext_data" / config_id / "config.json"
+        result[config_id] = sha256_file(config_path) if config_path.is_file() else None
+    return result
 
 
 def _previous_payload(data_dir: Path) -> dict[str, Any] | None:
@@ -283,9 +319,13 @@ def _publish_latest(
         "ledger_record_id": ledger["record_id"],
         "ledger_record_hash": ledger["record_hash"],
     }
+    from app.factor_research.locking import atomic_write_sidecar
+
     if LATEST_PATH.exists() and _load_json(LATEST_PATH) == pointer:
+        atomic_write_sidecar(LATEST_PATH)
         return
     atomic_write_json(LATEST_PATH, pointer)
+    atomic_write_sidecar(LATEST_PATH)
 
 
 def main() -> int:
@@ -299,8 +339,10 @@ def main() -> int:
     threshold_registry = load_threshold_registry(DATA)
     payloads, declarations = _load_research_payloads()
     ledger_bindings = audit_research_bindings(DATA, declarations)
-    current_config_sha256 = _extension_config_sha256(DATA)
-    audit = _latest_audit(DATA)
+    audits = _latest_audits(DATA)
+    current_audit_config_sha256s = _extension_config_sha256s(DATA, audits)
+    current_config_sha256 = current_audit_config_sha256s.get("alt_hs300")
+    audit = audits.get("alt_hs300") or _latest_audit(DATA)
     extended_pit_path = (
         DATA / "factor_research" / "research"
         / "r436_extended_financial_pit_2026-11-22.json"
@@ -323,6 +365,8 @@ def main() -> int:
         audit=audit,
         generated_at=utc_now(),
         extended_financial_pit_verified=extended_pit_verified,
+        audits=audits,
+        current_audit_config_sha256s=current_audit_config_sha256s,
     )
     published, run_json, run_markdown = _publish_run(payload)
     ledger = _bind_p6(published, run_json, run_markdown, payloads)

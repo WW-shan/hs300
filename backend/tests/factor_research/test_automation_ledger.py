@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -46,6 +47,11 @@ def test_bind_research_evidence_is_idempotent(tmp_path: Path) -> None:
     assert created is True
     assert created_again is False
     assert len(ResearchLedger(tmp_path).records()) == 1
+    for path in (output, markdown):
+        sidecar = path.with_name(path.name + ".sha256")
+        assert sidecar.read_text(encoding="ascii").split()[0] == hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
 
 
 def test_changed_evidence_hash_fails_closed(tmp_path: Path) -> None:

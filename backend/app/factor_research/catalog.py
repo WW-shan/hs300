@@ -14,7 +14,7 @@ from app.factor_research.fingerprints import (
     sha256_json,
     utc_now,
 )
-from app.factor_research.locking import atomic_write_json
+from app.factor_research.locking import atomic_write_json, atomic_write_sidecar
 from app.factor_research.models import (
     CatalogSnapshot,
     DanglingReferenceRecord,
@@ -381,6 +381,7 @@ def save_catalog(data_dir: Path, snapshot: CatalogSnapshot) -> Path:
     else:
         atomic_write_json(path, snapshot)
         stored = snapshot
+    atomic_write_sidecar(path)
     latest_path = Path(data_dir) / "factor_research" / "catalog" / "latest.json"
     atomic_write_json(latest_path, {
         "schema_version": 1,
@@ -392,6 +393,7 @@ def save_catalog(data_dir: Path, snapshot: CatalogSnapshot) -> Path:
         "factor_count": stored.factor_count,
         "ledger_record_id": None,
     })
+    atomic_write_sidecar(latest_path)
     return path
 
 

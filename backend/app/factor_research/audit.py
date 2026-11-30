@@ -529,10 +529,9 @@ class AuditService:
             raw = Path(timeseries_path)
             if raw.is_absolute() or ".." in raw.parts:
                 raise ValueError("timeseries_path must be a relative path inside data")
-            resolved_timeseries = (self.data_dir / raw).resolve()
-            root = self.data_dir.resolve()
-            if resolved_timeseries != root and root not in resolved_timeseries.parents:
-                raise ValueError("timeseries_path escapes data directory")
+            # Keep the logical path so research data directories may be symlinked
+            # to a shared data volume; reject only absolute and parent escapes.
+            resolved_timeseries = self.data_dir / raw
             timeseries_reference = raw.as_posix()
         daily, panel_dates, source_fingerprint = _scan_ext_daily_stats(
             config_path,
@@ -619,13 +618,14 @@ def _dataset_state(
     if not isinstance(ext, Mapping):
         return None
     raw_path = ext.get("timeseries_path")
-    if not isinstance(raw_path, str) or Path(raw_path).is_absolute():
+    if (
+        not isinstance(raw_path, str)
+        or Path(raw_path).is_absolute()
+        or ".." in Path(raw_path).parts
+    ):
         return None
+    # Keep the logical path so a research data directory may be symlinked.
     root = data_dir / raw_path
-    root_resolved = root.resolve()
-    data_resolved = data_dir.resolve()
-    if root_resolved != data_resolved and not root_resolved.is_relative_to(data_resolved):
-        return None
     paths = sorted(root.glob("date=*/part.parquet"))
     expected_raw: str | None = None
     if ext.get("config_path") == "ext_data/alt_hs300/config.json":

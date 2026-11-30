@@ -67,6 +67,56 @@ def test_latest_audit_uses_generated_at_not_directory_order(tmp_path: Path) -> N
     assert selected["manifest"]["audit_id"] == newest_id
 
 
+def _write_audit_fixture(
+    root: Path, *, audit_id: str, generated_at: str, config_id: str
+) -> None:
+    directory = root / "factor_research" / "audits" / audit_id.removeprefix("sha256:")
+    directory.mkdir(parents=True)
+    manifest = {
+        "schema_version": 1,
+        "audit_id": audit_id,
+        "generated_at": generated_at,
+        "input_fingerprints": {
+            "ext_data": {
+                "config_path": f"ext_data/{config_id}/config.json",
+                "config_sha256": "sha256:" + "a" * 64,
+                "timeseries_path": f"ext_data/{config_id}/timeseries",
+                "partition_count": 1,
+                "last_partition": "date=2026-11-20",
+            }
+        },
+    }
+    (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (directory / "findings.json").write_text("{}", encoding="utf-8")
+
+
+def test_latest_audits_are_selected_independently_by_config(tmp_path: Path) -> None:
+    _write_audit_fixture(
+        tmp_path,
+        audit_id="sha256:" + "0" * 64,
+        generated_at="2026-11-10T00:00:00Z",
+        config_id="a",
+    )
+    _write_audit_fixture(
+        tmp_path,
+        audit_id="sha256:" + "1" * 64,
+        generated_at="2026-11-11T00:00:00Z",
+        config_id="a",
+    )
+    _write_audit_fixture(
+        tmp_path,
+        audit_id="sha256:" + "2" * 64,
+        generated_at="2026-11-09T00:00:00Z",
+        config_id="b",
+    )
+
+    audits = _p6_module()._latest_audits(tmp_path)
+
+    assert set(audits) == {"a", "b"}
+    assert audits["a"]["manifest"]["audit_id"] == "sha256:" + "1" * 64
+    assert audits["b"]["manifest"]["audit_id"] == "sha256:" + "2" * 64
+
+
 def test_published_p6_result_is_complete_and_watch_only() -> None:
     latest, payload = _latest_payload()
 

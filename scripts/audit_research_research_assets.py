@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-11-30_v75.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-11-30_v77.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -157,7 +157,9 @@ def tracked_files(
     directory = Path(directory)
     if not directory.is_dir():
         return []
-    relative = directory.resolve().relative_to(Path(root).resolve()).as_posix()
+    # Use the logical path: runtime-data directories may be symlinked to a
+    # shared volume without changing their repository-relative identity.
+    relative = directory.relative_to(Path(root)).as_posix()
     completed = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z", "--", relative],
         check=True,
