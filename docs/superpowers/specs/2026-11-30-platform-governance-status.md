@@ -123,9 +123,33 @@ P6 自动化现在同时校验：
 
 1. **严格 PIT 尚未达成**：成员、行业、财务和扩展表均为重建代理或声明级；没有 `available_at` 的字段不能升级为严格 PIT。
 2. **扩展表 15 个字段未知**：LHB、回购/大宗、分析师、质押、宏观、北向和主线强度仍缺最新值或覆盖；在补齐数据前不进入参数族准入。
-3. **拍卖扫描 5 个因子未审计**：需要独立扩展表审计后才能进入自动准入。
+3. **拍卖扫描 5 个因子未审计**：`ext_auction_scan` 当前没有 `timeseries` 数据，不能把“未审计”误报为“审计通过”；需要先恢复采集器并积累历史。
 4. **历史正式结果未绑定 manifest SHA-256**：19 个旧 `project_formal` 结果不满足新合同；只有新结果才要求 `schema_version=2` 的 `manifest_path` 与 `manifest_sha256`。
 5. **无新 alpha 结论**：stable7 复跑为负知识；当前没有 active set、没有组合收益发布、没有策略启用。
+6. **P6 目前只消费单份最新扩展审计**：若未来同时发布多个扩展表审计，需要把 `_latest_audit` 扩展为按 `config_id` 选择，否则新审计会覆盖旧的 `alt_hs300` 审计上下文。
+7. **latest 指针 sidecar 需随发布刷新**：当前 `catalog/latest.json`、`automation/latest.json` 的 sidecar 已校验一致；发布新指针时必须同步更新 sidecar，否则 hygiene 审计会 fail-closed。
+
+### 10.1 扩展表审计缺口明细
+
+以下日期来自 `2a5f9a78...` 审计的 `metrics.json`；`staleness` 按审计面板交易日计算，不是自然日。
+
+| 因子 | 最后信息日 | 滞后交易日 | 非空覆盖率 | 原因 |
+| --- | --- | ---: | ---: | --- |
+| `ext_alt_hs300_cpi_yoy` | 2025-09-30 | 273 | 0.8733 | latest_value_is_stale |
+| `ext_alt_hs300_ppi_yoy` | 2025-09-30 | 273 | 0.8733 | latest_value_is_stale |
+| `ext_alt_hs300_pmi` | 2025-10-30 | 257 | 0.8807 | latest_value_is_stale |
+| `ext_alt_hs300_northbound_net_buy_20d` | 2024-08-16 | 546 | 0.7466 | latest_value_is_stale |
+| `ext_alt_hs300_lhb_net_buy_ratio_20d` | 2026-11-04 | 12 | 1.0000 | latest_value_is_stale |
+| `ext_alt_hs300_lhb_inst_net_buy_ratio_20d` | 2026-11-04 | 12 | 1.0000 | latest_value_is_stale |
+| `ext_alt_hs300_lhb_event_count_20d_low` | 2026-11-04 | 12 | 1.0000 | latest_value_is_stale |
+| `ext_alt_hs300_block_trade_ratio_20d_low` | 2026-11-04 | 12 | 1.0000 | latest_value_is_stale |
+| `ext_alt_hs300_block_premium_20d` | 2026-11-03 | 13 | 1.0000 | latest_value_is_stale |
+| `ext_alt_hs300_analyst_rating_change_20d` | 2026-11-03 | 13 | 0.5864 | latest_value_is_stale |
+| `ext_alt_hs300_pledge_ratio_low` | 2026-10-23 | 20 | 0.0683 | non_null_ratio_below_minimum; latest_value_is_stale |
+| `ext_alt_hs300_pledge_ratio_chg_1m_low` | 2026-10-23 | 20 | 0.0668 | non_null_ratio_below_minimum; latest_value_is_stale |
+| `ext_alt_hs300_mainline_top1_flag` | 2026-10-21 | 22 | 1.0000 | pit_status_unknown; latest_value_is_stale |
+| `ext_alt_hs300_mainline_strength` | 2026-10-21 | 22 | 1.0000 | pit_status_unknown; latest_value_is_stale |
+| `ext_alt_hs300_mainline_leader_flag` | 2026-08-04 | 72 | 1.0000 | pit_status_unknown; valid_cross_sections_below_recent_minimum; insufficient_cross_section_width; event_valid_dates_below_minimum; latest_value_is_stale |
 
 ## 11. 本次验证
 
