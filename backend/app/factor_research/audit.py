@@ -11,7 +11,7 @@ from typing import Any
 import polars as pl
 
 from app.factor_research.fingerprints import hash_token, sha256_file, sha256_json, utc_now
-from app.factor_research.locking import atomic_write_json, atomic_write_text
+from app.factor_research.locking import atomic_write_json, atomic_write_sidecar, atomic_write_text
 from app.factor_research.models import (
     AuditResult,
     CrossSectionType,
@@ -571,6 +571,14 @@ class AuditService:
         root = self.data_dir / "factor_research" / "audits" / hash_token(result.audit_id)
         manifest_path = root / "manifest.json"
         if manifest_path.exists():
+            for path in (
+                manifest_path,
+                root / "metrics.json",
+                root / "findings.json",
+                root / "report.md",
+            ):
+                if path.is_file():
+                    atomic_write_sidecar(path)
             return
         atomic_write_json(manifest_path, {
             "schema_version": 1,
@@ -588,7 +596,10 @@ class AuditService:
             "audit_id": result.audit_id,
             "factors": {key: value.model_dump(mode="json") for key, value in result.factors.items()},
         })
+        atomic_write_sidecar(manifest_path)
+        atomic_write_sidecar(root / "metrics.json")
         atomic_write_json(root / "findings.json", result.findings)
+        atomic_write_sidecar(root / "findings.json")
         lines = [f"# Factor Audit {result.audit_id}", "", f"Policy: `{result.policy_id}`", ""]
         for factor_id, item in result.factors.items():
             finding = result.findings[factor_id]
@@ -598,6 +609,7 @@ class AuditService:
                 f"integrity={finding['integrity']}, reasons={reasons}"
             )
         atomic_write_text(root / "report.md", "\n".join(lines) + "\n")
+        atomic_write_sidecar(root / "report.md")
 
 
 def _dataset_state(

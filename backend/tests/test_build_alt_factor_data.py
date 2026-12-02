@@ -15,6 +15,21 @@ build_alt_factor_data = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(build_alt_factor_data)
 
 
+def test_stock_code_map_supplements_sparse_instrument_exchange_rows() -> None:
+    instruments = pl.DataFrame(
+        {"symbol": ["000001.SZ"], "code": ["000001"]}
+    )
+
+    code_map = build_alt_factor_data._stock_code_map(
+        instruments, ["000001.SZ", "600000.SH"]
+    )
+
+    assert set(code_map["symbol"].to_list()) == {"000001.SZ", "600000.SH"}
+    assert dict(
+        zip(code_map["_code6"].to_list(), code_map["symbol"].to_list(), strict=True)
+    )["600000"] == "600000.SH"
+
+
 def test_fund_holding_frame_respects_lag_and_computes_changes() -> None:
     raw = pl.DataFrame(
         {

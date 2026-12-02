@@ -371,11 +371,21 @@ def _fund_holding_daily(
     return _fund_holding_frame(raw, dates, symbols, instruments)
 
 
-def _stock_code_map(instruments: pl.DataFrame) -> pl.DataFrame:
-    return instruments.select([
+def _stock_code_map(
+    instruments: pl.DataFrame, symbols: list[str] | None = None
+) -> pl.DataFrame:
+    """Map six-digit source codes to symbols, supplementing sparse instrument rows."""
+    base = instruments.select([
         pl.col("symbol").cast(pl.String),
         pl.col("code").cast(pl.String).str.zfill(6).alias("_code6"),
-    ]).unique(subset=["_code6"], keep="last")
+    ])
+    if symbols:
+        supplement = pl.DataFrame({
+            "symbol": list(symbols),
+            "_code6": [str(symbol)[:6] for symbol in symbols],
+        })
+        base = pl.concat([base, supplement], how="diagonal_relaxed")
+    return base.unique(subset=["_code6"], keep="last")
 
 
 def _lhb_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
@@ -389,7 +399,7 @@ def _lhb_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             "lhb_event_count_20d_low": pl.Float64,
         })
     instruments = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-    code_map = _stock_code_map(instruments)
+    code_map = _stock_code_map(instruments, symbols)
     details = pl.concat(
         [pl.read_parquet(path) for path in detail_paths], how="diagonal_relaxed"
     ) if detail_paths else pl.DataFrame()
@@ -504,7 +514,7 @@ def _pledge_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             "pledge_ratio_chg_1m_low": pl.Float64,
         })
     instruments = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-    code_map = _stock_code_map(instruments)
+    code_map = _stock_code_map(instruments, symbols)
     raw = pl.concat([pl.read_parquet(path) for path in paths], how="diagonal_relaxed")
     snapshots = (
         raw.select([
@@ -585,7 +595,7 @@ def _repurchase_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             "symbol": pl.String, "date": pl.Date, "repurchase_event_60d": pl.Float64,
         })
     instruments = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-    code_map = _stock_code_map(instruments)
+    code_map = _stock_code_map(instruments, symbols)
     raw = (
         pl.read_parquet(path)
         .select([
@@ -612,7 +622,7 @@ def _block_trade_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             "block_premium_20d": pl.Float64,
         })
     instruments = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-    code_map = _stock_code_map(instruments)
+    code_map = _stock_code_map(instruments, symbols)
     raw = pl.concat([pl.read_parquet(path) for path in paths], how="diagonal_relaxed")
     events = (
         raw.select([
@@ -739,7 +749,7 @@ def _forecast_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             "symbol": pl.String, "date": pl.Date, "forecast_surprise_60d": pl.Float64,
         })
     instruments = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-    code_map = _stock_code_map(instruments)
+    code_map = _stock_code_map(instruments, symbols)
     raw = pl.concat([pl.read_parquet(path) for path in paths], how="diagonal_relaxed")
     events = (
         raw.select([
@@ -781,7 +791,7 @@ def _express_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             "symbol": pl.String, "date": pl.Date, "express_surprise_60d": pl.Float64,
         })
     instruments = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-    code_map = _stock_code_map(instruments)
+    code_map = _stock_code_map(instruments, symbols)
     raw = pl.concat([pl.read_parquet(path) for path in paths], how="diagonal_relaxed")
     events = (
         raw.select([

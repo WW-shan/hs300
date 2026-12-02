@@ -552,17 +552,23 @@ def build_automation_payload(
         for family in window_registry.families
         for factor_id in family.member_factor_ids
     }
-    for factor_id in new_factor_ids:
+    existing_task_ids = {task["task_id"] for task in pending_tasks}
+    for factor in catalog.factors:
+        factor_id = factor.factor_id
         row = readiness[factor_id]
-        classification = classification_by_id[factor_id]
-        if factor_id not in family_member_ids and classification.status not in {
-            "unclassified",
-            "blocked",
-            "grouped",
-        } and row["audit_status"] in {"audit_missing", "audit_failed", "audit_unverifiable"}:
+        classification = classification_by_id.get(factor_id)
+        task_id = f"factor_audit:{factor_id}"
+        if (
+            factor.source.type == "extension"
+            and factor_id not in family_member_ids
+            and classification is not None
+            and classification.status == "fixed"
+            and row["audit_status"] in {"audit_missing", "audit_failed", "audit_unverifiable"}
+            and task_id not in existing_task_ids
+        ):
             pending_tasks.append(
                 {
-                    "task_id": f"factor_audit:{factor_id}",
+                    "task_id": task_id,
                     "kind": "factor_audit",
                     "status": "blocked",
                     "factor_id": factor_id,

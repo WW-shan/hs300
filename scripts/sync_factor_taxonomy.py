@@ -567,6 +567,10 @@ def main() -> int:
     numeric_fields: dict[str, tuple[str, str]] = {}
     for config_path in configs:
         config = json.loads(config_path.read_text(encoding="utf-8"))
+        # Versioned internal datasets reuse the public alt_hs300 taxonomy and
+        # must not create a second ext_<versioned-id>_* factor namespace.
+        if (config_path.parent / ".research_internal").exists():
+            continue
         if not _has_collected_extension_data(config, config_path):
             continue
         ext_id = str(config["id"])

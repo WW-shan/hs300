@@ -79,6 +79,7 @@ R547/R530 的历史五日结果仍为探索性证据；新 runner 必须使用�
 - R572–R574：新增 label amendment，保留原结果字节，声明正确候选标签；
 - R526：新增 metadata amendment，纠正 4 个文件、13,320,498 bytes、424,200 membership rows 和 1,414 sessions；
 - LHB/回购/大宗交易：旧 alt table 不覆盖；生成版本化事件 overlay，并进一步生成完整 `alt_hs300_v2_2026_11_30` 全表。共享研究 loader 在完整版本存在时优先使用它；25 个 P3 注册变体全部通过 parity，原表继续服务历史复现。`scripts/build_alt_factor_data_versioned.py` 可重放该版本化构建；
+  - 2026-12-02 刷新后当前数据版本为 `alt_hs300_v3_2026_12_02`，v2 保留为历史快照；P3 parity 已在新版本和补充代码映射下重新通过。
 - R572–R574 的 runner 字节未改写，不追溯伪造新结果。
 
 ## 8. 验收

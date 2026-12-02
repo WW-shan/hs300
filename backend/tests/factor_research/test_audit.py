@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date, timedelta
 from pathlib import Path
@@ -271,6 +272,15 @@ def test_ext_data_audit_can_audit_versioned_data_under_canonical_factor_prefix(
     assert ext["config_path"] == "ext_data/demo/config.json"
     assert ext["timeseries_path"] == "ext_data/demo_v2/timeseries"
     assert ext["factor_prefix"] == "alias"
+    audit_root = (
+        tmp_path / "factor_research" / "audits" / result.audit_id.removeprefix("sha256:")
+    )
+    for name in ("manifest.json", "metrics.json", "findings.json", "report.md"):
+        path = audit_root / name
+        sidecar = path.with_name(name + ".sha256")
+        assert sidecar.read_text(encoding="ascii").split()[0] == hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
 
 
 def test_load_audit_accepts_symlinked_dataset_root(tmp_path: Path) -> None:
@@ -285,7 +295,7 @@ def test_load_audit_accepts_symlinked_dataset_root(tmp_path: Path) -> None:
             "ext_data": {
                 "config_path": "ext_data/alt_hs300/config.json",
                 "timeseries_path": (
-                    "ext_data/alt_hs300_v2_2026_11_30/timeseries"
+                    "ext_data/alt_hs300_v3_2026_12_02/timeseries"
                 ),
                 "partition_count": 1,
                 "last_partition": "date=2026-11-20",
@@ -305,7 +315,7 @@ def test_load_audit_accepts_symlinked_dataset_root(tmp_path: Path) -> None:
         / "repo"
         / "data"
         / "ext_data"
-        / "alt_hs300_v2_2026_11_30"
+        / "alt_hs300_v3_2026_12_02"
         / "timeseries"
     )
     logical.parent.mkdir(parents=True)
@@ -331,7 +341,7 @@ def test_load_audit_reports_live_dataset_freshness(tmp_path: Path) -> None:
                 "config_path": "ext_data/alt_hs300/config.json",
                 "config_sha256": "sha256:" + "b" * 64,
                 "timeseries_path": (
-                    "ext_data/alt_hs300_v2_2026_11_30/timeseries"
+                    "ext_data/alt_hs300_v3_2026_12_02/timeseries"
                 ),
                 "partition_count": 1,
                 "last_partition": "date=2026-11-20",
@@ -345,7 +355,7 @@ def test_load_audit_reports_live_dataset_freshness(tmp_path: Path) -> None:
     partition = (
         tmp_path
         / "ext_data"
-        / "alt_hs300_v2_2026_11_30"
+        / "alt_hs300_v3_2026_12_02"
         / "timeseries"
         / "date=2026-11-20"
         / "part.parquet"
@@ -357,9 +367,9 @@ def test_load_audit_reports_live_dataset_freshness(tmp_path: Path) -> None:
 
     assert loaded is not None
     assert loaded["dataset_state"] == {
-        "timeseries_path": "ext_data/alt_hs300_v2_2026_11_30/timeseries",
+        "timeseries_path": "ext_data/alt_hs300_v3_2026_12_02/timeseries",
         "expected_timeseries_path": (
-            "ext_data/alt_hs300_v2_2026_11_30/timeseries"
+            "ext_data/alt_hs300_v3_2026_12_02/timeseries"
         ),
         "partition_count": 1,
         "last_partition": "date=2026-11-20",
@@ -371,7 +381,7 @@ def test_load_audit_reports_live_dataset_freshness(tmp_path: Path) -> None:
     extra = (
         tmp_path
         / "ext_data"
-        / "alt_hs300_v2_2026_11_30"
+        / "alt_hs300_v3_2026_12_02"
         / "timeseries"
         / "date=2026-11-21"
         / "part.parquet"

@@ -78,7 +78,7 @@ def _audit(
     *,
     integrity: str = "pass",
     config_sha256: str = "sha256:" + "a" * 64,
-    timeseries_path: str | None = "ext_data/alt_hs300_v2_2026_11_30/timeseries",
+    timeseries_path: str | None = "ext_data/alt_hs300_v3_2026_12_02/timeseries",
     partition_count: int | None = 2155,
     last_partition: str | None = "date=2026-11-20",
     factor_id: str = "ext_factor",

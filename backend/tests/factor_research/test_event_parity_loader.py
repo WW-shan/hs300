@@ -25,7 +25,7 @@ def test_versioned_full_table_precedes_event_overlay_and_original(tmp_path: Path
     versioned = (
         tmp_path
         / "ext_data"
-        / "alt_hs300_v2_2026_11_30"
+        / "alt_hs300_v3_2026_12_02"
         / "timeseries"
     )
     _write(original, lhb_net_buy_ratio_20d=[9.0], dividend_yield=[0.03])

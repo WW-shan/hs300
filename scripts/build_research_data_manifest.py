@@ -25,7 +25,7 @@ from app.factor_research.research_data_manifest import (  # noqa: E402
 )
 
 BUNDLE = Path("data/factor_research/research/r526_unified_pit_bundle_window")
-VERSIONED_ALT = Path("data/ext_data/alt_hs300_v2_2026_11_30")
+VERSIONED_ALT = Path("data/ext_data/alt_hs300_v3_2026_12_02")
 MANIFEST_VERSION = "research-data-manifest-v1"
 
 
@@ -193,12 +193,36 @@ def build_assets(source_root: Path) -> list[ResearchDataAsset]:
             notes="Frozen derived comparison panel; no new return or promotion claim.",
         ),
     ]
+    current_membership = source_root / "data/hs300/current_members.json"
+    if current_membership.is_file():
+        current = json.loads(current_membership.read_text(encoding="utf-8"))
+        as_of = date.fromisoformat(str(current.get("as_of"))) if current.get("as_of") else None
+        fetched = str(current.get("fetched_at") or "")
+        fetched_date = date.fromisoformat(fetched[:10]) if fetched[:10] else None
+        assets.append(
+            _asset(
+                dataset="hs300_current_membership_snapshot",
+                path="data/hs300/current_members.json",
+                source="csindex current membership (EastMoney fallback)",
+                provider="csindex/eastmoney",
+                provider_version="live-v1",
+                effective_date=as_of,
+                query_date=as_of,
+                available_at=fetched_date,
+                restated=False,
+                pit_class="declared",
+                notes=(
+                    "Current membership snapshot only; it is not a historical membership "
+                    "vintage. Historical research uses the frozen reconstruction bundle."
+                ),
+            )
+        )
     versioned_table = source_root / VERSIONED_ALT / "timeseries"
     if versioned_table.is_dir():
         assets.extend(
             [
                 _asset(
-                    dataset="alt_hs300_v2_timeseries",
+                    dataset="alt_hs300_v3_timeseries",
                     path=(VERSIONED_ALT / "timeseries").as_posix(),
                     source="project alt_hs300 full parity rebuild",
                     provider="tick-stock-panel research",
@@ -215,7 +239,7 @@ def build_assets(source_root: Path) -> list[ResearchDataAsset]:
                     path_kind="directory",
                 ),
                 _asset(
-                    dataset="alt_hs300_v2_config",
+                    dataset="alt_hs300_v3_config",
                     path=(VERSIONED_ALT / "config.json").as_posix(),
                     source="project alt_hs300 full parity rebuild",
                     provider="tick-stock-panel research",

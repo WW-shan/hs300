@@ -24,18 +24,29 @@ def _read_paths(paths: Sequence[Path], columns: Collection[str]) -> pl.DataFrame
     )
 
 
-def _instrument_code_map(data_dir: Path) -> pl.DataFrame:
+def _instrument_code_map(
+    data_dir: Path, symbols: Collection[str] | None = None
+) -> pl.DataFrame:
     path = data_dir / "instruments" / "instruments.parquet"
     if not path.exists():
         raise FileNotFoundError(path)
     frame = pl.read_parquet(path, columns=["symbol", "code"])
     _require_columns(frame, {"symbol", "code"}, path)
-    return frame.select(
+    frame = frame.select(
         [
             pl.col("symbol").cast(pl.String),
             pl.col("code").cast(pl.String).str.zfill(6).alias("_code6"),
         ]
-    ).unique(subset=["_code6"], keep="last")
+    )
+    if symbols:
+        supplement = pl.DataFrame(
+            {
+                "symbol": [str(symbol) for symbol in symbols],
+                "_code6": [str(symbol)[:6] for symbol in symbols],
+            }
+        )
+        frame = pl.concat([frame, supplement], how="diagonal_relaxed")
+    return frame.unique(subset=["_code6"], keep="last")
 
 
 def _normalize_code(expression: pl.Expr) -> pl.Expr:
@@ -301,7 +312,7 @@ def _load_analyst(data_dir: Path, symbols: list[str]) -> pl.DataFrame:
 def load_event_panels(data_dir: Path, symbols: list[str]) -> dict[str, pl.DataFrame]:
     """Load the raw event caches used by the P3 event evaluators."""
     data_dir = Path(data_dir)
-    code_map = _instrument_code_map(data_dir)
+    code_map = _instrument_code_map(data_dir, symbols)
     return {
         "insider": _load_insider(data_dir, symbols),
         "lhb": _load_lhb(data_dir, symbols, code_map),
@@ -377,7 +388,7 @@ _EVENT_PARITY_FIELDS = frozenset({
     "block_premium_20d",
 })
 _EVENT_PARITY_DATASET = "alt_hs300_event_parity_2026_11_30"
-VERSIONED_FULL_EXT_DATASET = "alt_hs300_v2_2026_11_30"
+VERSIONED_FULL_EXT_DATASET = "alt_hs300_v3_2026_12_02"
 
 
 def versioned_ext_factor_dataset_root(data_dir: Path) -> Path | None:
