@@ -1,0 +1,120 @@
+{
+  "created_at": "2026-12-03T21:47:07+08:00",
+  "data_source": "r576_frozen_finalists_with_project_r526_pit_and_alt_hs300_v3",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "source_finalists_are_inherited_from_r576_not_reselected",
+    "block_permutation_preserves_contiguous_state_runs",
+    "primary_block_size_is_label_horizon",
+    "sensitivity_block_sizes_are_diagnostic_only",
+    "direction_must_match_r576",
+    "pair_and_macro_fdr_both_required",
+    "recent_not_used_for_selection",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "direction_must_match_r576": true,
+    "macro_fdr_q_max": 0.2,
+    "min_abs_ic_diff": 0.005,
+    "min_dates_per_state": 100,
+    "pair_fdr_q_max": 0.2,
+    "permutations": 1000,
+    "recent_policy": "disclosure_only_not_used_for_selection",
+    "seed": 577001
+  },
+  "hypothesis": "A subset of R576 finalists reflects genuine regime-dependent IC; the rest are inflated by independent-label permutation under persistent macro states and overlapping 5-day forward returns.",
+  "input_hashes": {
+    "alt_hs300_v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "blindness_status": "source finalists already observed; R577 is a stricter confirmation test on the same frozen data, not a new discovery sample",
+    "block_sizes": {
+      "primary": 5,
+      "sensitivity": [
+        20,
+        60
+      ]
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "direction_must_match_r576": true,
+      "macro_fdr_q_max": 0.2,
+      "min_abs_ic_diff": 0.005,
+      "min_dates_per_state": 100,
+      "pair_fdr_q_max": 0.2,
+      "permutations": 1000,
+      "recent_policy": "disclosure_only_not_used_for_selection",
+      "seed": 577001
+    },
+    "hypothesis": "A subset of R576 finalists reflects genuine regime-dependent IC; the rest are inflated by independent-label permutation under persistent macro states and overlapping 5-day forward returns.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exposure_disclosure": "R576's independent-permutation finalists and their p-values were observed before the R577 protocol freeze. The R577 null distribution differs by construction (contiguous block shuffle), but the candidate set is inherited rather than re-selected.",
+    "primary_test": "contiguous block permutation of the high/low macro state labels; block size 5 (label horizon); 1000 permutations; deterministic pair seeds",
+    "question": "Which R576 macro x factor conditional IC interactions survive a contiguous block-permutation test that preserves serial correlation?",
+    "selection_uses_recent": false,
+    "sensitivity_tests": "the same block permutation at block sizes 20 and 60; diagnostic only, not used for selection",
+    "source_count": 116,
+    "source_research_id": "R576",
+    "source_result": "data/factor_research/research/r576_macro_conditional_ic_result.json",
+    "source_runner": "scripts/research_r576_macro_conditional_ic.py",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Conditional IC confirmation produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Block size and permutations are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "question": "Which R576 macro x factor conditional IC interactions survive a contiguous block-permutation test that preserves serial correlation?",
+  "research_id": "R577",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r577_macro_conditional_confirmation.py",
+  "runner_sha256": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+  "sample": {
+    "end": "2026-11-05",
+    "label_horizon": 5,
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

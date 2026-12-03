@@ -1,0 +1,87 @@
+{
+  "created_at": "2026-12-03T21:59:27+08:00",
+  "data_source": "r577_frozen_block_permutation_p_values",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "source_pairs_are_inherited_from_r577",
+    "no_block_permutation_recomputation",
+    "pair_level_bh_is_primary_gate",
+    "macro_fdr_is_diagnostic_only",
+    "direction_must_match_r576",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "direction_must_match_r576": true,
+    "macro_fdr_diagnostic_only": true,
+    "min_abs_ic_diff": 0.005,
+    "pair_fdr_q_max": 0.2
+  },
+  "hypothesis": "R577's dual pair+macro gate was over-conservative for a confirmation study because the macro-level Bonferroni re-treats frozen pairs as fresh trials; the pair-level BH gate will retain a materially larger confirmed set.",
+  "input_hashes": {
+    "r577_preregistration": "5ec4ad53dca962fd7b21474867daff433447121d3392a5136f996be87bfeeabe",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amendment_of": "R577",
+    "amendment_reason": "R577 applied a macro-level Bonferroni gate on top of pair-level BH. For a confirmation study the candidate pairs are inherited from R576 and are not new trials, so the pair-level BH across the 116 inherited pairs is the binding multiple-testing correction.",
+    "gate": {
+      "direction_must_match_r576": true,
+      "macro_fdr_diagnostic_only": true,
+      "min_abs_ic_diff": 0.005,
+      "pair_fdr_q_max": 0.2
+    },
+    "hypothesis": "R577's dual pair+macro gate was over-conservative for a confirmation study because the macro-level Bonferroni re-treats frozen pairs as fresh trials; the pair-level BH gate will retain a materially larger confirmed set.",
+    "no_recomputation": true,
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "Under the pair-level BH gate specified for the R577 confirmation study, how many of R576's 116 finalists survive block permutation?",
+    "recommendation_thresholds": {
+      "narrow_review_before_portfolio": 10,
+      "proceed_to_portfolio_construction": 30
+    },
+    "source_result": "data/factor_research/research/r577_macro_conditional_confirmation_result.json",
+    "source_runner": "scripts/research_r577_macro_conditional_confirmation.py",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Gate amendment produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Gate thresholds are frozen and no parameter is searched",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "question": "Under the pair-level BH gate specified for the R577 confirmation study, how many of R576's 116 finalists survive block permutation?",
+  "research_id": "R577A",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r577a_pair_level_gate_amendment.py",
+  "runner_sha256": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+  "sample": {
+    "source": "data/factor_research/research/r577_macro_conditional_confirmation_result.json",
+    "source_pairs": 116
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
