@@ -28,6 +28,8 @@
 - 研究输入清单由 `app.factor_research.research_data_manifest` 生成；`strict_pit` 必须提供 `available_at`，缺少发布时间的历史重建只能标为 `reconstruction_proxy`。
 - 扩展表审计必须同时绑定配置哈希、数据集路径、分区数和最后分区；任一变化都标为 `audit_stale`，缺少数据集状态标为 `audit_unverifiable`。
 - P6 必须按扩展表 `config_id` 分别加载最新审计，不能让最后一份审计覆盖其他扩展表的上下文。
+- `event_sparse` 扩展字段必须使用显式 taxonomy（数据类别、PIT 提示、零值语义、每日最小有效标的数），并满足 40 个有效日；09:25 竞价扫描只按命中行落盘，不得把过滤后的 19 行冒充全市场横截面。
+- `audit_stale` 也必须进入 P6 的 blocked `factor_audit` 任务；陈旧审计不得因为“没有新分类”而从待办中消失。
 - 预测标签必须记录 `label_end`，训练和验证按标签完成日切分；跨边界标签进入 purge 区，recent 只能披露。
 - 正式试验进入 `app.factor_research.trial_registry`。一个 `trial_family` 完成后必须关闭，关闭后不得再加入新候选；审计重算该 family 的 BH-FDR 与 scope hash。
 

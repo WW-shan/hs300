@@ -2,6 +2,7 @@
 """Build a reproducible research manifest over the registered factor catalog."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -16,7 +17,6 @@ R391 = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank"
 ABLATION = DATA / "factor_research" / "research" / "multi_dimension_v1_ablation_2026-11-10.json"
 PARAMETERS = DATA / "factor_research" / "parameters" / "families.json"
 OUTPUT = DATA / "factor_research" / "catalog" / "library_manifest_2026-12-03.json"
-MARKDOWN = OUTPUT.with_suffix(".md")
 
 
 def sha(path: Path) -> str:
@@ -28,10 +28,16 @@ def load(path: Path) -> Any:
 
 
 def main() -> int:
-    if OUTPUT.exists() or OUTPUT.with_name(OUTPUT.name + ".sha256").exists():
-        raise RuntimeError(f"manifest output exists: {OUTPUT.name}")
-    if MARKDOWN.exists() or MARKDOWN.with_name(MARKDOWN.name + ".sha256").exists():
-        raise RuntimeError(f"manifest markdown exists: {MARKDOWN.name}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--generated-at", default="2026-11-22")
+    args = parser.parse_args()
+    output = args.output
+    markdown_path = output.with_suffix(".md")
+    if output.exists() or output.with_name(output.name + ".sha256").exists():
+        raise RuntimeError(f"manifest output exists: {output.name}")
+    if markdown_path.exists() or markdown_path.with_name(markdown_path.name + ".sha256").exists():
+        raise RuntimeError(f"manifest markdown exists: {markdown_path.name}")
     latest = load(CATALOG)
     snapshot_id = latest["snapshot_id"]
     snapshot = load(SNAPSHOTS / f"{snapshot_id.removeprefix('sha256:')}.json")
@@ -95,15 +101,16 @@ def main() -> int:
         "incremental_pass": sum(row["research"]["incremental_status"] == "statistical_pass" for row in records),
     }
     payload = {
-        "schema_version": 1, "generated_at": "2026-11-22", "catalog_snapshot_id": snapshot_id,
+        "schema_version": 1, "generated_at": args.generated_at, "catalog_snapshot_id": snapshot_id,
         "source_hashes": {"catalog": sha(CATALOG), "ic_scan": sha(IC_SCAN), "r391": sha(R391), "ablation": sha(ABLATION), "parameters": sha(PARAMETERS)},
         "counts": counts, "records": records,
         "notes": ["The manifest is a research index, not an active factor set.", "Missing IC/incremental evidence is explicit as null, not zero.", "Direction remains the catalog-defined economic direction."],
     }
     raw = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
-    OUTPUT.write_bytes(raw)
-    OUTPUT.with_name(OUTPUT.name + ".sha256").write_text(
-        f"{hashlib.sha256(raw).hexdigest()}  {OUTPUT.name}\n",
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(raw)
+    output.with_name(output.name + ".sha256").write_text(
+        f"{hashlib.sha256(raw).hexdigest()}  {output.name}\n",
         encoding="ascii",
     )
     by_class: dict[str, int] = {}
@@ -126,9 +133,9 @@ def main() -> int:
         "",
     ]
     markdown = ("\n".join(lines).rstrip("\n") + "\n").encode()
-    MARKDOWN.write_bytes(markdown)
-    MARKDOWN.with_name(MARKDOWN.name + ".sha256").write_text(
-        f"{hashlib.sha256(markdown).hexdigest()}  {MARKDOWN.name}\n",
+    markdown_path.write_bytes(markdown)
+    markdown_path.with_name(markdown_path.name + ".sha256").write_text(
+        f"{hashlib.sha256(markdown).hexdigest()}  {markdown_path.name}\n",
         encoding="ascii",
     )
     print(json.dumps(counts, ensure_ascii=False))

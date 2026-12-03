@@ -101,3 +101,33 @@ def test_extension_data_detection_accepts_timeseries_partition(tmp_path: Path) -
     (partition / "part.parquet").write_bytes(b"timeseries")
 
     assert module._has_collected_extension_data({"mode": "timeseries"}, config_path)
+
+
+def test_auction_taxonomy_covers_collected_numeric_fields() -> None:
+    config_path = ROOT / "data" / "ext_data" / "ext_auction_scan" / "config.json"
+    timeseries = config_path.parent / "timeseries"
+    if not config_path.exists() or not any(timeseries.glob("date=*/part.parquet")):
+        pytest.skip("optional local ext_auction_scan data is not present")
+
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    taxonomy = json.loads(
+        (ROOT / "data" / "factor_research" / "catalog" / "field_taxonomy.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    expected = {
+        f"ext_ext_auction_scan_{field['name']}"
+        for field in config["fields"]
+        if field.get("dtype") in {"int", "float"}
+    }
+
+    errors = validate_field_taxonomy(taxonomy, expected_factor_ids=expected)
+    assert errors == []
+
+    records = {record["factor_id"]: record for record in taxonomy["records"]}
+    for factor_id in expected:
+        record = records[factor_id]
+        assert record["cross_section_type"] == "event_sparse"
+        assert record["pit_hint"] == "declared"
+        assert record["future_data_status"] == "clear"
+        assert record["minimum_informative_symbols_per_date"] == 3

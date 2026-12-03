@@ -226,6 +226,8 @@ def test_ext_data_audit_reads_date_partitions_without_materializing_panel(tmp_pa
     assert loaded["manifest"]["input_fingerprints"]["ext_data"]["config_path"] == (
         "ext_data/demo/config.json"
     )
+    assert loaded["dataset_state"]["partition_count"] == 2
+    assert loaded["dataset_state"]["last_partition"] == "date=2026-11-04"
 
 
 def test_ext_data_audit_can_audit_versioned_data_under_canonical_factor_prefix(

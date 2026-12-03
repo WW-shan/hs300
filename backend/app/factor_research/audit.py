@@ -179,7 +179,7 @@ def _scan_ext_daily_stats(
         "config_sha256": sha256_file(config_path),
         "timeseries_path": timeseries_reference
         or config_path.parent.joinpath("timeseries").relative_to(
-            config_path.parents[1]
+            config_path.parents[2]
         ).as_posix(),
         "partition_count": len(paths),
         "first_partition": paths[0].parent.name,

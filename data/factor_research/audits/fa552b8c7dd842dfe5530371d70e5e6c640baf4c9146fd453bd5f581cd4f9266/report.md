@@ -1,0 +1,12 @@
+# Factor Audit sha256:fa552b8c7dd842dfe5530371d70e5e6c640baf4c9146fd453bd5f581cd4f9266
+
+Policy: `default_v1`
+
+- `ext_ext_auction_scan_trade_date`: data_class=unknown, cross_section=market_level, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, staleness_threshold_unavailable
+- `ext_ext_auction_scan_name`: data_class=unknown, cross_section=stock_cross_sectional, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, insufficient_cross_section_width, staleness_threshold_unavailable
+- `ext_ext_auction_scan_open_gap_pct`: data_class=unknown, cross_section=stock_cross_sectional, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, insufficient_cross_section_width, staleness_threshold_unavailable
+- `ext_ext_auction_scan_auction_vol_ratio`: data_class=unknown, cross_section=stock_cross_sectional, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, insufficient_cross_section_width, staleness_threshold_unavailable
+- `ext_ext_auction_scan_auction_price`: data_class=unknown, cross_section=stock_cross_sectional, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, insufficient_cross_section_width, staleness_threshold_unavailable
+- `ext_ext_auction_scan_prev_close`: data_class=unknown, cross_section=stock_cross_sectional, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, insufficient_cross_section_width, staleness_threshold_unavailable
+- `ext_ext_auction_scan_auction_volume`: data_class=unknown, cross_section=stock_cross_sectional, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, insufficient_cross_section_width, staleness_threshold_unavailable
+- `ext_ext_auction_scan_collected_at`: data_class=unknown, cross_section=market_level, integrity=unknown, reasons=data_class_unknown, pit_status_unknown, valid_cross_sections_below_recent_minimum, staleness_threshold_unavailable

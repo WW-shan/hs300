@@ -6,8 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 E = ROOT / "data/factor_research/catalog"
-JSON = E / "library_manifest_2026-12-03.json"
-MD = E / "library_manifest_2026-12-03.md"
+JSON = E / "library_manifest_2026-12-03_v2.json"
+MD = E / "library_manifest_2026-12-03_v2.md"
 
 
 def test_manifest_counts_and_checksums() -> None:

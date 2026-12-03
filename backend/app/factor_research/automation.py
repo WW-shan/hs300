@@ -563,7 +563,12 @@ def build_automation_payload(
             and factor_id not in family_member_ids
             and classification is not None
             and classification.status == "fixed"
-            and row["audit_status"] in {"audit_missing", "audit_failed", "audit_unverifiable"}
+            and row["audit_status"] in {
+                "audit_missing",
+                "audit_failed",
+                "audit_unverifiable",
+                "audit_stale",
+            }
             and task_id not in existing_task_ids
         ):
             pending_tasks.append(

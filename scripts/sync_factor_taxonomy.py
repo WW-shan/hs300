@@ -44,6 +44,30 @@ MAINLINE_TAXONOMY_OVERRIDES = {
     },
 }
 
+AUCTION_SOURCE = ROOT / "backend" / "app" / "custom" / "auction_scan" / "__init__.py"
+AUCTION_TAXONOMY = {
+    "open_gap_pct": {
+        "data_class": "price",
+        "note": "09:25 竞价终态快照的高开幅度；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+    },
+    "auction_vol_ratio": {
+        "data_class": "flow",
+        "note": "09:25 竞价终态快照的竞价量比；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+    },
+    "auction_price": {
+        "data_class": "price",
+        "note": "09:25 竞价终态快照的竞价价；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+    },
+    "prev_close": {
+        "data_class": "price",
+        "note": "09:25 竞价终态快照使用的昨收价；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+    },
+    "auction_volume": {
+        "data_class": "flow",
+        "note": "09:25 竞价终态快照的竞价量；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+    },
+}
+
 BUILTIN_FINANCIAL_DEFINITIONS = (
     ("pb_latest", "low"),
     ("roe_latest", "high"),
@@ -575,6 +599,48 @@ def _has_collected_extension_data(config: dict[str, Any], config_path: Path) -> 
     return False
 
 
+def _auction_records(numeric_fields: dict[str, tuple[str, str]]) -> list[dict[str, Any]]:
+    """Build explicit taxonomy records for the 09:25 auction scan table."""
+    source_hash = _digest(AUCTION_SOURCE)
+    records: list[dict[str, Any]] = []
+    for factor_id, (ext_id, name) in numeric_fields.items():
+        if ext_id != "ext_auction_scan":
+            continue
+        definition = AUCTION_TAXONOMY.get(name)
+        if definition is None:
+            raise SystemExit(f"unclassified ext_auction_scan numeric field: {name}")
+        records.append({
+            "factor_id": factor_id,
+            "data_class": definition["data_class"],
+            "cross_section_type": "event_sparse",
+            "pit_hint": "declared",
+            "future_data_status": "clear",
+            "asset_types": ["stock"],
+            "source_field": name,
+            "source_function": "app.custom.auction_scan.scan_auction_snapshots",
+            "zero_is_missing": False,
+            "direction": "none",
+            "minimum_informative_symbols_per_date": 3,
+            "classification_confidence": 0.9,
+            "classification_note": definition["note"],
+            "evidence_refs": [
+                {
+                    "path": str(AUCTION_SOURCE.relative_to(ROOT)),
+                    "line_start": 50,
+                    "line_end": 59,
+                    "sha256": source_hash,
+                },
+                {
+                    "path": str(AUCTION_SOURCE.relative_to(ROOT)),
+                    "line_start": 109,
+                    "line_end": 184,
+                    "sha256": source_hash,
+                },
+            ],
+        })
+    return records
+
+
 def main() -> int:
     source_hash = _digest(SOURCE)
     field_lines = _field_lines()
@@ -585,13 +651,18 @@ def main() -> int:
     numeric_fields: dict[str, tuple[str, str]] = {}
     for config_path in configs:
         config = json.loads(config_path.read_text(encoding="utf-8"))
+        ext_id = str(config.get("id") or "")
         # Versioned internal datasets reuse the public alt_hs300 taxonomy and
         # must not create a second ext_<versioned-id>_* factor namespace.
         if (config_path.parent / ".research_internal").exists():
             continue
-        if not _has_collected_extension_data(config, config_path):
+        # The auction collector is explicitly classified even before its first
+        # scan, so taxonomy stays stable across a fresh checkout.
+        if (
+            not _has_collected_extension_data(config, config_path)
+            and ext_id != "ext_auction_scan"
+        ):
             continue
-        ext_id = str(config["id"])
         for field in config.get("fields", []):
             if field.get("dtype") not in {"int", "float"}:
                 continue
@@ -613,6 +684,8 @@ def main() -> int:
     verified_ids, pit_evidence, pit_audit_id = _financial_pit_evidence()
     records: list[dict[str, Any]] = []
     for factor_id, (ext_id, name) in numeric_fields.items():
+        if ext_id == "ext_auction_scan":
+            continue
         if ext_id != "alt_hs300":
             raise SystemExit(f"unsupported numeric extension config without taxonomy rules: {ext_id}")
         group = group_by_field[name]
@@ -652,6 +725,7 @@ def main() -> int:
         if factor_id in EXPLICIT_FUTURE_DATA_CLEAR_FIELDS:
             record["future_data_status"] = "clear"
         records.append(record)
+    records.extend(_auction_records(numeric_fields))
     _promote_pit_records(records, verified_ids, pit_evidence)
     records.extend(_existing_extra_records())
     existing_ids = {record["factor_id"] for record in records}

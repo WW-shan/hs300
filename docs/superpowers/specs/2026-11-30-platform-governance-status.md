@@ -1,13 +1,14 @@
-# 研究平台治理现状（2026-11-30）
+# 研究平台治理现状（2026-12-03）
 
-> 状态：2026-11-30 研究平台治理基线。
+> 状态：2026-12-03 研究平台治理基线。
 > 边界：本文只记录当前可复现事实，不产生新收益结论，不启用任何策略或因子版本。
 
 ## 1. 结论摘要
 
 - 因子目录已重建为 258 个因子，来源完整；公共扩展因子命名空间不再混入版本化内部数据集。
-- 扩展表审计从 109 个因子得到 108 个 `pass`、1 个 `unknown`；唯一未知项是已停止披露的北向净买额。
-- P6 自动准入当前为 191 个 `scan_ready`、191 个 `portfolio_ready`、0 个未分类、5 个阻断任务。
+- `alt_hs300` 扩展表审计从 109 个因子得到 108 个 `pass`、1 个 `unknown`；唯一未知项是已停止披露的北向净买额。
+- 竞价扫描已完成首次真实采集：2026-12-03 09:25 写入 19 行；5 个数值字段已纳入显式 taxonomy，但当前只有 1/40 个有效审计日，P6 仍按 `audit_failed` 阻断，不能晋升。
+- P6 自动准入当前为 191 个 `scan_ready`、191 个 `portfolio_ready`、0 个未分类、5 个阻断任务；阻断任务全部是竞价扫描数值字段。
 - 数据清单 v5 已刷新至 2026-12-02，纳入 `alt_hs300_v3_2026_12_02` 和当前 HS300 名单快照；当前仍是 0 个严格 PIT 资产，9 个重建代理、4 个声明级资产。
 - 试验注册表已建立 `2026-11-30` epoch：历史结果保持探索性，当前 FDR 只覆盖该 epoch 之后登记并关闭的 family。
 - stable7 五日最小复跑结论为 `rejected`：raw、size-neutral 和增量验证 IC 均为负，增量 q 值 0.2481，未进入正式组合。
@@ -17,9 +18,11 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| Catalog snapshot | `sha256:33d5875d93535c5a97bcfebc8d40168dc3b05bf5233d4204776e097f6542cc09` |
-| 扩展表审计 | `sha256:fc77718e35b2bc630104d287bc02b9884a5aa0d5cca8984c8752c163fab55fc8` |
-| P6 自动准入 | `sha256:d72b7d4905a49ea19d586f08e2b7f3708430f26d64b4c3f514bf5234781e9c83` |
+| Catalog snapshot | `sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83` |
+| `alt_hs300` 扩展表审计 | `sha256:fc77718e35b2bc630104d287bc02b9884a5aa0d5cca8984c8752c163fab55fc8` |
+| `ext_auction_scan` 扩展表审计 | `sha256:087ef2b360dd23523ac8415b2f124c37e860ac18df252037f93e09e501b9c8dd` |
+| P6 自动准入 | `sha256:ba1046f6b3b56f1f4a123584e377d5b86a5ee55d25fedca5eef34101495ee77e` |
+| 因子库清单 v2 | `data/factor_research/catalog/library_manifest_2026-12-03_v2.json`；258 因子、118 有研究证据、11 增量通过 |
 | 数据清单 v5 | `data/factor_research/research/research_data_manifest_2026-12-02_v5.json`；文件 SHA-256 `f085ff00d710e19ce333d651da0a003510da9ff4679d4fc49bca362a12af2dd2`；资产聚合 `66b5c8a08c72da3c72024dc117cdf88860a218c5dbcfd9ad8603009c0c32e247` |
 | 试验注册表 epoch | `2026-11-30` |
 | 合同审计 | `data/factor_research/research/research_contract_audit_2026-11-24.json`：0 errors，211 grandfathered，50 contract-valid，2 failed attempts，2 closed trial families |
@@ -37,9 +40,9 @@
 | custom | 26 |
 | composite | 18 |
 
-PIT 证据分布：`verified=34`、`declared=81`、`unknown=47`、`not_applicable=96`；未来数据状态为 `clear=193`、`unknown=65`。P7 最新财务审计通过 34 个财务因子，但行业历史与成员历史仍没有可证明的发布时间，只能作为重建代理。
+PIT 证据分布：`verified=34`、`declared=86`、`unknown=42`、`not_applicable=96`；未来数据状态为 `clear=198`、`unknown=60`。P7 最新财务审计通过 34 个财务因子，但行业历史与成员历史仍没有可证明的发布时间，只能作为重建代理。
 
-P6 当前 191 个因子同时达到扫描与组合准入；剩余阻断任务只有 5 个拍卖扫描因子缺少数据/审计（采集器已启用，等待历史积累）：`auction_price`、`auction_vol_ratio`、`auction_volume`、`open_gap_pct`、`prev_close`，状态为 `audit_missing`。北向字段因分类 blocked 单独保留，不计入自动任务。
+P6 当前 191 个因子同时达到扫描与组合准入；剩余阻断任务只有 5 个竞价扫描因子：`auction_price`、`auction_vol_ratio`、`auction_volume`、`open_gap_pct`、`prev_close`。它们已经有 2026-12-03 首日数据，审计状态为 `audit_failed`，原因是 `valid_cross_sections_below_recent_minimum` 与 `event_valid_dates_below_minimum`，不是缺表或伪造空成功。北向字段因分类 blocked 单独保留，不计入自动任务。
 
 扩展表唯一剩余的 unknown 字段是北向净买额：源数据从 2024-08 起净买额字段为空。CPI/PMI/PPI 已通过替代 AkShare 序列刷新；主线条目已改用 T-1 生效并增加“每日仅 1 只龙头”的单标的横截面审计规则。LHB、分析师、质押、大宗交易、内部人、融资融券和宏观价格字段均已通过重新审计。
 
@@ -67,7 +70,9 @@ P6 自动化现在同时校验：
 - 任一不一致 → `audit_stale`；缺少数据集状态 → `audit_unverifiable`。
 - P6 按扩展表 `config_id` 分别选择最新审计；不同扩展表可以并存，不再由最后一份审计覆盖其他 config 的上下文。
 
-因此“配置未变、v2 数据却新增/删除分区”不会再被误判为审计有效。该检查在 `load_audit()` 读取审计时生成实时数据集状态，测试覆盖了分区新增导致 stale 的场景。
+因此“配置未变、v2 数据却新增/删除分区”不会再被误判为审计有效。该检查在 `load_audit()` 读取审计时生成实时数据集状态，测试覆盖了分区新增导致 stale 的场景。`audit_stale` 现在也会生成 blocked 的 `factor_audit` 任务，不会被静默遗漏。
+
+扩展表默认审计路径统一记录为 `ext_data/<config_id>/timeseries`；本次修复了竞价表首次审计只记录 `<config_id>/timeseries`、导致 P6 误判 `partition_count=0` 的问题。
 
 ## 6. 试验注册与 FDR
 
@@ -115,7 +120,7 @@ P6 自动化现在同时校验：
 
 1. **严格 PIT 尚未达成**：成员、行业、财务和扩展表均为重建代理或声明级；没有 `available_at` 的字段不能升级为严格 PIT。
 2. **扩展表唯一未知字段**：北向净买额源值自 2024-08 起为空；P6 保留 blocked 分类。
-3. **拍卖扫描 5 个因子未审计**：`ext_auction_scan` 当前没有 `timeseries` 数据，不能把“未审计”误报为“审计通过”；采集器已启用，等待后续交易日 9:25 扫描积累历史。
+3. **竞价扫描样本不足**：`ext_auction_scan` 首日写入 19 行，5 个数值字段已按 `event_sparse` 审计；当前只有 1 个有效日，门槛为 40 个有效日，P6 保持 5 个 blocked。采集器按交易日 09:25 继续积累，禁止回填或伪造历史。
 4. **历史正式结果未绑定 manifest SHA-256**：19 个旧 `project_formal` 结果不满足新合同；只有新结果才要求 `schema_version=2` 的 `manifest_path` 与 `manifest_sha256`。
 5. **无新 alpha 结论**：stable7 复跑为负知识；当前没有 active set、没有组合收益发布、没有策略启用。
 6. **多扩展表审计已支持**：P6 按 `config_id` 分别加载最新审计；`alt_hs300` 与未来 `ext_auction_scan` 等审计可以并存。
@@ -129,12 +134,22 @@ P6 自动化现在同时校验：
 | --- | --- | ---: | ---: | --- |
 | `ext_alt_hs300_northbound_net_buy_20d` | 2024-08-16 | 554 | 0.7439 | latest_value_is_stale；上游净买额字段不再提供 |
 
+### 10.2 竞价扫描首日事实
+
+2026-12-03 09:25 扫描 3,331 只 A 股快照，命中 19 只，写入 `date=2026-12-03` 分区。命中行覆盖 `open_gap_pct`、`auction_vol_ratio`、`auction_price`、`prev_close`、`auction_volume` 五个数值字段，均为 `event_sparse`、`pit_hint=declared`、`future_data_status=clear`，并按单日至少 3 只的稀疏事件门槛审计。
+
+首日审计仍为 `unknown`：有效日期 1/40，低于 `event_min_valid_dates=40`；这是有意的 fail-closed，不应通过降低门槛或复制首日数据来解除。达到门槛后重新运行竞价审计和 P6，届时才允许讨论研究准入。
+
 
 ## 11. 本次验证
 
-- 后端：`uv run --frozen pytest tests -q` → 6840 passed，7 skipped，1 xfailed。
+- 后端全量：`uv run --frozen pytest tests -q` → 6842 passed，7 skipped，1 xfailed。
+- 增量后端测试：taxonomy、audit、automation、catalog、factor library manifest → 54 passed。
+- P7 财务 PIT：34/34 因子 verified，research ID 未变化。
+- 合同审计：0 errors；211 grandfathered，50 contract-valid，0 contract-invalid，2 failed attempts，2 closed trial families。
+- conformance、research asset audit、hygiene：均通过；资产清单 `valid=343`，`keep=542`，`keep_as_negative_knowledge=13`，sidecar 缺失/不匹配修复均为 0。
+- 09:25 竞价采集：`last_status=success`，`last_rows=19`，分区 `date=2026-12-03`。
 - 前端：`pnpm build` → 通过（仅 Vite 大 chunk 提示，无构建错误）。
-- 合同审计：0 errors；conformance 与 research asset audit 均通过。
 - `git diff --check`：通过。
 
 ## 12. 复现命令
@@ -145,6 +160,10 @@ uv run --frozen pytest tests -q
 uv run --frozen python ../scripts/audit_research_contract.py
 uv run --frozen python ../scripts/audit_research_conformance.py
 uv run --frozen python ../scripts/audit_research_research_assets.py
+uv run --frozen python ../scripts/audit_factor_research.py \
+  --ext-data ext_auction_scan --factor-prefix ext_auction_scan \
+  --latest-summary /Users/ww/Project/hs300/data/factor_research/audits/latest_ext_auction_scan_summary.json
+uv run --frozen python ../scripts/research_factor_automation_p6.py
 
 cd ..
 python3 scripts/audit_research_conformance.py   # 如需单独刷新静态分类

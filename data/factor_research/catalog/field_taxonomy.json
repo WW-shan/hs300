@@ -4,7 +4,7 @@
   "source": {
     "path": "scripts/build_alt_factor_data.py",
     "sha256": "sha256:3b83aac0a496dd9faa6f20c6e9dbefe277393b543743fb3e7239d5b3aba3f3eb",
-    "numeric_extension_fields": 109,
+    "numeric_extension_fields": 114,
     "financial_pit_audit_id": "sha256:386a1d26cc944a088a6ce310d550022afef62649e917587cb12d1582bc3c63cd"
   },
   "records": [
@@ -3357,6 +3357,161 @@
           "line_start": 2051,
           "line_end": 2063,
           "sha256": "sha256:3b83aac0a496dd9faa6f20c6e9dbefe277393b543743fb3e7239d5b3aba3f3eb"
+        }
+      ]
+    },
+    {
+      "factor_id": "ext_ext_auction_scan_auction_price",
+      "data_class": "price",
+      "cross_section_type": "event_sparse",
+      "pit_hint": "declared",
+      "future_data_status": "clear",
+      "asset_types": [
+        "stock"
+      ],
+      "source_field": "auction_price",
+      "source_function": "app.custom.auction_scan.scan_auction_snapshots",
+      "zero_is_missing": false,
+      "direction": "none",
+      "minimum_informative_symbols_per_date": 3,
+      "classification_confidence": 0.9,
+      "classification_note": "09:25 竞价终态快照的竞价价；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+      "evidence_refs": [
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 50,
+          "line_end": 59,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        },
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 109,
+          "line_end": 184,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        }
+      ]
+    },
+    {
+      "factor_id": "ext_ext_auction_scan_auction_vol_ratio",
+      "data_class": "flow",
+      "cross_section_type": "event_sparse",
+      "pit_hint": "declared",
+      "future_data_status": "clear",
+      "asset_types": [
+        "stock"
+      ],
+      "source_field": "auction_vol_ratio",
+      "source_function": "app.custom.auction_scan.scan_auction_snapshots",
+      "zero_is_missing": false,
+      "direction": "none",
+      "minimum_informative_symbols_per_date": 3,
+      "classification_confidence": 0.9,
+      "classification_note": "09:25 竞价终态快照的竞价量比；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+      "evidence_refs": [
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 50,
+          "line_end": 59,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        },
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 109,
+          "line_end": 184,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        }
+      ]
+    },
+    {
+      "factor_id": "ext_ext_auction_scan_auction_volume",
+      "data_class": "flow",
+      "cross_section_type": "event_sparse",
+      "pit_hint": "declared",
+      "future_data_status": "clear",
+      "asset_types": [
+        "stock"
+      ],
+      "source_field": "auction_volume",
+      "source_function": "app.custom.auction_scan.scan_auction_snapshots",
+      "zero_is_missing": false,
+      "direction": "none",
+      "minimum_informative_symbols_per_date": 3,
+      "classification_confidence": 0.9,
+      "classification_note": "09:25 竞价终态快照的竞价量；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+      "evidence_refs": [
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 50,
+          "line_end": 59,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        },
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 109,
+          "line_end": 184,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        }
+      ]
+    },
+    {
+      "factor_id": "ext_ext_auction_scan_open_gap_pct",
+      "data_class": "price",
+      "cross_section_type": "event_sparse",
+      "pit_hint": "declared",
+      "future_data_status": "clear",
+      "asset_types": [
+        "stock"
+      ],
+      "source_field": "open_gap_pct",
+      "source_function": "app.custom.auction_scan.scan_auction_snapshots",
+      "zero_is_missing": false,
+      "direction": "none",
+      "minimum_informative_symbols_per_date": 3,
+      "classification_confidence": 0.9,
+      "classification_note": "09:25 竞价终态快照的高开幅度；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+      "evidence_refs": [
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 50,
+          "line_end": 59,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        },
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 109,
+          "line_end": 184,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        }
+      ]
+    },
+    {
+      "factor_id": "ext_ext_auction_scan_prev_close",
+      "data_class": "price",
+      "cross_section_type": "event_sparse",
+      "pit_hint": "declared",
+      "future_data_status": "clear",
+      "asset_types": [
+        "stock"
+      ],
+      "source_field": "prev_close",
+      "source_function": "app.custom.auction_scan.scan_auction_snapshots",
+      "zero_is_missing": false,
+      "direction": "none",
+      "minimum_informative_symbols_per_date": 3,
+      "classification_confidence": 0.9,
+      "classification_note": "09:25 竞价终态快照使用的昨收价；仅扫描命中高开≥5%且量比≥10的股票，非全市场完整横截面。",
+      "evidence_refs": [
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 50,
+          "line_end": 59,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
+        },
+        {
+          "path": "backend/app/custom/auction_scan/__init__.py",
+          "line_start": 109,
+          "line_end": 184,
+          "sha256": "sha256:9e1e5556a5e395da5d1bfc74aae32eb7537276463bb4c9d7b6573bc5a1b32515"
         }
       ]
     },

@@ -373,9 +373,12 @@ def _build(
     p1: dict,
     p5_candidates: list[dict] | None = None,
     previous: dict | None = None,
+    factors: list[FactorRecord] | None = None,
+    audit: dict | None = None,
+    current_audit_config_sha256: str | None = None,
 ) -> dict:
     return build_automation_payload(
-        catalog=_catalog(*(_factor(factor_id) for factor_id in factor_ids)),
+        catalog=_catalog(*(factors or [_factor(factor_id) for factor_id in factor_ids])),
         window_registry=registry,
         threshold_registry=ThresholdRegistry(),
         window_payloads={"p1": p1, "p2": {"research_id": "sha256:" + "6" * 64, "families": {}}},
@@ -390,8 +393,8 @@ def _build(
         },
         ledger_bindings=[],
         previous_payload=previous,
-        current_audit_config_sha256=None,
-        audit=None,
+        current_audit_config_sha256=current_audit_config_sha256,
+        audit=audit,
         generated_at="2026-11-11T00:00:00Z",
     )
 
@@ -506,6 +509,36 @@ def test_unclassified_numeric_factor_generates_blocked_task_and_negative_knowled
     assert payload["pending_tasks"][0]["kind"] == "classification"
     assert payload["pending_tasks"][0]["status"] == "blocked"
     assert payload["negative_knowledge"][0]["reasons"] == ["classification_unclassified"]
+
+
+def test_stale_extension_audit_generates_blocked_task() -> None:
+    factor = _factor("ext_factor", source_type="extension", pit_status="declared")
+    payload = _build(
+        factor_ids=["ext_factor"],
+        registry=ParameterFamilyRegistry(),
+        p1=_payload(),
+        factors=[factor],
+        audit=_audit(config_sha256="sha256:" + "a" * 64),
+        current_audit_config_sha256="sha256:" + "b" * 64,
+    )
+
+    assert payload["pending_tasks"] == [
+        {
+            "task_id": "factor_audit:ext_factor",
+            "kind": "factor_audit",
+            "status": "blocked",
+            "factor_id": "ext_factor",
+            "reasons": ["audit_stale"],
+        }
+    ]
+    assert payload["negative_knowledge"] == [
+        {
+            "task_id": "factor_audit:ext_factor",
+            "kind": "factor_audit",
+            "status": "blocked",
+            "reasons": ["audit_stale"],
+        }
+    ]
 
 
 def test_extended_financial_pit_evidence_can_clear_financial_block() -> None:
