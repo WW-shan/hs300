@@ -15,7 +15,8 @@ IC_SCAN = DATA / "factor_research" / "research" / "alt_hs300_rank_ic_5d_2026-11-
 R391 = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r391_factor_library_statistical.json"
 ABLATION = DATA / "factor_research" / "research" / "multi_dimension_v1_ablation_2026-11-10.json"
 PARAMETERS = DATA / "factor_research" / "parameters" / "families.json"
-OUTPUT = DATA / "factor_research" / "catalog" / "library_manifest_2026-11-22.json"
+OUTPUT = DATA / "factor_research" / "catalog" / "library_manifest_2026-12-03.json"
+MARKDOWN = OUTPUT.with_suffix(".md")
 
 
 def sha(path: Path) -> str:
@@ -29,6 +30,8 @@ def load(path: Path) -> Any:
 def main() -> int:
     if OUTPUT.exists() or OUTPUT.with_name(OUTPUT.name + ".sha256").exists():
         raise RuntimeError(f"manifest output exists: {OUTPUT.name}")
+    if MARKDOWN.exists() or MARKDOWN.with_name(MARKDOWN.name + ".sha256").exists():
+        raise RuntimeError(f"manifest markdown exists: {MARKDOWN.name}")
     latest = load(CATALOG)
     snapshot_id = latest["snapshot_id"]
     snapshot = load(SNAPSHOTS / f"{snapshot_id.removeprefix('sha256:')}.json")
@@ -99,7 +102,35 @@ def main() -> int:
     }
     raw = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
     OUTPUT.write_bytes(raw)
-    OUTPUT.with_name(OUTPUT.name + ".sha256").write_text(f"{hashlib.sha256(raw).hexdigest()}  {OUTPUT.name}\n", encoding="ascii")
+    OUTPUT.with_name(OUTPUT.name + ".sha256").write_text(
+        f"{hashlib.sha256(raw).hexdigest()}  {OUTPUT.name}\n",
+        encoding="ascii",
+    )
+    by_class: dict[str, int] = {}
+    for row in records:
+        key = str(row.get("data_class") or "unknown")
+        by_class[key] = by_class.get(key, 0) + 1
+    lines = [
+        "# 因子库研究清单",
+        "",
+        f"- catalog：`{snapshot_id}`",
+        f"- 因子总数：{counts['total']}",
+        f"- 已有研究证据：{counts['with_research_evidence']}",
+        f"- 增量统计通过：{counts['incremental_pass']}",
+        "",
+        "## 维度分布",
+        "",
+        "| 维度 | 数量 |",
+        "| --- | ---: |",
+        *[f"| {key} | {value} |" for key, value in sorted(by_class.items())],
+        "",
+    ]
+    markdown = ("\n".join(lines).rstrip("\n") + "\n").encode()
+    MARKDOWN.write_bytes(markdown)
+    MARKDOWN.with_name(MARKDOWN.name + ".sha256").write_text(
+        f"{hashlib.sha256(markdown).hexdigest()}  {MARKDOWN.name}\n",
+        encoding="ascii",
+    )
     print(json.dumps(counts, ensure_ascii=False))
     return 0
 

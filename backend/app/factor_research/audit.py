@@ -328,6 +328,13 @@ def _audit_from_daily_stats(
     if cross_section_type in {"stock_cross_sectional", "event_sparse"}:
         if cross_section_type == "event_sparse":
             minimum_symbols = float(policy.sample_sufficiency.get("event_min_informative_symbols_per_date", 3))
+            override_symbols = taxonomy_record.get("minimum_informative_symbols_per_date")
+            if (
+                isinstance(override_symbols, (int, float))
+                and not isinstance(override_symbols, bool)
+                and override_symbols > 0
+            ):
+                minimum_symbols = float(override_symbols)
         else:
             minimum_symbols = float(
                 policy.sample_sufficiency.get("rank_min_non_null_symbols_per_date", 30)

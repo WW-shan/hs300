@@ -924,9 +924,21 @@ def _mainline_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
         ])
         .unique(subset=["date"], keep="last")
     )
+    # A same-day mainline is only known after that day's close. Shift it to
+    # the next session before joining so the research signal never uses
+    # same-day limit-up information.
+    mainline = mainline.with_columns(
+        (pl.col("date") + pl.duration(days=1)).alias("effective_date")
+    ).drop("date")
     base = _calendar_frame(dates, symbols)
     base = base.join(industry, on="symbol", how="left")
-    joined = base.join(mainline, on=["date", "industry_l1"], how="left")
+    joined = base.join_asof(
+        mainline.sort(["industry_l1", "effective_date"]),
+        left_on="date",
+        right_on="effective_date",
+        by="industry_l1",
+        strategy="backward",
+    )
     return joined.select([
         "symbol", "date",
         pl.when(pl.col("_matched").is_not_null()).then(1.0).otherwise(0.0)

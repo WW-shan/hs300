@@ -24,7 +24,25 @@ PIT_LATEST = DATA / "factor_research" / "pit" / "latest.json"
 EXPLICIT_FUTURE_DATA_CLEAR_FIELDS = frozenset({
     "ext_alt_hs300_cash_flow_stability_4q_low",
     "ext_alt_hs300_ocf_margin_4q",
+    "ext_alt_hs300_mainline_top1_flag",
+    "ext_alt_hs300_mainline_strength",
+    "ext_alt_hs300_mainline_leader_flag",
 })
+MAINLINE_TAXONOMY_OVERRIDES = {
+    "mainline_top1_flag": {
+        "pit_hint": "declared",
+        "classification_note": "主线历史按 T-1 生效：同日收盘后可知的主线只用于下一交易日信号；项目派生值，尚无供应商历史版本证明。",
+    },
+    "mainline_strength": {
+        "pit_hint": "declared",
+        "classification_note": "主线历史按 T-1 生效：同日收盘后可知的主线只用于下一交易日信号；项目派生值，尚无供应商历史版本证明。",
+    },
+    "mainline_leader_flag": {
+        "pit_hint": "declared",
+        "minimum_informative_symbols_per_date": 1,
+        "classification_note": "主线历史按 T-1 生效；龙头标记天然每日仅 1 只，因此按单标的横截面审计；项目派生值，尚无供应商历史版本证明。",
+    },
+}
 
 BUILTIN_FINANCIAL_DEFINITIONS = (
     ("pb_latest", "low"),
@@ -630,6 +648,7 @@ def main() -> int:
         }
         if name in STALENESS_DAYS_OVERRIDES:
             record["staleness_days_override"] = STALENESS_DAYS_OVERRIDES[name]
+        record.update(MAINLINE_TAXONOMY_OVERRIDES.get(name, {}))
         if factor_id in EXPLICIT_FUTURE_DATA_CLEAR_FIELDS:
             record["future_data_status"] = "clear"
         records.append(record)

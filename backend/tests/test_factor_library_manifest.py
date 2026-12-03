@@ -6,13 +6,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 E = ROOT / "data/factor_research/catalog"
-JSON = E / "library_manifest_2026-11-22.json"
-MD = E / "library_manifest_2026-11-22.md"
+JSON = E / "library_manifest_2026-12-03.json"
+MD = E / "library_manifest_2026-12-03.md"
 
 
 def test_manifest_counts_and_checksums() -> None:
     payload = json.loads(JSON.read_text(encoding="utf-8"))
-    assert payload["counts"]["total"] == 235
+    assert payload["counts"]["total"] == 258
     assert payload["counts"]["with_research_evidence"] == 118
     assert payload["counts"]["incremental_pass"] == 11
     for path in (JSON, MD):
