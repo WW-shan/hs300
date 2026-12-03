@@ -1,0 +1,174 @@
+{
+  "created_at": "2026-12-03T19:55:23+08:00",
+  "data_source": "project_data_with_r526_pit_membership_and_alt_hs300_v3",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "pre_freeze_only_coverage_diagnostics",
+    "pit_membership_uses_r526_daily_snapshots",
+    "macro_state_uses_t_minus_one_availability",
+    "permutation_test_uses_deterministic_seeds",
+    "pair_and_macro_fdr_both_required",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "factor_non_null_ratio_reported_not_gated": true,
+    "macro_fdr_q_max": 0.2,
+    "median_cross_section_min": 30,
+    "min_abs_ic_diff": 0.005,
+    "min_dates_per_state": 100,
+    "pair_fdr_q_max": 0.2,
+    "permutations": 1000,
+    "recent_policy": "disclosure_only_not_used_for_selection",
+    "seed": 576001,
+    "selectable_dates_min": 500,
+    "selection_uses_recent": false
+  },
+  "hypothesis": "Some candidate factors are regime-dependent: their cross-sectional IC is materially stronger in one macro state than the other.",
+  "input_hashes": {
+    "alt_hs300_v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "blindness_status": "coverage_only_no_conditional_ic_observed",
+    "candidates": [
+      "ext_alt_hs300_dividend_yield",
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_holder_top10_share_chg_yoy",
+      "ext_alt_hs300_lhb_event_count_20d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_short_ratio_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_vol_of_vol_60d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_vol_of_vol_20d_low"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "factor_non_null_ratio_reported_not_gated": true,
+      "macro_fdr_q_max": 0.2,
+      "median_cross_section_min": 30,
+      "min_abs_ic_diff": 0.005,
+      "min_dates_per_state": 100,
+      "pair_fdr_q_max": 0.2,
+      "permutations": 1000,
+      "recent_policy": "disclosure_only_not_used_for_selection",
+      "seed": 576001,
+      "selectable_dates_min": 500,
+      "selection_uses_recent": false
+    },
+    "horizon": 5,
+    "hypothesis": "Some candidate factors are regime-dependent: their cross-sectional IC is materially stronger in one macro state than the other.",
+    "macros": [
+      "m1_m2_scissors",
+      "m1_m2_scissors_chg_1m",
+      "m2_yoy",
+      "pmi",
+      "cpi_yoy",
+      "ppi_yoy",
+      "shibor_3m",
+      "shibor_3m_chg_20d",
+      "shibor_tightness_z",
+      "term_spread_10y_2y",
+      "market_breadth_above_ma20",
+      "market_profit_score",
+      "market_trend_score",
+      "market_speculation_score",
+      "market_emotion_score",
+      "qvix_z_252",
+      "nh_nl_diff_20d",
+      "nh_nl_diff_z",
+      "hs300_turnover_z",
+      "hs300_turnover_chg_20d",
+      "ah_premium_z",
+      "ah_premium_chg_1m",
+      "hsi_mom_20d",
+      "hsciei_mom_20d",
+      "hsi_rel_hs300_20d",
+      "if_net_short_chg_1m",
+      "margin_safety_z"
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": false,
+    "pre_freeze_exploratory_observations": [],
+    "pre_freeze_exposure_disclosure": "Only candidate coverage and macro non-null counts were inspected before the protocol freeze; no conditional IC or return was computed.",
+    "protocol_status": "confirmatory_no_pre_freeze_ic_exposure",
+    "question": "Do macro and market-state factors create stable conditional differences in HS300 candidate factor IC?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Conditional IC screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor and state definitions are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "state_rule": "macro value shifted by one trading session (T-1 availability); training-window median split into low/high",
+    "test": "difference of mean daily rank IC between high and low states; deterministic permutation test over state labels",
+    "windows": {
+      "embargo_sessions": 0,
+      "end": "2026-11-05",
+      "label_horizon": 5,
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "train_start": "2022-05-05",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do macro and market-state factors create stable conditional differences in HS300 candidate factor IC?",
+  "research_id": "R576",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r576_macro_conditional_ic.py",
+  "runner_sha256": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+  "sample": {
+    "embargo_sessions": 0,
+    "end": "2026-11-05",
+    "label_horizon": 5,
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "train_start": "2022-05-05",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
