@@ -39,6 +39,39 @@
 
 5x 成本是压力诊断，不是硬否决条件；没有杠杆时，最大敞口不得超过 100%，`active_version` 必须为空。
 
+### 3.1 超额收益门禁（目标 B：相对 HS300 超额）
+
+当研究目标是相对 HS300 的持续超额收益，而不是组合绝对收益时，使用独立超额门禁：
+
+```python
+from app.research.gate_policy_excess import evaluate_gate_policy_excess
+
+result = evaluate_gate_policy_excess({
+    "id": "candidate_id",
+    "relative_metrics": {
+        "excess_hs300_annual": 0.085,
+        "excess_hs300_recent": 0.05,
+        "excess_sharpe": 0.45,
+        "downside_capture": 0.85,
+        "upside_capture": 1.15,
+    },
+})
+```
+
+- 模块：`backend/app/research/gate_policy_excess.py`；策略版本 `excess-v1`；`target_type="excess"`。发布证据时用 `policy_document()` 取得可序列化策略文档，用 `policy_sha256()` 绑定策略指纹。
+- 基准：主基准 `hs300_index`，辅助基准 `hs300_equal_weight`。
+- 指标口径：`excess_hs300_annual` 为年化超额收益；`excess_hs300_recent` 为近端窗口超额收益；`excess_sharpe` 为年化超额收益 / 跟踪误差；`downside_capture` 为策略下跌日收益 / HS300 下跌日收益；`upside_capture` 为策略上涨日收益 / HS300 上涨日收益。
+- 硬门槛（全部满足才返回 `qualified_for_excess_review`）：
+  - `excess_hs300_annual >= 0.08`
+  - `excess_hs300_recent > 0`
+  - `excess_sharpe >= 0.4`
+  - `downside_capture < 1.0`
+  - `upside_capture > 1.0`
+- 缺失、布尔或非有限数值一律 fail-closed；失败项写入 `failed_reasons`，不得回退到绝对收益门禁。
+- `qualified_for_excess_review` 只表示可继续研究复核，不等于 active、订单、纸面目标或生产启用；正式晋升前仍需前向 OOS。
+- 数据完整性、正式证据和 no-leverage 规则仍由研究合同与 `require_formal_evidence()` 执行，本门禁不替代它们。
+- 该模块独立于 `gate_policy_v2`：v2 模块、策略 JSON、审计脚本和审计测试的字节被 R369 对账证据绑定，不得为新增模式原地改写；绝对收益路径继续使用 `evaluate_gate_policy_v2()`。
+
 ## 4. 结果、哈希和不可变规则
 
 - 每个研究 JSON/Markdown 都应有同名 `.sha256` sidecar。
