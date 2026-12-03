@@ -298,6 +298,43 @@ def build_assets(source_root: Path) -> list[ResearchDataAsset]:
                 path_kind="directory",
             ),
         ])
+    industry_extension_root = source_root / "data/ext_data/ext_hy_ths"
+    industry_extension_data = industry_extension_root / "part.parquet"
+    if industry_extension_data.is_file():
+        industry_config = industry_extension_root / "config.json"
+        industry_config_sha = _sha256(industry_config) if industry_config.is_file() else "missing"
+        assets.extend([
+            _asset(
+                dataset="ext_hy_ths_industry_snapshot",
+                path="data/ext_data/ext_hy_ths/part.parquet",
+                source="Fuyao/THS industry snapshot",
+                provider="fuyao",
+                provider_version=industry_config_sha[:16],
+                effective_date=None,
+                query_date=None,
+                available_at=None,
+                restated=None,
+                pit_class="reconstruction_proxy",
+                notes=(
+                    "Current THS industry classification snapshot. The file is dated "
+                    "2026-10-16 in the local dataset and has no provider publication-vintage "
+                    "history; it is a reconstruction proxy for historical industry sensitivity."
+                ),
+            ),
+            _asset(
+                dataset="ext_hy_ths_industry_config",
+                path="data/ext_data/ext_hy_ths/config.json",
+                source="Fuyao/THS industry snapshot config",
+                provider="fuyao",
+                provider_version=industry_config_sha[:16],
+                effective_date=None,
+                query_date=None,
+                available_at=None,
+                restated=None,
+                pit_class="declared",
+                notes="Declarative config for the current THS industry snapshot; no historical vintage claim.",
+            ),
+        ])
     return assets
 
 

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03",
+  "scope": "strict_pit_source_availability",
+  "strict_pit_asset_count": 0,
+  "status": "strict_pit_not_available_from_current_public_sources",
+  "probes": [
+    {
+      "asset": "hs300_current_membership_snapshot",
+      "finding": "csindex 000300cons.xls returns a current 300-row sample dated 2026-12-02; dated URL pattern 000300cons_YYYY-MM-DD.xls returned HTTP 404. Current snapshot has fetched_at but is not a historical vintage.",
+      "classification": "declared"
+    },
+    {
+      "asset": "hs300_membership",
+      "finding": "BaoStock-style query_date/update_date reconstruction has provider update dates but no publication-vintage history; date lag is not a release timestamp.",
+      "classification": "reconstruction_proxy"
+    },
+    {
+      "asset": "industry_history",
+      "finding": "Shenwan workbook has effective_date only; no provider publication timestamp or revision history.",
+      "classification": "reconstruction_proxy"
+    },
+    {
+      "asset": "financial_*",
+      "finding": "Announcement date plus statutory-deadline fallback and T+1 gate exists, but initial-disclosure and restatement vintages are absent.",
+      "classification": "reconstruction_proxy"
+    },
+    {
+      "asset": "alt_hs300_v3_timeseries",
+      "finding": "Project build has declared field semantics and T-1 rules where applicable, but no independent provider publication vintage.",
+      "classification": "declared"
+    },
+    {
+      "asset": "ext_auction_scan_timeseries",
+      "finding": "Collector records collected_at from 2026-12-03 onward, but only one filtered event partition exists and the dataset is not a complete historical universe.",
+      "classification": "declared"
+    }
+  ],
+  "decision": "Do not upgrade any historical asset to strict_pit. Strict PIT requires an explicit provider release time or an immutable live observation with per-partition availability evidence. Keep reconstruction_proxy/declared classifications and fail closed.",
+  "notes": [
+    "This is a provenance audit, not a return or promotion claim.",
+    "The lack of a dated static URL is evidence about the checked public URL; it is not proof that a paid vendor has no historical product.",
+    "No synthetic available_at or forward-filled values are introduced."
+  ],
+  "research_id": "sha256:db394dc3d6275aae601f49d4345e280669e0bf8b7de229e541499e0ce4c891d6"
+}

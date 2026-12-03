@@ -179,10 +179,15 @@ def test_build_assets_uses_latest_membership_query_and_update_dates(tmp_path: Pa
     auction_source = tmp_path / "backend" / "app" / "custom" / "auction_scan" / "__init__.py"
     auction_source.parent.mkdir(parents=True)
     auction_source.write_text("# auction collector\n", encoding="utf-8")
+    industry_root = tmp_path / "data" / "ext_data" / "ext_hy_ths"
+    industry_root.mkdir(parents=True)
+    (industry_root / "config.json").write_text("{\"id\":\"ext_hy_ths\"}", encoding="utf-8")
+    (industry_root / "part.parquet").write_bytes(b"industry")
 
     assets = module.build_assets(tmp_path)
     membership = next(item for item in assets if item.dataset == "hs300_membership")
     auction = next(item for item in assets if item.dataset == "ext_auction_scan_timeseries")
+    industry = next(item for item in assets if item.dataset == "ext_hy_ths_industry_snapshot")
 
     assert membership.query_date == date(2026, 11, 5)
     assert membership.effective_date == date(2026, 11, 5)
@@ -190,3 +195,6 @@ def test_build_assets_uses_latest_membership_query_and_update_dates(tmp_path: Pa
     assert auction.path_kind == "directory"
     assert auction.pit_class == "declared"
     assert "filtered" in auction.notes
+    assert industry.pit_class == "reconstruction_proxy"
+    assert industry.available_at is None
+    assert "no provider publication-vintage" in industry.notes
