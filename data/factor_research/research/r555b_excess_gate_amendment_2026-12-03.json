@@ -1,0 +1,149 @@
+{
+  "amendment_id": "r555b_excess_gate_amendment_2026-12-03",
+  "amendment_type": "relative_return_gate_reaudit",
+  "core_evaluation": {
+    "failed_reasons": [],
+    "gates": {
+      "excess_hs300_annual": true,
+      "excess_hs300_recent": true,
+      "excess_sharpe": true
+    },
+    "hard_gates_pass": true,
+    "policy_id": "excess-v1",
+    "policy_sha256": "9db2aa54d6245b46ea13b4fc9c15abc0f31ed997967c0eb6bbd21daf5313a7cf",
+    "profile": "core_excess",
+    "status": "qualified_for_core_excess_review",
+    "thresholds": {
+      "excess_hs300_annual_min": 0.08,
+      "excess_hs300_recent_strictly_positive": true,
+      "excess_sharpe_min": 0.4
+    }
+  },
+  "defensive_evaluation": {
+    "failed_reasons": [],
+    "gates": {
+      "downside_capture": true,
+      "excess_hs300_annual": true,
+      "excess_hs300_recent": true,
+      "excess_sharpe": true,
+      "upside_capture": true
+    },
+    "hard_gates_pass": true,
+    "policy_id": "excess-v1",
+    "policy_sha256": "9db2aa54d6245b46ea13b4fc9c15abc0f31ed997967c0eb6bbd21daf5313a7cf",
+    "profile": "defensive_capture",
+    "status": "qualified_for_defensive_excess_review",
+    "thresholds": {
+      "downside_capture_max": 1.0,
+      "note": "Defensive profile keeps core excess gates but only requires upside capture above zero.",
+      "upside_capture_min_exclusive": 0.0
+    }
+  },
+  "known_limits": [
+    "This is a frozen-result re-audit; no backtest was rerun.",
+    "Excess Sharpe uses annualized excess return divided by a strategy-volatility proxy, not daily tracking error.",
+    "Up/down capture uses yearly window aggregation because daily strategy and benchmark return series are not stored in the frozen result artifacts.",
+    "The strict excess policy requires upside capture > 1; a low-vol defensive strategy can still deliver positive excess with upside capture < 1 and much lower downside capture.",
+    "The core excess profile is a diagnostic reading of the frozen policy thresholds, not an amended production policy.",
+    "Validation excess is negative for all three frozen candidates; none is standalone all-weather excess alpha.",
+    "The negative validation excess means these strategies are at most candidates for conditional/regime research.",
+    "No active version, orders, paper targets or leverage are produced."
+  ],
+  "original": {
+    "conclusion": "rejected",
+    "path": "data/factor_research/research/r555b_neutralization_shrink_mc_result.json",
+    "research_id": "R555B",
+    "research_type": "project_formal",
+    "sha256": "f9b9e401bb1f1d78ad48e32c629fe82dcda313960b77cf01af87dad18e69e285"
+  },
+  "original_conclusion_preserved": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "policy": {
+    "path": "backend/app/research/gate_policy_excess.py",
+    "policy_id": "excess-v1",
+    "policy_sha256": "9db2aa54d6245b46ea13b4fc9c15abc0f31ed997967c0eb6bbd21daf5313a7cf"
+  },
+  "recommended_conclusion": "watch_only",
+  "recommended_profile": "defensive_capture",
+  "recommended_scope": "conditional_or_regime_only",
+  "relative_metrics": {
+    "capture_method": "yearly_frequency_proxy",
+    "capture_observations": {
+      "down_years": 3,
+      "up_years": 2
+    },
+    "downside_capture": -0.5822520595628268,
+    "excess_hs300_annual": 0.08184886274581205,
+    "excess_hs300_recent": 0.19207824499871262,
+    "excess_sharpe": 0.7018326585388287,
+    "full_strategy_annual": 0.0863,
+    "full_total_excess": 0.40666544,
+    "recent_strategy_annual": 0.1004,
+    "recent_total_excess": 0.1970755,
+    "strategy_vol_proxy": 0.11662162162162162,
+    "upside_capture": 0.7019793629400279,
+    "validation_excess_hs300": -0.16162260239931725
+  },
+  "schema_version": 1,
+  "strict_evaluation": {
+    "diagnostics": {
+      "benchmark_primary": "hs300_index",
+      "benchmark_secondary": "hs300_equal_weight",
+      "known_limits": [
+        "Excess-return evidence is relative to the declared benchmark; absolute return is disclosed but not a hard gate here.",
+        "The recent window may already have been observed by earlier research; a qualified result still requires forward out-of-sample confirmation before activation.",
+        "Data integrity, formal evidence and no-leverage checks remain outside this policy and must pass their own gates."
+      ],
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      }
+    },
+    "failed_reasons": [
+      "upside_capture"
+    ],
+    "gates": {
+      "downside_capture": true,
+      "excess_hs300_annual": true,
+      "excess_hs300_recent": true,
+      "excess_sharpe": true,
+      "upside_capture": false
+    },
+    "hard_gates_pass": false,
+    "id": "relative_gate_reaudit",
+    "metrics": {
+      "capture_method": "yearly_frequency_proxy",
+      "capture_observations": {
+        "down_years": 3,
+        "up_years": 2
+      },
+      "downside_capture": -0.5822520595628268,
+      "excess_hs300_annual": 0.08184886274581205,
+      "excess_hs300_recent": 0.19207824499871262,
+      "excess_sharpe": 0.7018326585388287,
+      "full_strategy_annual": 0.0863,
+      "full_total_excess": 0.40666544,
+      "recent_strategy_annual": 0.1004,
+      "recent_total_excess": 0.1970755,
+      "strategy_vol_proxy": 0.11662162162162162,
+      "upside_capture": 0.7019793629400279,
+      "validation_excess_hs300": -0.16162260239931725
+    },
+    "policy_id": "excess-v1",
+    "policy_sha256": "9db2aa54d6245b46ea13b4fc9c15abc0f31ed997967c0eb6bbd21daf5313a7cf",
+    "policy_version": 1,
+    "status": "rejected",
+    "target_type": "excess"
+  },
+  "validation_diagnostic": {
+    "validation_excess_hs300": -0.16162260239931725,
+    "validation_excess_positive": false
+  }
+}

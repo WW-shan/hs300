@@ -1,0 +1,75 @@
+{
+  "created_at": "2026-12-03T20:19:03+08:00",
+  "data_source": "project_frozen_research_results",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "source_result_sidecar",
+    "source_formal_evidence_saved_passed_passed",
+    "no_backtest_rerun",
+    "original_result_bytes_preserved",
+    "strict_and_core_profiles_reported_separately"
+  ],
+  "gates": {
+    "core_profile": "documented diagnostic subset: annual/recent/excess Sharpe",
+    "defensive_profile": "core + downside capture < 1 + upside capture > 0",
+    "excess_policy": "backend/app/research/gate_policy_excess.py",
+    "five_x_hard_rejection": false,
+    "strict_profile": "excess-v1"
+  },
+  "hypothesis": "The original rejections were driven by absolute-return thresholds; the same results contain positive full-sample and recent excess returns, but capture metrics are only available as yearly proxies.",
+  "input_hashes": {
+    "R555B": "f9b9e401bb1f1d78ad48e32c629fe82dcda313960b77cf01af87dad18e69e285",
+    "R557C": "ca3db35ed6f205e3460e95ea63fe118150f5dcd07008337e31cc25fe7c5bea28",
+    "R558": "72e74775c477269cade6a5618fb805af381ef26f8129694522c98c884751de90"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "metric_extraction": {
+      "downside_capture": "yearly-frequency proxy: mean strategy return in down years / mean HS300 return in down years",
+      "excess_hs300_annual": "annualized arithmetic excess from full 2x comparison",
+      "excess_hs300_recent": "annualized arithmetic excess from recent 2x comparison",
+      "excess_sharpe": "annualized excess / (annual_return / sharpe), a conservative strategy-volatility proxy",
+      "upside_capture": "yearly-frequency proxy: mean strategy return in up years / mean HS300 return in up years"
+    },
+    "rerun_backtest": false,
+    "retune_parameters": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "This is a frozen-result gate re-audit; it does not create a new return path.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter search is performed; original selected parameters are frozen.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "Do frozen R555B/R557C/R558 results qualify under the excess-return gate when re-evaluated from stored artifacts?",
+  "research_id": "R-GATE-EXCESS-001",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_relative_gate_reaudit.py",
+  "runner_sha256": "72c991c931f6e5f8a6dbbfde2c79eb8590e1aadf40b7a72290d7c7d3f81efe35",
+  "sample": {
+    "source_full_end": "2026-11-05",
+    "source_full_start": "2022-05-05",
+    "source_recent_end": "2026-11-05",
+    "source_recent_start": "2025-10-14"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
