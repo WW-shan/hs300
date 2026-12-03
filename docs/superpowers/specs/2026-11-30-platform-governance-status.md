@@ -149,7 +149,7 @@ P6 自动化现在同时校验：
 
 ## 11. 本次验证
 
-- 后端全量：`uv run --frozen pytest tests -q` → 6842 passed，7 skipped，1 xfailed。
+- 后端全量：`uv run --frozen pytest tests -q` → 6844 passed，7 skipped，1 xfailed。
 - 增量后端测试：taxonomy、audit、automation、catalog、factor library manifest → 54 passed。
 - Research data manifest v7：17 assets，文件 SHA-256 `96ecfc55...`，aggregate `02c71e14...`，verify 通过。
 - 历史正式结果 amendment：19/19 结果均可验证 `run_id` 与实际 manifest hash；北向源退役证据已写入 negative knowledge。
