@@ -9,7 +9,7 @@
 - `alt_hs300` 扩展表审计从 109 个因子得到 108 个 `pass`、1 个 `unknown`；唯一未知项是已停止披露的北向净买额。
 - 竞价扫描已完成首次真实采集：2026-12-03 09:25 写入 19 行；5 个数值字段已纳入显式 taxonomy，但当前只有 1/40 个有效审计日，P6 仍按 `audit_failed` 阻断，不能晋升。
 - P6 自动准入当前为 191 个 `scan_ready`、191 个 `portfolio_ready`、0 个未分类、5 个阻断任务；阻断任务全部是竞价扫描数值字段。
-- 数据清单 v5 已刷新至 2026-12-02，纳入 `alt_hs300_v3_2026_12_02` 和当前 HS300 名单快照；当前仍是 0 个严格 PIT 资产，9 个重建代理、4 个声明级资产。
+- 数据清单 v6 已刷新至 2026-12-03，纳入 `alt_hs300_v3_2026_12_02`、当前 HS300 名单快照，以及首次竞价扫描的配置与分区数据；当前仍是 0 个严格 PIT 资产，9 个重建代理、6 个声明级资产。
 - 试验注册表已建立 `2026-11-30` epoch：历史结果保持探索性，当前 FDR 只覆盖该 epoch 之后登记并关闭的 family。
 - stable7 五日最小复跑结论为 `rejected`：raw、size-neutral 和增量验证 IC 均为负，增量 q 值 0.2481，未进入正式组合。
 - 两个既有因子集均为 `watch`，`active_version=null`；无订单、无纸面目标、无杠杆、无生产启用。
@@ -23,11 +23,11 @@
 | `ext_auction_scan` 扩展表审计 | `sha256:087ef2b360dd23523ac8415b2f124c37e860ac18df252037f93e09e501b9c8dd` |
 | P6 自动准入 | `sha256:ba1046f6b3b56f1f4a123584e377d5b86a5ee55d25fedca5eef34101495ee77e` |
 | 因子库清单 v2 | `data/factor_research/catalog/library_manifest_2026-12-03_v2.json`；258 因子、118 有研究证据、11 增量通过 |
-| 数据清单 v5 | `data/factor_research/research/research_data_manifest_2026-12-02_v5.json`；文件 SHA-256 `f085ff00d710e19ce333d651da0a003510da9ff4679d4fc49bca362a12af2dd2`；资产聚合 `66b5c8a08c72da3c72024dc117cdf88860a218c5dbcfd9ad8603009c0c32e247` |
+| 数据清单 v6 | `data/factor_research/research/research_data_manifest_2026-12-03_v6.json`；文件 SHA-256 `649fc496fb62c80d15ae9c8a34abfb8dda8baf9f1e88664dab5a81a23d82ebf9`；资产聚合 `ae214fad564b3018da9dbdba0d65f160e83230d8629d4413e88b5ec0c1193ad0` |
 | 试验注册表 epoch | `2026-11-30` |
 | 合同审计 | `data/factor_research/research/research_contract_audit_2026-11-24.json`：0 errors，211 grandfathered，50 contract-valid，2 failed attempts，2 closed trial families |
 
-数据清单 v1 的日期错误通过 `research_data_manifest_v1_date_amendment_2026-11-30.json` 记录；v2→v3、v3→v4、v4→v5 均通过 amendment 记录，v5 是当前指针。旧文件字节均未改写。
+数据清单 v1 的日期错误通过 `research_data_manifest_v1_date_amendment_2026-11-30.json` 记录；v2→v3、v3→v4、v4→v5 均通过 amendment 记录，v6 是当前指针。旧文件字节均未改写。
 
 ## 3. 因子目录与准入
 
@@ -48,17 +48,19 @@ P6 当前 191 个因子同时达到扫描与组合准入；剩余阻断任务只
 
 ## 4. 数据清单与版本化扩展表
 
-数据清单 v5 覆盖 13 个资产：
+数据清单 v6 覆盖 15 个资产：
 
 | PIT 等级 | 数量 |
 | --- | ---: |
 | `reconstruction_proxy` | 9 |
-| `declared` | 4 |
+| `declared` | 6 |
 | `strict_pit` | 0 |
 
 当前 HS300 名称快照为 `as_of=2026-12-02`、`count=300`；v3 manifest 记录该快照的 query/effective/available 日期。历史 r526 成员和行业仍标记为重建代理，v1/v2 均未改写。
 
 `alt_hs300_v3_2026_12_02` 为当前内部研究数据集，包含 109 个字段、2,163 个分区，最后分区为 `date=2026-12-02`；v2 保留为历史快照。`.research_internal` 标记使其不出现在公共 `load_all()` 的扩展因子命名空间中，但显式 `get()` 仍可供研究加载器使用。公共扩展配置只有 `alt_hs300`、`ext_auction_scan`、`ext_gn_ths`、`ext_hy_ths`。
+
+v6 额外登记 `ext_auction_scan_config` 与 `ext_auction_scan_timeseries`，均为 `declared`：它们是项目在 09:25 采集的过滤事件表，不是供应商历史版本，也没有可用发布时间，因此不能标为严格 PIT。竞价首日目录哈希已进入清单，后续新增分区会改变目录哈希并触发重新审计。
 
 ## 5. 审计新鲜度
 
@@ -145,6 +147,7 @@ P6 自动化现在同时校验：
 
 - 后端全量：`uv run --frozen pytest tests -q` → 6842 passed，7 skipped，1 xfailed。
 - 增量后端测试：taxonomy、audit、automation、catalog、factor library manifest → 54 passed。
+- Research data manifest v6：15 assets，文件 SHA-256 `649fc496...`，aggregate `ae214fad...`，verify 通过。
 - P7 财务 PIT：34/34 因子 verified，research ID 未变化。
 - 合同审计：0 errors；211 grandfathered，50 contract-valid，0 contract-invalid，2 failed attempts，2 closed trial families。
 - conformance、research asset audit、hygiene：均通过；资产清单 `valid=343`，`keep=542`，`keep_as_negative_knowledge=13`，sidecar 缺失/不匹配修复均为 0。

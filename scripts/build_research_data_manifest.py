@@ -256,6 +256,48 @@ def build_assets(source_root: Path) -> list[ResearchDataAsset]:
                 ),
             ]
         )
+    auction_root = source_root / "data/ext_data/ext_auction_scan"
+    auction_timeseries = auction_root / "timeseries"
+    if auction_timeseries.is_dir() and any(auction_timeseries.glob("date=*/part.parquet")):
+        auction_build_sha = _sha256(
+            source_root / "backend" / "app" / "custom" / "auction_scan" / "__init__.py"
+        )
+        assets.extend([
+            _asset(
+                dataset="ext_auction_scan_config",
+                path="data/ext_data/ext_auction_scan/config.json",
+                source="project 09:25 auction scan collector",
+                provider="tick-stock-panel research",
+                provider_version=auction_build_sha[:16],
+                effective_date=None,
+                query_date=None,
+                available_at=None,
+                restated=None,
+                pit_class="declared",
+                notes=(
+                    "Declarative config for the 09:25 auction terminal-state collector. "
+                    "It is a filtered event table, not a full-market cross-section."
+                ),
+            ),
+            _asset(
+                dataset="ext_auction_scan_timeseries",
+                path="data/ext_data/ext_auction_scan/timeseries",
+                source="project 09:25 auction scan collector",
+                provider="tick-stock-panel research",
+                provider_version=auction_build_sha[:16],
+                effective_date=None,
+                query_date=None,
+                available_at=None,
+                restated=None,
+                pit_class="declared",
+                notes=(
+                    "First data was collected on 2026-12-03 09:25; only scanned hit rows "
+                    "are stored in this filtered table, so daily width is not the full A-share universe. No provider "
+                    "publication vintage; strict PIT is not claimed."
+                ),
+                path_kind="directory",
+            ),
+        ])
     return assets
 
 
@@ -268,6 +310,7 @@ def main() -> int:
         required=True,
         help="immutable, versioned manifest path; the target must not exist",
     )
+    parser.add_argument("--generated-at", type=date.fromisoformat, default=date(2026, 11, 30))
     args = parser.parse_args()
     source_root = args.source_root.resolve()
     output = args.output.resolve()
@@ -275,9 +318,9 @@ def main() -> int:
         raise FileExistsError(f"data manifest already exists: {output}")
     manifest = build_research_data_manifest(
         source_root,
-        scope="approved-plan-A-and-stable7-minimum-rerun",
+        scope="approved-plan-A-to-D-and-auction-first-collection",
         assets=build_assets(source_root),
-        generated_at=date(2026, 11, 30),
+        generated_at=args.generated_at,
     )
     published = publish_research_data_manifest(manifest, output)
     verify_research_data_manifest(output, source_root)

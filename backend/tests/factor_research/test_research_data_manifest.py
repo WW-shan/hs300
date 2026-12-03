@@ -170,9 +170,23 @@ def test_build_assets_uses_latest_membership_query_and_update_dates(tmp_path: Pa
         target.parent.mkdir(parents=True)
         pl.DataFrame({"announce_date": [date(2026, 10, 1)]}).write_parquet(target)
 
+    auction_root = tmp_path / "data" / "ext_data" / "ext_auction_scan"
+    auction_root.mkdir(parents=True)
+    (auction_root / "config.json").write_text("{\"id\":\"ext_auction_scan\"}", encoding="utf-8")
+    auction_partition = auction_root / "timeseries" / "date=2026-12-03"
+    auction_partition.mkdir(parents=True)
+    (auction_partition / "part.parquet").write_bytes(b"auction")
+    auction_source = tmp_path / "backend" / "app" / "custom" / "auction_scan" / "__init__.py"
+    auction_source.parent.mkdir(parents=True)
+    auction_source.write_text("# auction collector\n", encoding="utf-8")
+
     assets = module.build_assets(tmp_path)
     membership = next(item for item in assets if item.dataset == "hs300_membership")
+    auction = next(item for item in assets if item.dataset == "ext_auction_scan_timeseries")
 
     assert membership.query_date == date(2026, 11, 5)
     assert membership.effective_date == date(2026, 11, 5)
     assert "update=2026-11-02" in membership.notes
+    assert auction.path_kind == "directory"
+    assert auction.pit_class == "declared"
+    assert "filtered" in auction.notes
