@@ -24,6 +24,8 @@
 | P6 自动准入 | `sha256:ba1046f6b3b56f1f4a123584e377d5b86a5ee55d25fedca5eef34101495ee77e` |
 | 因子库清单 v2 | `data/factor_research/catalog/library_manifest_2026-12-03_v2.json`；258 因子、118 有研究证据、11 增量通过 |
 | 数据清单 v6 | `data/factor_research/research/research_data_manifest_2026-12-03_v6.json`；文件 SHA-256 `649fc496fb62c80d15ae9c8a34abfb8dda8baf9f1e88664dab5a81a23d82ebf9`；资产聚合 `ae214fad564b3018da9dbdba0d65f160e83230d8629d4413e88b5ec0c1193ad0` |
+| 历史正式结果 manifest amendment | `data/factor_research/research/legacy_formal_manifest_binding_amendment_2026-12-03.json`；19 条；SHA-256 `f5e3dbe6c2fea958482e5bc701b25ad19f29cb6fbfd46c3a82fdbe6c467637ff` |
+| 北向不可用 negative knowledge | `data/factor_research/research/northbound_source_retirement_2026-12-03.json`；SHA-256 `3b678fd3c3168899a4310a458a4ff10c18871d279b79d700efa2cbddbe6ce8f9` |
 | 试验注册表 epoch | `2026-11-30` |
 | 合同审计 | `data/factor_research/research/research_contract_audit_2026-11-24.json`：0 errors，211 grandfathered，50 contract-valid，2 failed attempts，2 closed trial families |
 
@@ -114,16 +116,16 @@ P6 自动化现在同时校验：
 ## 9. 证据、集合与安全边界
 
 - 211 个 legacy runner 哈希被冻结在 grandfather manifest；其中 P6 是非结果自动化发布器，hash 随治理改动刷新但不产生研究结论。50 个 runner 满足当前研究合同，0 个合同无效，2 个失败尝试有独立证据。
-- 19 个历史 `project_formal` 结果文件早于 manifest-hash 绑定合同，仍保留原字节；它们不能冒充新合同的正式证据。
+- 19 个历史 `project_formal` 结果文件早于 manifest-hash 绑定合同，仍保留原字节；本轮 amendment 已逐个绑定实际 `data/backtest_runs/<run_id>.json` 的 SHA-256，但它们仍不能冒充新合同的 schema v2 正式证据。
 - `core_v1` 与 `multi_dimension_v1` 均处于 `watch`，没有 active 版本。
 - 所有自动化报告明确 `active_version=null`、`orders_generated=false`；不使用杠杆，不生成订单、纸面目标或生产启用。
 
 ## 10. 尚存缺口
 
 1. **严格 PIT 尚未达成**：成员、行业、财务和扩展表均为重建代理或声明级；没有 `available_at` 的字段不能升级为严格 PIT。
-2. **扩展表唯一未知字段**：北向净买额源值自 2024-08 起为空；P6 保留 blocked 分类。
+2. **北向净买额源已退役**：北向净买额源值自 2024-08-16 起为空；实测历史接口、分时接口、资金汇总接口和个股接口均无可替代序列。因子保持 blocked，并记录 negative knowledge，不使用 0 值或前向填充。
 3. **竞价扫描样本不足**：`ext_auction_scan` 首日写入 19 行，5 个数值字段已按 `event_sparse` 审计；当前只有 1 个有效日，门槛为 40 个有效日，P6 保持 5 个 blocked。采集器按交易日 09:25 继续积累，禁止回填或伪造历史。
-4. **历史正式结果未绑定 manifest SHA-256**：19 个旧 `project_formal` 结果不满足新合同；只有新结果才要求 `schema_version=2` 的 `manifest_path` 与 `manifest_sha256`。
+4. **历史正式结果合同版本仍为 v1**：19 个旧 `project_formal` 结果已通过 amendment 绑定实际 manifest SHA-256，但原结果仍是 schema v1，不能追溯升级为新合同结果。
 5. **无新 alpha 结论**：stable7 复跑为负知识；当前没有 active set、没有组合收益发布、没有策略启用。
 6. **多扩展表审计已支持**：P6 按 `config_id` 分别加载最新审计；`alt_hs300` 与未来 `ext_auction_scan` 等审计可以并存。
 7. **latest 指针 sidecar 已自动维护**：catalog 发布、P6 latest 发布和 `bind_research_evidence` 均会自动写 sidecar；hygiene 审计仍会 fail-closed 检查。
@@ -148,6 +150,7 @@ P6 自动化现在同时校验：
 - 后端全量：`uv run --frozen pytest tests -q` → 6842 passed，7 skipped，1 xfailed。
 - 增量后端测试：taxonomy、audit、automation、catalog、factor library manifest → 54 passed。
 - Research data manifest v6：15 assets，文件 SHA-256 `649fc496...`，aggregate `ae214fad...`，verify 通过。
+- 历史正式结果 amendment：19/19 结果均可验证 `run_id` 与实际 manifest hash；北向源退役证据已写入 negative knowledge。
 - P7 财务 PIT：34/34 因子 verified，research ID 未变化。
 - 合同审计：0 errors；211 grandfathered，50 contract-valid，0 contract-invalid，2 failed attempts，2 closed trial families。
 - conformance、research asset audit、hygiene：均通过；资产清单 `valid=343`，`keep=542`，`keep_as_negative_knowledge=13`，sidecar 缺失/不匹配修复均为 0。

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03",
+  "scope": "northbound_source_availability",
+  "status": "blocked_source_unavailable",
+  "factor_id": "ext_alt_hs300_northbound_net_buy_20d",
+  "upstream": {
+    "provider": "eastmoney/akshare",
+    "last_non_null_date": "2024-08-16",
+    "staleness_trading_days": 554,
+    "non_null_ratio": 0.7439,
+    "source_audit": "sha256:fc77718e35b2bc630104d287bc02b9884a5aa0d5cca8984c8752c163fab55fc8"
+  },
+  "probes": [
+    {
+      "endpoint": "stock_hsgt_hist_em",
+      "observed": "latest rows after 2024-08-16 have null 当日成交净买额/买入/卖出/资金流入",
+      "usable_for_factor": false
+    },
+    {
+      "endpoint": "stock_hsgt_fund_min_em",
+      "observed": "当前北向资金分时值为 null",
+      "usable_for_factor": false
+    },
+    {
+      "endpoint": "stock_hsgt_fund_flow_summary_em",
+      "observed": "当前北向成交净买额返回 0.0，不能与真实净买额混用",
+      "usable_for_factor": false
+    },
+    {
+      "endpoint": "stock_hsgt_individual_em",
+      "observed": "个股北向持股序列在 2024-08-16 后停止",
+      "usable_for_factor": false
+    }
+  ],
+  "decision": "Keep the factor blocked and excluded from scan/portfolio admission. Do not fill zeros, forward-fill, or synthesize a replacement series.",
+  "replacement": "none found in the available public AkShare endpoints",
+  "notes": [
+    "The historical non-null segment is retained for provenance only.",
+    "A 0.0 value from the current summary endpoint is not evidence of zero net buying.",
+    "This file records negative knowledge; it is not a return or promotion claim."
+  ],
+  "research_id": "sha256:f7ba16934033ed9d2132e1318129aac80eacd609eaaa49ddaefbd3473002d68e"
+}

@@ -43,6 +43,7 @@
 
 - 每个研究 JSON/Markdown 都应有同名 `.sha256` sidecar。
 - 历史结果不可原地改写。类型修正、口径修正或证据补录必须新增带日期的 amendment / 新版本，并引用原结果哈希。
+- 历史 `project_formal` 结果可通过 amendment 绑定实际 `data/backtest_runs/<run_id>.json` 的 SHA-256，但不得把原结果追溯改写成 schema v2，也不得据此晋升 active 版本。
 - 研究台账必须记录 runner、状态、标准类型、处置和文件哈希；审计器不得用未版本化的 LEDGER 覆盖已有台账。
 - 删除只适用于可证明无用的临时目录、缓存、重复中间台账；被删除项必须可从审计记录或 Git 历史追溯，不得删除已冻结的正式证据。
 
