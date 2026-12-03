@@ -61,12 +61,13 @@ result = evaluate_gate_policy_excess({
 - 模块：`backend/app/research/gate_policy_excess.py`；策略版本 `excess-v1`；`target_type="excess"`。发布证据时用 `policy_document()` 取得可序列化策略文档，用 `policy_sha256()` 绑定策略指纹。
 - 基准：主基准 `hs300_index`，辅助基准 `hs300_equal_weight`。
 - 指标口径：`excess_hs300_annual` 为年化超额收益；`excess_hs300_recent` 为近端窗口超额收益；`excess_sharpe` 为年化超额收益 / 跟踪误差；`downside_capture` 为策略下跌日收益 / HS300 下跌日收益；`upside_capture` 为策略上涨日收益 / HS300 上涨日收益。
-- 硬门槛（全部满足才返回 `qualified_for_excess_review`）：
+- 硬门槛（全部满足才返回 `qualified_for_excess_review`；默认 `capture_profile="symmetric"`）：
   - `excess_hs300_annual >= 0.08`
   - `excess_hs300_recent > 0`
   - `excess_sharpe >= 0.4`
   - `downside_capture < 1.0`
   - `upside_capture > 1.0`
+- 防御型低波候选可使用 `capture_profile="defensive"`：仍要求前三项核心超额门槛和 `downside_capture < 1.0`，但 `upside_capture` 只要求 `> 0`。该 profile 只改变评估语义，不修改冻结的 `POLICY` 文档或 `policy_sha256()`；结果会同时报告 `capture_profile` 与 `evaluation_profile_version`。防御 profile 仍不允许 active、订单或生产启用，正式晋升前必须有前向 OOS。
 - 缺失、布尔或非有限数值一律 fail-closed；失败项写入 `failed_reasons`，不得回退到绝对收益门禁。
 - `qualified_for_excess_review` 只表示可继续研究复核，不等于 active、订单、纸面目标或生产启用；正式晋升前仍需前向 OOS。
 - 数据完整性、正式证据和 no-leverage 规则仍由研究合同与 `require_formal_evidence()` 执行，本门禁不替代它们。

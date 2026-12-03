@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -201,3 +202,55 @@ def test_positive_validation_excess_changes_recommended_scope() -> None:
     )
     assert amendment["validation_diagnostic"]["validation_excess_positive"] is True
     assert amendment["recommended_scope"] == "standalone_excess_review"
+
+
+_PUBLISHED_DEFENSIVE_AMENDMENTS = (
+    (
+        "r555b",
+        ROOT
+        / "data/factor_research/research/r555b_excess_gate_amendment_2026-12-03.json",
+    ),
+    (
+        "r557c",
+        ROOT
+        / "data/factor_research/research/r557c_excess_gate_amendment_2026-12-03.json",
+    ),
+    (
+        "r558",
+        ROOT
+        / "data/factor_research/research/r558_excess_gate_amendment_2026-12-03.json",
+    ),
+)
+
+
+def _load_amendment_relative_metrics(path: Path):
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return payload["amendment_id"], payload["relative_metrics"]
+
+
+def test_published_defensive_amendments_pass_defensive_profile() -> None:
+    from app.research.gate_policy_excess import evaluate_gate_policy_excess
+
+    for label, path in _PUBLISHED_DEFENSIVE_AMENDMENTS:
+        candidate_id, relative_metrics = _load_amendment_relative_metrics(path)
+        result = evaluate_gate_policy_excess(
+            {"id": candidate_id, "relative_metrics": relative_metrics},
+            capture_profile="defensive",
+        )
+        assert result["capture_profile"] == "defensive", label
+        assert result["hard_gates_pass"] is True, label
+        assert result["status"] == "qualified_for_excess_review", label
+
+
+def test_published_defensive_amendments_fail_symmetric_profile() -> None:
+    from app.research.gate_policy_excess import evaluate_gate_policy_excess
+
+    for label, path in _PUBLISHED_DEFENSIVE_AMENDMENTS:
+        candidate_id, relative_metrics = _load_amendment_relative_metrics(path)
+        result = evaluate_gate_policy_excess(
+            {"id": candidate_id, "relative_metrics": relative_metrics},
+            capture_profile="symmetric",
+        )
+        assert result["capture_profile"] == "symmetric", label
+        assert result["gates"]["upside_capture"] is False, label
+        assert result["status"] == "rejected", label

@@ -155,3 +155,69 @@ def test_excess_policy_rejects_bool_metrics() -> None:
     )
 
     assert result["gates"]["excess_hs300_annual"] is False
+
+
+def test_policy_sha256_is_frozen_for_published_evidence() -> None:
+    assert policy_sha256() == (
+        "9db2aa54d6245b46ea13b4fc9c15abc0f31ed997967c0eb6bbd21daf5313a7cf"
+    )
+
+
+def test_symmetric_capture_profile_is_the_default() -> None:
+    result = evaluate_gate_policy_excess(_candidate(upside_capture=0.90))
+
+    assert result["capture_profile"] == "symmetric"
+    assert result["gates"]["upside_capture"] is False
+    assert result["status"] == "rejected"
+
+
+def test_defensive_profile_accepts_sub_unity_upside_capture() -> None:
+    result = evaluate_gate_policy_excess(
+        _candidate(upside_capture=0.50),
+        capture_profile="defensive",
+    )
+
+    assert result["capture_profile"] == "defensive"
+    assert result["hard_gates_pass"] is True
+    assert result["status"] == "qualified_for_excess_review"
+    assert result["gates"]["upside_capture"] is True
+    assert result["diagnostics"]["upside_capture_min"] == 0.0
+
+
+def test_defensive_profile_still_requires_positive_upside_capture() -> None:
+    for value in (0.0, -0.01, -1.0, None, True):
+        result = evaluate_gate_policy_excess(
+            _candidate(upside_capture=value),
+            capture_profile="defensive",
+        )
+        assert result["gates"]["upside_capture"] is False, value
+        assert result["status"] == "rejected", value
+
+
+def test_defensive_profile_still_requires_downside_capture() -> None:
+    for value in (1.0, 1.01, 1.5):
+        result = evaluate_gate_policy_excess(
+            _candidate(upside_capture=0.50, downside_capture=value),
+            capture_profile="defensive",
+        )
+        assert result["gates"]["downside_capture"] is False, value
+        assert result["status"] == "rejected", value
+
+
+def test_defensive_profile_still_requires_core_excess_gates() -> None:
+    result = evaluate_gate_policy_excess(
+        _candidate(upside_capture=0.50, excess_hs300_annual=0.01),
+        capture_profile="defensive",
+    )
+
+    assert result["gates"]["excess_hs300_annual"] is False
+    assert result["gates"]["upside_capture"] is True
+    assert result["status"] == "rejected"
+
+
+def test_invalid_capture_profile_raises() -> None:
+    with pytest.raises(ValueError, match="capture_profile"):
+        evaluate_gate_policy_excess(
+            _candidate(),
+            capture_profile="asymmetric",
+        )
