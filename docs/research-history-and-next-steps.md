@@ -282,3 +282,30 @@ R575 的 `baseline_members_match = true` 与实测一致）。合同审计 0 err
 | PNG 研究图 | 28 | **30** |
 
 四项治理审计（合同 / conformance / 资产 / hygiene）本轮实跑：0 errors、0 invalid、0 sidecar 修复、legacy orphans 21 条已记录。
+
+---
+
+## 9. 两份审计报告的 11 条建议处置状态（2026-12-04 核实）
+
+早期（R001–R399）与中期（R400–R527）审计共提出 11 条建议。主代理逐条独立核实后，
+其中 4 条已在本轮前段完成（见 §7.1），其余 7 条状态如下。
+
+| # | 建议 | 状态 | 证据 |
+| --- | --- | --- | --- |
+| 1 | R385/R386 只做前向纸面验证，不做参数再优化 | **已过时** | R385/R386 均为 `candidate_for_paper_trading_review`；R387 `decision.blind_test_claim_supported=false`（11 天只是数据新鲜度观察）；R388 `attribution_complete_no_decision`。R528 用同一 bundle 重跑两家族后 `winner=null`，R578 才是当前唯一活线 |
+| 2 | R221/R232/R257 保留为「财务质量血缘 + 集中度负知识」 | **仍待办** | 32 个证据文件仍在 `data/strategies/ai/.iterations/.../evidence/`；R530–R575 未直接覆盖这 3 轮的集中度负知识 |
+| 3 | 旧轮次按类型补充分类，勿把 legacy `service_run` 混入 current formal chain | **已解决** | `legacy_backtest_disposition_2026-11-24.json`：190 条 = 166 `deleted_after_no_retained_reference_audit` + 24 `keep_and_normalize`；`service_run=120`、`run_with_evidence=0`。v80 台账 `project_chain_with_formal_evidence=104`，`method` 明确「静态库存…不是重跑结果」 |
+| 4 | 先冻结一份真正的 strict PIT bundle | **仍待办（已探明不可得）** | `pit_source_availability_probe_2026-12-03.json`：`strict_pit_asset_count=0`、`status=strict_pit_not_available_from_current_public_sources`。manifest v7 的 17 个资产 = 10 `reconstruction_proxy` + 7 `declared` |
+| 5 | 在同一 bundle 上用同一 runner/成本/窗口重跑 hold30 与 five_leg | **已解决** | R528 已做（`decision.status=r528_unified_pit_family_comparison_complete`）；结论 `winner=null`、`point_estimate_leader=five_leg`，R527 的 membership parity 声明被 invalidate |
+| 6 | 保留真正未观察的前向 OOS；关闭每个 trial family | **部分解决** | family 关闭已制度化：159 条 trial 记录中 9 条 `family_closed`、`registry_epoch=2026-11-30`、历史结果明确排除在 FDR scope 外。**但前向 OOS 仍缺失**：R578/R558 都不是独立 OOS |
+| 7 | 把「统计信号」与「组合尾部」拆开 | **已解决** | R452 `admitted_candidates=['value_quality','value_quality_safety']` 但 `no_promotion`；R457 `weight_stability_admitted_no_portfolio_promotion`；R532 稳定性门、R543 stable IC subset 延续该分层 |
+
+### 9.1 三条「仍待办」的真实含义
+
+1. **#2（R221/R232/R257 财务质量血缘）**：这 3 轮的集中度负知识尚未汇总进当前研究文档。
+   它们不构成新研究任务（结论是负知识），但应作为「不要再用同一历史样本做权重/止盈/持有期救火」
+   的显式记录，避免后续轮次重复踩坑。
+2. **#4（strict PIT）**：**已探明当前公开源不可得**（`decision` 明确「Do not upgrade any historical
+   asset to strict_pit」）。因此这不是可执行的待办，而是需要外部数据采购的决策项 —— 见 §6 P3。
+3. **#6（前向 OOS）**：trial family 关闭机制已完成，但**真正的未观察前向 OOS 仍不存在**。
+   这与 §6 P0/P0.5 是同一件事：R578 数据前提锁死、R558 链路前提锁死，两条线都无法产生前向 OOS。
