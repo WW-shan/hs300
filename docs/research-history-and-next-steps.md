@@ -192,6 +192,20 @@ R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated
 
 > 处置原则（`docs/research-standard.md` §4）：历史结果不可原地改写。以上全部只能新增带日期的 amendment，并引用原结果哈希。
 
+### 7.1 已完成（2026-12-04，提交 `65ed9222`）
+
+| # | 缺陷 | 处置 | amendment 文件 |
+| --- | --- | --- | --- |
+| 1 | R578 design GBM 状态矛盾 | ✅ 已发布 | `r578_standard_validation_status_amendment_2026-12-04.json`（`c74b0f9d…`） |
+| 2 | R575 baseline 未绑定 R547 哈希 | ✅ 已发布 | `r575_baseline_lineage_amendment_2026-12-04.json`（`ee819b29…`） |
+| 3 | R552C 类型声明异常 | ✅ 已发布 | `r552c_research_type_declaration_amendment_2026-12-04.json`（`9111a7b6…`） |
+| 4 | legacy 正式证据仅部分绑定 | ⏸ 仅披露 | 无 amendment；613（局部）/ 598（全局）run 仍为 status-only，完整复核需逐 run 绑定 |
+
+三个 amendment 均已独立验证：sidecar 哈希与格式、`original.sha256` 与真实文件一致、
+每个字段值与真实结果文件逐项匹配（R578 的 10 个 GBM 回执字段全部 match；
+R575 的 `baseline_members_match = true` 与实测一致）。合同审计 0 errors、hygiene 0 修复、
+研究回归 64 passed。原结论全部保留，`active_version` 仍为 null。
+
 ---
 
 ## 8. 治理基线修正（本次实测）
