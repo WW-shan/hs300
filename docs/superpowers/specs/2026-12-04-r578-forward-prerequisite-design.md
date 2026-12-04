@@ -499,6 +499,52 @@ R558 实时字段集（19 个，`load_runtime_registry` 后实测）与 enriched
 **因此 R558 的前向验证需要新增的不只是「paper 闸门豁免」，还包括
 实时/前向数据供给链必须提供 7 个财务列 + 3 个扩展列 + `total_shares`。**
 
+### 3A.15 重要修正：回测路径完全覆盖 R558 依赖（覆盖 §3A.14 的表述）
+
+§3A.14 说「实时 enriched 缺 11 列」，这是**实时链路**的事实。
+**历史回测路径完全不同 —— 它完全覆盖 R558 的全部依赖。**
+
+`backend/app/backtest/strategy.py::StrategyDependencyResolver._resolve_matrix_native()`（L337）
+实测对 R558 返回的 `ResolvedFeaturePlan`：
+
+| 计划字段 | 数量 | 内容 |
+| --- | ---: | --- |
+| `base_columns` | 12 | `amount, close, date, high, low, open, raw_close, raw_high, raw_low, symbol, turnover_rate, volume` |
+| **`fundamental_columns`** | **7** | `accrual, debt_ratio_latest, fcf_proxy_to_revenue_ttm, ocf_debt, ocf_ni, ocf_to_revenue_ttm, pb_latest` |
+| **`ext_columns`** | **3** | `ext_alt_hs300_dividend_yield, ext_alt_hs300_fund_holding_ratio_low, ext_alt_hs300_vol_of_vol_20d_low` |
+| `instrument_columns` | 2 | `name, total_shares` |
+| `matrix_columns` | 19 | base ∪ ext ∪ instrument ∪ signal_limit_up/down |
+| `warmup_bars` | **121** | 与 §3A.11 的 DSL warmup 一致（`max(60, required_warmup_bars, scoring_warmup_bars)`） |
+| `full_feature_fallback` | `False` | 不走全特征兜底 |
+
+**7 个财务成员全部在 `fundamental_columns` 中**（不在 `matrix_columns`，因为它们由财务 PIT 通道
+按 (日期, 标的) 对齐注入，而非 enriched 分区列）。
+
+代码依据（L374-381 注释）：
+
+    # 叠加条件字段并入矩阵列: 基础指标列来自 enriched 分区; ext_* 时序数值列
+    # 由引擎在矩阵加载后按 (日期, 标的) 对齐注入, 供入场掩码按 (时间, 标的) 评估。
+
+### 3A.16 两条路径的准确对比（最终结论）
+
+| 能力 | 历史回测路径 | 实时/前向路径 |
+| --- | --- | --- |
+| R558 全部依赖列 | ✅ 7 财务 + 3 扩展 + `total_shares` 全部覆盖 | ❌ enriched 仅 15 列，缺 11 个 |
+| `research_only` 策略 | ✅ `api/backtest.py::strategy_run()` 可跑 | ❌ paper `snapshot.py:134` 拒绝 |
+| `position_policy` | ✅ 支持 `up_vol_target_14` | ❌ paper `snapshot.py:158` 拒绝 |
+| 产生纸面目标/订单 | ❌ 不产生 | ❌ 不产生（且被闸门拒绝） |
+
+**因此准确的结论是：**
+
+1. **R558 在历史回测路径上完全可运行**（含 `research_only` 与波动目标仓位）——
+   这正是 R557C/R558/R559 研究结果的实际执行路径；
+2. **R558 在前向/纸面路径上不可运行**，卡在三处：
+   - paper 闸门 L134（`research_only`）与 L158（`position_policy`）；
+   - 实时 enriched 缺 11 列；
+   - guardian 无档案且新交易日不足 30 天。
+3. 所以「R558 可前向运行」与「R558 可历史回测」必须严格区分。
+   现有研究结论全部来自历史回测路径，不构成任何前向证据。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致

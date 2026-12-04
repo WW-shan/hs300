@@ -172,15 +172,18 @@ R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停
 - `StrategyEngine` 实测：`load_errors()` 为空、`research_only=True`、
   R558 冻结参数正确解析（`entry_score=80` / `top_rank=30` / `max_industry_positions=2` / `exit_score=40`）。
 
-**实时链路数据供给缺口（2026-12-04 实测）**：R558 的因子链在 DSL 层可解析
-（需用 `load_runtime_registry()`；用 `load_into_registry()` 会因扩展列未同步而注册失败），
-依赖递归展开为 13 个底层依赖；但**实时 panel 不提供这些列**——
-`data/kline_daily_enriched` 只有 15 列（纯价量），缺 7 个财务列
-（`accrual`、`ocf_ni`、`ocf_to_revenue_ttm`、`fcf_proxy_to_revenue_ttm`、`pb_latest`、
-`debt_ratio_latest`、`ocf_debt`）+ 3 个扩展列 + `total_shares`。
-因此 `matrix_feature()` 会抛 `unsupported matrix feature: accrual`。
-研究路径之所以成立，是因为 `_extend_prepared_with_panel()` 把因子值直接写进 `market.fields`。
-**结论：R558 前向验证需要新增的不只是 paper 闸门豁免，还包括实时数据供给链补齐这 11 列。**
+**两条路径必须严格区分（2026-12-04 实测）**：
+
+- **历史回测路径完全可运行**：`StrategyDependencyResolver._resolve_matrix_native()` 对 R558 返回
+  `fundamental_columns` = 7 个财务列、`ext_columns` = 3 个扩展列、`instrument_columns` 含 `total_shares`、
+  `warmup_bars=121`、`full_feature_fallback=False`。R557C/R558/R559 的研究结果正是走这条路径。
+- **实时/前向路径不可运行**：`data/kline_daily_enriched` 只有 15 列（纯价量），
+  缺 7 财务 + 3 扩展 + `total_shares`，`matrix_feature()` 会抛 `unsupported matrix feature: accrual`；
+  叠加 paper 闸门 L134/L158 拒绝与 guardian 无档案。
+
+因此「R558 可历史回测」不等于「R558 可前向运行」——现有研究结论全部来自历史回测，
+不构成任何前向证据。因子链在 DSL 层可解析（需用 `load_runtime_registry()`；
+用 `load_into_registry()` 会因扩展列未同步而注册失败，是错误入口导致的假象）。
 
 **不得夸大的状态**：R558 原始结论 `watch_only`；excess gate amendment 在核心+防御口径通过，
 但 **validation 超额 -21.39%**；R559（同一策略的 T-1 门控）已 `rejected`；R558 是 post-R557 参数搜索，
