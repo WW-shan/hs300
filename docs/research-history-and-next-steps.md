@@ -158,6 +158,27 @@ R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停
 
 **在 P0-1 完成前，任何"R578 前向验证"都只能是同样本重跑，不产生新证据。**
 
+### P0.5 — R558 cash-safety：当前唯一数据前提已具备的前向候选（需用户决策）
+
+实测确认 R558 **不受** R578 的两个锁死点影响（详见
+`docs/superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md` §3A）：
+
+- `data/strategies/ai/ai_hs300_cash_safety_v14.py` 是**真实策略文件**，不是 runner 内部评分；
+  只用单复合因子 `uf_r550_cash_safety_rank`，不触及 `factor_rank_research` 的 `_MAX_FACTORS=8` 上限；
+- 9 个成分在 2026-11-05 之后**全部可用**（扩展字段最后非空日 2026-12-02），
+  **完全不依赖那 7 个停更宏观字段**；
+- 实时引擎 `_hs300_membership_frame()` 把当前名单 `effective_date` 设为 `1900-01-01`，
+  对所有交易日生效，**不需要日度成员历史**（代价：整段用当前成分，有幸存者偏差）；
+- `StrategyEngine` 实测：`load_errors()` 为空、`research_only=True`、
+  R558 冻结参数正确解析（`entry_score=80` / `top_rank=30` / `max_industry_positions=2` / `exit_score=40`）。
+
+**不得夸大的状态**：R558 原始结论 `watch_only`；excess gate amendment 在核心+防御口径通过，
+但 **validation 超额 -21.39%**；R559（同一策略的 T-1 门控）已 `rejected`；R558 是 post-R557 参数搜索，
+**不是独立样本**。它提供的是「一条可前向运行的研究候选」，不是已验证 alpha，也不是生产策略。
+
+**需你决策**：是否启动 R558 的前向纸面验证。这是当前唯一不需要新外部数据就能产生新证据的路径，
+但必须明确接受上述四个限制。
+
 ### P1 — R578 的前向可运行化（需用户决策）
 
 R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated_portfolio.py::build_score_panel`），**不是** `backend/app/strategy` 中可被 API/前端调用的策略。
