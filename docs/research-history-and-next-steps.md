@@ -305,6 +305,15 @@ R575 的 `baseline_members_match = true` 与实测一致）。合同审计 0 err
 1. **#2（R221/R232/R257 财务质量血缘）**：这 3 轮的集中度负知识尚未汇总进当前研究文档。
    它们不构成新研究任务（结论是负知识），但应作为「不要再用同一历史样本做权重/止盈/持有期救火」
    的显式记录，避免后续轮次重复踩坑。
+
+#### 9.1.1 R221/R232/R257 的集中度负知识（避免重复踩坑）
+
+- **R221（`r221_sga_nonfin_quality.json`）**：D1/D2 + G1–G8 全过，全样本年化 2.14%、Sharpe 0.206、MDD -32.97%；但 `r237_r221_stress.json` 的 `all_pass=false`，4×/3× 最差年化 **-10.21%**、MDD **-40.74%**。
+- **R232（`r232_sga_ocf_gm_composite.json`）**：`all_pass=false`，仅 G1=false，全样本年化 1.63%、Sharpe 0.1852、MDD -43.27%；`r241_r232_concentration.json` 的 C2/C3/C4 全为 false，`top1_net_share=0.893262`（89.33%）、`top3_net_share=2.225416`（222.54%）、`top5_net_share=3.180744`（318.07%）。
+- **R257（`r257_quality_relative_strength.json`）**：D1–D4/I1–I2/G1–G9 通过，但 C2/C3/C4 全为 false，全样本年化 13.03%、Sharpe 0.6676、MDD -22.85%，top1/top3/top5 净收益占比 27.95%/64.08%/94.43%。
+- **与 §4.1 的关系**：`library_manifest_2026-12-03_v2.json` 中 §4.1 所列的 24 个 `catalog_only` 财务因子**不包含** `sga_ratio_4q_low`、`research_composite_sga_ocf_gm_trend`、`quality_relative_strength_min_rank` 这三条复合线；R575 只重筛了组件 `sga_ratio_4q_low`（覆盖率 64.54%、增量 IC **+0.001165**、q 0.581）、`gross_margin_yoy_improvement_q`（覆盖率 66.25%、增量 IC **-0.000625**、q 0.603）、`ocf_margin_4q`（覆盖率 80.73%、增量 IC **+0.001498**、q 0.856），**没有重做 R221/R232/R257 的组合**。
+- **行动含义**：这 3 轮的失败模式是**集中度与成本压力**，不是因子无预测性；因此后续若要重启财务质量线，必须先写清集中度与成本门槛，而不是在同一历史样本上做权重/止盈/持有期救火。
+
 2. **#4（strict PIT）**：**已探明当前公开源不可得**（`decision` 明确「Do not upgrade any historical
    asset to strict_pit」）。因此这不是可执行的待办，而是需要外部数据采购的决策项 —— 见 §6 P3。
 3. **#6（前向 OOS）**：trial family 关闭机制已完成，但**真正的未观察前向 OOS 仍不存在**。

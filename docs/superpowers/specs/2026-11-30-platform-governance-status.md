@@ -170,6 +170,13 @@ P6 自动化现在同时校验：
 12. **R558 前向验证被 paper 闸门拒绝（未修复）**：R558（`data/strategies/ai/ai_hs300_cash_safety_v14.py`，`research_only=true`）具备数据前提（9 个成分在 2026-11-05 后全部可用、不依赖 7 个停更宏观字段、实时引擎用 `effective_date=1900-01-01` 不需日度历史），但 `backend/app/custom/paper_execution/snapshot.py::make_snapshot()` 的 5 道闸门中 2 道拒绝它：L134 `s.meta.get("research_only")` → `True` → 拒绝；L158 `raw.get("position_policy")` → R558 用 `position_sizing="policy"` + `position_policy="up_vol_target_14"` → 拒绝。**关键**：即使把 `research_only` 翻为 false，闸门 2 仍拒绝，因为 paper 只支持 `equal`/`score_weight`；改成 `equal` 得到的是另一个策略，不是 R558 的验证。`publish_ai_strategy()`（`backend/app/api/strategy.py` L1365）虽满足条件（`source='ai'`、`research_only=true`），但它会改写 git 跟踪的策略文件并使策略进入公开可运行/可监控状态，属生产可见性变更，且不解决闸门 2。guardian 同样不可用：`data/user_data/strategy_guardian/` 不存在、`data/research/guardian/runs` 为空、`plan_new_data_window()` 对基线 2026-11-05 与 2026-11-20 均返回 `None`（分别差 11 天与 22 天，门槛 `MIN_NEW_TRADING_DAYS=30`）。R558 因子链在真实 DSL 下可解析（`input_columns` 含 266 个 id 时 7 个公式 `ok=True`、0 errors；8 个财务成员全部可解析），但 `uf_r550_amount_120`/`uf_r550_turnover_120` 的 `warmup_bars=121` 远超策略 `required_warmup_bars()` 的 60，需在真实前向链路上确认取值。**回测路径对照（2026-12-04 实测）**：`StrategyDependencyResolver._resolve_matrix_native()` 对 R558 返回 `fundamental_columns`=7 个财务列、`ext_columns`=3 个扩展列、`instrument_columns` 含 `total_shares`、`warmup_bars=121`，**历史回测路径完全覆盖 R558 依赖**（R557C/R558/R559 正是走这条路径）；而实时/前向路径的 `kline_daily_enriched` 仅 15 列，缺 7 财务 + 3 扩展 + `total_shares`。因此「可历史回测」不等于「可前向运行」，现有研究结论不构成前向证据。
 **结论**：启动 R558 前向验证需要**新增实现**（承载 `research_only` + 波动目标仓位的研究用前向链路 + 实时数据供给补齐 11 列），不是配置开关；需用户决策。
 
+13. **审计建议处置状态（2026-12-04 核实）**：早期（R001–R399）与中期（R400–R527）审计共 11 条建议。
+    - 4 条在本轮前段已完成：3 个 evidence amendment + legacy manifest 补绑，见 §10 第 4.1 条与 §2 指针表。
+    - 3 条已被后续轮次解决：legacy 分类（190 条 = 166 删除 + 24 保留，`service_run=120`/`run_with_evidence=0`；v80 台账 `project_chain_with_formal_evidence=104` 且 `method` 声明为静态库存）、R528 同 bundle 重跑（`winner=null`、`point_estimate_leader=five_leg`）、统计信号 vs 组合尾部分层（R452 `no_promotion`、R457 `weight_stability_admitted_no_portfolio_promotion`）。
+    - 1 条已过时：R385/R386 前向建议（R387 `blind_test_claim_supported=false`、R388 `attribution_complete_no_decision`、R528 无合格 winner）。
+    - 3 条仍待办：R221/R232/R257 集中度负知识（详见 `docs/research-history-and-next-steps.md` §9.1.1）、strict PIT（`strict_pit_asset_count=0`，已探明当前公开源不可得，属数据采购决策）、前向 OOS（family 关闭已制度化 9 条 `family_closed`、`registry_epoch=2026-11-30`，但 R578/R558 均非独立 OOS）。
+    - 完整核实报告：`docs/research-audits/2026-12-04/audit_recommendations_status.md`。
+
 ### 10.1 扩展表审计缺口明细
 
 以下日期来自 `fc77718e...` 审计的 `metrics.json`；这是当前更新的唯一未知字段。
