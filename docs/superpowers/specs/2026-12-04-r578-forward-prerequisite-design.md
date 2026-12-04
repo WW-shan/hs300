@@ -228,6 +228,38 @@ P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558�
 因子依赖单一且可解析。**「可加载」不等于「已验证」**——它只证明前向运行的技术前提成立，
 不构成任何收益确认或生产授权。
 
+### 3A.7 财务成分的可用性机制（精确化，避免误读）
+
+`cf_r550_cash_quality` / `cf_r550_value_quality_safety` 的 7 个财务成员
+（`ocf_ni`、`ocf_to_revenue_ttm`、`fcf_proxy_to_revenue_ttm`、`accrual`、
+`pb_latest`、`debt_ratio_latest`、`ocf_debt`）由
+`backend/app/factor_research/financial_pit.py::_expected_factor_panel()`（L125）计算，机制为：
+
+    right = _latest_effective_snapshot(snapshot, announce_column, [source_column]) \
+        .select(["symbol", announce_column, source_column, "_effective"])
+    joined = panel.join_asof(right, left_on="date", right_on="_effective",
+                             by="symbol", strategy="backward", check_sortedness=False)
+    announced = pl.col(announce_column).is_not_null() & (pl.col("date") > pl.col(announce_column))
+
+**关键点**：`strategy="backward"` 表示财务值在公告日之后**持续有效**，
+`announced` 只要求 `date > announce_column`，不要求「当日有新公告」。
+
+实测财务表边界（`data/financials/*/part.parquet`）：
+
+| 表 | announce_date 最大值 | > 2026-11-05 的行数 | period_end 最大值 |
+| --- | --- | ---: | --- |
+| income | 2026-11-06 | 1 | — |
+| cash_flow | 2026-11-06 | 1 | — |
+| balance_sheet | 2026-11-06 | 1 | — |
+| metrics | 2026-11-06 | 1 | 2026-09-30 |
+| shares | 2026-10-17 | 0 | — |
+
+- `metrics` 中 632 个标的的 `announce_date >= 2026-10-31`（三季报批次），
+  `period_end` 最新为 2026-09-30；
+- 因此 2026-11-05 之后**没有新财报公告是正常的季度频率现象，不是数据缺失**；
+- 结论：R558 的财务成分在 11-05 之后**有值**（沿用最近一次有效公告），
+  但**不会更新**——前向验证期间财务腿是「冻结在三季报」，这一点必须在任何前向结论中披露。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
