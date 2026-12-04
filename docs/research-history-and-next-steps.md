@@ -135,7 +135,7 @@ R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停
 | 竞价样本 1/40 | 只有 `date=2026-12-03` 一个分区，5 个字段 `audit_failed` | `latest_ext_auction_scan_summary.json` |
 | 行业快照陈旧 | THS 快照停在 2026-10-16，缺 Fuyao Key | 治理基线 §10.8 |
 | 无 active 版本 | `core_v1`/`multi_dimension_v1` 均 `watch`，`active_version=null` | `sets/*/head.json` |
-| **legacy 正式证据仅部分绑定** | 19 个 legacy `project_formal` 结果内部共 **632** 个唯一 run_id，`legacy_formal_manifest_binding_amendment_2026-12-03.json` 只绑定 **19** 个（每结果 1 个顶层 primary run），其余 **613** 个为 status-only，无法从当前结果/amendment 核验 manifest 哈希；R578 的 17 个 run 全部有 `manifest_path`+`manifest_sha256`（17/17 实测文件存在） | `legacy_formal_manifest_binding_amendment_2026-12-03.json` + 主代理实测 |
+| **legacy 正式证据仅部分绑定** | 19 个 legacy `project_formal` 结果内部共 **632** 个唯一 run_id（按结果局部去重求和；跨结果全局去重为 **617**），`legacy_formal_manifest_binding_amendment_2026-12-03.json` 只绑定 **19** 个（每结果 1 个顶层 primary run），其余 **613**（局部口径）/ **598**（全局口径）为 status-only，无法从当前结果/amendment 核验 manifest 哈希；R578 的 17 个 run 全部有 `manifest_path`+`manifest_sha256`（17/17 实测文件存在） | `legacy_formal_manifest_binding_amendment_2026-12-03.json` + 主代理实测 |
 
 ---
 
@@ -188,7 +188,7 @@ R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated
 | 1 | **R578 结果内部自相矛盾**：`metrics.design.standard_validation.gbm.status = "planned"`，但 `metrics.standard_validation.gbm.status = "complete"`（100 路径、4 情景、beta 0/0.7、成本 2/3/5、约束 `errors=[]`） | `r578_macro_gated_portfolio_result.json` | 新增 amendment 记录 design 文字与实际回执的差异；以 `metrics.standard_validation` 与 PNG sidecar 为准 |
 | 2 | **R575 lineage 不闭合**：`design.baseline` 声明 "stable7 rank-percentile composite from R547"，但 `source_result_hashes` 只有 2 项，指向 R543 与 R530，**不含 R547**（R547 实际 SHA-256 为 `16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195`） | `r575_untapped_incremental_screen_result.json` vs `r547_incremental_factor_screen_result.json` | 新增 amendment 补绑 R547 哈希；不改 R575 原字节 |
 | 3 | **R552C 分类异常**：声明 `research_type = "statistical_screen"`，但携带 `formal_evidence`（run_id `a4d397a561`、persistence/lookahead/execution_timing 均 passed）与 `selected_full/selected_validation/selected_recent` 组合收益 | `r552c_cash_safety_parameter_mc_result.json` | 新增声明 amendment 明确其口径；不得自动升格为 `project_formal` |
-| 4 | **legacy 正式证据仅部分绑定**：19 个 legacy `project_formal` 结果内部共 632 个唯一 run_id，amendment 只绑定 19 个（每结果 1 个顶层 run），其余 613 个 status-only | `legacy_formal_manifest_binding_amendment_2026-12-03.json`（`scope=legacy_project_formal_manifest_binding`、19 行）+ 主代理实测 | 明确披露为已知限制；如需完整复核，需新增逐 run 绑定 amendment |
+| 4 | **legacy 正式证据仅部分绑定**：19 个 legacy `project_formal` 结果内部共 632 个唯一 run_id（局部求和；全局去重 617），amendment 只绑定 19 个（每结果 1 个顶层 run），其余 613（局部）/ 598（全局）status-only | `legacy_formal_manifest_binding_amendment_2026-12-03.json`（`scope=legacy_project_formal_manifest_binding`、19 行）+ 主代理实测 | 明确披露为已知限制；如需完整复核，需新增逐 run 绑定 amendment |
 
 > 处置原则（`docs/research-standard.md` §4）：历史结果不可原地改写。以上全部只能新增带日期的 amendment，并引用原结果哈希。
 
