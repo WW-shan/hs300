@@ -221,6 +221,7 @@ R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated
 | 2 | R575 baseline 未绑定 R547 哈希 | ✅ 已发布 | `r575_baseline_lineage_amendment_2026-12-04.json`（`ee819b29…`） |
 | 3 | R552C 类型声明异常 | ✅ 已发布 | `r552c_research_type_declaration_amendment_2026-12-04.json`（`9111a7b6…`） |
 | 4 | legacy 正式证据仅部分绑定 | ⏸ 仅披露 | 无 amendment；613（局部）/ 598（全局）run 仍为 status-only，完整复核需逐 run 绑定 |
+| 5 | **R578 null 票语义与声明矛盾（代码级）** | ⏸ 仅披露 | `build_score_panel()` 用 `fill_null(0.0)` + 分母 `len(factor_pairs)`，把 null 宏观票计为 0；而 `support_fraction()` 与预注册 `state_rule` 都声明「null 不计票」。实测：17 个交易日有 null 宏观、124 个 factor-day 数值不同、**38 个 active 状态会翻转**、15 天活跃因子数不同；train/validation **零差异**，差异全在 recent 最后 12 天（声明语义均值 4.2248 vs 已发布 4.0969）。**amendment 不能修代码**，按声明语义重算必须是新研究版本。详见 `docs/superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md` §3B |
 
 三个 amendment 均已独立验证：sidecar 哈希与格式、`original.sha256` 与真实文件一致、
 每个字段值与真实结果文件逐项匹配（R578 的 10 个 GBM 回执字段全部 match；
