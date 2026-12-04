@@ -174,10 +174,22 @@ R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停
 
 **不得夸大的状态**：R558 原始结论 `watch_only`；excess gate amendment 在核心+防御口径通过，
 但 **validation 超额 -21.39%**；R559（同一策略的 T-1 门控）已 `rejected`；R558 是 post-R557 参数搜索，
-**不是独立样本**。它提供的是「一条可前向运行的研究候选」，不是已验证 alpha，也不是生产策略。
+**不是独立样本**。
 
-**需你决策**：是否启动 R558 的前向纸面验证。这是当前唯一不需要新外部数据就能产生新证据的路径，
-但必须明确接受上述四个限制。
+**重大修正（2026-12-04 实测）**：R558 具备**数据前提**，但**不具备现有 paper 链路的运行前提**。
+`backend/app/custom/paper_execution/snapshot.py::make_snapshot()` 有 5 道闸门，R558 被 2 道拒绝：
+
+1. L134 `s.meta.get("research_only")` → R558 为 `True` → 拒绝；
+2. L158 `raw.get("position_policy")` → R558 用 `position_sizing="policy"` + `position_policy="up_vol_target_14"` → 拒绝。
+
+**关键点：即使把 `research_only` 翻转为 `false`，闸门 2 仍会拒绝它**，因为 paper 只支持
+`equal` / `score_weight`；若强行改成 `equal`，得到的是**另一个策略**，不是 R558 的验证。
+guardian 链路同样不可用：`data/user_data/strategy_guardian/` 不存在、`guardian/runs` 为空，
+且 `plan_new_data_window()` 对基线 2026-11-05 与 2026-11-20 均返回 `None`（分别差 11 天与 22 天）。
+
+**需你决策**：启动 R558 前向验证需要**新增实现**（不是配置开关）——新增一条能承载
+`research_only` + 波动目标仓位的研究用前向链路，或接受「改成 equal 仓位」作为**新研究版本**
+（不得声称是 R558 的验证）。详见 `docs/superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md` §3A.8–3A.9。
 
 ### P1 — R578 的前向可运行化（需用户决策）
 

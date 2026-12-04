@@ -260,6 +260,50 @@ P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558�
 - 结论：R558 的财务成分在 11-05 之后**有值**（沿用最近一次有效公告），
   但**不会更新**——前向验证期间财务腿是「冻结在三季报」，这一点必须在任何前向结论中披露。
 
+### 3A.8 重大修正：R558 无法通过现有 paper 链路（实测 5 道闸门）
+
+`backend/app/custom/paper_execution/snapshot.py::make_snapshot()`（L119）对策略有 5 道硬闸门。
+主代理用真实 `StrategyEngine` 加载 R558 后逐条实测：
+
+| # | 闸门（代码位置） | R558 实测 | 结果 |
+| --- | --- | --- | --- |
+| 1 | `s.meta.get("research_only")`（L134） | `True` | ❌ **拒绝** |
+| 2 | `raw.get("position_policy")`（L158） | R558 用 `position_sizing="policy"` + `position_policy="up_vol_target_14"` | ❌ **拒绝** |
+| 3 | `s.execution_backend in {"composite","minute_filter"}`（L134） | `matrix_native` | ✅ 通过 |
+| 4 | `"stock" in asset_types` 且 `"1d" in timeframes`（L135-137） | `['stock']` / `['1d']` | ✅ 通过 |
+| 5 | `matching/entry_fill/exit_fill` 必须全为 `open_t+1`（L160） | `open_t+1` | ✅ 通过 |
+
+拒绝信息的原文（L134）：
+
+    if s.meta.get("research_only") or s.execution_backend in {"composite", "minute_filter"}:
+        raise ValueError("当前跟单支持正式日线独立策略，暂不支持叠加、研究模板或分钟策略")
+
+以及 L158：
+
+    if raw.get("position_sizing", "equal") not in {"equal", "score_weight"} or raw.get("position_policy"):
+        raise ValueError("暂不支持自定义仓位策略")
+
+### 3A.9 结论修正（必须覆盖 §3A 的「可前向运行」表述）
+
+**R558 具备数据前提，但不具备现有 paper 链路的运行前提。**
+
+关键点：**即使把 `research_only` 翻转为 `false`，闸门 2 仍会拒绝它**，
+因为 R558 的收益结论依赖 `up_vol_target_14` 波动目标仓位策略，而 paper 只支持
+`equal` / `score_weight`。若强行改成 `equal`，得到的是**另一个策略**（R558 的
+`design.fixed` 与 `policy_id=up_vol_target_14` 是其结论的组成部分），不是 R558 的前向验证。
+
+因此「R558 可前向运行」必须修正为：
+
+| 层次 | 状态 |
+| --- | --- |
+| 数据前提（9 个成分、实时名单、参数解析） | ✅ 齐备（§3A.2–3A.6） |
+| 现有 paper 链路运行前提 | ❌ 被 2 道闸门拒绝（§3A.8） |
+| guardian 链路 | ❌ `data/user_data/strategy_guardian/` 不存在，`guardian/runs` 为空；`plan_new_data_window()` 对基线 2026-11-05 与 2026-11-20 均返回 `None`（分别差 11 天与 22 天） |
+
+**结论：启动 R558 前向验证需要新增实现（不是配置开关），因此属于需用户决策的事项。**
+具体需要：新增一条能承载 `research_only` + 波动目标仓位的研究用前向链路，
+或接受「把 R558 改成 equal 仓位」作为**新研究版本**（不得声称是 R558 的验证）。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
