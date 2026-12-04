@@ -7,8 +7,12 @@
 
 ## 1. 结论：R578 的 P0 **不可行**；但 R558 候选线不受影响
 
-「再等 11 个交易日就能验证 R578」是错误的。R578 的前向验证被**两个独立的数据前提**同时锁死，
-且两者都**不能**通过重跑现有脚本解决（§2、§3）。
+「再等 11 个交易日就能验证 R578」是错误的。R578 的前向验证被**两个独立的数据前提**同时锁死（§2、§3），
+且 §3B 还发现一个**代码级语义缺陷**（null 宏观票被计为 0，与预注册声明矛盾）。
+
+其中锁死点 B **部分可恢复**（§3C）：7 个停更字段中 4 个可由本地数据重建、3 个需外部重采；
+成员名单最多只能补到 2026-11-20（r387），仍不足 30 日门槛。
+因此**完整 P0 仍不可行**，但「完全不可恢复」的表述不准确。
 
 **但这不意味着项目无法前向验证。** 另一条候选线 R558（cash-safety）已经是可运行的真实策略，
 其数据依赖与 R578 完全不同：不用那 7 个停更宏观字段，也不依赖日度成员历史（§3A）。
@@ -49,8 +53,15 @@ if counts != [300]:
 
 | 来源 | query_date 范围 | sessions | 每 session 数 | 状态 |
 | --- | --- | ---: | ---: | --- |
-| `data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet` | 2020-12-31 … **2026-11-05** | 1414 | 300 | git 跟踪，R526 冻结 |
+| `data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet` | 2020-12-31 … **2026-11-05** | 1414 | 300 | git 跟踪，R526 冻结（R578 绑定其哈希） |
+| `data/research/r387_membership/daily_snapshots.parquet` | 2020-12-31 … **2026-11-20** | 1425 | 300 | 多 11 个交易日，见 §3C.1 |
 | `data/research/r78_daily_membership/daily_snapshots.parquet` | 2020-12-31 … **2026-10-14** | 1399 | 300 | 更旧 |
+| `data/research/r157_membership/monthly_snapshots.parquet` | 2018-01-01 … 2020-12-01 | 月度 | — | 不覆盖目标区间 |
+
+**注意**：即使改用 r387（多 11 个交易日），也只到 2026-11-20，
+仍不足 guardian 的 30 日门槛；11-23…12-02 无任何日度成员来源。
+且 R578 预注册绑定了 R526 的精确哈希（`input_hashes.membership = 3c7bee9c…`），
+换输入就不再是 R578，只能作为新研究版本。
 
 ### 2.4 `current_members.json` 不能替代
 
@@ -108,7 +119,7 @@ pl.when(pl.col("_age").is_between(0, 45, closed="both")).then(value).otherwise(N
 **算术验证**：最后月记录 `2026-08-31` → `effective_date = 2026-09-01` → 45 天新鲜度上限
 → **最后可用日 = 2026-10-16**。这与实测的「7 个字段最后非空日 = 2026-10-16」**精确一致**。
 
-### 3.2 为什么不能靠重跑构建脚本恢复
+### 3.2 为什么不能靠重跑构建脚本恢复（§3C 给出逐字段细化）
 
 - 上游缓存**已不存在**：`data/research/r194_ah`（MISSING）、`data/research/r178_margin_account/margin_account.parquet`（MISSING）；
 - 采集脚本仍在（`fetch_r194_ah.py`、`probe_r196_margin_safety.py`、`probe_r197_breadth.py`、`probe_r198_shibor.py`），
@@ -216,6 +227,98 @@ P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558�
 **结论**：R558 策略可被真实策略引擎加载，R558 冻结参数正确生效（`exit_score=40` 保持默认未改），
 因子依赖单一且可解析。**「可加载」不等于「已验证」**——它只证明前向运行的技术前提成立，
 不构成任何收益确认或生产授权。
+
+---
+
+## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
+
+### 3B.1 缺陷（实测代码对比）
+
+`scripts/research_r578_macro_gated_portfolio.py` 中存在两套不一致的语义：
+
+**声明语义**（`support_fraction()` L199）—— null 不计票，分母只算非 null：
+
+    for state, direction in zip(states, directions, strict=True):
+        if state is None:
+            continue
+        votes.append(...)
+
+**实际执行**（`build_score_panel()` L527）—— null 票被 `fill_null(0.0)` 后计入分母：
+
+    votes.append(
+        pl.when(active).then(1.0)
+        .otherwise(pl.when(state.is_null()).then(None).otherwise(0.0))
+    )
+    support = pl.sum_horizontal([vote.fill_null(0.0) for vote in votes]) / float(
+        len(factor_pairs)          # <- 分母含 null 票
+    )
+
+R578 预注册 `state_rule` 明确写「null state is not a vote」，与实际执行矛盾。
+
+### 3B.2 实测影响量化（主代理复算）
+
+| 项目 | 数值 |
+| --- | ---: |
+| 存在 null 宏观的交易日 | **17**（2020-12-31、2021-01-04/05 各 1 个 null；2026-10-16 1 个；2026-10-20…2026-11-05 共 13 天 7 个全 null） |
+| 声明语义与实际语义 support 不同的 factor-day | **124** |
+| 其中 active 状态会翻转的 factor-day | **38** |
+| 活跃因子数不同的交易日 | **15** |
+| train 窗口差异天数 | **0**（均值 7.0247 完全一致） |
+| validation 窗口差异天数 | **0**（均值 3.0699 完全一致） |
+| recent 窗口差异天数 | **12**（声明语义均值 **4.2248** vs 实际 **4.0969**） |
+
+最近 12 个交易日的实际差异（声明 vs 实际）：
+
+| 日期 | 声明语义 | 实际 |
+| --- | ---: | ---: |
+| 2026-10-21 … 2026-10-30 | 5 | 3 |
+| 2026-11-02 | 5 | 3 |
+| 2026-11-03 | 6 | 3 |
+| 2026-11-04 | 11 | 3 |
+| 2026-11-05 | 6 | 2 |
+
+### 3B.3 处置
+
+- 这是**代码级语义缺陷**，不能用 amendment 修复（amendment 只能记录，不能改代码或重跑）；
+- 已发布的 R578 结果字节保持不变，其 `recent` 段活跃因子数（4.0969）与声明语义（4.2248）不同，
+  但 train/validation 完全一致；
+- 若要按声明语义重算，必须作为**新研究版本**（新 runner、新预注册、新结果），
+  且需重新走完整门禁与标准验证；不得原地修改 R578。
+
+---
+
+## 3C. 数据恢复路径的实测细化（修正 §3.2 的「全部不可恢复」表述）
+
+子代理调查 + 主代理实测，7 个停更字段的可恢复性**并不相同**：
+
+| 字段 | 上游 | 本地源状态 | 可恢复性 |
+| --- | --- | --- | --- |
+| `shibor_tightness_z` | `data/research/macro/shibor.parquet` | **存在**（2405 行，含 3M-定价） | ✅ 可本地重建 |
+| `nh_nl_diff_z` / `nh_nl_diff_20d` | `kline_daily_enriched` + `r78_daily_membership` | K 线到 2026-12-02；成员到 2026-10-14 | ⚠️ 可重建，但受成员名单限制 |
+| `hs300_turnover_z` | 同上（HS300 换手） | 同上 | ⚠️ 可重建，但受成员名单限制 |
+| `margin_safety_z` | `data/research/r178_margin_account/margin_account.parquet` | **MISSING** | ❌ 需 AkShare 重采 |
+| `ah_premium_z` / `ah_premium_chg_1m` | `data/research/r194_ah/`（pairs.json + H 股历史） | **MISSING** | ❌ 需 AkShare 重采 |
+
+### 3C.1 额外发现：r387 日度成员比 R526 多 11 个交易日
+
+| 来源 | query_date 范围 | sessions |
+| --- | --- | ---: |
+| R526 冻结 bundle | 2020-12-31 … 2026-11-05 | 1414 |
+| `data/research/r387_membership/daily_snapshots.parquet` | 2020-12-31 … **2026-11-20** | 1425 |
+
+`data/research/r157_membership/monthly_snapshots.parquet` 只到 2020-12-01（10800 行），不覆盖目标区间。
+
+**注意**：即使使用 r387，也只能把可用窗口从 11-05 推到 **11-20**（11 个交易日），
+距离 guardian 的 30 日门槛仍不足，且 11-23…12-02 无任何日度成员来源。
+更关键的是：**R578 的预注册绑定 R526 精确哈希**（`input_hashes.membership` =
+`3c7bee9c…`），换输入就不再是 R578，只能作为新研究版本。
+
+### 3C.2 修正后的 P0 结论
+
+- 7 个字段**不是全部不可恢复**：4/7 可由本地数据重建（SHIBOR 完全可重建；breadth/turnover 受成员名单限制），
+  3/7（AH×2、margin safety）需外部重采；
+- 成员名单最多只能补到 2026-11-20，仍不足 30 日门槛；
+- 因此**完整 P0 仍不可行**，但「完全不可恢复」的表述需修正为「部分可恢复、但不足以跨过门槛」。
 
 ---
 
