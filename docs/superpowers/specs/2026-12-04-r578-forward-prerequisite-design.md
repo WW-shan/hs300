@@ -345,6 +345,39 @@ P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558�
 或接受「改成 equal 仓位」作为**新研究版本**（不得声称是 R558 的验证）。
 两者都需要用户决策，不应由代理自行执行。
 
+### 3A.11 R558 因子链在真实 DSL 下的可解析性（实测）
+
+`backend/app/factors/dsl.py::compile_formula()` 的语义是 **fail-closed**：
+docstring 明确「编译公式文本; 永不抛异常, 失败以 errors 表达」。
+因此**只看到不抛异常不能判定成功**，必须检查返回的 `CompiledFormula.ok` 与 `errors`。
+
+主代理实测（`input_columns` = 9 个 `BASE_COLUMNS` + 214 个 `registry.all_factors()` + 全部 `user_data/custom_factors/*.json`，共 266 个 id）：
+
+| 因子 | ok | errors | warmup_bars | cross_sectional |
+| --- | --- | ---: | ---: | --- |
+| `uf_r550_dividend_q70` | ✅ True | 0 | 1 | True |
+| `uf_r550_fund_holding_n005` | ✅ True | 0 | 1 | False |
+| `uf_r550_amount_120` | ✅ True | 0 | **121** | False |
+| `uf_r550_turnover_120` | ✅ True | 0 | **121** | False |
+| `uf_r550_max_return_60` | ✅ True | 0 | 62 | False |
+| `uf_r550_boll_width_10` | ✅ True | 0 | 11 | False |
+| `uf_r550_cash_safety_rank`（顶层） | ✅ True | 0 | 1 | True |
+
+两个 `cf_*` 复合的 8 个财务成员全部在已知集合中：
+`ocf_ni`、`ocf_to_revenue_ttm`、`fcf_proxy_to_revenue_ttm`、`accrual`、
+`pb_latest`、`debt_ratio_latest`、`ocf_debt`。
+
+**注意事项**：
+
+1. 若**不传** `input_columns`，`uf_r550_cash_safety_rank` 会得到 `ok=False` 与 9 个
+   `E001 未知标识符` 错误（引用了 9 个自定义/扩展因子）。这说明该因子**必须**在
+   完整因子上下文中编译，单独编译会失败 —— 这是 DSL 的正常 fail-closed 行为，不是缺陷。
+2. `uf_r550_amount_120` / `uf_r550_turnover_120` 的 `warmup_bars=121`，
+   远超 `FactorRankResearchMatrixStrategy.required_warmup_bars()` 返回的 **60**。
+   两者口径不一致，需在实际前向链路上确认 warmup 取值（取 121 更保守）。
+3. 结论：**R558 的因子在实时链路上可以算出**（依赖链完整可解析），
+   这与 §3A.8 的 paper 闸门拒绝是两个独立层面 —— 因子可算 ≠ 链路可跑。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
