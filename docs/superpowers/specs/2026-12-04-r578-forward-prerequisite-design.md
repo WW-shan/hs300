@@ -5,10 +5,19 @@
 
 ---
 
-## 1. 结论：P0 **不可行**（在不引入新外部数据的前提下）
+## 1. 结论：R578 的 P0 **不可行**；但 R558 候选线不受影响
 
 「再等 11 个交易日就能验证 R578」是错误的。R578 的前向验证被**两个独立的数据前提**同时锁死，
-且两者都**不能**通过重跑现有脚本解决。
+且两者都**不能**通过重跑现有脚本解决（§2、§3）。
+
+**但这不意味着项目无法前向验证。** 另一条候选线 R558（cash-safety）已经是可运行的真实策略，
+其数据依赖与 R578 完全不同：不用那 7 个停更宏观字段，也不依赖日度成员历史（§3A）。
+因此真实状态是**分化**的：
+
+| 候选线 | 前向可运行 | 阻塞原因 |
+| --- | --- | --- |
+| R578 宏观门控组合 | ❌ | 锁死点 A（成员名单止于 11-05）+ 锁死点 B（7 个宏观字段停更，44% pair 受影响） |
+| R558 cash-safety 策略 | ✅ 具备条件 | 无上述阻塞；但 validation 超额 -21.39%，仍只是研究候选 |
 
 ---
 
@@ -115,6 +124,76 @@ pl.when(pl.col("_age").is_between(0, 45, closed="both")).then(value).otherwise(N
 
 ---
 
+## 3A. 关键发现：R558 候选线不受上述两个锁死点影响
+
+P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558（cash-safety）已经是一个可运行的真实策略**，
+其数据依赖与 R578 完全不同。
+
+### 3A.1 R558 是真实策略文件，不是 runner 内部评分
+
+`data/strategies/ai/ai_hs300_cash_safety_v14.py` 实测内容（节选）：
+
+    from app.strategy.research.factor_rank_research import FactorRankResearchMatrixStrategy
+
+    META = {"research_only": True, "id": "ai_hs300_cash_safety_v14", ...}
+    EXECUTION_BACKEND = "matrix_native"
+    STOP_LOSS = -0.12
+    MAX_HOLD_DAYS = 60
+
+    MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(
+        scoring={"uf_r550_cash_safety_rank": 1.0},
+        directions={"uf_r550_cash_safety_rank": "high"},
+    )
+
+- 只用**单个复合因子** `uf_r550_cash_safety_rank`，因此**不触及** `factor_rank_research` 的
+  `_MAX_FACTORS = 8` 上限（R578 需要 13 个因子，无法复用该策略类）；
+- 参数已由 R558 冻结到运行时 override（`entry_score=80`、`top_rank=30`、`max_industry_positions=2`）；
+- `research_only = True` 保持不变。
+
+### 3A.2 R558 的底层数据依赖在 11-05 之后全部可用
+
+`uf_r550_cash_safety_rank` 的 9 个成分（实测 `data/user_data/custom_factors/*.json`）：
+
+| 成分 | 类型 | 公式 / 成员 | 11-05 后可用 |
+| --- | --- | --- | --- |
+| `uf_r550_dividend_q70` | custom | `rank(ext_alt_hs300_dividend_yield) >= 0.7` | ✅ 2026-12-02（5301 行） |
+| `uf_r550_fund_holding_n005` | custom | `ext_alt_hs300_fund_holding_ratio_low >= -0.05` | ✅ 2026-12-02（3610 行） |
+| `ext_alt_hs300_vol_of_vol_20d_low` | 扩展字段 | 直接读取 | ✅ 2026-12-02（5681 行） |
+| `cf_r550_cash_quality` | composite | `ocf_ni` 0.3 / `ocf_to_revenue_ttm` 0.2 / `fcf_proxy_to_revenue_ttm` 0.2 / `accrual` -0.3 | ✅ 财务 PIT verified |
+| `cf_r550_value_quality_safety` | composite | `pb_latest` -0.25 / `debt_ratio_latest` -0.25 / `ocf_debt` 0.25 / `accrual` -0.25 | ✅ 财务 PIT verified |
+| `uf_r550_amount_120` | custom | `ts_mean(amount, 120)` | ✅ 纯价量 |
+| `uf_r550_turnover_120` | custom | `ts_mean(turnover_rate, 120)` | ✅ 纯价量 |
+| `uf_r550_max_return_60` | custom | `ts_max(close/ts_delay(close,1)-1, 60)` | ✅ 纯价量 |
+| `uf_r550_boll_width_10` | custom | `4*ts_std(close,10)/ts_mean(close,10)` | ✅ 纯价量 |
+
+**R558 完全不依赖那 7 个停更宏观字段**（`ah_premium_*`、`hs300_turnover_z`、`margin_safety_z`、
+`nh_nl_diff_*`、`shibor_tightness_z`），也不依赖 R578 的 73 个宏观 pair。
+
+### 3A.3 实时引擎不需要日度成员历史
+
+`backend/app/backtest/strategy.py::_hs300_membership_frame()`（L893）实测行为：
+
+- `effective_date` 统一设为 `date(1900, 1, 1)`，对所有交易日生效；
+- `_hs300_member_sets()` 对每个交易日返回同一份名单，名单由 `load_current_members()` 动态解析（6 小时缓存）；
+- 因此**不依赖 11-05 之后的日度历史**，直接绕开锁死点 A；
+- 代价是**整段回测使用当前成分，存在幸存者偏差**（函数 docstring 与 GUI 已明确提示）。
+
+### 3A.4 R558 的研究 runner 仍被锁死（但这不阻塞前向运行）
+
+`scripts/research_r557_ready_cash_safety_confirmation.py::_ready_panel()`（L260）通过
+`base._score_panel(root)` 构建面板，`scripts/research_r558_ready_parameter_mc.py` 使用 `hs300=False`。
+因此**研究 runner 路径同样止于 2026-11-05**——但这不影响策略本身可通过实时引擎前向运行。
+
+### 3A.5 R558 候选线的真实状态（不得夸大）
+
+- R558 原始结论 `watch_only`；2026-12-03 的 excess gate amendment 在核心+防御口径下通过，
+  但 **validation 超额为 -21.39%**（`r558_excess_gate_amendment_2026-12-03.json`）；
+- R559（同一策略的 T-1 门控）因 recent 为负被 `rejected`；
+- R558 是 post-R557 的参数搜索，**不是独立样本**；
+- 因此 R558 提供的是「一条可前向运行的研究候选」，**不是已验证 alpha，也不是生产策略**。
+
+---
+
 ## 4. R578 剩余的真实选项（仅列出现有代码/数据支持的）
 
 | 选项 | 可行性 | 依据 |
@@ -124,7 +203,8 @@ pl.when(pl.col("_age").is_between(0, 45, closed="both")).then(value).otherwise(N
 | 等 30 个新交易日做 guardian 复验 | ❌ 不可行 | 除锁死点 A/B 外，`data/user_data/strategy_guardian/` 不存在，无 R578 baseline/profile |
 | 恢复 7 个宏观字段 | ⚠️ 需新外部采集 | 上游缓存 MISSING；需重跑 AkShare 采集脚本（`fetch_r194_ah.py` 等） |
 | 新增 11-05 之后的日度成员来源 | ⚠️ 需用户决策 | 无现有实现；需决定来源与 PIT 口径（严格 PIT 已探明不可得） |
-| R578 转为可前向运行策略 | ⚠️ 需用户决策 | 评分在 runner 内（`build_score_panel`），`backend/app/strategy` 无 R578 信号实现；`FactorRankResearchMatrixStrategy` 限制 `_MAX_FACTORS=8`（R578 用 13 因子），且其 `build_matrix_score` 是**每日行 min–max 归一化**，与 R578 的**横截面 average percentile + 选择性跳过缺失 + active 因子等权**语义不等价 |
+| R578 转为可前向运行策略 | ⚠️ 需用户决策 | 评分在 runner 内（`build_score_panel`），`backend/app/strategy` 无 R578 信号实现；`FactorRankResearchMatrixStrategy` 限制 `_MAX_FACTORS=8`（R578 用 13 因子），且其 `build_matrix_score` 是**每日行 min–max 归一化**并对任一非有限字段整行归零（`score[~universe | ~all_finite] = 0.0`），与 R578 的**横截面 average percentile + 选择性跳过缺失 + active 因子等权**语义不等价 |
+| **R558 cash-safety 策略前向验证** | ✅ 数据前提已具备 | `data/strategies/ai/ai_hs300_cash_safety_v14.py` 是真实策略（单复合因子，不触 8 因子上限）；9 个成分在 11-05 后全部可用；实时引擎用当前名单（`effective_date=1900-01-01`），不依赖日度历史。代价：整段用当前成分有幸存者偏差，且 validation 超额 -21.39% |
 
 **结论：在当前数据状态下，R578 无法获得任何新的前向证据。**
 继续投入研究轮次只会重复历史；正确动作是补数据前提，而补数据前提需要用户决策。
@@ -137,6 +217,9 @@ pl.when(pl.col("_age").is_between(0, 45, closed="both")).then(value).otherwise(N
    —— 严格 PIT 已由 `pit_source_availability_probe_2026-12-03.json` 探明「当前公开源不可得」；
 2. **是否重新采集 7 个宏观字段的外部数据**（AkShare 路径），并接受其 `declared`/`reconstruction_proxy` 口径；
 3. **是否允许把 R578 转为可前向运行的研究策略**（需要新增策略信号实现，不能复用现有 8 因子上限的 `factor_rank_research`）。
+4. **是否启动 R558 cash-safety 的前向纸面验证**——这是当前**唯一**数据前提已具备的候选线，
+   不需要新外部数据。需明确接受：整段使用当前 HS300 成分（幸存者偏差）、
+   validation 超额为 -21.39%、R558 非独立样本、且仍为 `research_only`。
 
 ---
 
