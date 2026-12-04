@@ -192,6 +192,31 @@ P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558�
 - R558 是 post-R557 的参数搜索，**不是独立样本**；
 - 因此 R558 提供的是「一条可前向运行的研究候选」，**不是已验证 alpha，也不是生产策略**。
 
+### 3A.6 R558 前向运行前提的实测验证（2026-12-04）
+
+主代理通过真实 `StrategyEngine` 实测（非静态阅读）：
+
+| 检查项 | 实测结果 |
+| --- | --- |
+| `StrategyEngine(strategy_dirs=[data/strategies/ai])` 加载 | `load_errors()` = **NONE** |
+| `eng.has("ai_hs300_cash_safety_v14")` | **True** |
+| `eng.get(...)` 返回 | `StrategyDef`（非异常） |
+| `meta.research_only` | **True**（保持研究态） |
+| `execution_backend` | `matrix_native` |
+| `stop_loss` / `max_hold_days` | `-0.12` / `60` |
+| `matrix_strategy` | `FactorRankResearchMatrixStrategy` 实例 |
+| `matrix_strategy._scoring` | `{"uf_r550_cash_safety_rank": 1.0}`（单因子，不触 8 因子上限） |
+| `matrix_strategy._directions` | `{"uf_r550_cash_safety_rank": "high"}` |
+| `required_warmup_bars({})` | `60` |
+| `required_fields()` | `amount, close, high, low, open, turnover_rate, volume` |
+| `required_fields_for_params({})` | `uf_r550_cash_safety_rank` |
+| `load_override()` 读取 R558 冻结 override | `{"params": {"entry_score": 80.0, "top_rank": 30, "max_industry_positions": 2}}` |
+| `StrategyEngine.resolve_params(defn, None, override)` | `{"entry_score": 80.0, "exit_score": 40.0, "top_rank": 30, "max_industry_positions": 2}` |
+
+**结论**：R558 策略可被真实策略引擎加载，R558 冻结参数正确生效（`exit_score=40` 保持默认未改），
+因子依赖单一且可解析。**「可加载」不等于「已验证」**——它只证明前向运行的技术前提成立，
+不构成任何收益确认或生产授权。
+
 ---
 
 ## 4. R578 剩余的真实选项（仅列出现有代码/数据支持的）
