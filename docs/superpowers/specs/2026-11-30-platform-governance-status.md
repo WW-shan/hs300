@@ -31,6 +31,10 @@
 | 因子库清单 v2 | `data/factor_research/catalog/library_manifest_2026-12-03_v2.json`；258 因子、118 有研究证据、11 增量通过 |
 | 数据清单 v7 | `data/factor_research/research/research_data_manifest_2026-12-03_v7.json`；文件 SHA-256 `96ecfc55041eefc25951348e65d463fbc5df972fed1ece37154656fb5c951c56`；资产聚合 `02c71e141d8e44947aba99a5009bb222371c2d1aba279dd84e428855782cf82e` |
 | 历史正式结果 manifest amendment | `data/factor_research/research/legacy_formal_manifest_binding_amendment_2026-12-03.json`；19 条；SHA-256 `f5e3dbe6c2fea958482e5bc701b25ad19f29cb6fbfd46c3a82fdbe6c467637ff` |
+| R578 标准验证状态修订 | `data/factor_research/research/r578_standard_validation_status_amendment_2026-12-04.json`；SHA-256 `c74b0f9d8ccb3d7b877a523ee3bd4e9379ad8d4e1130bdf747474762efca334d` |
+| R575 基线 lineage 修订 | `data/factor_research/research/r575_baseline_lineage_amendment_2026-12-04.json`；SHA-256 `ee819b2901c04dd225a4b6c79be87053c9f5e80a9a1492eb3f97ccf6647f68f7` |
+| R552C 类型声明修订 | `data/factor_research/research/r552c_research_type_declaration_amendment_2026-12-04.json`；SHA-256 `9111a7b6e4fd3085b8130a4f04d2e539cbb526d5ee737a561aba23cf56e4696c` |
+| legacy manifest 绑定补全 | `data/factor_research/research/legacy_formal_manifest_binding_completion_amendment_2026-12-04.json`；SHA-256 `5e0a23e31973147b53667154c244db879e222d047399d7bb6b2b7a653a0e4353`；补绑 598 个 run，使 617 个 legacy run 全部可哈希核验 |
 | 北向不可用 negative knowledge | `data/factor_research/research/northbound_source_retirement_2026-12-03.json`；SHA-256 `3b678fd3c3168899a4310a458a4ff10c18871d279b79d700efa2cbddbe6ce8f9` |
 | 严格 PIT 源可用性探针 | `data/factor_research/research/pit_source_availability_probe_2026-12-03.json`；SHA-256 `4bee514ef72d29de535b1c6c4a68374a921046edc4d738d15a198b4219e794d3` |
 | 试验注册表 epoch | `2026-11-30` |
@@ -151,7 +155,7 @@ P6 自动化现在同时校验：
 2. **北向净买额源已退役**：北向净买额源值自 2024-08-16 起为空；实测历史接口、分时接口、资金汇总接口和个股接口均无可替代序列。因子保持 blocked，并记录 negative knowledge，不使用 0 值或前向填充。
 3. **竞价扫描样本不足**：`ext_auction_scan` 首日写入 19 行，5 个数值字段已按 `event_sparse` 审计；当前只有 1 个有效日，门槛为 40 个有效日，P6 保持 5 个 blocked。采集器按交易日 09:25 继续积累，禁止回填或伪造历史。
 4. **历史正式结果合同版本仍为 v1**：19 个旧 `project_formal` 结果已通过 amendment 绑定实际 manifest SHA-256，但原结果仍是 schema v1，不能追溯升级为新合同结果。
-4.1 **legacy 正式证据绑定覆盖不完整**：19 个 legacy `project_formal` 结果内部共 632 个唯一 run_id；`legacy_formal_manifest_binding_amendment_2026-12-03.json` 的 `scope=legacy_project_formal_manifest_binding`、19 行，只为每个结果的**一个顶层 primary run** 绑定 manifest，其余 613 个 run 为 status-only。R578 是唯一原生 `formal_evidence.schema_version=2` 的结果，17 个 run 全部带 `manifest_path`+`manifest_sha256`（17/17 实测文件存在）。
+4.1 **legacy 正式证据绑定覆盖（已修复）**：19 个 legacy `project_formal` 结果内部共 632 个唯一 run_id（按结果局部去重求和；跨结果全局去重为 617）。`legacy_formal_manifest_binding_amendment_2026-12-03.json` 的 `scope=legacy_project_formal_manifest_binding`、19 行，只为每个结果的**一个顶层 primary run** 绑定 manifest，其余 613（局部口径）/ 598（全局口径）为 status-only。**2026-12-04 已补绑全局口径的 598 个 run**（`legacy_formal_manifest_binding_completion_amendment_2026-12-04.json`），使 617 个 legacy 全局唯一 run 全部绑定 manifest 哈希；实测 598/598 哈希匹配、与原 19 个零交集、无重复、`bound ∪ new == 617`；617 个 manifest 全部含 `config_sha256`/`reproducibility_sha256`/`execution_timing=passed`/`lookahead=passed`/`persistence=saved` 且 `differences: 0`。台账 seq 199。R578 是唯一原生 `formal_evidence.schema_version=2` 的结果，17 个 run 全部带 `manifest_path`+`manifest_sha256`（17/17 实测文件存在）。
 5. **无 active alpha 结论**：stable7 复跑为负知识；R576/R577A/R578 只达到 `admitted_for_research`，R577A 仍是同一数据的派生修订，R578 的 pair 集来自同一样本，均不是独立 OOS；当前没有 active set、没有组合收益发布、没有策略启用。
 6. **R578 落地缺口**：R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated_portfolio.py::build_score_panel`），不是 `backend/app/strategy` 中可被 API/前端调用的策略；不得把 runner 证据等同于可前向运行的生产策略。是否将其转为可前向运行的研究策略草稿需用户决策。
 7. **R578 前向复验门槛**：`backend/app/backtest/guardian.py` 的 `MIN_NEW_TRADING_DAYS=30`；R578 冻结窗口 end=`2026-11-05`，实测 `data/kline_daily_enriched` 之后已有 19 个新交易日分区（2026-11-06…2026-12-02），尚需约 11 个新交易日才达到 guardian 复验门槛。
@@ -160,6 +164,10 @@ P6 自动化现在同时校验：
 8. **多扩展表审计已支持**：P6 按 `config_id` 分别加载最新审计；`alt_hs300` 与未来 `ext_auction_scan` 等审计可以并存。
 9. **latest 指针 sidecar 已自动维护**：catalog 发布、P6 latest 发布和 `bind_research_evidence` 均会自动写 sidecar；hygiene 审计仍会 fail-closed 检查。
 10. **可选 THS 快照凭据缺失**：`ext_gn_ths`、`ext_hy_ths` 已配置 Fuyao 鉴权但没有 `fuyao_api_key`；因此 `ext_hy_ths` 当前 `part.parquet` 仍是 2026-10-16 的旧快照，已按 `reconstruction_proxy` 纳入 v7 清单，不能当作历史 PIT。可在设置页配置 Key 后重新拉取；否则该行业快照只用于当前分类/敏感性。
+
+11. **R578 null 票语义与声明矛盾（代码级缺陷，未修复）**：`scripts/research_r578_macro_gated_portfolio.py::build_score_panel()` 用 `vote.fill_null(0.0)` 且分母为 `float(len(factor_pairs))`，把 null 宏观票计为 0 并计入分母；而 `support_fraction()`（L199）对 `state is None` 执行 `continue`，R578 预注册 `state_rule` 也写明「null state is not a vote」。实测影响：17 个交易日存在 null 宏观状态、124 个 factor-day 的 support 数值不同、其中 38 个 active 状态会翻转、15 个交易日活跃因子数不同；train（均值 7.0247）与 validation（均值 3.0699）**零差异**，差异全部落在 recent 最后 12 天（声明语义均值 4.2248 vs 已发布 4.0969）。**处置**：amendment 只能记录、不能改代码或重跑；按声明语义重算必须是**新研究版本**（新 runner、新预注册、新结果 + 完整门禁与标准验证）。已发布 R578 结果字节不变。
+
+12. **R558 前向验证被 paper 闸门拒绝（未修复）**：R558（`data/strategies/ai/ai_hs300_cash_safety_v14.py`，`research_only=true`）具备数据前提（9 个成分在 2026-11-05 后全部可用、不依赖 7 个停更宏观字段、实时引擎用 `effective_date=1900-01-01` 不需日度历史），但 `backend/app/custom/paper_execution/snapshot.py::make_snapshot()` 的 5 道闸门中 2 道拒绝它：L134 `s.meta.get("research_only")` → `True` → 拒绝；L158 `raw.get("position_policy")` → R558 用 `position_sizing="policy"` + `position_policy="up_vol_target_14"` → 拒绝。**关键**：即使把 `research_only` 翻为 false，闸门 2 仍拒绝，因为 paper 只支持 `equal`/`score_weight`；改成 `equal` 得到的是另一个策略，不是 R558 的验证。`publish_ai_strategy()`（`backend/app/api/strategy.py` L1365）虽满足条件（`source='ai'`、`research_only=true`），但它会改写 git 跟踪的策略文件并使策略进入公开可运行/可监控状态，属生产可见性变更，且不解决闸门 2。guardian 同样不可用：`data/user_data/strategy_guardian/` 不存在、`data/research/guardian/runs` 为空、`plan_new_data_window()` 对基线 2026-11-05 与 2026-11-20 均返回 `None`（分别差 11 天与 22 天，门槛 `MIN_NEW_TRADING_DAYS=30`）。R558 因子链在真实 DSL 下可解析（`input_columns` 含 266 个 id 时 7 个公式 `ok=True`、0 errors；8 个财务成员全部可解析），但 `uf_r550_amount_120`/`uf_r550_turnover_120` 的 `warmup_bars=121` 远超策略 `required_warmup_bars()` 的 60，需在真实前向链路上确认取值。**结论**：启动 R558 前向验证需要**新增实现**（承载 `research_only` + 波动目标仓位的研究用前向链路），不是配置开关；需用户决策。
 
 ### 10.1 扩展表审计缺口明细
 
@@ -188,6 +196,11 @@ P6 自动化现在同时校验：
 - Research data manifest v7：17 assets，文件 SHA-256 `96ecfc55...`，aggregate `02c71e14...`。
 - P7 财务 PIT：34/34 因子 verified，research ID 未变化。
 - `git diff --check`：通过。
+- legacy manifest 补绑：598 个 run 的 `manifest_sha256`/`config_sha256`/`reproducibility_sha256` 逐个核验通过（0 失败）；与原 19 个零交集；`bound ∪ new == 617`；台账 seq 196–199 登记 4 个 amendment，哈希链 `verify()` 通过。
+- 合同审计：0 errors，211 grandfathered，56 contract-valid，0 contract-invalid，9 closed trial families。
+- hygiene 审计：0 sidecar 修复，21 条 legacy orphan 已记录，evidence 文件 1815 个。
+- 研究回归：`tests/test_research_contract.py tests/test_research_conformance_contract.py tests/test_research_hygiene.py tests/test_research_asset_audit.py tests/test_research_amendments.py` → 64 passed。
+- 后端全量：6910 passed，7 skipped，1 xfailed。
 
 > 说明：以上为治理与回归验证，**不构成任何策略的收益确认或生产授权**。
 
