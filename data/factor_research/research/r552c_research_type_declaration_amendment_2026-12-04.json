@@ -1,0 +1,44 @@
+{
+  "amendment_id": "r552c_research_type_declaration_amendment_2026-12-04",
+  "amendment_type": "research_type_declaration_clarification",
+  "defect": "research_type 声明为 \"statistical_screen\"，但文件实际含顶层 formal_evidence（run_id、persistence、lookahead、execution_timing）以及组合收益字段 metrics.selected_full、metrics.selected_validation、metrics.selected_recent；实际存在的 selected_* 字段名为 selected_full、selected_validation、selected_recent。",
+  "disposition": "该结果只能按“带组合收益的参数统计筛选”理解，不得自动升格为 project_formal，也不得作为 schema v2 正式组合回测证据。",
+  "generated_at": "2026-12-04",
+  "known_limits": [
+    "本 amendment 只澄清研究类型口径，不改变 R552C 的 watch_only 结论。",
+    "本 amendment 不重跑回测或 research runner，也不重新计算组合收益。",
+    "selected_full、selected_validation、selected_recent 的组合收益摘要不能替代 project_formal 的 schema v2 正式证据链。",
+    "本 amendment 不重新验证 formal_evidence.run_id 对应 manifest 的哈希，也不评估新增样本外稳定性。",
+    "standard_validation 中 parameter_mc.status 为 \"complete\"，gbm.status 为 \"not_applicable\"；本 amendment 不改写或重新执行标准验证。",
+    "本 amendment 不产生 active version，不生成订单、纸面目标，也不启用生产。"
+  ],
+  "observed_content": {
+    "formal_evidence": {
+      "execution_timing": "passed",
+      "lookahead": "passed",
+      "persistence": "saved",
+      "run_id": "a4d397a561"
+    },
+    "return_metric_fields": [
+      "selected_full",
+      "selected_validation",
+      "selected_recent"
+    ],
+    "standard_validation_status": "complete"
+  },
+  "original": {
+    "conclusion": "watch_only",
+    "path": "data/factor_research/research/r552c_cash_safety_parameter_mc_result.json",
+    "research_id": "R552C",
+    "research_type": "statistical_screen",
+    "sha256": "530a2a9ba9bd431145d64203283c11c6f5ca2f7b9de5a7f9e7a9e5ca706dab18"
+  },
+  "original_conclusion_preserved": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "schema_version": 1
+}
