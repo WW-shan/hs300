@@ -135,7 +135,7 @@ R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停
 | 竞价样本 1/40 | 只有 `date=2026-12-03` 一个分区，5 个字段 `audit_failed` | `latest_ext_auction_scan_summary.json` |
 | 行业快照陈旧 | THS 快照停在 2026-10-16，缺 Fuyao Key | 治理基线 §10.8 |
 | 无 active 版本 | `core_v1`/`multi_dimension_v1` 均 `watch`，`active_version=null` | `sets/*/head.json` |
-| **legacy 正式证据仅部分绑定** | 19 个 legacy `project_formal` 结果内部共 **632** 个唯一 run_id（按结果局部去重求和；跨结果全局去重为 **617**），`legacy_formal_manifest_binding_amendment_2026-12-03.json` 只绑定 **19** 个（每结果 1 个顶层 primary run），其余 **613**（局部口径）/ **598**（全局口径）为 status-only，无法从当前结果/amendment 核验 manifest 哈希；R578 的 17 个 run 全部有 `manifest_path`+`manifest_sha256`（17/17 实测文件存在） | `legacy_formal_manifest_binding_amendment_2026-12-03.json` + 主代理实测 |
+| ~~legacy 正式证据仅部分绑定~~ **已修复** | 19 个 legacy `project_formal` 结果内部共 **632** 个唯一 run_id（局部求和；全局去重 **617**）；2026-12-03 amendment 只绑定 19 个。**2026-12-04 补绑完成**（`legacy_formal_manifest_binding_completion_amendment_2026-12-04.json`）：598 个 run 全部绑定 manifest 哈希，实测 598/598 匹配、零交集、`bound ∪ new == 617`。617 个 manifest 全部含 `config_sha256`/`reproducibility_sha256`/`execution_timing=passed`/`lookahead=passed`/`persistence=saved` | 两个 amendment + 主代理实测 |
 
 ---
 
@@ -220,7 +220,7 @@ R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated
 | 1 | R578 design GBM 状态矛盾 | ✅ 已发布 | `r578_standard_validation_status_amendment_2026-12-04.json`（`c74b0f9d…`） |
 | 2 | R575 baseline 未绑定 R547 哈希 | ✅ 已发布 | `r575_baseline_lineage_amendment_2026-12-04.json`（`ee819b29…`） |
 | 3 | R552C 类型声明异常 | ✅ 已发布 | `r552c_research_type_declaration_amendment_2026-12-04.json`（`9111a7b6…`） |
-| 4 | legacy 正式证据仅部分绑定 | ⏸ 仅披露 | 无 amendment；613（局部）/ 598（全局）run 仍为 status-only，完整复核需逐 run 绑定 |
+| 4 | legacy 正式证据仅部分绑定 | ✅ 已发布（提交 `d9cdd819`） | `legacy_formal_manifest_binding_completion_amendment_2026-12-04.json`（`5e0a23e3…`）补绑剩余 **598** 个 run，使 617 个 legacy run 全部可哈希核验；每行含 `manifest_sha256`/`config_sha256`/`reproducibility_sha256`/config 窗口与成本/`result_research_ids`。实测：598 个哈希全部匹配、与原 19 个零交集、无重复、`bound ∪ new == 617`、`result_research_ids` 零错。台账 seq 199 |
 | 5 | **R578 null 票语义与声明矛盾（代码级）** | ⏸ 仅披露 | `build_score_panel()` 用 `fill_null(0.0)` + 分母 `len(factor_pairs)`，把 null 宏观票计为 0；而 `support_fraction()` 与预注册 `state_rule` 都声明「null 不计票」。实测：17 个交易日有 null 宏观、124 个 factor-day 数值不同、**38 个 active 状态会翻转**、15 天活跃因子数不同；train/validation **零差异**，差异全在 recent 最后 12 天（声明语义均值 4.2248 vs 已发布 4.0969）。**amendment 不能修代码**，按声明语义重算必须是新研究版本。详见 `docs/superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md` §3B |
 
 三个 amendment 均已独立验证：sidecar 哈希与格式、`original.sha256` 与真实文件一致、
