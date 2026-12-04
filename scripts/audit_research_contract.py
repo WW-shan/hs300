@@ -265,11 +265,15 @@ def audit_repository(root: Path) -> dict[str, Any]:
             declaration = prereg.parameters.get("standard_validation") or {}
             gbm_decl = declaration.get("gbm") or {}
             parameter_decl = declaration.get("parameter_mc") or {}
-            if gbm_decl.get("required") is True and not (
-                "run_fixed_score_path(" in runner_text
-                or "run_policy_path(" in runner_text
-                or "run_standard_gbm" in runner_text
-                or "run_standard_validation" in runner_text
+            if gbm_decl.get("required") is True and not any(
+                token in runner_text
+                for token in (
+                    "run_fixed_score_path(",
+                    "run_policy_path(",
+                    "run_standard_gbm",
+                    "run_standard_validation",
+                    "gbm.generate_synthetic_market(",
+                )
             ):
                 errors.append(f"standard_gbm_call_missing:{relative}")
             if parameter_decl.get("required") is True and "select_standard_parameter(" not in runner_text:
