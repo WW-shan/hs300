@@ -378,6 +378,40 @@ docstring 明确「编译公式文本; 永不抛异常, 失败以 errors 表达�
 3. 结论：**R558 的因子在实时链路上可以算出**（依赖链完整可解析），
    这与 §3A.8 的 paper 闸门拒绝是两个独立层面 —— 因子可算 ≠ 链路可跑。
 
+### 3A.12 R558 与 R578 的独立性（实测，修正子代理的「3 个重合」）
+
+把 `uf_r550_cash_safety_rank` 的 9 个成分递归展开（两个 `cf_*` 复合再展开到成员）后，
+与 R578 的 13 个因子求交集：
+
+| 集合 | 数量 | 内容 |
+| --- | ---: | --- |
+| R578 因子 | 13 | `cs_spread_60d`、`dividend_yield`、`fund_holding_ratio_low`、`holder_top10_share_chg_qoq/yoy`、`idio_vol_20d/40d/60d_low`、`lhb_event_count_20d_low`、`lhb_inst_net_buy_ratio_20d`、`short_ratio_low`、`vol_of_vol_20d/60d_low` |
+| R558 展开后 | 14 | `accrual`、`debt_ratio_latest`、`fcf_proxy_to_revenue_ttm`、`ocf_debt`、`ocf_ni`、`ocf_to_revenue_ttm`、`pb_latest`、`uf_r550_amount_120`、`uf_r550_boll_width_10`、`uf_r550_dividend_q70`、`uf_r550_fund_holding_n005`、`uf_r550_max_return_60`、`uf_r550_turnover_120`、`ext_alt_hs300_vol_of_vol_20d_low` |
+| **字面 ID 交集** | **1** | 仅 `ext_alt_hs300_vol_of_vol_20d_low`（R558 复合直接引用该扩展字段） |
+
+**两个口径必须区分（此前一份审计报告称「3 个重合」，用的是经济口径，不是错，但需说明）：**
+
+| 口径 | 重合数 | 含义 |
+| --- | ---: | --- |
+| **字面因子 ID** | **1** | R558 复合公式直接引用的 R578 因子 id 只有 `vol_of_vol_20d_low` |
+| **经济来源** | **3** | 另有两个是**派生关系**而非同一 id：`ext_alt_hs300_dividend_yield`（R578）→ `uf_r550_dividend_q70 = if_else(rank(dividend_yield) >= 0.7, 1, 0)`；`ext_alt_hs300_fund_holding_ratio_low`（R578）→ `uf_r550_fund_holding_n005 = if_else(fund_holding_ratio_low >= -0.05, 1, 0)` |
+
+**结论：无论按哪个口径，两条候选线都高度独立**（字面 1/13、经济 3/13）。
+因此它们的前向验证**互不替代** —— R558 跑通不代表 R578 得到验证，反之亦然。
+派生关系也说明：即使 `dividend_yield` / `fund_holding_ratio_low` 数据停更，
+影响的是 R558 的**阈值化派生腿**，而 R578 是直接使用原始字段，两者对同一数据源退化的敏感度不同。
+
+### 3A.13 R558 不受 R578 的 null 票缺陷影响
+
+R558 路径（`scripts/research_r557_ready_cash_safety_confirmation.py`）只用单一复合因子：
+
+    FACTOR_ID = "uf_r550_cash_safety_rank"
+    panel = scoring.materialize_scoring_columns(panel, {FACTOR_ID: 1.0})
+
+全路径**没有宏观状态门控、没有 support/vote 计算、没有 null 票处理**。
+因此 §3B 的 null 票语义缺陷是 **R578 独有**（来自 `build_score_panel()` 的 73-pair 多数投票），
+不影响 R558 的因子计算。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
