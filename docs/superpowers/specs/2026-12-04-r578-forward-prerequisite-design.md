@@ -304,6 +304,47 @@ P0 锁死点只适用于 **R578 的研究 runner**。另一条候选线 **R558�
 具体需要：新增一条能承载 `research_only` + 波动目标仓位的研究用前向链路，
 或接受「把 R558 改成 equal 仓位」作为**新研究版本**（不得声称是 R558 的验证）。
 
+### 3A.10 publish 翻转的真实语义（实测，排除「publish 即可前向」的假设）
+
+`backend/app/api/strategy.py::publish_ai_strategy()`（L1365）把 `research_only` 从 true 翻转为 false，
+实现是**直接改写磁盘策略文件**：
+
+    if s.source != "ai":
+        raise HTTPException(status_code=400, detail="仅 AI 策略可经发布端点上线")
+    if not s.meta.get("research_only"):
+        raise HTTPException(status_code=400, detail="该策略已是公开状态")
+    previous_code = path.read_text(encoding="utf-8")
+    path.write_text(_set_meta_bool_field(previous_code, "research_only", False), encoding="utf-8")
+    try:
+        engine.reload()
+        loaded = engine.get(sid)
+        if loaded.meta.get("research_only"):
+            raise ValueError("发布后策略仍为草稿态")
+    except Exception as e:
+        _restore_strategy_file(path, previous_code)   # 失败回滚
+        engine.reload()
+
+主代理实测 R558 的资格：
+
+| 检查 | 值 | 结论 |
+| --- | --- | --- |
+| `s.source` | `'ai'` | ✅ 满足 |
+| `s.meta["research_only"]` | `True` | ✅ 满足（需为 true 才能发布） |
+| `s.file_path` | `data/strategies/ai/ai_hs300_cash_safety_v14.py` | ✅ 可改写 |
+| **是否可 publish** | — | ✅ 技术上可以 |
+
+**但 publish 不解决 R558 的前向问题**，因为：
+
+1. **paper 闸门 2 与 `research_only` 无关**：L158 拒绝任何 `position_policy`，
+   而 R558 的结论依赖 `position_policy="up_vol_target_14"`；
+2. publish 会**改写磁盘上的策略文件**，这会改变 `data/strategies/ai/` 下被 git 跟踪的策略定义，
+   并使该策略进入公开列表、可 run、可监控 —— 这是**生产可见性变更**，不是研究动作；
+3. 因此「先 publish 再前向验证」不是可行路径：它既有副作用，又仍然被闸门 2 拒绝。
+
+**结论**：R558 前向验证**必须新增实现**（承载 `research_only` + 波动目标仓位的研究用前向链路），
+或接受「改成 equal 仓位」作为**新研究版本**（不得声称是 R558 的验证）。
+两者都需要用户决策，不应由代理自行执行。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
