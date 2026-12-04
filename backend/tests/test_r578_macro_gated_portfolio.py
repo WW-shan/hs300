@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from datetime import date
 from pathlib import Path
 
 import polars as pl
@@ -129,3 +130,36 @@ def test_excess_p_value_positive_for_positive_mean() -> None:
     values = [0.001] * 100 + [-0.0001] * 20
     assert MODULE._excess_p_value(values) < 0.05
     assert MODULE._excess_p_value([0.0] * 100) >= 0.5
+
+
+@pytest.mark.xfail(
+    reason=(
+        "build_score_panel() counts null macro votes as 0 with denominator "
+        "len(factor_pairs), while support_fraction() skips null states. The "
+        "preregistered state_rule says 'null state is not a vote'. Measured: 17 "
+        "dates have null macro states, 124 factor-days differ, 38 active flips, "
+        "15 dates differ in active count; train 7.0247 and validation 3.0699 are "
+        "unaffected, recent declared 4.2248 vs published 4.0969. Cannot be fixed "
+        "here because the runner hash is bound by the published result."
+    ),
+    strict=True,
+)
+def test_build_score_panel_null_vote_semantics_match_declared_support_fraction() -> None:
+    pairs = MODULE.load_confirmed_pairs(ROOT)
+    assert len(pairs) == 73
+    panel, _candidate, _coverage = MODULE.build_score_panel(ROOT)
+    recent = panel.filter(
+        (pl.col("date") >= date(2025, 10, 14)) & (pl.col("date") <= date(2026, 11, 5))
+    )
+    per_date = recent.group_by("date").agg(pl.col("active_factor_count").first())
+    declared_recent_mean = 4.2248
+    assert round(float(per_date["active_factor_count"].mean()), 4) == declared_recent_mean
+
+
+def test_build_score_panel_recent_active_count_is_published_value() -> None:
+    panel, _candidate, _coverage = MODULE.build_score_panel(ROOT)
+    recent = panel.filter(
+        (pl.col("date") >= date(2025, 10, 14)) & (pl.col("date") <= date(2026, 11, 5))
+    )
+    per_date = recent.group_by("date").agg(pl.col("active_factor_count").first())
+    assert round(float(per_date["active_factor_count"].mean()), 4) == 4.0969

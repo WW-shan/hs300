@@ -412,6 +412,93 @@ R558 路径（`scripts/research_r557_ready_cash_safety_confirmation.py`）只用
 因此 §3B 的 null 票语义缺陷是 **R578 独有**（来自 `build_score_panel()` 的 73-pair 多数投票），
 不影响 R558 的因子计算。
 
+### 3A.14 实时链路数据供给缺口（实测，修正 §3A.11 的「因子可算」表述）
+
+§3A.11 证明 R558 的因子链在 DSL 层可解析。但**实时链路的 panel 不提供这些列**，
+因此实时矩阵会在 `matrix_feature()` 抛错。
+
+#### 链路（精确到函数）
+
+    backend/app/services/screener.py::_build_context()          # 实时 panel 来源
+      → self._load_enriched_for_date(as_of) / _load_enriched_history()
+        → data/kline_daily_enriched/date=*/part.parquet
+    backend/app/strategy/engine.py::prepare_realtime_matrix()    # L847
+      → field_columns = self._matrix_field_columns(strategy, ...)  # L884
+      → RealtimeMarketDataMatrix(panel, field_columns=field_columns)
+        → build_market_data_matrix(panel, field_columns=...)      # matrix.py L2652
+
+`matrix_feature()`（`matrix.py` L4092）第一分支：
+
+    if name in {"open","high","low","close","volume"} or name in market.fields:
+        return market.field(name)
+
+即：只有 **panel 里真实存在的列** 才能被 `market.field(name)` 返回；
+否则落到 `supported` 判定，`base` kind 的财务因子既不在 `_MATRIX_COMPUTED_FEATURES`
+也不匹配 `ma_/ema_/rsi_/momentum_` 模式，最终 `raise ValueError(f"unsupported matrix feature: {name}")`。
+
+#### 实测：enriched 分区只有 15 列
+
+`data/kline_daily_enriched/date=2026-12-02/part.parquet` 的全部列：
+`amount, close, consecutive_limit_downs, consecutive_limit_ups, date, high, low, open, quote_ts, raw_close, raw_high, raw_low, symbol, turnover_rate, volume`
+
+R558 实时字段集（19 个，`load_runtime_registry` 后实测）与 enriched 的交集：
+
+| 字段 | 在 enriched | 说明 |
+| --- | --- | --- |
+| `open/high/low/close/volume/amount/turnover_rate/raw_close` | ✅ | 纯价量 |
+| `accrual` | ❌ | 财务 base |
+| `ocf_ni` / `ocf_to_revenue_ttm` / `fcf_proxy_to_revenue_ttm` | ❌ | 财务 base |
+| `pb_latest` / `debt_ratio_latest` / `ocf_debt` | ❌ | 财务 base |
+| `ext_alt_hs300_dividend_yield` | ❌ | 扩展表 |
+| `ext_alt_hs300_fund_holding_ratio_low` | ❌ | 扩展表 |
+| `ext_alt_hs300_vol_of_vol_20d_low` | ❌ | 扩展表 |
+| `total_shares` | ❌ | 需 basic_filter 触发 |
+
+**11 个字段缺失（7 财务 + 3 扩展 + total_shares）。**
+
+#### 研究路径为何能跑通
+
+研究 runner 走的是**另一条注入路径**：
+`scripts/research_factor_increment_p5.py::_extend_prepared_with_panel()`（L939）把因子值
+从研究面板直接写进 `market.fields`：
+
+    fields = dict(market.fields)
+    for factor_id in available:
+        array = aligned[factor_id].cast(pl.Float32).to_numpy()
+        ...
+        fields[factor_id] = array
+
+它要求 `factor_id in panel.columns`，否则 `raise ValueError(f"prepared matrix cannot attach missing factors: {missing}")`。
+研究面板（`build_score_panel` / `r557._ready_panel`）确实含这些列，所以研究路径成立；
+实时 enriched 不含，所以实时路径不成立。
+
+#### 一个必须纠正的误判
+
+若用 `app.factors.store.load_into_registry()` 而非 `load_runtime_registry()`，
+`uf_r550_cash_safety_rank` 等 4 个因子会**注册失败**：
+
+    custom factor 注册失败 uf_r550_cash_safety_rank: 公式无效 [E001]: 未知标识符: ext_alt_hs300_vol_of_vol_20d_low
+
+原因是 `load_into_registry()` 的 docstring 明确要求「扩展因子必须先同步」，
+正确入口是 `load_runtime_registry(data_dir)`（先 `ensure_synced(data_dir)` 再加载）。
+用正确入口后 44 个因子全部注册成功，依赖递归展开为 13 个底层依赖。
+
+**因此「因子注册失败」是错误入口导致的假象，不是系统缺陷**；
+但「实时 enriched 缺 11 列」是真实的数据供给缺口。
+
+#### 结论（覆盖 §3A.11 的表述）
+
+| 层次 | 状态 | 依据 |
+| --- | --- | --- |
+| DSL 公式可解析 | ✅ | §3A.11（需用 `load_runtime_registry`） |
+| 依赖递归展开 | ✅ | 展开为 13 个底层依赖 |
+| 研究路径可注入 | ✅ | `_extend_prepared_with_panel` 写 `market.fields` |
+| **实时 enriched 提供这些列** | ❌ | 15 列，缺 11 个 |
+| 实时矩阵可算出 R558 因子 | ❌ | `matrix_feature` 会抛 `unsupported matrix feature: accrual` |
+
+**因此 R558 的前向验证需要新增的不只是「paper 闸门豁免」，还包括
+实时/前向数据供给链必须提供 7 个财务列 + 3 个扩展列 + `total_shares`。**
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致
