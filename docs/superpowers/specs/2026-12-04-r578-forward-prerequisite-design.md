@@ -721,10 +721,10 @@ R578 预注册 `state_rule` 明确写「null state is not a vote」，与实际�
 | 恢复 7 个宏观字段 | ⚠️ 需新外部采集 | 上游缓存 MISSING；需重跑 AkShare 采集脚本（`fetch_r194_ah.py` 等） |
 | 新增 11-05 之后的日度成员来源 | ⚠️ 需用户决策 | 无现有实现；需决定来源与 PIT 口径（严格 PIT 已探明不可得） |
 | R578 转为可前向运行策略 | ⚠️ 需用户决策 | 评分在 runner 内（`build_score_panel`），`backend/app/strategy` 无 R578 信号实现；`FactorRankResearchMatrixStrategy` 限制 `_MAX_FACTORS=8`（R578 用 13 因子），且其 `build_matrix_score` 是**每日行 min–max 归一化**并对任一非有限字段整行归零（`score[~universe | ~all_finite] = 0.0`），与 R578 的**横截面 average percentile + 选择性跳过缺失 + active 因子等权**语义不等价 |
-| **R558 cash-safety 策略前向验证** | ✅ 数据前提已具备 | `data/strategies/ai/ai_hs300_cash_safety_v14.py` 是真实策略（单复合因子，不触 8 因子上限）；9 个成分在 11-05 后全部可用；实时引擎用当前名单（`effective_date=1900-01-01`），不依赖日度历史。代价：整段用当前成分有幸存者偏差，且 validation 超额 -21.39% |
+| **R558 cash-safety 策略前向验证** | ⚠️ 需新增实现（非配置开关） | `data/strategies/ai/ai_hs300_cash_safety_v14.py` 是真实策略（单复合因子，不触 8 因子上限）；9 个成分在**研究面板/历史回测**中可用，且不依赖那 7 个停更宏观字段；实时引擎用当前名单（`effective_date=1900-01-01`），不依赖日度历史。**但前向链路被三处阻塞**：实时 enriched 缺 11 列（§3A.14）、paper 闸门 2 道拒绝（§3A.8）、guardian 静默改仓位且差 11–22 天（§3A.17）。**R558 在历史回测路径完全可运行**（§3A.15），但「可历史回测」不等于「可前向运行」（§3A.16）。代价：整段用当前成分有幸存者偏差，validation 超额 -21.39%，非独立样本，仍为 `research_only` |
 
-**结论：在当前数据状态下，R578 无法获得任何新的前向证据。**
-继续投入研究轮次只会重复历史；正确动作是补数据前提，而补数据前提需要用户决策。
+**结论：在当前数据状态下，R578 与 R558 都无法通过现有链路获得新的前向证据。**
+继续投入研究轮次只会重复历史；正确动作是补数据前提（R578）或新增前向实现（R558），两者都需要用户决策。
 
 ---
 
