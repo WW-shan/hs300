@@ -11,7 +11,7 @@
 | 在个股详情配置字段、日 K 显示范围和指标 | [个股详情与自定义图表指标](./custom-chart-indicators.md) |
 | 自建策略、因子、信号或导入资源 | [策略指南](./strategy.md) · [导入与备份](./extension-packages.md) |
 | 分析市场阶段、挖掘因子与验证结果 | [市场环境](./market-phase.md) · [因子与策略挖掘](./mining.md) · [回测证据](./backtest-evidence.md) |
-| 研究标准化、正式证据和删除规则 | [研究标准化与证据门禁](./research-standard.md) · [全仓研究合同](../docs/superpowers/specs/2026-11-24-research-contract-design.md) |
+| 研究标准化、正式证据和删除规则；查研究全史与下一步路线 | [研究标准化与证据门禁](./research-standard.md) · [全仓研究合同](../docs/superpowers/specs/2026-11-24-research-contract-design.md) · [全史与下一步路线](./research-history-and-next-steps.md) · [R578 前向前提设计](./superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md) |
 | 选择前复权、后复权或动态复权，运行归档研究任务 | [策略回测](./features.md#-回测引擎backtest) · [动态复权](./engine-platform/workbench-research-jobs.md#动态复权扩展) · [引擎研究](./engine-platform/workbench-research-jobs.md) |
 
 ## 让 AI 接入或开发
@@ -44,5 +44,6 @@
 - [因子系统设计](./factor-system-design.md) · [因子平台规划](./factor-platform-plan.md) · [自动策略实验室](./auto-strategy-lab-plan.md) · [稳健优化设计](./robust-optimizer-plan.md)
 - [模拟盘设计](./paper-trading-plan.md) · [个股图表技术设计](./stock-detail-lightweight-charts-plan.md) · [后端性能计划](./backend-data-performance-plan.md)
 - [TickFlow 早期探测](./tickflow-pro-phase1-probe.md) · [共享限流设计](./tickflow-pro-shared-rate-limit.md)
+- [HS300 研究全史与下一步路线](./research-history-and-next-steps.md) · [R578 前向验证数据前提设计](./superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md) · [2026-12-04 只读审计报告](./research-audits/2026-12-04/README.md)
 
 应用运行时使用的策略提示词见 [策略模板与编写规范](../backend/app/strategy/prompts/strategy-guide.md)。它们随代码使用，外部 AI 任务从 [AI 接入指南](./ai-integration.md)开始。
