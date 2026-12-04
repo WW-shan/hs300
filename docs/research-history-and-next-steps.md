@@ -309,3 +309,5 @@ R575 的 `baseline_members_match = true` 与实测一致）。合同审计 0 err
    asset to strict_pit」）。因此这不是可执行的待办，而是需要外部数据采购的决策项 —— 见 §6 P3。
 3. **#6（前向 OOS）**：trial family 关闭机制已完成，但**真正的未观察前向 OOS 仍不存在**。
    这与 §6 P0/P0.5 是同一件事：R578 数据前提锁死、R558 链路前提锁死，两条线都无法产生前向 OOS。
+
+> 本节结论的完整核实报告已持久化到 [`docs/research-audits/2026-12-04/audit_recommendations_status.md`](research-audits/2026-12-04/audit_recommendations_status.md)（含逐条证据路径与数字）。

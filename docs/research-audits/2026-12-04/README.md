@@ -12,6 +12,7 @@
 | `audit_platform_results_report.md` | `ca51513e52da8587d0a3f4e14ecedaf5b76ffd1efcda85fe5002f8149d236393` | 75643 | R530–R578 结果谱系 | deepseek 子代理 `/root/audit_platform_results` |
 | `p0_data_prerequisite_report.md` | `79e9ca51cc35786daf64b5af5ea878442ddcac33b0798b55e76430da22dcbfc4` | 30010 | R578 前向验证数据前提 | deepseek 子代理 `/root/investigate_p0_data` |
 | `r558_forward_preflight_report.md` | `b0c120f9fe19a5a766d65c5f2308500abf710c4af2fee59c1b86f77f8fd12d7c` | 25539 | R558 前向预检 | deepseek 子代理 `/root/r558_forward_preflight` |
+| `audit_recommendations_status.md` | `9fc0b40b5f72eb7d15df68e6517146b7b9601f4a3a4568108ab0b0bd64496d78` | 18316 | 11 条审计建议的处置状态核实 | deepseek 子代理 `/root/verify_audit_recommendations` |
 
 ## 这些报告的结论如何被使用
 
@@ -20,6 +21,7 @@
 - R558/R578 因子重合数 3 vs 1 的口径差异；
 - `load_into_registry` vs `load_runtime_registry` 入口差异导致的假注册失败；
 - R558「可前向运行」被 paper 闸门与 guardian 仓位口径推翻。
+- 11 条建议中 3 条仍待办、3 条已解决、1 条已过时（另 4 条在本轮前段已完成，见 docs/research-history-and-next-steps.md §7.1）；
 
 ## 复现方式
 
