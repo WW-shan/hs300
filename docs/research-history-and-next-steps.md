@@ -2,7 +2,7 @@
 
 > 性质：只读研究史收敛 + 路线建议。本文不产生新收益结论，不启用任何策略/因子版本，不生成订单或纸面目标。
 > 证据基线：`main` @ `bbc5aec6`；研究结果 57 个；全量后端测试 6910 passed / 7 skipped / 1 xfailed。
-> 审计来源：三份只读审计（`/tmp/sdd-reports/2026-12-04/audit_{early,middle,platform}_report.md`）与主代理实测。
+> 审计来源：6 份只读审计报告已持久化到 [`docs/research-audits/2026-12-04/`](research-audits/2026-12-04/README.md)（含 SHA-256 sidecar 与索引），原始位置 `/tmp/sdd-reports/2026-12-04/` 为临时目录可能已失效。结论以主代理独立实测为准，冲突处见该 README。
 
 ---
 
