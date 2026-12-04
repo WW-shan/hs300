@@ -1,0 +1,211 @@
+# HS300 研究全史与下一步路线（2026-12-04）
+
+> 性质：只读研究史收敛 + 路线建议。本文不产生新收益结论，不启用任何策略/因子版本，不生成订单或纸面目标。
+> 证据基线：`main` @ `bbc5aec6`；研究结果 57 个；全量后端测试 6910 passed / 7 skipped / 1 xfailed。
+> 审计来源：三份只读审计（`/tmp/sdd-reports/2026-12-04/audit_{early,middle,platform}_report.md`）与主代理实测。
+
+---
+
+## 1. 一句话结论
+
+**项目已经用 578 轮研究证明：现有 258 个因子 + 现有历史样本，无法再通过"换门禁、换权重、换窗口、换子集"挖出可用的独立 alpha。**
+剩下的唯一高价值动作不是继续挖因子，而是**让 R578 接受真正的新数据检验**。
+
+---
+
+## 2. 全历史五阶段（每一阶段的真实产出）
+
+| 阶段 | 轮次 | 真正产出 | 主要失败原因 |
+| --- | --- | --- | --- |
+| 一、探索期 | R001–R399 | 低风险/小市值/低成交额、双袖风险平价、质量×行业相对强度等**候选** | 幸存者偏差、集中度、成本、近期失效、复现失败（R131 于 R264/R265 退役） |
+| 二、严格验证期 | R400–R527 | 因子库前沿、五腿/八腿家族、R499/R506 状态切换 | 全部 test/recent bootstrap p05 为负；轮动/风险预算/状态门控整体为负知识 |
+| 三、PIT 重建期 | R524–R528 | 冻结统一 PIT 输入包（4 文件 / 1414 session） | R527「同名单」声明被 R528 判为**无效历史对照**；行业仍无 publication vintage |
+| 四、合同化期 | R530–R574 | 研究合同、试验注册表、标准验证套件、formal evidence guard | 19 个 project_formal 中 15 个 rejected、4 个 watch_only |
+| 五、宏观门控期 | R575–R578 | **唯一 admitted_for_research 的组合线（R578）** | R577 严格块置换 0 confirmed；R577A 是同一样本门禁修订，非独立 OOS |
+
+### 关键历史反转（必须记住，避免重犯）
+
+1. **R527 → R528**：R527 声称两家族用同一份日名单，实际 five-leg 未按日名单执行，被判无效。**哈希匹配 ≠ 结论有效。**
+2. **R397**：持有期 20/30/40 未生效（`holding_days` 被 `max_hold_days` override 覆盖）；R398 已改用正确参数。
+3. **R398 → R399**：基准从 `000001.SH` 改为 `000300.SH`；17/25 正超额只是诊断计数，不是 OOS。
+4. **R458 → R460**：同月状态映射存在前视，修正后通过数为 0；R458 数值只能作为负知识。
+5. **R125**：Polars `unique` 不保序导致 holder 因子时间错位，污染 R98/R112/R113 结论。
+
+---
+
+## 3. 当前唯一活着的候选线：R578
+
+**结论**：`admitted_for_research`（14/14 门禁通过，真实 `run_with_evidence` + `require_formal_evidence`）
+
+| 指标 | 值 |
+| --- | ---: |
+| 全样本年化超额 vs HS300 | +12.23% |
+| 近期年化超额 | +10.76% |
+| 验证期年化超额 | **-0.68%**（在 -2% 噪声下限内） |
+| 超额 Sharpe（代理） | 0.853 |
+| 3x 压力年化超额 | +11.54% |
+| NW 单侧 p | 0.0391 |
+| 静态等权对照 | 全样本年化超额 +7.93% / 近期 +7.56% / 验证期 **-16.32%** |
+
+**必须同时披露的四个限制**（来自结果文件 `known_limits`）：
+
+1. 预冻结工程 smoke test 已观察条件/静态、等权/波动目标的聚合指标 → 不是盲测。
+2. R577A 的 73 个 pair 来自**同一样本** → R578 不是独立样本外。
+3. 宏观状态持续性 + 年度频率 capture 代理 → 非日度 tracking error。
+4. GBM 只验证风险机制，不证明真实 alpha：R578 的 GBM 合成诊断中，2x/3x/5x 的 **median excess 分别为 -5.11% / -6.46% / -9.13%**，即合成行情下该组合并不产生正超额。
+
+**次级变体未通过**：`conditional_vol14` 全样本年化 7.97%，低于 8% 超额门槛。
+
+### 3.1 结构性退化（2026-12-04 主代理实测，此前未记录）
+
+R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停在 2026-10-16**（`ah_premium_chg_1m`、`ah_premium_z`、`hs300_turnover_z`、`margin_safety_z`、`nh_nl_diff_20d`、`nh_nl_diff_z`、`shibor_tightness_z`），在 2026-11-05 之后非空行数为 0。另有 3 个 `idio_vol_*` 因子停在 2026-11-20。
+
+**对 73 个确认 pair 的影响：32 个（44%）依赖已停更的宏观输入，13 个因子中 11 个受影响。**
+
+| 因子 | 依赖停更宏观的 pair 占比 |
+| --- | ---: |
+| `lhb_event_count_20d_low` | 3/3 = **100%** |
+| `vol_of_vol_60d_low` | 4/5 = 80% |
+| `dividend_yield` | 3/5 = 60% |
+| `short_ratio_low` | 4/7 = 57% |
+| `cs_spread_60d` | 4/8 = 50% |
+| `vol_of_vol_20d_low` | 4/8 = 50% |
+| `fund_holding_ratio_low` | 3/7 = 43% |
+| `idio_vol_60d_low` | 2/6 = 33% |
+| `idio_vol_40d_low` / `idio_vol_20d_low` | 2/7 = 29% |
+| `holder_top10_share_chg_yoy` | 1/4 = 25% |
+| `holder_top10_share_chg_qoq` / `lhb_inst_net_buy_ratio_20d` | 0% |
+
+**活跃因子数的实际分布**（`build_score_panel()` 产出的 `active_factor_count`，1414 个交易日）：
+
+| 窗口 | 交易日 | 均值 | 中位数 | 最小 | 最大 | n<4 的天数 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| train (2022-05-05…2024-12-31) | 649 | 7.02 | 7.0 | 1 | 13 | 111 |
+| validation (2025-01-01…2025-10-13) | 186 | **3.07** | **2.0** | 1 | 9 | 121 |
+| recent (2025-10-14…2026-11-05) | 258 | **4.10** | **3.0** | 1 | 8 | 143 |
+
+**退化时间线**：最后一次 `n>=6` 是 2026-09-09，最后一次 `n>=4` 是 2026-09-23；2026-10 起稳定在 3，2026-11 只有 2–3。
+
+**这意味着 R578 的「近期 +10.76% 超额」是在门控已基本失效（2–3 个因子）的状态下取得的，不能解读为门控机制在起作用。**
+
+### 3.2 前向复验在结构上被锁死
+
+`build_score_panel()` 产出的面板 `date_max = 2026-11-05`，**11-05 之后 0 行**。根因是它通过 `research_r547_incremental_factor_screen._load_membership()` 读取冻结的 `r526_unified_pit_bundle_window/daily_snapshots.parquet`，其 `query_date` 最大值就是 2026-11-05。
+
+结论：**「等 30 个新交易日」不足以让 R578 获得前向证据。** 必须先补齐两件事：
+1. 日度 HS300 成员名单需扩展到 2026-11-05 之后（`data/hs300/current_members.json` 只是当前快照，无日度历史）；
+2. 7 个停更宏观输入需恢复到可用日期，或将前向起点限定在数据完整之后。
+
+---
+
+## 4. 为什么"继续挖因子"是死路（本次审计的核心发现）
+
+### 4.1 目录里的 30 个"未测"财务因子不是新因子
+
+`library_manifest_2026-12-03_v2.json` 中有 30 个 `catalog_only` + `stock_cross_sectional` + `future_data_status=clear` 的因子。逐个追溯 Git 与结果文件后确认：
+
+- 其中 24 个是财务类（`accrual`、`roe_latest`、`pb_latest`、`ocf_ni`、`debt_ratio_latest` 等，PIT `verified`）；
+- **全部已在 R102–R574 的旧轮次中被检验过**（`pb_latest` 出现在 131 个文件、`debt_ratio_latest` 111 个、`ocf_debt` 116 个、`ocf_ni` 99 个；`net_margin_stability_8q_low` 虽未出现在 R569–R575 的单因子轮次，但 R568 已以 `cf_r568_net_margin_stability_8q` 复合形式检验并 `rejected`）；
+- 只有 R569–R574 的 6 个因子（`cash_buffer_improvement_yoy`、`net_debt_to_equity_improvement_yoy`、`cash_to_liabilities_latest`、`roa_ttm`、`ep_latest`、`operating_margin_ttm`）在当前统一口径下被单独重跑，全部 `rejected`。
+
+**结论：把 `catalog_only` 当作"未测因子"是错误的进度叙事。**
+
+### 4.2 R575 已穷尽扩展表
+
+- 80 个未测扩展字段：33 个股票级实际检验（0 finalist）、42 个市场级转入 R576、5 个竞价字段等待 40 日审计窗；
+- 高 raw-IC 的 `idio_vol_60d/20d_low`、`cs_spread_60d` 与 stable7 相关 0.64–0.79，无独立增量；
+- `holder_net_buy_count_90d` / `holder_net_buy_ratio_90d` 显著**反增量**（q=0.0021/0.0202）→ 负知识；
+- 11 个候选因覆盖率不足列为数据缺口（`goodwill_ratio_low`、`insider_*`、`sga_ratio_4q_*` 等）。
+
+### 4.3 R577 的严格检验给出了否定的独立确认
+
+对 R576 的 116 对做 block permutation（block=5，1000 次），**pair+macro 双重门禁下 0 confirmed**。R577A 改用 pair-level BH 得到 73/116，但那是对同一冻结 p 值的**门禁口径修订**，不是新证据。**73 个确认中有 36 个的 `block_perm_p > 0.05`**（block p 中位数 0.050、pair q 中位数 0.153），因此不能把「73 个确认」表述为 5% 显著性的独立确认。
+
+---
+
+## 5. 硬阻塞（任何新研究都会撞上）
+
+| 阻塞 | 事实 | 来源 |
+| --- | --- | --- |
+| 严格 PIT = 0 | 17 个资产中 10 个 `reconstruction_proxy`、7 个 `declared`、0 个 `strict_pit` | `research_data_manifest_2026-12-03_v7.json` |
+| 历史成员非 vintage | CSIndex 带日期 URL 返回 404；本地成员仅有 query/update 日期 | `pit_source_availability_probe_2026-12-03.json` |
+| 行业无发布时点 | 申万表只有 `effective_date` | 同上 |
+| 财务缺重述 vintage | 只有公告日 + 法定截止日 fallback + T+1 | 同上 |
+| 北向净买额已退役 | 2024-08-16 起为空，禁止补零/前向填充 | `northbound_source_retirement_2026-12-03.json` |
+| 竞价样本 1/40 | 只有 `date=2026-12-03` 一个分区，5 个字段 `audit_failed` | `latest_ext_auction_scan_summary.json` |
+| 行业快照陈旧 | THS 快照停在 2026-10-16，缺 Fuyao Key | 治理基线 §10.8 |
+| 无 active 版本 | `core_v1`/`multi_dimension_v1` 均 `watch`，`active_version=null` | `sets/*/head.json` |
+| **legacy 正式证据仅部分绑定** | 19 个 legacy `project_formal` 结果内部共 **632** 个唯一 run_id，`legacy_formal_manifest_binding_amendment_2026-12-03.json` 只绑定 **19** 个（每结果 1 个顶层 primary run），其余 **613** 个为 status-only，无法从当前结果/amendment 核验 manifest 哈希；R578 的 17 个 run 全部有 `manifest_path`+`manifest_sha256`（17/17 实测文件存在） | `legacy_formal_manifest_binding_amendment_2026-12-03.json` + 主代理实测 |
+
+---
+
+## 6. 下一步路线（按"能否产生新证据"排序）
+
+### P0 — 修复 R578 的数据前提（这是当前真正的瓶颈，不是"等交易日"）
+
+**常见误判**：以为只要再等 11 个交易日（`MIN_NEW_TRADING_DAYS=30`，现有 19 个新分区）就能验证 R578。**实测证明这是错的**，见 §3.2：
+- 评分面板在 2026-11-05 之后产出 0 行（成员名单冻结）；
+- 7 个宏观输入自 2026-10-16 起为空，44% 的 pair 依赖它们；
+- 即使补齐数据，2026-10 之后活跃因子也只有 3 个。
+
+**因此 P0 的正确顺序是：**
+
+1. **先补数据前提**（不改动 R578 冻结定义）：
+   - 日度 HS300 成员名单扩展到 2026-11-05 之后；
+   - 7 个停更宏观输入恢复到可用日期，或明确将前向起点限定在数据完整之后。
+2. **再做披露式前向复验**：用**原冻结参数**在新窗口上跑一次（`derived_analysis_only`，不参与选参）；
+3. 复验结果无论正负都作为 R578 的前向证据写入新 amendment，不改原结果字节。
+
+**在 P0-1 完成前，任何"R578 前向验证"都只能是同样本重跑，不产生新证据。**
+
+### P1 — R578 的前向可运行化（需用户决策）
+
+R578 的评分在研究 runner 内部构造（`scripts/research_r578_macro_gated_portfolio.py::build_score_panel`），**不是** `backend/app/strategy` 中可被 API/前端调用的策略。
+要让 R578 可前向运行，最小改动是把它接到既有 `research_only` 策略入口，而不是新建框架。**这需要你决定是否允许把 R578 转为可前向运行的研究策略草稿。**
+
+### P2 — 竞价因子：等待，不催熟
+
+需要 40 个真实有效日。当前 1/40。禁止回填、禁止复制首日数据、禁止降低门槛。预计需约 39 个新交易日。
+
+### P3 — 数据治理（长期，但不阻塞 P0）
+
+- THS 行业快照刷新需要 `fuyao_api_key`（用户侧凭据决策，不索取密钥）；
+- 严格 PIT 无法从当前公开源达成，已在探针文件中明确记录 → **不要再为此投入研究轮次**。
+
+### 明确不做（只会重复历史）
+
+- ❌ 在 2022-05-05..2026-11-05 这段样本上再换门禁/权重/窗口/子集；
+- ❌ 把 `catalog_only` 当作"未测因子"再跑一轮增量筛选；
+- ❌ 把 R577A 的 73 个 pair 当作独立发现；
+- ❌ 用 R578 的 runner 证据声称"已有可前向运行的生产策略"。
+
+---
+
+## 7. 本次审计发现的证据链缺陷（需 amendment，不可改原结果字节）
+
+| # | 缺陷 | 实测证据 | 建议处置 |
+| --- | --- | --- | --- |
+| 1 | **R578 结果内部自相矛盾**：`metrics.design.standard_validation.gbm.status = "planned"`，但 `metrics.standard_validation.gbm.status = "complete"`（100 路径、4 情景、beta 0/0.7、成本 2/3/5、约束 `errors=[]`） | `r578_macro_gated_portfolio_result.json` | 新增 amendment 记录 design 文字与实际回执的差异；以 `metrics.standard_validation` 与 PNG sidecar 为准 |
+| 2 | **R575 lineage 不闭合**：`design.baseline` 声明 "stable7 rank-percentile composite from R547"，但 `source_result_hashes` 只有 2 项，指向 R543 与 R530，**不含 R547**（R547 实际 SHA-256 为 `16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195`） | `r575_untapped_incremental_screen_result.json` vs `r547_incremental_factor_screen_result.json` | 新增 amendment 补绑 R547 哈希；不改 R575 原字节 |
+| 3 | **R552C 分类异常**：声明 `research_type = "statistical_screen"`，但携带 `formal_evidence`（run_id `a4d397a561`、persistence/lookahead/execution_timing 均 passed）与 `selected_full/selected_validation/selected_recent` 组合收益 | `r552c_cash_safety_parameter_mc_result.json` | 新增声明 amendment 明确其口径；不得自动升格为 `project_formal` |
+| 4 | **legacy 正式证据仅部分绑定**：19 个 legacy `project_formal` 结果内部共 632 个唯一 run_id，amendment 只绑定 19 个（每结果 1 个顶层 run），其余 613 个 status-only | `legacy_formal_manifest_binding_amendment_2026-12-03.json`（`scope=legacy_project_formal_manifest_binding`、19 行）+ 主代理实测 | 明确披露为已知限制；如需完整复核，需新增逐 run 绑定 amendment |
+
+> 处置原则（`docs/research-standard.md` §4）：历史结果不可原地改写。以上全部只能新增带日期的 amendment，并引用原结果哈希。
+
+---
+
+## 8. 治理基线修正（本次实测）
+
+| 项目 | 旧文档值 | 实测值 |
+| --- | ---: | ---: |
+| 研究结果文件数 | 56 | **57** |
+| `project_formal` 结果数 | 19 | **20** |
+| `admitted_for_research` | 4 | **5** |
+| 合同审计 contract-valid | 55 | **56** |
+| 关闭 trial family | 4 | **9** |
+| 资产台账 keep | 547 | **548** |
+| trial 记录总数 | 144 | **159**（75 registered / 63 result / 12 aborted / 9 family_closed） |
+| 后端全量测试 | 6844 passed | **6910 passed / 7 skipped / 1 xfailed** |
+| PNG 研究图 | 28 | **30** |
+
+四项治理审计（合同 / conformance / 资产 / hygiene）本轮实跑：0 errors、0 invalid、0 sidecar 修复、legacy orphans 21 条已记录。
