@@ -545,6 +545,65 @@ R558 实时字段集（19 个，`load_runtime_registry` 后实测）与 enriched
 3. 所以「R558 可前向运行」与「R558 可历史回测」必须严格区分。
    现有研究结论全部来自历史回测路径，不构成任何前向证据。
 
+### 3A.17 guardian 与 paper 闸门 2 有同一根本问题（实测补充）
+
+§3A.8 指出 paper 闸门 L158 拒绝 `position_policy`。**guardian 路径虽然不拒绝，
+但它根本不传 `position_policy`，因此会静默地跑成另一个策略。**
+
+`backend/app/backtest/guardian_runtime.py::_evaluate_windows()`（L530-544）构造配置：
+
+    def _config(start: date, end: date) -> Any:
+        return StrategyBacktestConfig(
+            strategy_id=strategy_id,
+            symbols=None,
+            start=start,
+            end=end,
+            params=dict(params),
+            overrides=overrides,
+            asset_type=asset_type,
+        )
+
+**没有 `position_sizing` / `position_policy` / `position_policy_params`。**
+`StrategyBacktestConfig` 的默认值（实测）：
+
+| 字段 | 默认值 |
+| --- | --- |
+| `position_sizing` | `'equal'` |
+| `position_policy` | `None` |
+| `position_policy_params` | `None` |
+| `max_exposure_pct` | `1.0` |
+
+**因此即使 guardian 的 30 日数据门槛满足，R558 在 guardian 下也会以 `equal` 仓位运行，
+而不是 R558 结论所依赖的 `up_vol_target_14` 波动目标仓位。**
+
+这与 paper 闸门 2 是同一个根本问题的两种表现：
+
+| 路径 | 表现 | 后果 |
+| --- | --- | --- |
+| paper | L158 **显式拒绝** `position_policy` | 无法运行 |
+| guardian | **静默忽略**，用默认 `equal` | 能运行，但跑的不是 R558 |
+| `walkforward_stream` / `optimize_robust_stream` | `_OPT_BT_FIELDS`（`api/backtest.py` L1019）含 `position_sizing` 但**不含** `position_policy` | 同上 |
+
+**结论（强化 §3A.8/3A.9）**：R558 前向验证的阻塞不只是「闸门豁免」，
+而是**所有非历史回测路径都无法承载 `up_vol_target_14`**。
+任何用 `equal` 仓位跑出的前向结果都**不能**称为 R558 的验证，
+必须作为新研究版本（不同仓位口径）单独预注册。
+
+### 3A.18 唯一同时接受两者的入口（实测确认）
+
+`backend/app/api/backtest.py::strategy_run()`（L428-496）是唯一同时接受
+`research_only` 与 `position_policy` 的入口（`position_sizing="policy"` 校验 L443-451、
+配置透传 L470-472），但它是**历史回测**：写 `data/backtest_runs/<run_id>.json`，
+不产生纸面目标或订单，**不能替代前向验证**。
+
+其余入口全部不满足（实测逐个核对）：
+- `api/screener.py` L488-490 / L568-569 / L1037 / L1049：显式过滤或拒绝 `research_only`；
+- `api/strategy.py::run_strategy()` L383 → `_get_public_strategy()` L56-63：`research_only` 返回 404；
+- `api/mining.py::_validate_selected_strategies()` L847-856：显式拒绝 `research_only`；
+- `strategy/paper_auto.py`、`paper_watch.py`、`strategy/monitor.py`、`services/quote_service.py`：
+  不检查 `research_only`，但仓位只有 `fixed_amount` / `pct_equity`，无波动目标；
+- 未发现名为 `shadow` 的执行引擎；`research_windows.py` 的 "forward" 只是标签/收益计算。
+
 ---
 
 ## 3B. 代码级缺陷：`build_score_panel()` 的 null 票语义与声明不一致

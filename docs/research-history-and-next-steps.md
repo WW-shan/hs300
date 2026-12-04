@@ -181,6 +181,18 @@ R578 的宏观门控依赖 18 个宏观字段，其中 **7 个最后非空日停
   缺 7 财务 + 3 扩展 + `total_shares`，`matrix_feature()` 会抛 `unsupported matrix feature: accrual`；
   叠加 paper 闸门 L134/L158 拒绝与 guardian 无档案。
 
+**guardian 与 paper 闸门 2 是同一根本问题（2026-12-04 实测）**：
+`guardian_runtime.py::_evaluate_windows()`（L530-544）构造 `StrategyBacktestConfig` 时
+**不传 `position_sizing` / `position_policy`**，而这两个字段的默认值是 `'equal'` / `None`。
+因此即使 guardian 的 30 日数据门槛满足，R558 也会以 `equal` 仓位运行，
+而不是其结论所依赖的 `up_vol_target_14`。`walkforward_stream` / `optimize_robust_stream`
+同样如此（`_OPT_BT_FIELDS` 含 `position_sizing` 但不含 `position_policy`）。
+
+**结论**：所有非历史回测路径都无法承载 `up_vol_target_14`。任何用 `equal` 仓位跑出的前向结果
+都**不能**称为 R558 的验证，必须作为新研究版本单独预注册。
+唯一同时接受 `research_only` 与 `position_policy` 的入口是
+`api/backtest.py::strategy_run()`（历史回测，不产生纸面目标）。
+
 因此「R558 可历史回测」不等于「R558 可前向运行」——现有研究结论全部来自历史回测，
 不构成任何前向证据。因子链在 DSL 层可解析（需用 `load_runtime_registry()`；
 用 `load_into_registry()` 会因扩展列未同步而注册失败，是错误入口导致的假象）。
