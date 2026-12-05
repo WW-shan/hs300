@@ -1,0 +1,88 @@
+{
+  "created_at": "2026-12-05T13:09:40.324040+08:00",
+  "data_source": "project_frozen_r576_r577_r577a_r578_r582_results_and_runners",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R577 runner must read R576 metrics.finalists rather than metrics.candidates",
+    "R577 source_r576_finalists must contain 116 rows and zero target-macro rows",
+    "R577A confirmed_finalists must contain 73 rows and zero target-macro rows",
+    "R578 FACTOR_DIRECTIONS must contain exactly 13 factor ids",
+    "all six R582 repaired passing pairs must be present in R578 FACTOR_DIRECTIONS",
+    "R578 load_confirmed_pairs must accept the current 73-pair result",
+    "a temporary 79-pair R577A fixture must raise ValueError at the hard-coded 73-pair guard",
+    "R577, R577A and R578 result bytes must remain unchanged",
+    "R582 must remain an amendment only and must not rewrite upstream bytes"
+  ],
+  "gates": {
+    "require_hypothetical_79_raises": true,
+    "require_r577_source_count": 116,
+    "require_r577_target_macro_count": 0,
+    "require_r577a_confirmed_count": 73,
+    "require_r577a_target_macro_count": 0,
+    "require_r578_factor_count": 13,
+    "require_r578_pair_count": 73,
+    "require_r578_target_macro_count": 0,
+    "require_r582_new_pair_count": 6,
+    "require_source_bytes_unchanged": true,
+    "require_source_sidecars": true
+  },
+  "hypothesis": "R577 reads R576 metrics.finalists from the frozen R576 result; that result contains 116 finalists and zero target-macro pairs. R577A therefore cannot inherit the six R582-only pairs, and R578 continues to consume the same 73 frozen confirmed pairs. A hypothetical 79-pair R577A would trip R578's hard-coded count guard, but no such expansion exists in the published chain.",
+  "input_hashes": {
+    "data/factor_research/research/r576_macro_conditional_ic_result.json": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "data/factor_research/research/r577_macro_conditional_confirmation_result.json": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "data/factor_research/research/r577a_pair_level_gate_amendment_result.json": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "data/factor_research/research/r578_macro_gated_portfolio_result.json": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "data/factor_research/research/r582_r576_lookahead_amendment_2026-12-05_result.json": "89ec5e464317a7784fb47072631bb2d57971830be2abb98ac9414d509f870fff",
+    "scripts/research_r577_macro_conditional_confirmation.py": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+    "scripts/research_r577a_pair_level_gate_amendment.py": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "scripts/research_r578_macro_gated_portfolio.py": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "scripts/research_r582_r576_lookahead_amendment.py": "09047063c53309022669826927c0533cf4d5cec8a5f4a910179f0c96d34c0307"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "r578_guard_probe": "temporary hypothetical 79-pair fixture",
+    "read_only": true,
+    "reruns_downstream": false,
+    "rewrites_existing_results": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only attribution; no portfolio return path",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched",
+        "required": false
+      },
+      "suite_version": "v1"
+    },
+    "target_macro": "m1_m2_scissors_chg_1m"
+  },
+  "question": "Does the R576 look-ahead repair's six newly passing m1_m2_scissors_chg_1m pairs propagate into the already-published R577/R577A/R578 selection chain, or are they confined to the R582 amendment?",
+  "research_id": "R583-CASCADE",
+  "research_type": "attribution",
+  "runner": "scripts/research_r583_r576_cascade_impact.py",
+  "runner_sha256": "cc896c30f2ad721068efabb2665cc80c45f6634077a859f40a56089ebecfbc90",
+  "sample": {
+    "r576_finalists": 116,
+    "r577_source_finalists": 116,
+    "r577a_confirmed_finalists": 73,
+    "r578_confirmed_pairs": 73,
+    "r578_factor_directions": 13,
+    "r582_new_pairs": 6
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
