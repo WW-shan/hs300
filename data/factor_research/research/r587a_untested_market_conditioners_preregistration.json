@@ -1,0 +1,190 @@
+{
+  "created_at": "2026-12-05T20:42:53+08:00",
+  "data_source": "project_data_alt_hs300_v4_2026_12_04_with_repaired_r581_price_panel",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "only 13 pre-registered v4 macro fields are tested; R576's 27 macros are not re-tested",
+    "factor set is exactly R576's 13 candidates; R577A 73 pairs and R578 are not expanded",
+    "macro values are date-level first non-null with consistency check",
+    "price panel uses R581.build_price_panel + r526 membership + R576 label/window",
+    "macro state uses T-1 availability shift and training-window median split",
+    "conditional_test uses 1000 IID permutations with fixed per-pair seeds",
+    "pair BH is over fixed 169 pairs; macro BH over fixed 13 macros",
+    "recent is disclosure only and not used for selection",
+    "no portfolio return, GBM, active version, order, paper target, or production output"
+  ],
+  "gates": {
+    "gate": {
+      "abs_ic_diff_min": 0.005,
+      "coverage_valid_dates_ge_30": 500,
+      "macro_fdr_q_max": 0.2,
+      "median_cross_section_min": 30,
+      "n_high_min": 100,
+      "n_low_min": 100,
+      "pair_fdr_q_max": 0.2
+    },
+    "minimum_dates_per_state": 100,
+    "minimum_ic_diff": 0.005,
+    "multiple_testing": {
+      "macro_bh": "BH across 13 macro_p values",
+      "macro_p": "min(1, 13 * min(pair_p within that macro))",
+      "pair_bh": "BH across all fixed 169 macro x factor pair perm_p values"
+    },
+    "pair_seed": "sha256(R587A|macro|factor)[:8] + seed",
+    "permutations": 1000,
+    "seed": 587001,
+    "selection_uses_recent": false,
+    "state_rule": "macro value shifted by one trading session (T-1 availability); training-window median split into low/high",
+    "test": "difference of mean daily rank IC between high and low states; deterministic permutation"
+  },
+  "hypothesis": "Some of the 13 untested market-level conditioners separate IC high/low states with |IC diff| >= 0.005 and BH pair/macro q <= 0.20 on 13 R576 factors.",
+  "input_hashes": {
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r581_result": "62458e223ba824605503b9eec6f18394defb7b80cb0e4290dc67858ddc591880",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r584_result": "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "r585_preregistration": "7d9a937c2756d750c76af6441778d8453946d9223e8e94d94636b52ae44b1564",
+    "r585_result": "cccbaa05c9a110bff8c206b38f0ef1085972d55cf646e0a123a561a20fbeb53e",
+    "r585_runner": "bd148cee5d9747b99ebd14f91c223581597d308ea9b4be54fdc5c84825d67f41",
+    "r586_result": "53ba9f884b3a23024542338f6cda3d6186514ff7aec1a4dd695be5963f9c5614",
+    "r586_runner": "dbb448ca7dca8e90b9ec3c2ad2aafff7c8fcf088d8e668ca13a835ee78d3171f",
+    "v4_dataset": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "data_source": {
+      "dataset_id": "alt_hs300_v4_2026_12_04",
+      "macro_aggregation": "one value per date via first non-null; market-level factors are not stock-specific",
+      "path": "data/ext_data/alt_hs300_v4_2026_12_04",
+      "price_panel": "R581.build_price_panel + r526 membership join + R576 label/window assignment",
+      "value_column_count": 111
+    },
+    "expected_coverage_watchlist": [
+      "etf_share_chg_1m",
+      "etf_share_chg_3m",
+      "hs300_turnover_z_ext2017",
+      "hs300_turnover_chg_20d_ext2017",
+      "market_skew_60d_low"
+    ],
+    "expected_data_gap_watchlist": [
+      "margin_safety_chg_20d",
+      "top30_amount_share_z",
+      "turnover_hhi_z"
+    ],
+    "factor_ids": [
+      "ext_alt_hs300_dividend_yield",
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_holder_top10_share_chg_yoy",
+      "ext_alt_hs300_lhb_event_count_20d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_short_ratio_low",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_vol_of_vol_20d_low",
+      "ext_alt_hs300_vol_of_vol_60d_low",
+      "ext_alt_hs300_cs_spread_60d"
+    ],
+    "hypothesis": "Some of the 13 untested market-level conditioners separate IC high/low states with |IC diff| >= 0.005 and BH pair/macro q <= 0.20 on 13 R576 factors.",
+    "macros": [
+      "bond_mom_20d",
+      "bond_tf_mom_20d",
+      "credit_spread_5y_low",
+      "equity_risk_premium",
+      "equity_risk_premium_chg3m",
+      "etf_share_chg_1m",
+      "etf_share_chg_3m",
+      "hs300_turnover_z_ext2017",
+      "hs300_turnover_chg_20d_ext2017",
+      "margin_safety_chg_20d",
+      "top30_amount_share_z",
+      "turnover_hhi_z",
+      "market_skew_60d_low"
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_count": 169,
+    "protocol": {
+      "gate": {
+        "abs_ic_diff_min": 0.005,
+        "coverage_valid_dates_ge_30": 500,
+        "macro_fdr_q_max": 0.2,
+        "median_cross_section_min": 30,
+        "n_high_min": 100,
+        "n_low_min": 100,
+        "pair_fdr_q_max": 0.2
+      },
+      "minimum_dates_per_state": 100,
+      "minimum_ic_diff": 0.005,
+      "multiple_testing": {
+        "macro_bh": "BH across 13 macro_p values",
+        "macro_p": "min(1, 13 * min(pair_p within that macro))",
+        "pair_bh": "BH across all fixed 169 macro x factor pair perm_p values"
+      },
+      "pair_seed": "sha256(R587A|macro|factor)[:8] + seed",
+      "permutations": 1000,
+      "seed": 587001,
+      "selection_uses_recent": false,
+      "state_rule": "macro value shifted by one trading session (T-1 availability); training-window median split into low/high",
+      "test": "difference of mean daily rank IC between high and low states; deterministic permutation"
+    },
+    "question": "Do market-level v4 conditioners deferred by R575 and absent from R576's 27 macros create conditional differences in R576 candidate-factor IC on the repaired R581 price panel?",
+    "research_type": "statistical_screen",
+    "standard_validation": {
+      "gbm": {
+        "reason": "conditional IC screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "state definitions and candidate set frozen",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "trial_family": "r587a_new_market_conditioners_v1",
+    "windows": {
+      "end": "2026-11-05",
+      "horizon": 5,
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do market-level v4 conditioners deferred by R575 and absent from R576's 27 macros create conditional differences in R576 candidate-factor IC on the repaired R581 price panel?",
+  "research_id": "R587A",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r587a_untested_market_conditioners.py",
+  "runner_sha256": "9e837c9ce642a5ac28c0d928e4a9b21349603867fffc6d649ce40984cf07d45f",
+  "sample": {
+    "end": "2026-11-05",
+    "horizon": 5,
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
