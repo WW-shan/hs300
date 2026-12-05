@@ -1,0 +1,250 @@
+{
+  "created_at": "2026-12-05T20:12:06+08:00",
+  "data_source": "project_data_alt_hs300_v4_2026_12_04_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "only the six R585 candidate pair factor_ids are used; R577A 73 pairs and R578 are not expanded",
+    "no R583A/R584 financial turnover factors are used",
+    "orientation uses train only; validation/recent never change the direction or selection",
+    "R585 state direction is not used as stock-score orientation",
+    "missing candidate components are renormalised, never imputed",
+    "primary gate uses train 2x NW20 p/q and positive annual-excess delta with non-null stable7 correlation <= 0.85",
+    "3x and validation/recent are diagnostic only; no 5x or production output",
+    "quarantined partitions are declared and source hashes are bound at publication"
+  ],
+  "gates": {
+    "correlation_none_is_reject": true,
+    "delta_annual_excess_positive": true,
+    "known_limits": [
+      "This is a diagnostic portfolio simulation; it is not project_formal evidence and does not establish tradability, capacity, or production readiness.",
+      "The v4 extension dataset is internal research input; active_version remains null.",
+      "The r526 PIT membership is reconstructed rather than a provider publication snapshot. Clean K-line coverage contains only 301 symbols, with median effective cross-section about 248/300 in the R578/R586 window.",
+      "R585 selected the six candidates on train+validation and used a block-permutation IC gate; this R586 is not an independent out-of-sample confirmation.",
+      "The six candidate scores are oriented by train-window rank-IC sign only. R585 high/low macro-state direction is not a stock-score direction.",
+      "Missing candidate components are renormalised using available finite weights; no future values are imputed. Realized effective sleeve weight is reported.",
+      "Primary selection uses train 2x Newey-West lag 20 p/q and positive annual-excess delta, with non-null stable7 correlation <= 0.85. Validation/recent and 3x are diagnostic only.",
+      "No 5x warning, GBM suite, parameter search, order, paper target, or active version is produced.",
+      "R584's two financial turnover factors are not used in this study."
+    ],
+    "max_fdr_q": 0.2,
+    "max_incremental_p": 0.2,
+    "max_stable7_correlation": 0.85,
+    "primary_window": "train",
+    "stress_3x_is_diagnostic": true
+  },
+  "hypothesis": "If the six R585 candidates carry information not captured by stable7, the primary sleeve should have positive train annual-excess delta, NW20 p <= 0.20, BH q <= 0.20, and non-null stable7 correlation <= 0.85.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r581_result": "62458e223ba824605503b9eec6f18394defb7b80cb0e4290dc67858ddc591880",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r584_result": "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "r584_runner": "fa1fe81d4a74e750ceef1a33f3e14cba02bc8d49e280d0ce18979c81e5f874ab",
+    "r585_preregistration": "7d9a937c2756d750c76af6441778d8453946d9223e8e94d94636b52ae44b1564",
+    "r585_result": "cccbaa05c9a110bff8c206b38f0ef1085972d55cf646e0a123a561a20fbeb53e",
+    "r585_runner": "bd148cee5d9747b99ebd14f91c223581597d308ea9b4be54fdc5c84825d67f41",
+    "v4_dataset": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "candidate_specs": {
+      "ext_alt_hs300_cs_spread_60d": {
+        "kind": "base",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "cs_spread_60d"
+      },
+      "ext_alt_hs300_holder_top10_share_chg_qoq": {
+        "kind": "base",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "holder_top10_share_chg_qoq"
+      },
+      "ext_alt_hs300_idio_vol_20d_low": {
+        "kind": "base",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "idio_vol_20d_low"
+      },
+      "ext_alt_hs300_idio_vol_40d_low": {
+        "kind": "base",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "idio_vol_40d_low"
+      },
+      "ext_alt_hs300_idio_vol_60d_low": {
+        "kind": "base",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "idio_vol_60d_low"
+      },
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": {
+        "kind": "base",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "lhb_inst_net_buy_ratio_20d"
+      }
+    },
+    "candidates": [
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+    ],
+    "contract_research_type": "diagnostic_simulation",
+    "data_source": {
+      "dataset_id": "alt_hs300_v4_2026_12_04",
+      "industry": "data/factor_research/research/r526_unified_pit_bundle_window/industry_history.parquet",
+      "membership": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+      "path": "data/ext_data/alt_hs300_v4_2026_12_04",
+      "value_column_count": 111
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "industry_cap": 3,
+      "initial_capital": 1000000.0,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "stop_loss": -0.12
+    },
+    "gates": {
+      "correlation_none_is_reject": true,
+      "delta_annual_excess_positive": true,
+      "known_limits": [
+        "This is a diagnostic portfolio simulation; it is not project_formal evidence and does not establish tradability, capacity, or production readiness.",
+        "The v4 extension dataset is internal research input; active_version remains null.",
+        "The r526 PIT membership is reconstructed rather than a provider publication snapshot. Clean K-line coverage contains only 301 symbols, with median effective cross-section about 248/300 in the R578/R586 window.",
+        "R585 selected the six candidates on train+validation and used a block-permutation IC gate; this R586 is not an independent out-of-sample confirmation.",
+        "The six candidate scores are oriented by train-window rank-IC sign only. R585 high/low macro-state direction is not a stock-score direction.",
+        "Missing candidate components are renormalised using available finite weights; no future values are imputed. Realized effective sleeve weight is reported.",
+        "Primary selection uses train 2x Newey-West lag 20 p/q and positive annual-excess delta, with non-null stable7 correlation <= 0.85. Validation/recent and 3x are diagnostic only.",
+        "No 5x warning, GBM suite, parameter search, order, paper target, or active version is produced.",
+        "R584's two financial turnover factors are not used in this study."
+      ],
+      "max_fdr_q": 0.2,
+      "max_incremental_p": 0.2,
+      "max_stable7_correlation": 0.85,
+      "primary_window": "train",
+      "stress_3x_is_diagnostic": true
+    },
+    "hypothesis": "If the six R585 candidates carry information not captured by stable7, the primary sleeve should have positive train annual-excess delta, NW20 p <= 0.20, BH q <= 0.20, and non-null stable7 correlation <= 0.85.",
+    "incremental_test": {
+      "multiple_testing": "benjamini_hochberg_across_three_variants_per_window_and_cost",
+      "newey_west_lag": 20,
+      "primary_window": "train",
+      "series": "daily variant return minus stable7 baseline return, aligned by date",
+      "validation_and_recent": "reporting_only"
+    },
+    "orientation_protocol": {
+      "r585_state_direction_is_not_score_orientation": true,
+      "rule": "train_sign_from_rank_ic",
+      "train_window": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation_and_recent_used_for_orientation": false
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "primary_variant": "variant_a_equal6",
+    "question": "Does a 20% equal-weight sleeve of the six R585 pair-candidate factors improve train-window portfolio return versus stable7 under the R578 execution and cost protocol?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "diagnostic portfolio simulation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "weights and variants frozen",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": {
+      "variant_a_equal6": {
+        "label": "stable7 80% + six R585 candidates equal-weight 20%",
+        "weights": {
+          "ext_alt_hs300_cs_spread_60d": 0.03333333333333333,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 0.03333333333333333,
+          "ext_alt_hs300_idio_vol_20d_low": 0.03333333333333333,
+          "ext_alt_hs300_idio_vol_40d_low": 0.03333333333333333,
+          "ext_alt_hs300_idio_vol_60d_low": 0.03333333333333333,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 0.03333333333333333
+        },
+        "weights_total": 1.0
+      },
+      "variant_b_vol3": {
+        "label": "stable7 80% + idio-vol 20/40/60 low 20%",
+        "weights": {
+          "ext_alt_hs300_idio_vol_20d_low": 0.06666666666666667,
+          "ext_alt_hs300_idio_vol_40d_low": 0.06666666666666667,
+          "ext_alt_hs300_idio_vol_60d_low": 0.06666666666666667
+        },
+        "weights_total": 1.0
+      },
+      "variant_c_nonvol3": {
+        "label": "stable7 80% + non-vol three candidates 20%",
+        "weights": {
+          "ext_alt_hs300_cs_spread_60d": 0.06666666666666667,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 0.06666666666666667,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 0.06666666666666667
+        },
+        "weights_total": 1.0
+      }
+    },
+    "weights": {
+      "candidate_sleeve_total": 0.2,
+      "missing_component_policy": "renormalise available finite weights; never impute",
+      "stable7": 0.8
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Does a 20% equal-weight sleeve of the six R585 pair-candidate factors improve train-window portfolio return versus stable7 under the R578 execution and cost protocol?",
+  "research_id": "R586",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r586_r585_six_factor_sleeve.py",
+  "runner_sha256": "dbb448ca7dca8e90b9ec3c2ad2aafff7c8fcf088d8e668ca13a835ee78d3171f",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
