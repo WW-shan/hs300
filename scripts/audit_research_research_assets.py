@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-04_v91.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-05_v94.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -315,6 +315,7 @@ def main() -> int:
                 "diagnostic_external_data_feasibility",
                 "diagnostic_external_data_diagnostic_simulation",
                 "diagnostic_custom_simulation",
+                "non_project_backtest_or_custom_simulation",
                 "diagnostic_non_project_backtest_or_custom_simulation",
                 "synthetic_market_stress",
             }:

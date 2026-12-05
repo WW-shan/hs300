@@ -1,0 +1,254 @@
+{
+  "created_at": "2026-12-05T16:32:15+08:00",
+  "data_source": "project_data_alt_hs300_v4_2026_12_04_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "direction_is_fitted_on_train_window_only",
+    "validation_and_recent_not_used_for_orientation",
+    "candidate_gate_uses_train_incremental_p_and_bh_fdr_q",
+    "candidate_gate_requires_positive_train_annual_excess_delta",
+    "stress_3x_is_reported_but_not_used_for_selection",
+    "no_5x_warning_run",
+    "no_active_version_orders_or_paper_targets",
+    "quarantined_partitions_declared",
+    "source_result_hashes_bound_at_publication"
+  ],
+  "gates": {
+    "candidate_pass_rule": "train incremental p <= 0.20 AND train BH-FDR q <= 0.20 AND train annual-excess delta > 0 AND stable7 correlation <= 0.85",
+    "delta_annual_excess_positive": true,
+    "known_limits": [
+      "This is a diagnostic portfolio simulation; it is not a project_formal backtest and does not establish tradability, capacity, or production readiness.",
+      "The v4 extension dataset is an internal research input, not an active extension configuration; active_version remains null.",
+      "The r526 PIT membership is reconstructed rather than a provider publication snapshot. Clean K-line coverage contains only 301 symbols and the effective cross-section is median 248/300 in the R578/R584 window, so survivorship-related overstatement remains.",
+      "The five full-market K-line snapshot dates are universe-normalised to r526 PIT membership; the non-trading 2026-10-15 partition is dropped. The v4 dataset has no 2026-10-15 partition.",
+      "Candidate orientation is fixed from the training window only; validation and recent observations are out-of-sample reporting and do not change the train sign.",
+      "The primary candidate gate uses train-window daily variant-minus-baseline returns with Newey-West lag 20 and BH-FDR across the three variants; validation/recent p-values are diagnostic and are not used for selection.",
+      "Variant score construction renormalises available weights: a missing financial field falls back to the available stable7/candidate components rather than imputing a future value.",
+      "The benchmark used for the primary annual excess is the PIT-membership HS300 equal-weight return; the HS300 index excess is also reported as a secondary benchmark.",
+      "Each train/validation/recent window is run as a separate portfolio restart; the stitched full p-values are descriptive and are not a continuous full-period hold-back test.",
+      "Only 2x baseline and 3x stress costs are run. No 5x warning run, GBM suite, parameter search, order, paper target, or active version is produced.",
+      "The two financial factors were already rejected at the R583A IC layer (inventory validation IC negative; receivable train IC and incremental gate failed). R584 asks only whether a 20% portfolio sleeve changes portfolio metrics."
+    ],
+    "max_fdr_q": 0.2,
+    "max_incremental_p": 0.2,
+    "max_stable7_correlation": 0.85,
+    "primary_window": "train",
+    "recent_is_diagnostic_only": true,
+    "stress_3x_is_diagnostic": true
+  },
+  "hypothesis": "If either financial-turnover factor carries information not captured by stable7, its portfolio sleeve should show a positive train-window annual-excess delta with Newey-West p <= 0.20 and BH-FDR q <= 0.20 while remaining reasonably distinct from stable7.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r581_result": "62458e223ba824605503b9eec6f18394defb7b80cb0e4290dc67858ddc591880",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r583_runner": "49b2bad105aae4ad225633277e246c756ced115f10b44bdb59f521f2996ff5fa",
+    "r583a_preregistration": "5a2e4eccd4b9087822ca9a98444c8cc7527956099d7d0ebb8fd3937eab05e940",
+    "r583a_result": "15d6a647295af1391a61a9564fadaf919902c8a5f87c52b1097a6a6a6576b55c",
+    "v4_dataset": "713ca23cc5f2b408b5c6a4acabdea7dfbcb9097ae4a44b84b6c022f65669f8d8"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "candidate_specs": {
+      "inventory_turnover_ttm": {
+        "dependencies": [],
+        "factor_id": "inventory_turnover_ttm",
+        "kind": "base",
+        "label": "存货周转率(TTM)",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "inventory_turnover_ttm",
+        "warmup_bars": 1
+      },
+      "receivable_turnover_ttm": {
+        "dependencies": [],
+        "factor_id": "receivable_turnover_ttm",
+        "kind": "base",
+        "label": "应收周转率(TTM)",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "receivable_turnover_ttm",
+        "warmup_bars": 1
+      }
+    },
+    "candidates": [
+      "inventory_turnover_ttm",
+      "receivable_turnover_ttm"
+    ],
+    "classification_note": "The executable ResearchResultEnvelope enum uses diagnostic_simulation; the legacy conformance label for this non-formal portfolio path is diagnostic_custom_simulation.",
+    "contract_research_type": "diagnostic_simulation",
+    "data_integrity": {
+      "dropped_partitions": [
+        "date=2026-10-15"
+      ],
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "quarantined_partitions": [
+        "date=2026-10-15",
+        "date=2026-10-16",
+        "date=2026-10-19",
+        "date=2026-10-20",
+        "date=2026-10-21",
+        "date=2026-10-22"
+      ],
+      "snapshot_handling": "full-market snapshots are universe-normalised to r526 PIT membership; the non-trading partition is dropped before the forward-return calendar is built"
+    },
+    "data_source": {
+      "dataset_id": "alt_hs300_v4_2026_12_04",
+      "industry": "data/factor_research/research/r526_unified_pit_bundle_window/industry_history.parquet",
+      "membership": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+      "mode": "timeseries_hive_partitioned_parquet",
+      "path": "data/ext_data/alt_hs300_v4_2026_12_04",
+      "value_column_count": 111
+    },
+    "execution": {
+      "benchmark": "hs300_equal_weight_pit",
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "excess_definition": "annualize(strategy total return - equal-weight benchmark total return), matching R578/R554 arithmetic excess",
+      "industry_cap": 3,
+      "initial_capital": 1000000.0,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "secondary_benchmark": "hs300_index_000300_sh",
+      "stop_loss": -0.12
+    },
+    "gates": {
+      "candidate_pass_rule": "train incremental p <= 0.20 AND train BH-FDR q <= 0.20 AND train annual-excess delta > 0 AND stable7 correlation <= 0.85",
+      "delta_annual_excess_positive": true,
+      "known_limits": [
+        "This is a diagnostic portfolio simulation; it is not a project_formal backtest and does not establish tradability, capacity, or production readiness.",
+        "The v4 extension dataset is an internal research input, not an active extension configuration; active_version remains null.",
+        "The r526 PIT membership is reconstructed rather than a provider publication snapshot. Clean K-line coverage contains only 301 symbols and the effective cross-section is median 248/300 in the R578/R584 window, so survivorship-related overstatement remains.",
+        "The five full-market K-line snapshot dates are universe-normalised to r526 PIT membership; the non-trading 2026-10-15 partition is dropped. The v4 dataset has no 2026-10-15 partition.",
+        "Candidate orientation is fixed from the training window only; validation and recent observations are out-of-sample reporting and do not change the train sign.",
+        "The primary candidate gate uses train-window daily variant-minus-baseline returns with Newey-West lag 20 and BH-FDR across the three variants; validation/recent p-values are diagnostic and are not used for selection.",
+        "Variant score construction renormalises available weights: a missing financial field falls back to the available stable7/candidate components rather than imputing a future value.",
+        "The benchmark used for the primary annual excess is the PIT-membership HS300 equal-weight return; the HS300 index excess is also reported as a secondary benchmark.",
+        "Each train/validation/recent window is run as a separate portfolio restart; the stitched full p-values are descriptive and are not a continuous full-period hold-back test.",
+        "Only 2x baseline and 3x stress costs are run. No 5x warning run, GBM suite, parameter search, order, paper target, or active version is produced.",
+        "The two financial factors were already rejected at the R583A IC layer (inventory validation IC negative; receivable train IC and incremental gate failed). R584 asks only whether a 20% portfolio sleeve changes portfolio metrics."
+      ],
+      "max_fdr_q": 0.2,
+      "max_incremental_p": 0.2,
+      "max_stable7_correlation": 0.85,
+      "primary_window": "train",
+      "recent_is_diagnostic_only": true,
+      "stress_3x_is_diagnostic": true
+    },
+    "hypothesis": "If either financial-turnover factor carries information not captured by stable7, its portfolio sleeve should show a positive train-window annual-excess delta with Newey-West p <= 0.20 and BH-FDR q <= 0.20 while remaining reasonably distinct from stable7.",
+    "incremental_test": {
+      "multiple_testing": "benjamini_hochberg_across_three_variants_per_window",
+      "newey_west_lag": 20,
+      "p_value": "two_sided_normal_from_newey_west_t",
+      "primary_selection_window": "train",
+      "series": "daily variant return minus stable7 baseline return, aligned by date",
+      "validation_and_recent": "out_of_sample_reporting_only"
+    },
+    "orientation_protocol": {
+      "rule": "train_sign",
+      "sign_source": "R581._evaluate_candidate + v4 financial panel; cross-checked against R583A train_sign",
+      "train_window": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation_and_recent_used_for_orientation": false
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "Does adding a 20% sleeve of inventory_turnover_ttm, receivable_turnover_ttm, or their 10%+10% combination to the stable7 portfolio improve train-window portfolio return and risk relative to the stable7 baseline under the R578 execution/cost protocol?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Diagnostic portfolio simulation; no GBM claim is made in this increment test.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Variant weights are frozen before execution; no parameter search is run.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": {
+      "variant_a_inventory": {
+        "label": "Variant A: stable7 80% + inventory_turnover_ttm 20%",
+        "weights": {
+          "inventory_turnover_ttm": 0.2
+        },
+        "weights_total": 1.0
+      },
+      "variant_b_receivable": {
+        "label": "Variant B: stable7 80% + receivable_turnover_ttm 20%",
+        "weights": {
+          "receivable_turnover_ttm": 0.2
+        },
+        "weights_total": 1.0
+      },
+      "variant_c_combined": {
+        "label": "Variant C: stable7 80% + inventory 10% + receivable 10%",
+        "weights": {
+          "inventory_turnover_ttm": 0.1,
+          "receivable_turnover_ttm": 0.1
+        },
+        "weights_total": 1.0
+      }
+    },
+    "weights": {
+      "candidate_sleeve_total": 0.2,
+      "missing_component_policy": "renormalise available weights; never impute a factor value",
+      "stable7": 0.8
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Does adding a 20% sleeve of inventory_turnover_ttm, receivable_turnover_ttm, or their 10%+10% combination to the stable7 portfolio improve train-window portfolio return and risk relative to the stable7 baseline under the R578 execution/cost protocol?",
+  "research_id": "R584",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r584_financial_turnover_portfolio.py",
+  "runner_sha256": "c8daeffc2bda9eb5019219aca9eee6ce2f378d90a844e2ef1b57e34978f219d0",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

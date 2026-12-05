@@ -1,0 +1,68 @@
+{
+  "created_at": "2026-12-05T17:32:08.554212+08:00",
+  "data_source": "project_frozen_r584_result_and_ledger_record",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "Original result and attachment bytes must match their sidecars and ledger record.",
+    "The amended runner must reproduce the original CSV bytes exactly.",
+    "No original result or ledger record may be overwritten."
+  ],
+  "gates": {
+    "require_csv_reproduction": true,
+    "require_no_metric_change": true,
+    "require_original_hashes": true
+  },
+  "hypothesis": "Original artifact hashes, CSV bytes, gates, and metrics remain unchanged; only the unused loop binding is cleaned.",
+  "input_hashes": {
+    "r584_curves": "7723ea32b383462419aa18dab56fafb7b492c20cd71786c976cfec635683e42e",
+    "r584_ledger_record": "lr_42fef7179d6e99e8af1f9dd9",
+    "r584_markdown": "5da4f63a4500b740de56fd5ebbc68774d0eef4094bb10cf30bf58d49d34e53c7",
+    "r584_original_runner": "c8daeffc2bda9eb5019219aca9eee6ce2f378d90a844e2ef1b57e34978f219d0",
+    "r584_preregistration": "26f616c117ce36b6c9eca682c1052b33cecf6f39a14438cd25eb4120142f087a",
+    "r584_result": "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amended_runner_sha256": "fa1fe81d4a74e750ceef1a33f3e14cba02bc8d49e280d0ce18979c81e5f874ab",
+    "original_curves_unchanged": true,
+    "original_result_unchanged": true,
+    "portfolio_rerun": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only attribution",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no parameter search",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "Can the R584 packaging correction be verified without changing its scientific result?",
+  "research_id": "R584A",
+  "research_type": "attribution",
+  "runner": "scripts/research_r584a_packaging_amendment.py",
+  "runner_sha256": "21a4a8af7fccab6792579848cf65b87da194dedf3456324e01d13014dc13b3ec",
+  "sample": {
+    "original_record_id": "lr_42fef7179d6e99e8af1f9dd9",
+    "original_research_id": "R584"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

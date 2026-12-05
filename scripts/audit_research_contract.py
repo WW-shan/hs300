@@ -163,6 +163,55 @@ def _failed_attempt_errors(
     return False, []
 
 
+def _published_amendment_errors(
+    root: Path, prereg_relative: str, runner_sha: str
+) -> tuple[bool, list[str]]:
+    """Recognize a runner-only amendment whose published result is immutable.
+
+    The event must bind the attempted preregistration and current runner bytes,
+    the immutable result path/hash, and the replacement research record.  This
+    state does not waive the result contract or allow a result to be rewritten.
+    """
+    prereg_path = root / prereg_relative
+    stem = prereg_path.name.removesuffix("_preregistration.json")
+    round_prefix = stem.split("_", 1)[0]
+    for path in sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if payload.get("attempted_preregistration") != prereg_relative:
+            continue
+        side = path.with_name(path.name + ".sha256")
+        if not side.is_file() or side.read_text(encoding="ascii").split()[0] != digest(path):
+            return True, [f"published_amendment_sidecar_invalid:{_relative(root, path)}"]
+        status = str(payload.get("status") or "")
+        if not (
+            status.startswith("attempt_")
+            and status.endswith("_failed_after_result_publication")
+            and payload.get("attempted_runner_sha256")
+            and payload.get("amended_runner_sha256")
+            and payload.get("published_result_sha256")
+            and payload.get("superseded_by_research_id")
+        ):
+            continue
+        if payload.get("attempted_preregistration_sha256") != digest(prereg_path):
+            return True, [f"published_amendment_preregistration_hash_mismatch:{_relative(root, path)}"]
+        if payload.get("amended_runner_sha256") != runner_sha:
+            return True, [f"published_amendment_runner_hash_mismatch:{_relative(root, path)}"]
+        result_path = prereg_path.with_name(stem + "_result.json")
+        markdown_path = prereg_path.with_name(stem + "_result.md")
+        if not result_path.is_file() or not markdown_path.is_file():
+            return True, [f"published_amendment_result_missing:{_relative(root, path)}"]
+        expected_result = payload.get("published_result_sha256")
+        if expected_result != digest(result_path):
+            return True, [f"published_amendment_result_hash_mismatch:{_relative(root, path)}"]
+        if payload.get("superseded_by_research_id") is None:
+            return True, [f"published_amendment_replacement_missing:{_relative(root, path)}"]
+        return True, []
+    return False, []
+
+
 def _result_errors(
     root: Path, prereg: ResearchPreregistration, prereg_path: Path
 ) -> list[str]:
@@ -240,6 +289,18 @@ def audit_repository(root: Path) -> dict[str, Any]:
                     "path": relative,
                     "sha256": current,
                     "status": "failed_attempt" if not failed_errors else "contract_invalid",
+                    "research_type": declared_type,
+                    "preregistration": declared_prereg,
+                    "contract_required": True,
+                })
+                continue
+            published_amendment, published_errors = _published_amendment_errors(root, declared_prereg, current)
+            if published_amendment:
+                errors.extend(published_errors)
+                rows.append({
+                    "path": relative,
+                    "sha256": current,
+                    "status": "published_amendment" if not published_errors else "contract_invalid",
                     "research_type": declared_type,
                     "preregistration": declared_prereg,
                     "contract_required": True,

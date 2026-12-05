@@ -704,6 +704,33 @@ def test_contract_audit_rejects_failed_attempt_without_sidecar(tmp_path: Path) -
     assert "failed_attempt_sidecar_invalid:data/factor_research/research/r-audit_attempt1_contract_failure.json" in payload["errors"]
 
 
+def test_contract_audit_accepts_bound_published_amendment(tmp_path: Path) -> None:
+    module, research = _fixture_failed_attempt(tmp_path, with_sidecar=True)
+    attempt_path = research / "r-audit_attempt1_contract_failure.json"
+    attempt = json.loads(attempt_path.read_text(encoding="utf-8"))
+    attempt["status"] = "attempt_results_published_then_runner_cleanup_failed_after_result_publication"
+    attempt["amended_runner_sha256"] = attempt["attempted_runner_sha256"]
+    attempt["published_result_sha256"] = hashlib.sha256(b"{}\n").hexdigest()
+    attempt["superseded_by_research_id"] = "R999A"
+    attempt_raw = json.dumps(attempt, sort_keys=True) + "\n"
+    attempt_path.write_text(attempt_raw, encoding="utf-8")
+    attempt_path.with_name(attempt_path.name + ".sha256").write_text(
+        hashlib.sha256(attempt_raw.encode()).hexdigest() + "  " + attempt_path.name + "\n",
+        encoding="ascii",
+    )
+    # The immutable result is present, unlike a failed-before-publication attempt.
+    (research / "r-audit_event_drift_result.json").write_text("{}\n", encoding="utf-8")
+    (research / "r-audit_event_drift_result.md").write_text("result\n", encoding="utf-8")
+    for name in ("r-audit_event_drift_result.json", "r-audit_event_drift_result.md"):
+        path = research / name
+        path.with_name(path.name + ".sha256").write_text(
+            hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n",
+            encoding="ascii",
+        )
+    payload = module.audit_repository(tmp_path)
+    assert payload["runners"][0]["status"] == "published_amendment"
+    assert payload["errors"] == []
+
 def test_contract_audit_rejects_failed_attempt_with_published_result(tmp_path: Path) -> None:
     module, _research = _fixture_failed_attempt(tmp_path, with_published_result=True)
     payload = module.audit_repository(tmp_path)
