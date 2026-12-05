@@ -1,0 +1,652 @@
+{
+  "created_at": "2026-12-05T22:52:23+08:00",
+  "data_source": "project_data_alt_hs300_v4_2026_12_04_with_extended_r587c_panel",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "exactly the frozen R577A 73 confirmed pairs are tested; no pair is added or removed",
+    "selection windows remain unchanged; only the recent window END is extended",
+    "R588 uses date-level macro_daily and never passes a symbol-level panel to state_frame",
+    "primary block size 5 and 1000 permutations with R588 deterministic seeds",
+    "pair BH over fixed 73 pairs; macro BH over fixed 18 macros",
+    "direction must match the R577A frozen direction",
+    "no R577A/R578/R576/R577/R581/R587C source or result mutation",
+    "no portfolio return, GBM, active version, order, paper target, or production output"
+  ],
+  "gates": {
+    "coverage_valid_dates_ge_30": 500,
+    "macro_fdr_q_max": 0.2,
+    "median_cross_section_min": 30,
+    "min_abs_ic_diff": 0.005,
+    "n_high_min": 100,
+    "n_low_min": 100,
+    "pair_fdr_q_max": 0.2
+  },
+  "hypothesis": "If the R577A pair set is stable, a substantial subset should retain direction and pair/macro BH significance on the extended recent window; the count is reported without forcing 73/73.",
+  "input_hashes": {
+    "current_members": "8e25bbb42dac206b8d8b543468cffc36215ffd8411a64854138a5260cffcef4e",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r577_runner": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r587a_runner": "9e837c9ce642a5ac28c0d928e4a9b21349603867fffc6d649ce40984cf07d45f",
+    "r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "v4_config": "b0612147d394076daee05b1da8e0a984cb9440b956961463a70738b39cf99f9d",
+    "v4_timeseries": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "data_source": {
+      "dataset_id": "alt_hs300_v4_2026_12_04",
+      "extended_end": "2026-12-02",
+      "membership": "r526 PIT through 2026-11-05; current_members.json (as_of 2026-12-04) for recent extension dates",
+      "original_end": "2026-11-05",
+      "path": "data/ext_data/alt_hs300_v4_2026_12_04",
+      "price_panel": "R587C._build_panel date-level macro_daily + R581 price panel"
+    },
+    "factor_count": 13,
+    "hypothesis": "If the R577A pair set is stable, a substantial subset should retain direction and pair/macro BH significance on the extended recent window; the count is reported without forcing 73/73.",
+    "macro_count": 18,
+    "new_discovery": false,
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_count": 73,
+    "pair_set": [
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": -0.092724,
+        "source_perm_p": 0.000999
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.102225,
+        "source_perm_p": 0.000999
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.023682,
+        "source_perm_p": 0.04595405
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.075726,
+        "source_perm_p": 0.000999
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.081728,
+        "source_perm_p": 0.002997
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.095303,
+        "source_perm_p": 0.000999
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.048225,
+        "source_perm_p": 0.000999
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.067285,
+        "source_perm_p": 0.004995
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.070773,
+        "source_perm_p": 0.004995
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "macro_id": "ah_premium_chg_1m",
+        "source_ic_diff": 0.074074,
+        "source_perm_p": 0.002997
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.057306,
+        "source_perm_p": 0.09190809
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.037976,
+        "source_perm_p": 0.12387612
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.04643,
+        "source_perm_p": 0.09490509
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.027157,
+        "source_perm_p": 0.04195804
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.053452,
+        "source_perm_p": 0.01198801
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.038547,
+        "source_perm_p": 0.10589411
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "macro_id": "ah_premium_z",
+        "source_ic_diff": 0.044513,
+        "source_perm_p": 0.07792208
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "macro_id": "cpi_yoy",
+        "source_ic_diff": 0.020459,
+        "source_perm_p": 0.04995005
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "hs300_turnover_z",
+        "source_ic_diff": 0.041266,
+        "source_perm_p": 0.10689311
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "hs300_turnover_z",
+        "source_ic_diff": -0.045838,
+        "source_perm_p": 0.04195804
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "hs300_turnover_z",
+        "source_ic_diff": -0.050583,
+        "source_perm_p": 0.03296703
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": -0.04842,
+        "source_perm_p": 0.1008991
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": -0.026933,
+        "source_perm_p": 0.01098901
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": -0.024296,
+        "source_perm_p": 0.02497502
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": -0.039689,
+        "source_perm_p": 0.07392607
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": -0.037806,
+        "source_perm_p": 0.09190809
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": 0.015696,
+        "source_perm_p": 0.08291708
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "hsciei_mom_20d",
+        "source_ic_diff": -0.048551,
+        "source_perm_p": 0.01798202
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "macro_id": "hsi_mom_20d",
+        "source_ic_diff": -0.027032,
+        "source_perm_p": 0.00999001
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "macro_id": "hsi_mom_20d",
+        "source_ic_diff": -0.022553,
+        "source_perm_p": 0.03796204
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "hsi_mom_20d",
+        "source_ic_diff": -0.045361,
+        "source_perm_p": 0.03096903
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "macro_id": "hsi_rel_hs300_20d",
+        "source_ic_diff": -0.016379,
+        "source_perm_p": 0.08691309
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "m1_m2_scissors",
+        "source_ic_diff": -0.050217,
+        "source_perm_p": 0.02997003
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "m1_m2_scissors",
+        "source_ic_diff": -0.041584,
+        "source_perm_p": 0.06493506
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "m2_yoy",
+        "source_ic_diff": -0.048209,
+        "source_perm_p": 0.05794206
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "macro_id": "m2_yoy",
+        "source_ic_diff": 0.058368,
+        "source_perm_p": 0.07392607
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "m2_yoy",
+        "source_ic_diff": 0.047331,
+        "source_perm_p": 0.05094905
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "m2_yoy",
+        "source_ic_diff": 0.043412,
+        "source_perm_p": 0.1018981
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "macro_id": "m2_yoy",
+        "source_ic_diff": 0.044028,
+        "source_perm_p": 0.08791209
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "m2_yoy",
+        "source_ic_diff": 0.042162,
+        "source_perm_p": 0.07892108
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "margin_safety_z",
+        "source_ic_diff": -0.039081,
+        "source_perm_p": 0.07992008
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "margin_safety_z",
+        "source_ic_diff": -0.046372,
+        "source_perm_p": 0.04095904
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "market_breadth_above_ma20",
+        "source_ic_diff": -0.043854,
+        "source_perm_p": 0.05594406
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "market_breadth_above_ma20",
+        "source_ic_diff": 0.034606,
+        "source_perm_p": 0.08991009
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "market_breadth_above_ma20",
+        "source_ic_diff": 0.038067,
+        "source_perm_p": 0.08891109
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "macro_id": "market_breadth_above_ma20",
+        "source_ic_diff": 0.043379,
+        "source_perm_p": 0.06193806
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "market_breadth_above_ma20",
+        "source_ic_diff": 0.032806,
+        "source_perm_p": 0.12487512
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "market_trend_score",
+        "source_ic_diff": -0.047548,
+        "source_perm_p": 0.01798202
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "market_trend_score",
+        "source_ic_diff": 0.038697,
+        "source_perm_p": 0.04795205
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "market_trend_score",
+        "source_ic_diff": 0.039717,
+        "source_perm_p": 0.05694306
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "macro_id": "market_trend_score",
+        "source_ic_diff": 0.045332,
+        "source_perm_p": 0.03496503
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "market_trend_score",
+        "source_ic_diff": 0.034849,
+        "source_perm_p": 0.05494505
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "macro_id": "market_trend_score",
+        "source_ic_diff": 0.034575,
+        "source_perm_p": 0.1008991
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "nh_nl_diff_20d",
+        "source_ic_diff": 0.040631,
+        "source_perm_p": 0.10589411
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "nh_nl_diff_20d",
+        "source_ic_diff": -0.035151,
+        "source_perm_p": 0.10889111
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "macro_id": "nh_nl_diff_z",
+        "source_ic_diff": -0.022662,
+        "source_perm_p": 0.08891109
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "macro_id": "nh_nl_diff_z",
+        "source_ic_diff": -0.052894,
+        "source_perm_p": 0.03596404
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "pmi",
+        "source_ic_diff": 0.046326,
+        "source_perm_p": 0.04795205
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "macro_id": "pmi",
+        "source_ic_diff": -0.019071,
+        "source_perm_p": 0.05294705
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "qvix_z_252",
+        "source_ic_diff": 0.044377,
+        "source_perm_p": 0.07092907
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "qvix_z_252",
+        "source_ic_diff": -0.042022,
+        "source_perm_p": 0.04695305
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "macro_id": "qvix_z_252",
+        "source_ic_diff": -0.034113,
+        "source_perm_p": 0.11988012
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "macro_id": "qvix_z_252",
+        "source_ic_diff": -0.041378,
+        "source_perm_p": 0.08091908
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "macro_id": "qvix_z_252",
+        "source_ic_diff": -0.046,
+        "source_perm_p": 0.06093906
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "qvix_z_252",
+        "source_ic_diff": -0.051157,
+        "source_perm_p": 0.02097902
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "shibor_3m",
+        "source_ic_diff": 0.049298,
+        "source_perm_p": 0.04695305
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "macro_id": "shibor_3m",
+        "source_ic_diff": 0.024763,
+        "source_perm_p": 0.01198801
+      },
+      {
+        "direction": "low_state_better",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "macro_id": "shibor_tightness_z",
+        "source_ic_diff": -0.050394,
+        "source_perm_p": 0.04295704
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "macro_id": "shibor_tightness_z",
+        "source_ic_diff": 0.064341,
+        "source_perm_p": 0.04095904
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "macro_id": "shibor_tightness_z",
+        "source_ic_diff": 0.043872,
+        "source_perm_p": 0.05794206
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "macro_id": "shibor_tightness_z",
+        "source_ic_diff": 0.045906,
+        "source_perm_p": 0.03196803
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "macro_id": "shibor_tightness_z",
+        "source_ic_diff": 0.054362,
+        "source_perm_p": 0.01298701
+      },
+      {
+        "direction": "high_state_better",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "macro_id": "shibor_tightness_z",
+        "source_ic_diff": 0.051274,
+        "source_perm_p": 0.04695305
+      }
+    ],
+    "pair_set_sha256": "7cbeaba02bca7af1fed9739a42b533eac5ff8c9bf44f0bf25c613235125d21e5",
+    "protocol": {
+      "block_size": 5,
+      "direction": "R577A frozen direction must match recent IC diff",
+      "gate": {
+        "coverage_valid_dates_ge_30": 500,
+        "macro_fdr_q_max": 0.2,
+        "median_cross_section_min": 30,
+        "min_abs_ic_diff": 0.005,
+        "n_high_min": 100,
+        "n_low_min": 100,
+        "pair_fdr_q_max": 0.2
+      },
+      "macro_bh": "BH over fixed 18 macro p-values",
+      "macro_p": "min(1, 13 * min(pair p within macro))",
+      "pair_bh": "BH over fixed 73 pair block p-values",
+      "pair_seed": "sha256(R588|macro|factor|block_size)[:8] + 588001",
+      "permutations": 1000,
+      "primary_test": "R577.block_permutation_test on extended recent IC series",
+      "recent_policy": "primary extended recent test; selection windows unchanged",
+      "seed": 588001
+    },
+    "question": "Do the frozen 73 R577A confirmed pairs remain direction-consistent and block-permutation robust when the recent window is extended from 2026-11-05 to 2026-12-02?",
+    "replication": true,
+    "source_research_id": "R577A",
+    "standard_validation": {
+      "gbm": {
+        "reason": "conditional IC retest produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "pair set, block size, seed, and END are frozen",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "extended_end": "2026-12-02",
+      "label_horizon": 5,
+      "original_end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "train_end": "2024-12-31",
+      "train_start": "2022-05-05",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do the frozen 73 R577A confirmed pairs remain direction-consistent and block-permutation robust when the recent window is extended from 2026-11-05 to 2026-12-02?",
+  "research_id": "R588",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r588_r577a_window_extension_retest.py",
+  "runner_sha256": "bf42bb956281c45adfa9d31ecc54770626eaba4764e44153c7161636555af558",
+  "sample": {
+    "extended_end": "2026-12-02",
+    "label_horizon": 5,
+    "original_end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "train_end": "2024-12-31",
+    "train_start": "2022-05-05",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
