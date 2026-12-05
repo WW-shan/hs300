@@ -1,0 +1,126 @@
+{
+  "created_at": "2026-12-04T10:33:10+00:00",
+  "data_source": "project_kline_stores_and_csindex_current_members",
+  "execution": {
+    "cost_multiplier": 1,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "row_count_over_400_flagged",
+    "row_count_under_200_flagged",
+    "partition_date_absent_from_index_flagged",
+    "partition_date_matches_column_date",
+    "cross_store_row_counts_match"
+  ],
+  "gates": {
+    "all_known_isolated_partitions_detected": true,
+    "cross_store_row_counts_consistent": true,
+    "no_data_mutation": true
+  },
+  "hypothesis": "A row-count and trading-calendar audit will isolate every non-HS300 or non-trading-day partition without modifying any data file.",
+  "input_hashes": {
+    "current_members": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+    "kline_daily_enriched_inventory": "3d567c933d3c58a107e1f34f0d03ee4f6c51981c902a70584a3194fcbaa62b77",
+    "kline_daily_inventory": "187df4bd42f640627f23a8878c35562a6086ab0700f2d81fdc34b2926db58c3b",
+    "kline_index_daily_inventory": "cb4cdb04794731dd5c2bb64776eed01ae2e8b810cc674b73de9efa111e940f74"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "classification_priority": [
+      "full_market_snapshot",
+      "non_trading_day",
+      "suspicious_partial",
+      "date_mismatch",
+      "normal"
+    ],
+    "classification_rules": {
+      "calendar_coverage_gap": {
+        "meaning": "informational flag: the trading-calendar proxy is stale, so the date cannot be judged by it; it is not classified as a non-trading day",
+        "predicate": "partition date is later than the last date in data/kline_index_daily"
+      },
+      "date_mismatch": {
+        "meaning": "partition metadata inconsistency",
+        "predicate": "partition name does not match the values in its date column"
+      },
+      "full_market_snapshot": {
+        "meaning": "partition contains the full market instead of the HS300 panel",
+        "predicate": "rows > 400"
+      },
+      "non_trading_day": {
+        "meaning": "partition date is not a trading day observed by the index store",
+        "predicate": "partition date is absent from data/kline_index_daily while still inside the index store's observed date range"
+      },
+      "normal": {
+        "meaning": "rows in [200, 400] on a trading day",
+        "predicate": "otherwise"
+      },
+      "suspicious_partial": {
+        "meaning": "partial partition with fewer rows than any plausible HS300 panel",
+        "predicate": "rows < 200"
+      }
+    },
+    "inventory_partitions": {
+      "kline_daily": 2163,
+      "kline_daily_enriched": 2163,
+      "kline_index_daily": 2154
+    },
+    "known_isolated_partitions": [
+      "2026-10-15",
+      "2026-10-16",
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22"
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Read-only data integrity audit; no portfolio return path.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter search or candidate selection is performed.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "symbol_probe_symbols": [
+      "601059.SH",
+      "002294.SZ"
+    ],
+    "symbol_probe_window": [
+      "2026-10-08",
+      "2026-10-09",
+      "2026-10-10",
+      "2026-10-11",
+      "2026-10-12",
+      "2026-10-13",
+      "2026-10-14",
+      "2026-10-15",
+      "2026-10-16"
+    ]
+  },
+  "question": "Do the kline_daily and kline_daily_enriched stores contain partitions that are not valid HS300 trading-day panels?",
+  "research_id": "R579A2",
+  "research_type": "attribution",
+  "runner": "scripts/research_r579_kline_integrity_audit.py",
+  "runner_sha256": "f2b11af8dadf5482e67bbbd5d2513ce7bf475549d399405e42388db5c291eee0",
+  "sample": {
+    "member_snapshot": "data/hs300/current_members.json",
+    "stores": [
+      "data/kline_daily",
+      "data/kline_daily_enriched"
+    ],
+    "trading_calendar_proxy": "data/kline_index_daily"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

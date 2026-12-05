@@ -1,0 +1,89 @@
+{
+  "created_at": "2026-12-04T19:15:24.330904+08:00",
+  "data_source": "project_r387_r526_kline_bundle",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "r387_and_r526_profiles_recomputed",
+    "common_session_anti_join_both_directions",
+    "name_columns_compared_on_common_sessions",
+    "real_load_pit_membership_invoked_on_r526_and_patched_r387",
+    "required_field_max_dates_measured",
+    "industry_history_max_date_measured",
+    "extension_kline_coverage_measured_per_session",
+    "clean_kline_universe_intersected_with_current_members",
+    "r526_members_counted_against_clean_kline_symbols",
+    "r578_window_cross_section_coverage_recounted",
+    "original_probe_known_limits_scanned_for_survivorship_wording"
+  ],
+  "gates": {
+    "require_anti_join_zero": true,
+    "require_extension_fully_covered": true,
+    "require_load_pit_membership_accepts_r387": true,
+    "require_name_differences_zero": true,
+    "require_no_data_mutation": true,
+    "require_survivorship_gap_present": true
+  },
+  "hypothesis": "r387 is a row-identical superset of r526 that adds 11 fully covered sessions, but the K-line store is a current-300-plus-residual panel, not a point-in-time panel; 159 of the 460 historical r526 members have no data at all in the clean K-line store, so the extension still carries survivorship bias and must not be reported as forward OOS.",
+  "input_hashes": {
+    "alt_hs300_required_fields": "8d9b2c63029efe4555765d460423d9b57f3161f55482c2a5a385d2a83896d391",
+    "current_members_json": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+    "five_leg_required_fields": "56d233f52fb43d2669b3b68fdf528f19302b6c5a202ba7933c25415526d46be3",
+    "industry_history": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_manifest": "62b19f226b4d5052bbb0e7beae033c13819d8434f539badbc987d8a930678c2a",
+    "kline_index_daily_manifest": "4b3516c868f8e56a7c098e36a3bbc761a0af331d90e2cda120a9daa7a2e79423",
+    "original_window_extension_probe_result": "c47b4991f90b05ad2cf833fefac1195c7cfd8a53a75352cafd5b124daf8f9671",
+    "r387_daily_snapshots": "4634484e36c13612bbbd3ca0ddffa226a9e9b85202fc4d157f5730c3aadd61a8",
+    "r526_daily_snapshots": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_runner": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amends_research_id": "R579-WX",
+    "extension_window": {
+      "end": "2026-11-20",
+      "start": "2026-11-06"
+    },
+    "read_only": true,
+    "required_limitations": [
+      "a_only_eleven_sessions",
+      "b_price_volume_only",
+      "c_survivorship_persists"
+    ],
+    "rewrites_frozen_result": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only feasibility amendment; no return path to stress",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched in this amendment",
+        "required": false
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "Does the r387 window extension remove the survivorship bias that limits the historical R578 cross-section, and which limitations must that extension disclose?",
+  "research_id": "R579-WX2",
+  "research_type": "feasibility_probe",
+  "runner": "scripts/research_r579_window_extension_survivorship_amendment.py",
+  "runner_sha256": "612edc95c487e5dae9ec4795a984e5feab7a5b3923bd49e8d3e1a6e59acbee20",
+  "sample": {
+    "r387_end": "2026-11-20",
+    "r526_end": "2026-11-05"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

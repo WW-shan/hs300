@@ -1,0 +1,81 @@
+{
+  "created_at": "2026-12-04T19:13:33.051956+08:00",
+  "data_source": "project_frozen_r526_r578_r579_disclosure",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "original_negative_knowledge_sentence_extracted_and_hashed",
+    "day_over_day_transitions_recomputed_for_both_directions",
+    "annual_median_decline_recomputed_separately",
+    "r526_membership_300_per_session_reverified",
+    "no_frozen_bytes_rewritten",
+    "no_portfolio_return_recomputed"
+  ],
+  "gates": {
+    "require_clean_kline_manifest": true,
+    "require_no_data_mutation": true,
+    "require_per_session_membership_300": true,
+    "require_sidecar_verified_original_r579_sb": true
+  },
+  "hypothesis": "The frozen R579-SB publication asserts a monotone shrink in one negative-knowledge sentence while its own metrics.missing_clean_transitions field records both increases and decreases across adjacent sessions; the annual median excess declines, but the day-over-day series is not a monotone sequence.",
+  "input_hashes": {
+    "hs300_current_members": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+    "kline_daily_enriched_manifest": "62b19f226b4d5052bbb0e7beae033c13819d8434f539badbc987d8a930678c2a",
+    "kline_index_daily_manifest": "4b3516c868f8e56a7c098e36a3bbc761a0af331d90e2cda120a9daa7a2e79423",
+    "r526_daily_snapshots": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r579_survivorship_disclosure_markdown": "aa7707764be825047c5479a249fac68b5de0622e2f4ad04ee88c7ceb59615916",
+    "r579_survivorship_disclosure_preregistration": "808f2b1f47a265dba553055f3a07cc1ec9b2cf93e03c07d999b16112e4943997",
+    "r579_survivorship_disclosure_result": "318db40457e341cbb2641abf7b7ebbed1b9b65cc0ca79cba48939299633b9509"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "contaminated_partitions": [
+      "2026-10-15",
+      "2026-10-16",
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22"
+    ],
+    "metrics_are_disclosure_only": true,
+    "read_only": true,
+    "rewrites_frozen_result": false,
+    "rewrites_original_r579_sb": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only attribution; no portfolio return path to stress",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched in this amendment",
+        "required": false
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "Does the frozen R579-SB negative-knowledge sentence 'the missingness shrinks monotonically over time' agree with the transitions the same publication records over the R578 window?",
+  "research_id": "R579-SB2",
+  "research_type": "attribution",
+  "runner": "scripts/research_r579_survivorship_monotonicity_amendment.py",
+  "runner_sha256": "e58e43228070afaa5a48dc218403717ec7b5a32d3f4fe4c799212cfe16f9466a",
+  "sample": {
+    "end": "2026-11-05",
+    "sessions_expected": 1093,
+    "start": "2022-05-05"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

@@ -1,0 +1,589 @@
+{
+  "conclusion": "data_gap",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "absent_paths_confirmed_missing": true,
+      "all_26_graded": true,
+      "all_checks_pass": true,
+      "all_monthly_scan_files_present": true,
+      "backward_difference_rate_below_005": true,
+      "exact_26_stopped_fields": true,
+      "forward_difference_rate_is_one": true,
+      "freshness_arithmetic_matches_all_scan_fields": true,
+      "index_lag_explains_all_8_price_fields": true,
+      "index_lag_quantified": true,
+      "membership_caliber_dates_over_1000": true
+    },
+    "pass": true
+  },
+  "generated_at": "2026-12-04T20:04:48.326500+08:00",
+  "known_limits": [
+    "read-only probe: no external data fetched, no ext_data partition written, no frozen result rewritten",
+    "membership caliber is measured with the r526 PIT list and the current-300 list; both are limited by 159/460 historical constituents having no clean K-line history",
+    "freshness arithmetic reflects the current build_alt_factor_data.py implementation, not an upstream publication guarantee",
+    "this evidence does not claim tradability, positive return, or production readiness"
+  ],
+  "metrics": {
+    "absent_paths": {
+      "data/research/r178_margin_account": {
+        "exists": false
+      },
+      "data/research/r194_ah": {
+        "exists": false
+      }
+    },
+    "all_26_graded": true,
+    "dataset": {
+      "column_count": 109,
+      "end": "2026-12-02",
+      "ext_root": "data/ext_data/alt_hs300/timeseries",
+      "partition_count": 2163,
+      "start": "2018-01-02"
+    },
+    "index_lag": {
+      "daily_last": "2026-12-02",
+      "daily_partitions": 2163,
+      "index_last": "2026-11-20",
+      "index_partitions": 2154,
+      "missing_count": 9,
+      "missing_sessions": [
+        "2026-10-15",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02"
+      ],
+      "missing_trading_count": 8,
+      "missing_trading_sessions": [
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02"
+      ],
+      "quarantined_missing": [
+        "2026-10-15"
+      ]
+    },
+    "m1_m2_forward_difference": {
+      "eq_backward_rate": 0.045581395348837206,
+      "eq_backward_rows": 98,
+      "eq_forward_rate": 1.0,
+      "eq_forward_rows": 2150,
+      "interpretation": "stored value equals the next-month (forward) difference, so the field carries information whose own effective date is one month later",
+      "raw_source_is_descending": true,
+      "raw_source_row_order": [
+        "2026年10月份",
+        "2026年09月份",
+        "2026年08月份"
+      ],
+      "resolved_rows": 2150,
+      "rows_not_equal_to_backward": 2052,
+      "rows_not_equal_to_backward_rate": 0.9544186046511628
+    },
+    "membership_caliber": {
+      "common_dates": 1088,
+      "current_members": 300,
+      "hhi_pearson": 0.9198830008785376,
+      "hhi_spearman": 0.9281183152284993,
+      "median_member_gap": 56.0,
+      "median_members_current": 296.0,
+      "median_members_pit": 248.0,
+      "top30_pearson": 0.9278737783589498,
+      "top30_spearman": 0.9224844164554598,
+      "window": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "z_abs_diff_median": 0.1423515726250406,
+      "z_dates": 839,
+      "z_pearson": 0.9513962727241428,
+      "z_sign_disagreement": 68,
+      "z_sign_disagreement_rate": 0.08104886769964244,
+      "z_spearman": 0.9458616491390761
+    },
+    "monthly_scans": {
+      "all_match": true,
+      "all_present": true,
+      "freshness_days": 45,
+      "scans": [
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "if_net_short_chg_1m"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r187_cffex_probe.json",
+          "per_field": {
+            "if_net_short_chg_1m": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 68,
+          "scan": "r187_cffex_probe"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r194_ah_premium_scan.json",
+          "per_field": {
+            "ah_premium_chg_1m": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            },
+            "ah_premium_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 102,
+          "scan": "r194_ah_premium_scan"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "margin_safety_z",
+            "margin_safety_chg_20d"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r196_margin_safety_scan.json",
+          "per_field": {
+            "margin_safety_chg_20d": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            },
+            "margin_safety_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 102,
+          "scan": "r196_margin_safety_scan"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "nh_nl_diff_z",
+            "nh_nl_diff_20d"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r197_breadth_scan.json",
+          "per_field": {
+            "nh_nl_diff_20d": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            },
+            "nh_nl_diff_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 102,
+          "scan": "r197_breadth_scan"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "shibor_tightness_z"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r198_shibor_scan.json",
+          "per_field": {
+            "shibor_tightness_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 102,
+          "scan": "r198_shibor_scan"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "turnover_hhi_z",
+            "top30_amount_share_z"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r199_concentration_scan.json",
+          "per_field": {
+            "top30_amount_share_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            },
+            "turnover_hhi_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 102,
+          "scan": "r199_concentration_scan"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-10-16",
+          "fields": [
+            "hs300_turnover_z",
+            "hs300_turnover_chg_20d"
+          ],
+          "last_record": "2026-08-31",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r201_turnover_scan.json",
+          "per_field": {
+            "hs300_turnover_chg_20d": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            },
+            "hs300_turnover_z": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-10-16"
+            }
+          },
+          "record_count": 102,
+          "scan": "r201_turnover_scan"
+        },
+        {
+          "exists": true,
+          "expected_freshness_end": "2026-12-01",
+          "fields": [
+            "hs300_turnover_z_ext2017",
+            "hs300_turnover_chg_20d_ext2017"
+          ],
+          "last_record": "2026-10-16",
+          "matches_freshness_arithmetic": true,
+          "path": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r203_turnover_scan.json",
+          "per_field": {
+            "hs300_turnover_chg_20d_ext2017": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-12-01"
+            },
+            "hs300_turnover_z_ext2017": {
+              "matches_freshness_arithmetic": true,
+              "observed_last_valid": "2026-12-01"
+            }
+          },
+          "record_count": 118,
+          "scan": "r203_turnover_scan"
+        }
+      ]
+    },
+    "observed_stopped_count": 26,
+    "observed_stopped_fields": [
+      "ah_premium_chg_1m",
+      "ah_premium_z",
+      "beta_asymmetry_120d",
+      "etf_share_chg_1m",
+      "etf_share_chg_3m",
+      "hs300_turnover_chg_20d",
+      "hs300_turnover_chg_20d_ext2017",
+      "hs300_turnover_z",
+      "hs300_turnover_z_ext2017",
+      "hsi_rel_hs300_20d",
+      "idio_vol_20d_low",
+      "idio_vol_40d_low",
+      "idio_vol_60d_low",
+      "if_net_short_chg_1m",
+      "m1_m2_scissors_chg_1m",
+      "margin_safety_chg_20d",
+      "margin_safety_z",
+      "market_down_beta_60d_low",
+      "market_skew_60d_low",
+      "nh_nl_diff_20d",
+      "nh_nl_diff_z",
+      "northbound_net_buy_20d",
+      "price_delay_60d",
+      "shibor_tightness_z",
+      "top30_amount_share_z",
+      "turnover_hhi_z"
+    ],
+    "rebuild_grading": {
+      "blocked_by_index_kline_lag": [
+        "beta_asymmetry_120d",
+        "hsi_rel_hs300_20d",
+        "idio_vol_20d_low",
+        "idio_vol_40d_low",
+        "idio_vol_60d_low",
+        "market_down_beta_60d_low",
+        "market_skew_60d_low",
+        "price_delay_60d"
+      ],
+      "extended_scan_frozen": [
+        "hs300_turnover_z_ext2017",
+        "hs300_turnover_chg_20d_ext2017"
+      ],
+      "external_resample_required": [
+        "ah_premium_z",
+        "ah_premium_chg_1m",
+        "margin_safety_z",
+        "margin_safety_chg_20d",
+        "if_net_short_chg_1m",
+        "etf_share_chg_1m",
+        "etf_share_chg_3m"
+      ],
+      "forward_difference_defect": [
+        "m1_m2_scissors_chg_1m"
+      ],
+      "local_requires_hs300_cross_section": [
+        "turnover_hhi_z",
+        "top30_amount_share_z",
+        "hs300_turnover_z",
+        "hs300_turnover_chg_20d",
+        "nh_nl_diff_20d",
+        "nh_nl_diff_z"
+      ],
+      "local_requires_macro_input": [
+        "shibor_tightness_z"
+      ],
+      "retired_source": [
+        "northbound_net_buy_20d"
+      ]
+    },
+    "source_bounds": {
+      "etf_510300_snapshot_last": "2026-10-16",
+      "money_supply_latest_month": "2026年10月份",
+      "northbound_last": "2026-10-16",
+      "shibor_last": "2026-11-13"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "read-only feasibility probe; no parameter search and no return path",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "stopped_fields_detail": [
+      {
+        "field": "ah_premium_chg_1m",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 2042
+      },
+      {
+        "field": "ah_premium_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 1829
+      },
+      {
+        "field": "beta_asymmetry_120d",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 300,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2034
+      },
+      {
+        "field": "etf_share_chg_1m",
+        "last_valid": "2026-12-01",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 1412
+      },
+      {
+        "field": "etf_share_chg_3m",
+        "last_valid": "2026-12-01",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 1374
+      },
+      {
+        "field": "hs300_turnover_chg_20d",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_hs300_cross_section",
+        "valid_days": 2082
+      },
+      {
+        "field": "hs300_turnover_chg_20d_ext2017",
+        "last_valid": "2026-12-01",
+        "max_rows_per_day": 459,
+        "rebuild_class": "extended_scan_frozen",
+        "valid_days": 2162
+      },
+      {
+        "field": "hs300_turnover_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_hs300_cross_section",
+        "valid_days": 1887
+      },
+      {
+        "field": "hs300_turnover_z_ext2017",
+        "last_valid": "2026-12-01",
+        "max_rows_per_day": 459,
+        "rebuild_class": "extended_scan_frozen",
+        "valid_days": 2162
+      },
+      {
+        "field": "hsi_rel_hs300_20d",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 459,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2134
+      },
+      {
+        "field": "idio_vol_20d_low",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 300,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2134
+      },
+      {
+        "field": "idio_vol_40d_low",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 300,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2114
+      },
+      {
+        "field": "idio_vol_60d_low",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 300,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2094
+      },
+      {
+        "field": "if_net_short_chg_1m",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 1365
+      },
+      {
+        "field": "m1_m2_scissors_chg_1m",
+        "last_valid": "2026-11-13",
+        "max_rows_per_day": 459,
+        "rebuild_class": "forward_difference_defect",
+        "valid_days": 2150
+      },
+      {
+        "field": "margin_safety_chg_20d",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 2082
+      },
+      {
+        "field": "margin_safety_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "external_resample_required",
+        "valid_days": 2082
+      },
+      {
+        "field": "market_down_beta_60d_low",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 300,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2094
+      },
+      {
+        "field": "market_skew_60d_low",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 459,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2094
+      },
+      {
+        "field": "nh_nl_diff_20d",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_hs300_cross_section",
+        "valid_days": 2060
+      },
+      {
+        "field": "nh_nl_diff_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_hs300_cross_section",
+        "valid_days": 1887
+      },
+      {
+        "field": "northbound_net_buy_20d",
+        "last_valid": "2024-08-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "retired_source",
+        "valid_days": 1609
+      },
+      {
+        "field": "price_delay_60d",
+        "last_valid": "2026-11-20",
+        "max_rows_per_day": 300,
+        "rebuild_class": "blocked_by_index_kline_lag",
+        "valid_days": 2093
+      },
+      {
+        "field": "shibor_tightness_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_macro_input",
+        "valid_days": 2082
+      },
+      {
+        "field": "top30_amount_share_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_hs300_cross_section",
+        "valid_days": 1887
+      },
+      {
+        "field": "turnover_hhi_z",
+        "last_valid": "2026-10-16",
+        "max_rows_per_day": 459,
+        "rebuild_class": "local_requires_hs300_cross_section",
+        "valid_days": 1887
+      }
+    ]
+  },
+  "negative_knowledge": [
+    "the 2026-10-16 cliff is not caused by the polluted K-line partitions: it is the deterministic 45-day freshness expiry of monthly scans frozen at 2026-08-31",
+    "eight price-derived fields are blocked only by kline_index_daily ending 2026-11-20, eight sessions before kline_daily_enriched",
+    "m1_m2_scissors_chg_1m equals the next-month difference in 2150/2150 resolved rows, so it carries one-month look-ahead",
+    "northbound_net_buy_20d is a retired source, not a rebuildable gap"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "bc0ee9379fcb165b79bfe77fa8e742ea2edb43e5c0d88a7d886deb9514b33594",
+  "research_id": "R580-SF2",
+  "research_type": "feasibility_probe",
+  "runner": "scripts/research_r580_stale_field_rebuild_feasibility.py",
+  "runner_sha256": "7574af0d6bd1244610f3ff418fde694d7136f77e25f5a9e7b54294c5e4bad585",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "7abc82bc8ba54263ec8e69f397c952017b25317a676c9409a3ee478c0f99d420"
+  ]
+}

@@ -48,6 +48,10 @@ from app.backtest.matrix import (
     build_market_matrix as build_market_matrix,
 )
 from app.backtest.price_basis import BacktestPriceBasis, BackwardAdjustment
+from app.data_quality.kline_partitions import (
+    non_trading_day_filter,
+    normalize_snapshot_universe,
+)
 from app.config import settings
 from app.enriched_generation import EnrichedGenerationUnavailableError
 from app.parquet import parquet_glob, scan_enriched_parquet
@@ -675,6 +679,14 @@ class BacktestEngine:
             if columns is None and asset_type == "stock" and self.repo is not None and hasattr(self.repo, "get_enriched_range"):
                 cached = self.repo.get_enriched_range(start, end, symbols=symbols, columns=columns)
                 if cached is not None and not cached.is_empty():
+                    # 缓存由同一裸扫预热: 非交易日整日丢弃; 全市场快照日是真实
+                    # 交易日, 保留日期并把宇宙收敛到 HS300 口径(整日丢弃会在
+                    # 下游滚动指标上留空洞)。
+                    cached = cached.filter(non_trading_day_filter("kline_daily_enriched"))
+                    cached = normalize_snapshot_universe(
+                        cached, "kline_daily_enriched", self.repo.store.data_dir
+                    )
+                if cached is not None and not cached.is_empty():
                     elapsed = (time.perf_counter() - t0) * 1000
                     logger.info("load_panel(cache): %.0fms, %d rows, %d columns", elapsed, len(cached), len(cached.columns))
                     return cached
@@ -686,6 +698,10 @@ class BacktestEngine:
 
         try:
             lf = scan_enriched_parquet(enriched_glob)
+            # 仅股票族 enriched 表受 6 个污染分区影响; ETF/指数表无污染,
+            # 且不在 SUPPORTED_TABLES 白名单内, 不得施加隔离谓词。
+            if asset_type == "stock":
+                lf = lf.filter(non_trading_day_filter("kline_daily_enriched"))
             if symbols is not None:
                 lf = lf.filter(pl.col("symbol").is_in(symbols))
             if columns is not None:
@@ -704,6 +720,10 @@ class BacktestEngine:
                 .sort(["symbol", "date"])
                 .collect(streaming=True)
             )
+            if asset_type == "stock":
+                df = normalize_snapshot_universe(
+                    df, "kline_daily_enriched", self.repo.store.data_dir
+                )
         except Exception as e:
             logger.warning("backtest load panel failed: %s", e)
             return pl.DataFrame()

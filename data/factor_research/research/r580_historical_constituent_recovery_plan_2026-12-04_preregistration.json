@@ -1,0 +1,90 @@
+{
+  "created_at": "2026-12-04T20:19:31.596317+08:00",
+  "data_source": "project_frozen_r526_bundle_local_stores_and_upstream_read_only_probe",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "historical_constituent_set_recomputed_from_r526_minus_current",
+    "clean_kline_gap_recomputed_from_partitions",
+    "adjustment_factor_gap_recomputed_from_disk",
+    "instrument_and_share_gap_recomputed_from_disk",
+    "planned_row_budget_recomputed_from_index_calendar",
+    "provider_gate_lines_located_in_source",
+    "degraded_adj_factor_path_located_in_source",
+    "no_kline_partition_written",
+    "no_frozen_bytes_rewritten"
+  ],
+  "gates": {
+    "require_clean_kline_manifest": true,
+    "require_no_data_mutation": true,
+    "require_no_duplicate_plan_rows": true,
+    "require_r526_membership_300_per_session": true,
+    "require_static_gate_classification": true
+  },
+  "hypothesis": "Both chains are executable with a provider-level opt-in: the Sina history payload already carries OHLCV plus amount, the qfq-factor series is already converted into per-event ex_factor rows, and the only blockers are the two HS300 membership gates plus one missing provider override argument.",
+  "input_hashes": {
+    "adj_factor_all": "d28cfb00bb22dea76b9b9c367cd1d83cad97a19774efccee68c2332ab73f8e74",
+    "current_members": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+    "financials_shares": "f322f1d279c08f852b7edb16a6a15002bce0dd095623326e25d0cb1e05851177",
+    "instruments": "ed2c195df9768de97a5890120972a8b7e4c80199d7c1b609a5c1781545ffa06c",
+    "kline_sync_source": "55f9c4e9eaed10c6d7c481abbeb1728726769cefc3ba7e5de1b1743b83d5c405",
+    "pipeline_source": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+    "provider_source": "34100fa6d911464ee954e9d412f9d4950af8ac9ae3a3aefa276f11851898682f",
+    "r526_daily_snapshots": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "repository_source": "1b2230d66bcf21a98215a177a47d39e92bfd457454ff895f6cd7d7c64331b859",
+    "upstream_r579_rf_result": "9c5b17bae6acdb3d18b29f77a6f85d595f84e79d0f52b6b1f5d7611859202141",
+    "upstream_r579_sb_result": "318db40457e341cbb2641abf7b7ebbed1b9b65cc0ca79cba48939299633b9509"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "contaminated_partitions": [
+      "2026-10-15",
+      "2026-10-16",
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22"
+    ],
+    "ledger_registration": "deferred_to_supervisor",
+    "metrics_are_disclosure_only": true,
+    "read_only": true,
+    "rewrites_frozen_result": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "design/feasibility study; no portfolio return path",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched",
+        "required": false
+      },
+      "suite_version": "v1"
+    },
+    "warmup_sessions": 60,
+    "writes_into_kline_store": false
+  },
+  "question": "What is the minimal, reversible execution plan that recovers the 160 historical HS300 constituents into the local K-line and adjustment-factor stores without rewriting any frozen research evidence?",
+  "research_id": "R580-RP",
+  "research_type": "feasibility_probe",
+  "runner": "scripts/research_r580_historical_constituent_recovery_plan.py",
+  "runner_sha256": "c619c7f13a801f9396c6f957cd8251664dbac7023d40d4efbd918fb580a9e1c7",
+  "sample": {
+    "end": "2026-12-02",
+    "sessions_expected": null,
+    "start": "2018-01-02"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

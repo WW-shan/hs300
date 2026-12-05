@@ -1,0 +1,76 @@
+{
+  "created_at": "2026-12-04T17:45:11.029649+08:00",
+  "data_source": "project_r387_r526_kline_bundle",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "r387_and_r526_profiles_recomputed",
+    "common_session_anti_join_both_directions",
+    "name_columns_compared_on_common_sessions",
+    "real_load_pit_membership_invoked_on_r526_and_patched_r387",
+    "required_field_max_dates_measured",
+    "industry_history_max_date_measured",
+    "extension_kline_coverage_measured_per_session"
+  ],
+  "gates": {
+    "require_anti_join_zero": true,
+    "require_load_pit_membership_accepts_r387": true,
+    "require_name_differences_zero": true,
+    "require_no_data_mutation": true
+  },
+  "hypothesis": "r387 is a row-identical superset of r526 that adds 11 sessions up to 2026-11-20 and satisfies the 300-per-session guard, but the required-field bundle and industry history end earlier, so only price-only factors can use the extra sessions and they are far too few for forward OOS.",
+  "input_hashes": {
+    "alt_hs300_required_fields": "8d9b2c63029efe4555765d460423d9b57f3161f55482c2a5a385d2a83896d391",
+    "five_leg_required_fields": "56d233f52fb43d2669b3b68fdf528f19302b6c5a202ba7933c25415526d46be3",
+    "industry_history": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_manifest": "62b19f226b4d5052bbb0e7beae033c13819d8434f539badbc987d8a930678c2a",
+    "kline_index_daily_manifest": "4b3516c868f8e56a7c098e36a3bbc761a0af331d90e2cda120a9daa7a2e79423",
+    "r387_daily_snapshots": "4634484e36c13612bbbd3ca0ddffa226a9e9b85202fc4d157f5730c3aadd61a8",
+    "r526_daily_snapshots": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_runner": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "extension_window": {
+      "end": "2026-11-20",
+      "start": "2026-11-06"
+    },
+    "ledger_registration": "deferred_to_supervisor",
+    "read_only": true,
+    "rewrites_frozen_result": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only feasibility probe; no return path to stress",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched in this probe",
+        "required": false
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "How far can the frozen R578 research window be extended with the r387 daily membership, and which data constraints still bind?",
+  "research_id": "R579-WX",
+  "research_type": "feasibility_probe",
+  "runner": "scripts/research_r579_window_extension_probe.py",
+  "runner_sha256": "d4db38c7ba435dd920a5d691f02e238d1f0352f1c0dbc615cc309334e0e0132d",
+  "sample": {
+    "r387_end": "2026-11-20",
+    "r526_end": "2026-11-05"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

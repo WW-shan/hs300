@@ -1,0 +1,214 @@
+"""K 线污染分区隔离契约。
+
+本文件是 `docs/superpowers/specs/2026-12-04-kline-partition-quarantine-design.md`
+§3 隔离 API 的可执行契约。实现位于
+`backend/app/data_quality/kline_partitions.py`。
+
+状态语义（2026-12-04）：
+    - 隔离模块已实现，原先 9 个 `xfail(strict=True)` 实例（8 个装饰器）已移除，
+      现在必须**真实通过**。
+    - 3 个地面真值用例（6 个异常分区真实存在、两表分区集合相同）始终真绿 ——
+      它们证明隔离机制的前提成立。
+
+设计要点（见设计文档）：
+- `2026-10-15` 是**非交易日残留**（kline_index_daily 无该分区；r526 当日 0 成员）。
+- `2026-10-16/19/20/21/22` 是**全市场快照**（5563–5570 行），正常分区约 228–301 行。
+- 6 个异常分区在 `kline_daily` 与 `kline_daily_enriched` 中**完全一致**（行数、symbol 集合）。
+- 隔离机制**只过滤读取**，**不得**改写磁盘分区字节。
+- 需要全市场快照的下游必须显式 `allow_quarantined=True`。
+"""
+from __future__ import annotations
+
+import hashlib
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "data"
+
+NON_TRADING_DAY = date(2026, 10, 15)
+FULL_MARKET_SNAPSHOTS = (
+    date(2026, 10, 16),
+    date(2026, 10, 19),
+    date(2026, 10, 20),
+    date(2026, 10, 21),
+    date(2026, 10, 22),
+)
+EXPECTED_ROWS = {
+    date(2026, 10, 15): 1,
+    date(2026, 10, 16): 5570,
+    date(2026, 10, 19): 5563,
+    date(2026, 10, 20): 5567,
+    date(2026, 10, 21): 5566,
+    date(2026, 10, 22): 5567,
+}
+NORMAL_ROW_BOUNDS = (200, 400)
+
+
+def _require_module():
+    """导入隔离模块；缺失时给出明确的失败信息。"""
+
+    try:
+        from app.data_quality import kline_partitions  # noqa: F401
+    except Exception as exc:  # pragma: no cover - 仅在模块缺失/损坏时触发
+        pytest.fail(
+            "kline_partition_quarantine 模块导入失败。\n"
+            "实现应位于 backend/app/data_quality/kline_partitions.py，"
+            "契约见 docs/superpowers/specs/2026-12-04-kline-partition-quarantine-design.md §3：\n"
+            "  backend/app/data_quality/kline_partitions.py\n"
+            "  - QUARANTINED / NON_TRADING_DAY_PARTITIONS / FULL_MARKET_SNAPSHOT_PARTITIONS\n"
+            "  - quarantined_dates(table) / quarantine_filter(table)\n"
+            "  - scan_kline_safe(table, data_dir, allow_quarantined=False)\n"
+            "  - partition_rows(partition_dir) / invariant_violations(data_dir, table)\n"
+            f"当前导入错误：{type(exc).__name__}: {exc}"
+        )
+    return kline_partitions
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _partition_path(table: str, day: date) -> Path:
+    return DATA / table / f"date={day.isoformat()}" / "part.parquet"
+
+
+# ---------------------------------------------------------------------------
+# 0. 模块存在性
+# ---------------------------------------------------------------------------
+
+
+def test_quarantine_module_is_implemented():
+    """隔离模块必须存在，且导出设计文档约定的公开符号。"""
+    module = _require_module()
+    for name in (
+        "QUARANTINED",
+        "NON_TRADING_DAY_PARTITIONS",
+        "FULL_MARKET_SNAPSHOT_PARTITIONS",
+        "NORMAL_ROW_BOUNDS",
+        "quarantined_dates",
+        "quarantine_filter",
+        "scan_kline_safe",
+        "partition_rows",
+        "invariant_violations",
+    ):
+        assert hasattr(module, name), f"缺少公开符号: {name}"
+
+
+# ---------------------------------------------------------------------------
+# 1. 先证明「污染真实存在」——这是隔离机制的前提，不依赖待实现模块
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("table", ["kline_daily", "kline_daily_enriched"])
+def test_polluted_partitions_really_exist_on_disk(table: str):
+    """6 个异常分区的行数必须与实测一致（两表相同）。"""
+    import polars as pl
+
+    for day, expected in EXPECTED_ROWS.items():
+        path = _partition_path(table, day)
+        assert path.is_file(), f"缺少分区文件: {path}"
+        rows = pl.read_parquet(path, columns=["symbol"]).height
+        assert rows == expected, f"{table} {day} 行数 {rows} != 期望 {expected}"
+
+
+def test_daily_and_enriched_partition_sets_are_identical():
+    """两表的日期分区集合必须完全相同（设计文档 §1.1）。"""
+    daily = {p.name for p in (DATA / "kline_daily").glob("date=*")}
+    enriched = {p.name for p in (DATA / "kline_daily_enriched").glob("date=*")}
+    assert daily == enriched
+
+
+# ---------------------------------------------------------------------------
+# 2. 安全扫描契约
+# ---------------------------------------------------------------------------
+
+
+def test_safe_scan_excludes_non_trading_day():
+    """默认安全扫描不得返回 2026-10-15（非交易日残留）。"""
+    module = _require_module()
+    frame = module.scan_kline_safe("kline_daily_enriched", DATA).select("date").collect()
+    assert frame.height > 0, "安全扫描不应返回空表"
+    assert NON_TRADING_DAY not in set(frame["date"].to_list()), (
+        "2026-10-15 是非交易日残留，默认安全扫描必须排除它"
+    )
+
+
+def test_safe_scan_excludes_full_market_snapshots():
+    """默认安全扫描不得返回 5 个全市场快照日。"""
+    module = _require_module()
+    frame = module.scan_kline_safe("kline_daily_enriched", DATA).select("date").collect()
+    present = set(frame["date"].to_list())
+    leaked = sorted(day for day in FULL_MARKET_SNAPSHOTS if day in present)
+    assert not leaked, f"默认安全扫描泄漏了全市场快照日: {leaked}"
+
+
+def test_safe_scan_row_invariant():
+    """安全扫描的每个日期行数必须落在正常区间（实测 228–301，留 200–400 余量）。"""
+    import polars as pl
+
+    module = _require_module()
+    bounds = tuple(getattr(module, "NORMAL_ROW_BOUNDS", NORMAL_ROW_BOUNDS))
+    stats = (
+        module.scan_kline_safe("kline_daily_enriched", DATA)
+        .group_by("date")
+        .agg(pl.len().alias("rows"))
+        .collect()
+    )
+    low, high = bounds
+    bad = stats.filter((pl.col("rows") < low) | (pl.col("rows") > high)).sort("date")
+    assert bad.height == 0, f"安全扫描仍返回越界分区:\n{bad}"
+
+
+def test_daily_and_enriched_share_quarantine():
+    """两表必须共用同一份隔离日期清单（实测两表异常分区完全一致）。"""
+    module = _require_module()
+    daily = set(module.quarantined_dates("kline_daily"))
+    enriched = set(module.quarantined_dates("kline_daily_enriched"))
+    assert daily == enriched
+    assert daily == {NON_TRADING_DAY, *FULL_MARKET_SNAPSHOTS}
+
+
+def test_invariant_violations_is_empty():
+    """除已登记隔离分区外，全库不得存在其他行数越界分区。"""
+    module = _require_module()
+    violations = module.invariant_violations(DATA, "kline_daily_enriched")
+    assert violations == [], f"发现未登记的越界分区: {violations}"
+
+
+# ---------------------------------------------------------------------------
+# 3. opt-in 必须能取回全市场快照（证明「隔离」不是「删除」）
+# ---------------------------------------------------------------------------
+
+
+def test_opt_in_returns_full_market_snapshot():
+    """allow_quarantined=True 时必须能显式取回 5570 行的全市场快照。"""
+    import polars as pl
+
+    module = _require_module()
+    frame = (
+        module.scan_kline_safe("kline_daily_enriched", DATA, allow_quarantined=True)
+        .filter(pl.col("date") == date(2026, 10, 16))
+        .select("date")
+        .collect()
+    )
+    assert frame.height == EXPECTED_ROWS[date(2026, 10, 16)]
+
+
+# ---------------------------------------------------------------------------
+# 4. 只读红线：隔离机制不得改写磁盘
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("table", ["kline_daily", "kline_daily_enriched"])
+def test_quarantine_does_not_touch_disk(table: str):
+    """调用安全扫描前后，6 个异常分区文件的 sha256 必须完全不变。"""
+    module = _require_module()
+    before = {day: _sha256(_partition_path(table, day)) for day in EXPECTED_ROWS}
+
+    module.scan_kline_safe(table, DATA).select("date").collect()
+
+    after = {day: _sha256(_partition_path(table, day)) for day in EXPECTED_ROWS}
+    assert before == after, "隔离机制改写了磁盘分区字节（违反只读红线）"

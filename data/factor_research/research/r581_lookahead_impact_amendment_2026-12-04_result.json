@@ -1,0 +1,463 @@
+{
+  "conclusion": "data_gap",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "defective_series_reproduced_exactly": true,
+      "r460_gate_cannot_flip": true,
+      "r578_has_no_defective_field_pair": true,
+      "regime_before_after_same_sample": true,
+      "stored_macro_p_reproduced": true,
+      "stored_macro_q_reproduced": true,
+      "stored_passing_pairs_reproduced": true
+    },
+    "pass": true
+  },
+  "generated_at": "2026-12-04T22:56:43.281385+08:00",
+  "known_limits": [
+    "this audit does not rewrite the builder, ext_data, or any published result",
+    "only one of the 109 ext fields is reconstructed; the other 108 are untouched",
+    "regime rank/tier reuse published values for the other 37 factors",
+    "the stored macro_p self-check is exact; the repaired numbers are a reconstruction, not a rerun",
+    "ext v1/v2/v3 comparison is per-date first-non-null, matching load_existing_market_factors"
+  ],
+  "metrics": {
+    "builder": {
+      "builder_sha256": "3b83aac0a496dd9faa6f20c6e9dbefe277393b543743fb3e7239d5b3aba3f3eb",
+      "defect": "shift(1) evaluated before sort('effective_date')",
+      "legacy_runner": {
+        "ledger_bound": false,
+        "path": "scripts/_r265_build_alt_factor_data_r131.py",
+        "same_defect": true,
+        "sha256": "f2019bc518a79e6a84042677d0b785ee1bc228722fab999cad05954d93c23af9"
+      },
+      "path": "scripts/build_alt_factor_data.py",
+      "repair": "move .sort('effective_date') before .shift(1)"
+    },
+    "decisions_needed": [
+      "R576 content amendment: repairing the field changes macro_summary.m1_m2_scissors_chg_1m.passing_pairs from 0 to 6 pairs. Decide whether to publish an R576 amendment; this audit does not rewrite R576 bytes.",
+      "ext_data rebuild: the repaired column must be published as a new dated ext dataset (v4) before any downstream rerun; v1/v2/v3 bytes stay immutable.",
+      "legacy builder: scripts/_r265_build_alt_factor_data_r131.py carries the same defect and is not ledger-bound; decide whether to freeze or repair it.",
+      "Regime study: the reconstructed tier changes from inverse_direction to watch_conditioner (rank 32 -> 27). Both sides are insignificant and the promising gate is never reached, but decide whether to rerun research_alt_factor_regime.py on a repaired v4 dataset and publish a new dated regime artifact.",
+      "R578: no amendment is required for this defect because the field appears in 0 of 73 confirmed pairs."
+    ],
+    "ext_versions": {
+      "2026_10_16_in_common": false,
+      "common_non_null_dates": 2129,
+      "v1": {
+        "dates": 2163,
+        "dates_with_value": 2150,
+        "last_non_null": "2026-11-13",
+        "partitions": 2163,
+        "present": true
+      },
+      "v1_eq_v2": 2129,
+      "v1_eq_v3": 2129,
+      "v2": {
+        "dates": 2155,
+        "dates_with_value": 2129,
+        "last_non_null": "2026-10-15",
+        "partitions": 2155,
+        "present": true
+      },
+      "v3": {
+        "dates": 2163,
+        "dates_with_value": 2150,
+        "last_non_null": "2026-11-13",
+        "partitions": 2163,
+        "present": true
+      }
+    },
+    "fidelity": {
+      "common_non_null": 2150,
+      "dates_left": 2163,
+      "max_abs_diff": 0.0,
+      "mismatches": 0,
+      "null_pattern_mismatches": 0
+    },
+    "field": "m1_m2_scissors_chg_1m",
+    "r460": {
+      "bootstrap_null": 32,
+      "cell_count": 32,
+      "conditioner_count": 8,
+      "field_is_conditioner": true,
+      "gate_pass_true": 0,
+      "months_with_both_states_corrected": 0,
+      "months_with_both_states_defective": 0,
+      "q_value_null": 32,
+      "raw_p_null": 32
+    },
+    "r576": {
+      "conclusion": "admitted_for_research",
+      "passing_pairs_after": 6,
+      "passing_pairs_before": 0,
+      "per_factor_pairs": [
+        {
+          "delta_ic_diff": -0.04125,
+          "factor_id": "ext_alt_hs300_dividend_yield",
+          "repaired_ic_diff": -0.027206,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.10789211,
+          "stored_ic_diff": 0.014044,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.42057942
+        },
+        {
+          "delta_ic_diff": 0.007972,
+          "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+          "repaired_ic_diff": -0.010565,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.4035964,
+          "stored_ic_diff": -0.018537,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.11888112
+        },
+        {
+          "delta_ic_diff": 0.008322,
+          "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "repaired_ic_diff": 0.01803,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.00599401,
+          "stored_ic_diff": 0.009708,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.10989011
+        },
+        {
+          "delta_ic_diff": -0.001857,
+          "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "repaired_ic_diff": -0.002846,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.66733267,
+          "stored_ic_diff": -0.000989,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.89410589
+        },
+        {
+          "delta_ic_diff": -0.02526,
+          "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+          "repaired_ic_diff": -0.010558,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.21178821,
+          "stored_ic_diff": 0.014702,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.05294705
+        },
+        {
+          "delta_ic_diff": -0.036958,
+          "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "repaired_ic_diff": -0.026232,
+          "repaired_n_high": 459,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.000999,
+          "stored_ic_diff": 0.010726,
+          "stored_n_high": 361,
+          "stored_n_low": 462,
+          "stored_perm_p": 0.05594406
+        },
+        {
+          "delta_ic_diff": -0.016507,
+          "factor_id": "ext_alt_hs300_short_ratio_low",
+          "repaired_ic_diff": -0.006374,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.6003996,
+          "stored_ic_diff": 0.010133,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.40559441
+        },
+        {
+          "delta_ic_diff": -0.044704,
+          "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+          "repaired_ic_diff": -0.041136,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.002997,
+          "stored_ic_diff": 0.003568,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.80719281
+        },
+        {
+          "delta_ic_diff": -0.018952,
+          "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+          "repaired_ic_diff": -0.01872,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.19480519,
+          "stored_ic_diff": 0.000232,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.98601399
+        },
+        {
+          "delta_ic_diff": -0.047524,
+          "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+          "repaired_ic_diff": -0.045465,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.000999,
+          "stored_ic_diff": 0.002059,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.89310689
+        },
+        {
+          "delta_ic_diff": -0.045796,
+          "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+          "repaired_ic_diff": -0.035087,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.01198801,
+          "stored_ic_diff": 0.010709,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.39460539
+        },
+        {
+          "delta_ic_diff": 0.060486,
+          "factor_id": "ext_alt_hs300_cs_spread_60d",
+          "repaired_ic_diff": 0.04675,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.002997,
+          "stored_ic_diff": -0.013736,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.32467532
+        },
+        {
+          "delta_ic_diff": -0.008204,
+          "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+          "repaired_ic_diff": -0.011786,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.37862138,
+          "stored_ic_diff": -0.003582,
+          "stored_n_high": 361,
+          "stored_n_low": 464,
+          "stored_perm_p": 0.79420579
+        }
+      ],
+      "prior_audit_cross_check": {
+        "macro_p": 0.012987,
+        "macro_p_agrees": true,
+        "macro_q": 0.02191556,
+        "macro_q_agrees": true
+      },
+      "repaired": {
+        "macro_p": 0.012987000000000002,
+        "macro_q": 0.021915562500000003,
+        "n_high": 461,
+        "n_low": 364,
+        "passing_pairs": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+        ],
+        "threshold": -0.3
+      },
+      "stored": {
+        "macro_p": 0.68831165,
+        "macro_q": 0.844746115909091,
+        "n_high": 361,
+        "n_low": 464,
+        "passing_pairs": [],
+        "threshold": 0.2
+      }
+    },
+    "r578": {
+      "conclusion": "admitted_for_research",
+      "confirmed_pairs": 73,
+      "field_rows_in_confirmed_pairs": 0,
+      "says": "the defective field is absent from every confirmed R578 pair"
+    },
+    "regime": {
+      "index_vintage": {
+        "published_n_20d": 1286,
+        "published_n_5d": 1301,
+        "rows_20d": 1307,
+        "rows_5d": 1316
+      },
+      "n_same_before_after": true,
+      "published_before": {
+        "20d": {
+          "beta": -0.00565,
+          "directional_beta": -0.00565,
+          "lag": 20,
+          "n": 1286,
+          "nw_t": -0.064501,
+          "p_value": 0.94857125
+        },
+        "20d_q": 0.99577214,
+        "5d": {
+          "beta": -0.012551,
+          "directional_beta": -0.012551,
+          "lag": 5,
+          "n": 1301,
+          "nw_t": -0.25813,
+          "p_value": 0.79630654
+        },
+        "5d_q": 0.97611769,
+        "factor_count": 38,
+        "rank": 31,
+        "tier": "inverse_direction"
+      },
+      "rank_changed": true,
+      "reconstructed_after": {
+        "horizons": {
+          "20": {
+            "full": {
+              "beta": 0.033235,
+              "directional_beta": 0.033235,
+              "lag": 20,
+              "n": 1307,
+              "nw_t": 0.36281,
+              "p_value": 0.7167467
+            },
+            "q_value": 0.99436765,
+            "recent": {
+              "beta": -0.167276,
+              "directional_beta": -0.167276,
+              "lag": 20,
+              "n": 249,
+              "nw_t": -0.952051,
+              "p_value": 0.34107088
+            }
+          },
+          "5": {
+            "full": {
+              "beta": 0.024576,
+              "directional_beta": 0.024576,
+              "lag": 5,
+              "n": 1316,
+              "nw_t": 0.500364,
+              "p_value": 0.61681887
+            },
+            "q_value": 0.86140806,
+            "recent": {
+              "beta": -0.136185,
+              "directional_beta": -0.136185,
+              "lag": 5,
+              "n": 258,
+              "nw_t": -1.356046,
+              "p_value": 0.1750845
+            }
+          }
+        },
+        "rank": 27,
+        "tier": "watch_conditioner"
+      },
+      "reconstructed_before": {
+        "horizons": {
+          "20": {
+            "full": {
+              "beta": -0.011665,
+              "directional_beta": -0.011665,
+              "lag": 20,
+              "n": 1307,
+              "nw_t": -0.135792,
+              "p_value": 0.89198547
+            },
+            "q_value": 0.99436765,
+            "recent": {
+              "beta": 0.133763,
+              "directional_beta": 0.133763,
+              "lag": 20,
+              "n": 249,
+              "nw_t": 0.809604,
+              "p_value": 0.418168
+            }
+          },
+          "5": {
+            "full": {
+              "beta": -0.009145,
+              "directional_beta": -0.009145,
+              "lag": 5,
+              "n": 1316,
+              "nw_t": -0.189983,
+              "p_value": 0.84932237
+            },
+            "q_value": 0.98438087,
+            "recent": {
+              "beta": 0.05963,
+              "directional_beta": 0.05963,
+              "lag": 5,
+              "n": 258,
+              "nw_t": 0.656155,
+              "p_value": 0.5117247
+            }
+          }
+        },
+        "rank": 32,
+        "tier": "inverse_direction"
+      },
+      "target_key": "ext_alt_hs300_m1_m2_scissors_chg_1m",
+      "tier_changed": true
+    },
+    "series_change": {
+      "common_non_null": 2150,
+      "dates_left": 2163,
+      "max_abs_diff": 7.6,
+      "mismatches": 2052,
+      "null_pattern_mismatches": 13
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "read-only attribution; no parameter search and no return path",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "verdict": {
+      "r460_can_flip": false,
+      "r576_content_changes": true,
+      "r578_affected": false,
+      "regime_tier_changes": true
+    }
+  },
+  "negative_knowledge": [
+    "the stored m1_m2_scissors_chg_1m column is the negated forward difference, not the trailing backward difference",
+    "repairing the field changes R576 macro_summary.m1_m2_scissors_chg_1m.passing_pairs from 0 to 6 pairs",
+    "the defect does not change R460 gate outcomes, which are structurally blocked by an always-absent bootstrap p-value",
+    "the defect does not touch any of the 73 confirmed R578 pairs",
+    "the defect does change the alt-factor regime tier of this field from inverse_direction to watch_conditioner; both sides stay statistically insignificant (5d q 0.98 -> 0.86, 20d q 0.99)"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "caa6e501fda64b86225ed3239d9ac6fc310f57e35a102f95e522e1c5520aa1a8",
+  "research_id": "R581-LA",
+  "research_type": "attribution",
+  "runner": "scripts/research_r581_lookahead_impact_amendment.py",
+  "runner_sha256": "1c2fc255741c526b5c81f912d5573d47c7aa81105ebb300e10dcb9abaee41c51",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "bcef42305ea2e9649cf2514242514be5e2d9e18636ba6de4ec64c41377bfe838",
+    "30729040d855c787e3489e39fdee6f3512dd5aa80d253e744de4717e0e4eddef"
+  ]
+}

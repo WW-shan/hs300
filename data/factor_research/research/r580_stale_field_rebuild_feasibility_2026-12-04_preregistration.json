@@ -1,0 +1,89 @@
+{
+  "created_at": "2026-12-04T19:55:26.863895+08:00",
+  "data_source": "project_ext_data_partitions_and_frozen_scan_evidence",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "stopped_field_set_recomputed_from_all_partitions",
+    "monthly_scan_last_record_recomputed_from_evidence_json",
+    "index_partition_lag_recomputed_from_directories",
+    "stored_chg_vs_backward_and_forward_difference_recomputed",
+    "membership_caliber_recomputed_from_amount_cross_sections",
+    "no_ext_partition_written",
+    "no_frozen_result_rewritten"
+  ],
+  "gates": {
+    "require_all_monthly_scan_files_present": true,
+    "require_exact_26_stopped_fields": true,
+    "require_forward_difference_audit": true,
+    "require_freshness_arithmetic_match": true,
+    "require_index_lag_quantified": true,
+    "require_membership_caliber_quantified": true,
+    "require_no_data_mutation": true
+  },
+  "hypothesis": "Most stale fields are not blocked by data availability but by frozen monthly scan evidence plus a 45-day freshness cap, by an 8-session lag in the index K-line store, or by a retired upstream source; at least one field is not stale but wrong because its monthly difference is taken against the next month instead of the previous month.",
+  "input_hashes": {
+    "current_members_sha256": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+    "ext_partition_manifest_sha256": "e5863ce09ae3ee9f8d1a55e0aaf256994c2ee43ba9872cdd62b2bae674a7c504",
+    "money_supply_sha256": "0f617c190271c300f7cfb000ab48d35c6249678ec06f184fc8526218cee4d47e",
+    "r526_membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r579b2_result_sha256": "7abc82bc8ba54263ec8e69f397c952017b25317a676c9409a3ee478c0f99d420",
+    "shibor_sha256": "e3f6e88872c66085ca370dcdc55d39602ff740d947a5f185324b8c32f551cc0f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "fetches_external_data": false,
+    "freshness_days": 45,
+    "ledger_registration": "publish_research_artifacts",
+    "membership_window": [
+      "2022-05-05",
+      "2026-11-05"
+    ],
+    "quarantined_partitions": [
+      "date=2026-10-15",
+      "date=2026-10-16",
+      "date=2026-10-19",
+      "date=2026-10-20",
+      "date=2026-10-21",
+      "date=2026-10-22"
+    ],
+    "read_only": true,
+    "rewrites_frozen_result": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only feasibility probe; no portfolio return path",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched",
+        "required": false
+      },
+      "suite_version": "v1"
+    },
+    "writes_ext_partitions": false
+  },
+  "question": "For each ext field stale at the last partition, what is the real stop mechanism, and is it locally rebuildable without new external data?",
+  "research_id": "R580-SF",
+  "research_type": "feasibility_probe",
+  "runner": "scripts/research_r580_stale_field_rebuild_feasibility.py",
+  "runner_sha256": "496ec600490e7977b7cbe4ae98b3c7493af18c25953203cd19838fe99b164d26",
+  "sample": {
+    "end": "2026-12-02",
+    "sessions_expected": null,
+    "start": "2018-01-02"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

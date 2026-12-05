@@ -1,0 +1,372 @@
+{
+  "created_at": "2026-12-04T22:52:04+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "orientation_uses_training_window_only",
+    "no_portfolio_return_claim",
+    "quarantined_partitions_declared",
+    "all_19_candidates_explicitly_classified"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "At least one of the 19 untested factors clears the frozen coverage, training-IC, validation, incremental and FDR gates, and is therefore worth a dedicated follow-up study.  No factor is promoted to production by this screen.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r579_result": "1940bdc812e90a3898d0342245bcfe5bc9985682f22c4279045f4d5c612f08ce"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "candidate_specs": {
+      "change_pct": {
+        "dependencies": [],
+        "factor_id": "change_pct",
+        "kind": "base",
+        "label": "日涨跌幅",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "ext_alt_hs300_dividend_ttm_cash": {
+        "dependencies": [],
+        "factor_id": "ext_alt_hs300_dividend_ttm_cash",
+        "kind": "base",
+        "label": "股息(TTM 现金)",
+        "loader": "extension_timeseries",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "ext_alt_hs300_fund_holding_value_chg_qoq_low": {
+        "dependencies": [],
+        "factor_id": "ext_alt_hs300_fund_holding_value_chg_qoq_low",
+        "kind": "base",
+        "label": "基金持仓市值环比变化",
+        "loader": "extension_timeseries",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "ext_alt_hs300_holder_top10_free_float_share": {
+        "dependencies": [],
+        "factor_id": "ext_alt_hs300_holder_top10_free_float_share",
+        "kind": "base",
+        "label": "前十大股东自由流通占比",
+        "loader": "extension_timeseries",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "ext_alt_hs300_hs300_stock_rel_industry_top3_flag": {
+        "dependencies": [],
+        "factor_id": "ext_alt_hs300_hs300_stock_rel_industry_top3_flag",
+        "kind": "base",
+        "label": "HS300 行业内相对前三标记",
+        "loader": "extension_timeseries",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "ext_alt_hs300_pledge_ratio_low": {
+        "dependencies": [],
+        "factor_id": "ext_alt_hs300_pledge_ratio_low",
+        "kind": "base",
+        "label": "质押比例低位",
+        "loader": "extension_timeseries",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "gap_return": {
+        "dependencies": [
+          "open",
+          "prev_close"
+        ],
+        "factor_id": "gap_return",
+        "kind": "virtual",
+        "label": "隔夜跳空收益",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "inventory_turnover_ttm": {
+        "dependencies": [],
+        "factor_id": "inventory_turnover_ttm",
+        "kind": "base",
+        "label": "存货周转率(TTM)",
+        "loader": "financial_pit",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "kdj_d": {
+        "dependencies": [],
+        "factor_id": "kdj_d",
+        "kind": "base",
+        "label": "KDJ-D",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "kdj_j": {
+        "dependencies": [],
+        "factor_id": "kdj_j",
+        "kind": "base",
+        "label": "KDJ-J",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "kdj_k": {
+        "dependencies": [],
+        "factor_id": "kdj_k",
+        "kind": "base",
+        "label": "KDJ-K",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "kdj_kd_diff": {
+        "dependencies": [
+          "kdj_d",
+          "kdj_k"
+        ],
+        "factor_id": "kdj_kd_diff",
+        "kind": "virtual",
+        "label": "KDJ K−D 差",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "log_amount": {
+        "dependencies": [
+          "amount"
+        ],
+        "factor_id": "log_amount",
+        "kind": "virtual",
+        "label": "成交额对数（非尺度无关）",
+        "loader": "price_indicators",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "macd_dea_pct": {
+        "dependencies": [
+          "close",
+          "macd_dea"
+        ],
+        "factor_id": "macd_dea_pct",
+        "kind": "virtual",
+        "label": "MACD DEA 相对收盘",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "macd_dif_pct": {
+        "dependencies": [
+          "close",
+          "macd_dif"
+        ],
+        "factor_id": "macd_dif_pct",
+        "kind": "virtual",
+        "label": "MACD DIF 相对收盘",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "macd_hist": {
+        "dependencies": [],
+        "factor_id": "macd_hist",
+        "kind": "base",
+        "label": "MACD 柱（非尺度无关）",
+        "loader": "price_indicators",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "macd_hist_pct": {
+        "dependencies": [
+          "close",
+          "macd_hist"
+        ],
+        "factor_id": "macd_hist_pct",
+        "kind": "virtual",
+        "label": "MACD 柱相对收盘",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "receivable_turnover_ttm": {
+        "dependencies": [],
+        "factor_id": "receivable_turnover_ttm",
+        "kind": "base",
+        "label": "应收周转率(TTM)",
+        "loader": "financial_pit",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "vwap_bias": {
+        "dependencies": [
+          "amount",
+          "close",
+          "volume"
+        ],
+        "factor_id": "vwap_bias",
+        "kind": "virtual",
+        "label": "收盘相对 VWAP 偏离",
+        "loader": "price_indicators",
+        "scale_free": true,
+        "warmup_bars": 1
+      }
+    },
+    "candidates": [
+      "ext_alt_hs300_dividend_ttm_cash",
+      "ext_alt_hs300_fund_holding_value_chg_qoq_low",
+      "ext_alt_hs300_holder_top10_free_float_share",
+      "ext_alt_hs300_hs300_stock_rel_industry_top3_flag",
+      "ext_alt_hs300_pledge_ratio_low",
+      "change_pct",
+      "gap_return",
+      "vwap_bias",
+      "log_amount",
+      "kdj_k",
+      "kdj_d",
+      "kdj_j",
+      "kdj_kd_diff",
+      "macd_hist",
+      "macd_dif_pct",
+      "macd_dea_pct",
+      "macd_hist_pct",
+      "inventory_turnover_ttm",
+      "receivable_turnover_ttm"
+    ],
+    "data_integrity": {
+      "dropped_partitions": [
+        "date=2026-10-15"
+      ],
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "max_daily_cross_section_asserted": 300,
+      "quarantined_partitions": [
+        "date=2026-10-15",
+        "date=2026-10-16",
+        "date=2026-10-19",
+        "date=2026-10-20",
+        "date=2026-10-21",
+        "date=2026-10-22"
+      ],
+      "snapshot_handling": "full-market snapshots are universe-normalised to the r526 PIT cross-section; they are not deleted because they are real trading days and deleting them would distort horizon=5 returns"
+    },
+    "execution": {
+      "forward_return": "close.shift(-5).over(symbol)/close - 1",
+      "horizon": 5,
+      "incremental_weight": 0.2,
+      "minimum_cross_section": 30,
+      "neutralization": "industry_l1 + log_float_mv"
+    },
+    "gates": {
+      "max_fdr_q": 0.2,
+      "max_incremental_p": 0.2,
+      "max_stable7_correlation": 0.85,
+      "minimum_coverage": 0.75,
+      "minimum_train_ic": 0.005,
+      "minimum_valid_dates": 500,
+      "recent_is_diagnostic_only": true,
+      "validation_ic_positive": true
+    },
+    "hypothesis": "At least one of the 19 untested factors clears the frozen coverage, training-IC, validation, incremental and FDR gates, and is therefore worth a dedicated follow-up study.  No factor is promoted to production by this screen.",
+    "orientation_protocol": {
+      "rationale": "The registry declares direction='none' for these technical indicators, so orientation is fixed from the training window only and then confirmed out-of-sample in validation and recent.",
+      "rule": "train_sign",
+      "train_window_used_for_orientation": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation_and_recent_used_for_orientation": false
+    },
+    "output_policy": {
+      "active_version": null,
+      "no_portfolio_claim": true,
+      "research_only": true
+    },
+    "question": "Do the 19 catalog factors that have never appeared in any published study carry standalone or incremental cross-sectional information on the r526 PIT HS300 universe?",
+    "scale_free_handling": {
+      "scale_free_false_factors": [
+        "ext_alt_hs300_dividend_ttm_cash",
+        "ext_alt_hs300_fund_holding_value_chg_qoq_low",
+        "ext_alt_hs300_holder_top10_free_float_share",
+        "ext_alt_hs300_hs300_stock_rel_industry_top3_flag",
+        "ext_alt_hs300_pledge_ratio_low",
+        "log_amount",
+        "macd_hist"
+      ],
+      "treatment": "industry+size neutralised IC is reported for every candidate in addition to raw directional IC; a candidate with scale_free=False is judged on the neutralised series in the narrative but the gate table uses raw directional IC for comparability with R575/R579."
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Candidate formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "survivorship_disclosure": {
+      "membership_source": "r526_unified_pit_bundle_window/daily_snapshots.parquet",
+      "note": "Effective cross-section is below the nominal 300 on most sessions because the PIT membership file only reports symbols that had a live snapshot that day.",
+      "sessions_below_250": 637,
+      "sessions_total": 1093,
+      "valid_cross_section_max": 300,
+      "valid_cross_section_median": 248,
+      "valid_cross_section_min": 208
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do the 19 catalog factors that have never appeared in any published study carry standalone or incremental cross-sectional information on the r526 PIT HS300 universe?",
+  "research_id": "R581",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r581_untested_factor_screen.py",
+  "runner_sha256": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

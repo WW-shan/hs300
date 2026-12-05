@@ -1,0 +1,913 @@
+{
+  "conclusion": "admitted_for_research",
+  "formal_evidence": null,
+  "gate_results": {
+    "data_mutation": false,
+    "mainline_contamination_present": true,
+    "mainline_replica_validated": true,
+    "r578_observations_match": true,
+    "r578_unaffected": true,
+    "regime_contamination_present": true,
+    "wiring_implemented": false
+  },
+  "generated_at": "2026-12-04T14:55:32.406364Z",
+  "known_limits": [
+    "HS300 basis uses the CURRENT 300 members for the recompute (the prompt's definition). r526 PIT membership is reported separately; PIT has 0 members on 2026-10-15.",
+    "Full-universe reproduction of the stored regime rows is exact on 2026-10-15/10-16 but within ~2% on 10-19..10-22 because load_risk_warning_symbols uses the current ST snapshot (166 names) while the stored rows used a then-larger set. HS300 basis is unaffected: ST ∩ current-300 = ∅.",
+    "The mainline replica is a faithful copy of compute_mainline_range(kind='industry'); it is validated by exact reproduction of all 22 stored rows on limit_up_count, score and leader_symbol. Presentation rank order inside tied scores is not compared.",
+    "This audit quantifies contamination; it does not delete, rewrite or rebuild anything, and it does not register a ResearchLedger record (the parent agent owns ledger binding).",
+    "R578 is verified unaffected. This audit does not and must not claim R578 is invalidated, unusable or rejected."
+  ],
+  "metrics": {
+    "decisions_needed": [
+      "Approve rebuilding data/regime_history (6 rows), data/mainline_history (22 rows) and the 5 ext regime fields, or defer the rebuild and disclose it.",
+      "Choose whether the quarantine wiring is P0 for this round (recommended: yes) or waits for a separate approval.",
+      "Decide whether non_trading_day and full_market_snapshot need different quarantine semantics: non_trading_day should apply even on symbol-scoped reads, while full_market_snapshot only needs to apply to universe-level reads.",
+      "R576 will flip 0->6 passing pairs once m1_m2_scissors_chg_1m is fixed (separate R581 lookahead track). That is a lookahead issue, not a K-line contamination issue, and must be amended separately."
+    ],
+    "design_doc_errata": [
+      {
+        "actual": "function does not exist; enriched_date_set() is at line 711",
+        "design_reference": "regime_builder.py:639 _enriched_dates()"
+      },
+      {
+        "actual": "load_panel() is at line 311; the bare scan is in _load_panel_inner() at line 688",
+        "design_reference": "backtest/engine.py:685 load_panel()"
+      },
+      {
+        "actual": "_compute_storage() is at line 551 (disk bytes) and _clear_data_impl() at line 711 (delete endpoint); neither needs quarantine",
+        "design_reference": "api/data.py:557 and :727"
+      }
+    ],
+    "ext": {
+      "field_map": {
+        "market_breadth_above_ma20": "above_ma20_pct",
+        "market_emotion_score": "score",
+        "market_profit_score": "profit_score",
+        "market_speculation_score": "speculation_score",
+        "market_trend_score": "trend_score"
+      },
+      "material_delta_fields": [
+        "market_emotion_score",
+        "market_profit_score",
+        "market_speculation_score",
+        "market_trend_score"
+      ],
+      "max_abs_delta_by_field": {
+        "market_breadth_above_ma20": 0.0014,
+        "market_emotion_score": 26.0,
+        "market_profit_score": 58.0,
+        "market_speculation_score": 35.0,
+        "market_trend_score": 1.0
+      },
+      "max_abs_delta_by_field_trading_days_only": {
+        "market_breadth_above_ma20": 0.0014,
+        "market_emotion_score": 26.0,
+        "market_profit_score": 58.0,
+        "market_speculation_score": 35.0,
+        "market_trend_score": 1.0
+      },
+      "rows": [
+        {
+          "correct_current_300": 63,
+          "date": "2026-10-15",
+          "delta": 0.0,
+          "disposition": "drop_non_trading_day",
+          "field": "market_emotion_score",
+          "regime_column": "score",
+          "stored": 63.0
+        },
+        {
+          "correct_current_300": 80,
+          "date": "2026-10-15",
+          "delta": 0.0,
+          "disposition": "drop_non_trading_day",
+          "field": "market_profit_score",
+          "regime_column": "profit_score",
+          "stored": 80.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-15",
+          "delta": 0.0,
+          "disposition": "drop_non_trading_day",
+          "field": "market_speculation_score",
+          "regime_column": "speculation_score",
+          "stored": 0.0
+        },
+        {
+          "correct_current_300": 75,
+          "date": "2026-10-15",
+          "delta": 0.0,
+          "disposition": "drop_non_trading_day",
+          "field": "market_trend_score",
+          "regime_column": "trend_score",
+          "stored": 75.0
+        },
+        {
+          "correct_current_300": 1.0,
+          "date": "2026-10-15",
+          "delta": 0.0,
+          "disposition": "drop_non_trading_day",
+          "field": "market_breadth_above_ma20",
+          "regime_column": "above_ma20_pct",
+          "stored": 1.0
+        },
+        {
+          "correct_current_300": 10,
+          "date": "2026-10-16",
+          "delta": 18.0,
+          "disposition": "recompute",
+          "field": "market_emotion_score",
+          "regime_column": "score",
+          "stored": 28.0
+        },
+        {
+          "correct_current_300": 13,
+          "date": "2026-10-16",
+          "delta": -5.0,
+          "disposition": "recompute",
+          "field": "market_profit_score",
+          "regime_column": "profit_score",
+          "stored": 8.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-16",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_speculation_score",
+          "regime_column": "speculation_score",
+          "stored": 0.0
+        },
+        {
+          "correct_current_300": 26,
+          "date": "2026-10-16",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_trend_score",
+          "regime_column": "trend_score",
+          "stored": 26.0
+        },
+        {
+          "correct_current_300": 0.3712,
+          "date": "2026-10-16",
+          "delta": -0.0012,
+          "disposition": "recompute",
+          "field": "market_breadth_above_ma20",
+          "regime_column": "above_ma20_pct",
+          "stored": 0.37
+        },
+        {
+          "correct_current_300": 52,
+          "date": "2026-10-19",
+          "delta": -13.0,
+          "disposition": "recompute",
+          "field": "market_emotion_score",
+          "regime_column": "score",
+          "stored": 39.0
+        },
+        {
+          "correct_current_300": 69,
+          "date": "2026-10-19",
+          "delta": -32.0,
+          "disposition": "recompute",
+          "field": "market_profit_score",
+          "regime_column": "profit_score",
+          "stored": 37.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-19",
+          "delta": 28.0,
+          "disposition": "recompute",
+          "field": "market_speculation_score",
+          "regime_column": "speculation_score",
+          "stored": 28.0
+        },
+        {
+          "correct_current_300": 48,
+          "date": "2026-10-19",
+          "delta": -1.0,
+          "disposition": "recompute",
+          "field": "market_trend_score",
+          "regime_column": "trend_score",
+          "stored": 47.0
+        },
+        {
+          "correct_current_300": 0.4181,
+          "date": "2026-10-19",
+          "delta": -0.0014,
+          "disposition": "recompute",
+          "field": "market_breadth_above_ma20",
+          "regime_column": "above_ma20_pct",
+          "stored": 0.4167
+        },
+        {
+          "correct_current_300": 37,
+          "date": "2026-10-20",
+          "delta": 26.0,
+          "disposition": "recompute",
+          "field": "market_emotion_score",
+          "regime_column": "score",
+          "stored": 63.0
+        },
+        {
+          "correct_current_300": 33,
+          "date": "2026-10-20",
+          "delta": 58.0,
+          "disposition": "recompute",
+          "field": "market_profit_score",
+          "regime_column": "profit_score",
+          "stored": 91.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-20",
+          "delta": 19.0,
+          "disposition": "recompute",
+          "field": "market_speculation_score",
+          "regime_column": "speculation_score",
+          "stored": 19.0
+        },
+        {
+          "correct_current_300": 40,
+          "date": "2026-10-20",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_trend_score",
+          "regime_column": "trend_score",
+          "stored": 40.0
+        },
+        {
+          "correct_current_300": 0.3746,
+          "date": "2026-10-20",
+          "delta": -0.0013,
+          "disposition": "recompute",
+          "field": "market_breadth_above_ma20",
+          "regime_column": "above_ma20_pct",
+          "stored": 0.3733
+        },
+        {
+          "correct_current_300": 24,
+          "date": "2026-10-21",
+          "delta": 16.0,
+          "disposition": "recompute",
+          "field": "market_emotion_score",
+          "regime_column": "score",
+          "stored": 40.0
+        },
+        {
+          "correct_current_300": 20,
+          "date": "2026-10-21",
+          "delta": 12.0,
+          "disposition": "recompute",
+          "field": "market_profit_score",
+          "regime_column": "profit_score",
+          "stored": 32.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-21",
+          "delta": 35.0,
+          "disposition": "recompute",
+          "field": "market_speculation_score",
+          "regime_column": "speculation_score",
+          "stored": 35.0
+        },
+        {
+          "correct_current_300": 26,
+          "date": "2026-10-21",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_trend_score",
+          "regime_column": "trend_score",
+          "stored": 26.0
+        },
+        {
+          "correct_current_300": 0.2967,
+          "date": "2026-10-21",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_breadth_above_ma20",
+          "regime_column": "above_ma20_pct",
+          "stored": 0.2967
+        },
+        {
+          "correct_current_300": 3,
+          "date": "2026-10-22",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_emotion_score",
+          "regime_column": "score",
+          "stored": 3.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-22",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_profit_score",
+          "regime_column": "profit_score",
+          "stored": 0.0
+        },
+        {
+          "correct_current_300": 0,
+          "date": "2026-10-22",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_speculation_score",
+          "regime_column": "speculation_score",
+          "stored": 0.0
+        },
+        {
+          "correct_current_300": 14,
+          "date": "2026-10-22",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_trend_score",
+          "regime_column": "trend_score",
+          "stored": 14.0
+        },
+        {
+          "correct_current_300": 0.2567,
+          "date": "2026-10-22",
+          "delta": 0.0,
+          "disposition": "already_correct",
+          "field": "market_breadth_above_ma20",
+          "regime_column": "above_ma20_pct",
+          "stored": 0.2567
+        }
+      ],
+      "store": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries"
+    },
+    "inputs": {
+      "current_members_sha256": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+      "ext_v3_field_probe_sha256": "ba9347c90f2940cc80088200ee9641873f50fafdb1d45ca97fadbd3fa0530195",
+      "mainline_history_sha256": "ca7b1ce8b839a5b876e1e3be5dc91e96e5c84202651242a364957323f1bb7031",
+      "pit_snapshots_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "r577a_result_sha256": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+      "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "regime_history_sha256": "6767b0ad92b1f9e4a86e82e5f3ecd408ca3eef46847580aeab8364b629e2fe03"
+    },
+    "mainline": {
+      "contaminated_rows_stored": 22,
+      "correct_rows_current_300": 0,
+      "normal_day_row_count_max_2026": 2,
+      "normal_day_row_count_median_2026": 1.0,
+      "per_date": [
+        {
+          "correct_max_limit_up_count": 0,
+          "correct_rows_current_300": 0,
+          "date": "2026-10-19",
+          "disposition": "delete_contaminated_rows",
+          "stored_max_limit_up_count": 10,
+          "stored_rows": 6
+        },
+        {
+          "correct_max_limit_up_count": 0,
+          "correct_rows_current_300": 0,
+          "date": "2026-10-20",
+          "disposition": "delete_contaminated_rows",
+          "stored_max_limit_up_count": 6,
+          "stored_rows": 6
+        },
+        {
+          "correct_max_limit_up_count": 0,
+          "correct_rows_current_300": 0,
+          "date": "2026-10-21",
+          "disposition": "delete_contaminated_rows",
+          "stored_max_limit_up_count": 5,
+          "stored_rows": 5
+        },
+        {
+          "correct_max_limit_up_count": 0,
+          "correct_rows_current_300": 0,
+          "date": "2026-10-22",
+          "disposition": "delete_contaminated_rows",
+          "stored_max_limit_up_count": 7,
+          "stored_rows": 5
+        }
+      ],
+      "replica_all_exact": true,
+      "replica_exact_fields": {
+        "leader_symbol": true,
+        "limit_up_count": true,
+        "score": true
+      },
+      "replica_matched_rows": 22,
+      "replica_rows": 22,
+      "stored_industry_rows_total": 245,
+      "stored_rows_total": 245
+    },
+    "r578": {
+      "confirmed_pair_count": 73,
+      "confirmed_pair_macro_counts": {
+        "m1_m2_scissors": 2,
+        "m1_m2_scissors_chg_1m": 0,
+        "market_breadth_above_ma20": 5,
+        "market_trend_score": 6
+      },
+      "distinct_dates_in_window": 1093,
+      "immunity_reason": "R578's price panel inner-joins on the r526 PIT membership. PIT has 0 members on 2026-10-15, so that date never enters the 1,093 return dates, and the five snapshot partitions compress back to 299/300 rows. The defective m1_m2_scissors_chg_1m field appears in 0 of the 73 confirmed pairs.",
+      "observations_match": true,
+      "published_returns_observations": 1093,
+      "r526_pit_members_2026_10_15": 0,
+      "result_sha256_actual": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "result_sha256_declared": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "rows_per_contaminated_date": {
+        "2026-10-15": 0,
+        "2026-10-16": 299,
+        "2026-10-19": 300,
+        "2026-10-20": 300,
+        "2026-10-21": 300,
+        "2026-10-22": 300
+      },
+      "verdict": "R578 published bytes are unaffected; no amendment required for the K-line contamination issue.",
+      "window": [
+        "2022-05-05",
+        "2026-11-05"
+      ]
+    },
+    "rebuild_order": [
+      "1. Land the quarantine wiring (regime_builder._compute_batch, run_regime_batch cache path, enriched_date_set, backtest.engine._load_panel_inner, repository._parquet_view_sql, sector_rotation._prev_daily_close).",
+      "2. Rebuild data/regime_history for the 6 dates (delete 2026-10-15; recompute 10-16/19/20/21/22 on the HS300 basis).",
+      "3. Rebuild data/mainline_history for 10-19..10-22 (correct value is 0 industry rows).",
+      "4. Rebuild the 5 regime-derived ext_data fields for the 6 dates (v4, new dated files).",
+      "5. Only after 1-4: resume new factor research on kline_daily_enriched.",
+      "Wiring must land before any rebuild; otherwise compute_regime_incremental recomputes the same wrong values from the same source."
+    ],
+    "regime": {
+      "contaminated_rows_stored": 6,
+      "current_members": 300,
+      "per_date": [
+        {
+          "above_ma20_pct_reproduction_delta": 0.0,
+          "correct_current_300": {
+            "above_ma20_pct": 1.0,
+            "down_count": 0,
+            "profit_score": 80,
+            "score": 63,
+            "speculation_score": 0,
+            "state": "lean_strong",
+            "trend_score": 75,
+            "up_count": 1
+          },
+          "date": "2026-10-15",
+          "disposition": "delete_non_trading_day",
+          "inflation": {
+            "down_count": null,
+            "up_count": 1.0
+          },
+          "is_trading_day": false,
+          "pit_members": 0,
+          "reproduced_full_universe": {
+            "above_ma20_pct": 1.0,
+            "down_count": 0,
+            "score": 63,
+            "state": "lean_strong",
+            "trend_score": 75,
+            "up_count": 1
+          },
+          "reproduction_exact": true,
+          "state_correct": "lean_strong",
+          "state_flips": false,
+          "state_stored": "lean_strong",
+          "stored": {
+            "above_ma20_pct": 1.0,
+            "down_count": 0,
+            "profit_score": 80,
+            "score": 63,
+            "speculation_score": 0,
+            "state": "lean_strong",
+            "trend_score": 75,
+            "up_count": 1
+          }
+        },
+        {
+          "above_ma20_pct_reproduction_delta": 0.0012,
+          "correct_current_300": {
+            "above_ma20_pct": 0.3712,
+            "down_count": 196,
+            "profit_score": 13,
+            "score": 10,
+            "speculation_score": 0,
+            "state": "weak",
+            "trend_score": 26,
+            "up_count": 96
+          },
+          "date": "2026-10-16",
+          "disposition": "recompute",
+          "inflation": {
+            "down_count": 1.0,
+            "up_count": 1.0
+          },
+          "is_trading_day": true,
+          "material_delta_fields": [
+            "score",
+            "profit_score"
+          ],
+          "pit_members": 300,
+          "reproduced_full_universe": {
+            "above_ma20_pct": 0.3712,
+            "down_count": 196,
+            "score": 28,
+            "state": "weak",
+            "trend_score": 26,
+            "up_count": 96
+          },
+          "reproduction_exact": true,
+          "state_correct": "weak",
+          "state_flips": false,
+          "state_stored": "weak",
+          "stored": {
+            "above_ma20_pct": 0.37,
+            "down_count": 196,
+            "profit_score": 8,
+            "score": 28,
+            "speculation_score": 0,
+            "state": "weak",
+            "trend_score": 26,
+            "up_count": 96
+          }
+        },
+        {
+          "above_ma20_pct_reproduction_delta": 0.0014,
+          "correct_current_300": {
+            "above_ma20_pct": 0.4181,
+            "down_count": 107,
+            "profit_score": 69,
+            "score": 52,
+            "speculation_score": 0,
+            "state": "range",
+            "trend_score": 48,
+            "up_count": 184
+          },
+          "date": "2026-10-19",
+          "disposition": "recompute",
+          "inflation": {
+            "down_count": 27.9907,
+            "up_count": 12.087
+          },
+          "is_trading_day": true,
+          "material_delta_fields": [
+            "up_count",
+            "down_count",
+            "score",
+            "profit_score",
+            "speculation_score",
+            "trend_score"
+          ],
+          "pit_members": 300,
+          "reproduced_full_universe": {
+            "above_ma20_pct": 0.4181,
+            "down_count": 3047,
+            "score": 32,
+            "state": "lean_weak",
+            "trend_score": 48,
+            "up_count": 2245
+          },
+          "reproduction_exact": false,
+          "state_correct": "range",
+          "state_flips": true,
+          "state_stored": "lean_weak",
+          "stored": {
+            "above_ma20_pct": 0.4167,
+            "down_count": 2995,
+            "profit_score": 37,
+            "score": 39,
+            "speculation_score": 28,
+            "state": "lean_weak",
+            "trend_score": 47,
+            "up_count": 2224
+          }
+        },
+        {
+          "above_ma20_pct_reproduction_delta": 0.0013,
+          "correct_current_300": {
+            "above_ma20_pct": 0.3746,
+            "down_count": 187,
+            "profit_score": 33,
+            "score": 37,
+            "speculation_score": 0,
+            "state": "lean_weak",
+            "trend_score": 40,
+            "up_count": 107
+          },
+          "date": "2026-10-20",
+          "disposition": "recompute",
+          "inflation": {
+            "down_count": 8.5829,
+            "up_count": 34.1869
+          },
+          "is_trading_day": true,
+          "material_delta_fields": [
+            "up_count",
+            "down_count",
+            "score",
+            "profit_score",
+            "speculation_score"
+          ],
+          "pit_members": 300,
+          "reproduced_full_universe": {
+            "above_ma20_pct": 0.3746,
+            "down_count": 1633,
+            "score": 59,
+            "state": "lean_strong",
+            "trend_score": 40,
+            "up_count": 3701
+          },
+          "reproduction_exact": false,
+          "state_correct": "lean_weak",
+          "state_flips": true,
+          "state_stored": "lean_strong",
+          "stored": {
+            "above_ma20_pct": 0.3733,
+            "down_count": 1605,
+            "profit_score": 91,
+            "score": 63,
+            "speculation_score": 19,
+            "state": "lean_strong",
+            "trend_score": 40,
+            "up_count": 3658
+          }
+        },
+        {
+          "above_ma20_pct_reproduction_delta": 0.0,
+          "correct_current_300": {
+            "above_ma20_pct": 0.2967,
+            "down_count": 199,
+            "profit_score": 20,
+            "score": 24,
+            "speculation_score": 0,
+            "state": "weak",
+            "trend_score": 26,
+            "up_count": 89
+          },
+          "date": "2026-10-21",
+          "disposition": "recompute",
+          "inflation": {
+            "down_count": 16.5075,
+            "up_count": 21.1011
+          },
+          "is_trading_day": true,
+          "material_delta_fields": [
+            "up_count",
+            "down_count",
+            "score",
+            "profit_score",
+            "speculation_score"
+          ],
+          "pit_members": 300,
+          "reproduced_full_universe": {
+            "above_ma20_pct": 0.2967,
+            "down_count": 3315,
+            "score": 31,
+            "state": "lean_weak",
+            "trend_score": 26,
+            "up_count": 1919
+          },
+          "reproduction_exact": false,
+          "state_correct": "weak",
+          "state_flips": true,
+          "state_stored": "lean_weak",
+          "stored": {
+            "above_ma20_pct": 0.2967,
+            "down_count": 3285,
+            "profit_score": 32,
+            "score": 40,
+            "speculation_score": 35,
+            "state": "lean_weak",
+            "trend_score": 26,
+            "up_count": 1878
+          }
+        },
+        {
+          "above_ma20_pct_reproduction_delta": 0.0,
+          "correct_current_300": {
+            "above_ma20_pct": 0.2567,
+            "down_count": 240,
+            "profit_score": 0,
+            "score": 3,
+            "speculation_score": 0,
+            "state": "weak",
+            "trend_score": 14,
+            "up_count": 55
+          },
+          "date": "2026-10-22",
+          "disposition": "recompute",
+          "inflation": {
+            "down_count": 20.0958,
+            "up_count": 9.3273
+          },
+          "is_trading_day": true,
+          "material_delta_fields": [
+            "up_count",
+            "down_count"
+          ],
+          "pit_members": 300,
+          "reproduced_full_universe": {
+            "above_ma20_pct": 0.2567,
+            "down_count": 4896,
+            "score": 3,
+            "state": "weak",
+            "trend_score": 14,
+            "up_count": 520
+          },
+          "reproduction_exact": false,
+          "state_correct": "weak",
+          "state_flips": false,
+          "state_stored": "weak",
+          "stored": {
+            "above_ma20_pct": 0.2567,
+            "down_count": 4823,
+            "profit_score": 0,
+            "score": 3,
+            "speculation_score": 0,
+            "state": "weak",
+            "trend_score": 14,
+            "up_count": 513
+          }
+        }
+      ],
+      "reproduction_exact_dates": [
+        "2026-10-15",
+        "2026-10-16"
+      ],
+      "reproduction_inexact_dates": [
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "reproduction_rule": "A date counts as reproduced when up_count, down_count and trend_score match the stored row exactly. above_ma20_pct is reported as a separate delta because a single missing/extra symbol moves it by 1/N.",
+      "st_members_in_current_300": 0,
+      "st_snapshot_drift_note": "Full-universe reproduction uses the CURRENT risk-warning snapshot (166 names). Rows stored earlier were computed with a then-larger ST set, so 10-19..10-22 reproduce within ~2% on up/down counts but not bit-exactly. The HS300 basis is unaffected because ST ∩ current-300 = ∅.",
+      "stored_rows_total": 2144,
+      "window": [
+        "2026-09-01",
+        "2026-10-23"
+      ]
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Read-only data-product contamination audit; no portfolio return path.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter search or candidate selection is performed.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "wiring_off_limits": [
+      {
+        "file": "backend/app/api/data.py",
+        "line": "551",
+        "reason": "physical disk-byte accounting must report real bytes; do not quarantine",
+        "symbol": "_compute_storage"
+      },
+      {
+        "file": "backend/app/api/data.py",
+        "line": "711",
+        "reason": "data-deletion endpoint; unrelated to read paths",
+        "symbol": "_clear_data_impl"
+      },
+      {
+        "file": "backend/app/services/strategy_cache.py",
+        "line": "57-66",
+        "reason": "mtime is no longer used for cache invalidation (read_cache stopped using it); not a contamination path",
+        "symbol": "_get_enriched_mtime"
+      },
+      {
+        "file": "backend/app/extensions/market_access.py",
+        "line": "104-125",
+        "reason": "PARTITION BY symbol; extra symbols do not change existing symbols' means",
+        "symbol": "get_vol_ma5_baseline"
+      }
+    ],
+    "wiring_plan": [
+      {
+        "change": "replace the bare enriched scan with scan_kline_safe('kline_daily_enriched', enriched_dir)",
+        "file": "backend/app/services/regime_builder.py",
+        "line": "348-350",
+        "priority": "P0",
+        "symbol": "_compute_batch",
+        "why": "universe-level group_by('date'); currently ingests 5,570-row snapshots"
+      },
+      {
+        "change": "apply quarantine_filter before _aggregate_daily on the cached repo.get_enriched_range path",
+        "file": "backend/app/services/regime_builder.py",
+        "line": "508-509",
+        "priority": "P0",
+        "symbol": "run_regime_batch",
+        "why": "_refresh_enriched pre-warms the cache from the same bare scan, so the fast path is contaminated too"
+      },
+      {
+        "change": "skip dates in quarantined_dates('kline_daily_enriched')",
+        "file": "backend/app/services/regime_builder.py",
+        "line": "711-721",
+        "priority": "P0",
+        "symbol": "enriched_date_set",
+        "why": "2026-10-15 otherwise becomes a computable target date for compute_regime_incremental and market_mainline"
+      },
+      {
+        "change": "for asset_type=='stock' use scan_kline_safe; keep ETF/index path unchanged",
+        "file": "backend/app/backtest/engine.py",
+        "line": "688-690",
+        "priority": "P0",
+        "symbol": "_load_panel_inner",
+        "why": "symbols=None universe backtests inflate to 5,570 names on the snapshot dates"
+      },
+      {
+        "change": "apply quarantine_filter to the cached get_enriched_range frame before returning",
+        "file": "backend/app/backtest/engine.py",
+        "line": "669-678",
+        "priority": "P0",
+        "symbol": "_load_panel_inner",
+        "why": "cache is pre-warmed by the same bare scan"
+      },
+      {
+        "change": "append `WHERE date NOT IN (<quarantined_dates>)` for views kline_daily and kline_enriched",
+        "file": "backend/app/tickflow/repository.py",
+        "line": "54-60",
+        "priority": "P0",
+        "symbol": "_parquet_view_sql",
+        "why": "single choke point covering _register_views, refresh_view and rebuild_views"
+      },
+      {
+        "change": "exclude quarantined_dates('kline_daily') when picking the previous partition",
+        "file": "backend/app/services/sector_rotation.py",
+        "line": "109-136",
+        "priority": "P0",
+        "symbol": "_prev_daily_close",
+        "why": "verified real bug: target 2026-10-16 picks the 1-row 2026-10-15 partition, dropping ~299 prev_close values"
+      },
+      {
+        "change": "skip quarantined dates when falling back to partition-directory enumeration",
+        "file": "backend/app/backtest/entry_inputs.py",
+        "line": "197-206",
+        "priority": "P1",
+        "symbol": "calendar",
+        "why": "2026-10-15 is the only phantom trading day; date.shift(1) on 10-16 would land on it"
+      },
+      {
+        "change": "exclude quarantined dates from the trading_days enumeration",
+        "file": "backend/app/api/data.py",
+        "line": "196",
+        "priority": "P1",
+        "symbol": "_safe_aggregate_daily",
+        "why": "reports one phantom trading day"
+      },
+      {
+        "change": "exclude quarantined dates from the trading_days enumeration",
+        "file": "backend/app/api/data.py",
+        "line": "224",
+        "priority": "P1",
+        "symbol": "_safe_aggregate_enriched",
+        "why": "reports six phantom/extended trading days"
+      },
+      {
+        "change": "add an optional exclude_dates parameter (used by latest_daily_date)",
+        "file": "backend/app/tickflow/repository.py",
+        "line": "2298-2322",
+        "priority": "P1",
+        "symbol": "_scan_date_partition_dirs",
+        "why": "current result is correct by luck; a future phantom newest partition would be returned"
+      }
+    ]
+  },
+  "negative_knowledge": [
+    "regime_history:2026-10-15:delete_non_trading_day",
+    "regime_history:2026-10-16:recompute",
+    "regime_history:2026-10-19:recompute",
+    "regime_history:2026-10-20:recompute",
+    "regime_history:2026-10-21:recompute",
+    "regime_history:2026-10-22:recompute",
+    "mainline_history:2026-10-19:delete_contaminated_rows",
+    "mainline_history:2026-10-20:delete_contaminated_rows",
+    "mainline_history:2026-10-21:delete_contaminated_rows",
+    "mainline_history:2026-10-22:delete_contaminated_rows"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "18093f8f60401c6b193af74e4018686333ba79dbf64149c9b7d0b6a4d7be5865",
+  "research_id": "R581-PC",
+  "research_type": "attribution",
+  "runner": "scripts/research_r581_published_product_contamination.py",
+  "runner_sha256": "620be84ee36e4f9a7c7d517c34b2918194906db80bbb9d955b3334845c86533e",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "6767b0ad92b1f9e4a86e82e5f3ecd408ca3eef46847580aeab8364b629e2fe03",
+    "ca7b1ce8b839a5b876e1e3be5dc91e96e5c84202651242a364957323f1bb7031",
+    "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e"
+  ]
+}

@@ -1,0 +1,348 @@
+"""K 线污染分区隔离 — 读取侧过滤，不改写任何磁盘字节。
+
+背景（2026-12-04 实测）
+------------------------
+``data/kline_daily`` 与 ``data/kline_daily_enriched`` 各有 2163 个日期分区。
+其中 6 个分区的「宇宙口径」与其余分区不一致：
+
+- ``2026-10-15``：非交易日残留，仅 1 行 ``002294.SZ``（``quote_ts=null``）；
+  ``data/kline_index_daily`` 无该分区，r526 名单当日 0 个成员。
+- ``2026-10-16 / 19 / 20 / 21 / 22``：全市场快照，5563–5570 行，
+  而正常分区只有 228–301 行（当前 HS300 名单）。
+
+语义区分（关键）
+----------------
+这 5 个全市场快照**不是坏数据**：它们是全库唯一同时包含历史成分的完整 PIT
+横截面（∩ 当前 300 名单 = 300；∩ r526 当日 PIT 成员 = 299/300/300/300/300）。
+把它们删掉或过滤到当前 300 只会丢掉历史成分。
+
+因此隔离语义是「**宇宙口径不一致，需显式 opt-in**」，不是「删除坏数据」：
+
+- 默认 ``scan_kline_safe(...)`` 排除这 6 个日期；
+- 需要全市场横截面的下游必须显式 ``allow_quarantined=True``。
+
+已知副作用：``kline_daily`` 的 2163 个分区里只有 ``2026-10-16`` 带 ``quote_ts``
+列（多一列），其余 2162 个都是 8 列。这个 schema 异质性本身就是「不同写入路径」
+的证据；扫描时用 ``missing_columns="insert" + extra_columns="ignore"`` 归一化。
+
+硬红线
+------
+本模块**只提供读取侧过滤**，不提供任何删除/重写/移动分区的 API。
+整树 manifest 哈希必须继续覆盖磁盘真实字节，不受本模块影响。
+"""
+from __future__ import annotations
+
+import bisect
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+
+__all__ = [
+    "FULL_MARKET_SNAPSHOT_PARTITIONS",
+    "NON_TRADING_DAY_PARTITIONS",
+    "NORMAL_ROW_BOUNDS",
+    "QUARANTINED",
+    "QuarantinedPartition",
+    "invariant_violations",
+    "is_quarantined",
+    "non_trading_day_filter",
+    "normal_universe_symbols",
+    "normalize_snapshot_universe",
+    "partition_rows",
+    "quarantine_filter",
+    "quarantined_dates",
+    "scan_kline_safe",
+    "snapshot_dates",
+]
+
+# 实测正常分区行数区间为 228–301；留安全余量到 200–400。
+NORMAL_ROW_BOUNDS: tuple[int, int] = (200, 400)
+
+# 证据源（只读研究产物，不在本模块修改）。
+_EVIDENCE_REF = "r579_kline_integrity_audit_2026-12-04_result.json"
+_DISCOVERED_AT = date(2026, 12, 4)
+
+
+@dataclass(frozen=True)
+class QuarantinedPartition:
+    """一个被隔离的日期分区及其证据。"""
+
+    date: date
+    kind: str  # "non_trading_day" | "full_market_snapshot"
+    reason: str
+    discovered_at: date
+    evidence_ref: str
+
+
+NON_TRADING_DAY_PARTITIONS: tuple[QuarantinedPartition, ...] = (
+    QuarantinedPartition(
+        date=date(2026, 10, 15),
+        kind="non_trading_day",
+        reason=(
+            "非交易日残留：kline_index_daily 无该分区；r526 当日 0 成员；"
+            "单行 002294.SZ，quote_ts=null"
+        ),
+        discovered_at=_DISCOVERED_AT,
+        evidence_ref=_EVIDENCE_REF,
+    ),
+)
+
+FULL_MARKET_SNAPSHOT_PARTITIONS: tuple[QuarantinedPartition, ...] = (
+    QuarantinedPartition(
+        date=date(2026, 10, 16),
+        kind="full_market_snapshot",
+        reason="全市场快照 5570 行（正常约 300 行）；同时是唯一带 quote_ts 的 kline_daily 分区",
+        discovered_at=_DISCOVERED_AT,
+        evidence_ref=_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 10, 19),
+        kind="full_market_snapshot",
+        reason="全市场快照 5563 行（正常约 300 行）",
+        discovered_at=_DISCOVERED_AT,
+        evidence_ref=_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 10, 20),
+        kind="full_market_snapshot",
+        reason="全市场快照 5567 行（正常约 300 行）",
+        discovered_at=_DISCOVERED_AT,
+        evidence_ref=_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 10, 21),
+        kind="full_market_snapshot",
+        reason="全市场快照 5566 行（正常约 300 行）",
+        discovered_at=_DISCOVERED_AT,
+        evidence_ref=_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 10, 22),
+        kind="full_market_snapshot",
+        reason="全市场快照 5567 行（正常约 300 行）",
+        discovered_at=_DISCOVERED_AT,
+        evidence_ref=_EVIDENCE_REF,
+    ),
+)
+
+QUARANTINED: tuple[QuarantinedPartition, ...] = (
+    NON_TRADING_DAY_PARTITIONS + FULL_MARKET_SNAPSHOT_PARTITIONS
+)
+
+# 调用别名 → 磁盘目录名。两表的异常分区集合与行数逐项一致，共用同一份清单。
+_TABLE_DIRS: dict[str, str] = {
+    "kline_daily": "kline_daily",
+    "kline_daily_enriched": "kline_daily_enriched",
+    "kline_enriched": "kline_daily_enriched",
+}
+
+SUPPORTED_TABLES: tuple[str, ...] = tuple(sorted(_TABLE_DIRS))
+
+
+def _table_dir(table: str) -> str:
+    """把调用别名解析为磁盘目录名；未知表名直接 raise，避免静默放行。"""
+    try:
+        return _TABLE_DIRS[table]
+    except KeyError:
+        raise ValueError(
+            f"unsupported kline table: {table!r}; expected one of {SUPPORTED_TABLES}"
+        ) from None
+
+
+def quarantined_dates(table: str = "kline_daily_enriched") -> tuple[date, ...]:
+    """返回该表需要隔离的日期（两表清单相同）。未知表名直接 raise。"""
+    _table_dir(table)
+    return tuple(entry.date for entry in QUARANTINED)
+
+
+def is_quarantined(day: date, table: str = "kline_daily_enriched") -> bool:
+    """``day`` 是否属于隔离日期。未知表名直接 raise。"""
+    return day in quarantined_dates(table)
+
+
+def quarantined_partitions(table: str = "kline_daily_enriched") -> tuple[QuarantinedPartition, ...]:
+    """返回该表的隔离分区元数据（含 kind / reason / evidence_ref）。"""
+    _table_dir(table)
+    return QUARANTINED
+
+
+def quarantine_filter(table: str = "kline_daily_enriched") -> pl.Expr:
+    """``~pl.col("date").is_in(...)``，可与其他过滤条件组合。"""
+    return ~pl.col("date").is_in(list(quarantined_dates(table)))
+
+
+def non_trading_day_filter(table: str = "kline_daily_enriched") -> pl.Expr:
+    """只排除 ``NON_TRADING_DAY_PARTITIONS``；保留全市场快照日（真实交易日）。
+
+    为什么必须分两档（2026-12-05 实测）
+    ----------------------------------
+    全市场快照的 5 个日期是**真实交易日**（``kline_index_daily`` 有对应分区）。
+    若把它们与 ``2026-10-15`` 一起整日丢弃，滚动窗口会出现空洞：
+
+        warmup=40d 窗口 2026-09-26 .. 2026-11-05
+          丢弃 6 个日期 → 只剩 18 个 session
+          ma20 需要 >= 20 个 session → 全部为 null
+          regime ``above_ma20_pct`` 从存档的 0.6667 退化为 None
+
+    因此：非交易日整日丢弃；快照日保留日期、再用
+    :func:`normalize_snapshot_universe` 把宇宙收敛到 HS300 口径。
+    """
+    _table_dir(table)
+    return ~pl.col("date").is_in([entry.date for entry in NON_TRADING_DAY_PARTITIONS])
+
+
+def snapshot_dates(table: str = "kline_daily_enriched") -> tuple[date, ...]:
+    """全市场快照日（真实交易日，但宇宙口径是全市场）。未知表名直接 raise。"""
+    _table_dir(table)
+    return tuple(entry.date for entry in FULL_MARKET_SNAPSHOT_PARTITIONS)
+
+
+def normal_universe_symbols(
+    table: str, data_dir: Path, *, anchor: date
+) -> tuple[str, ...]:
+    """取距 ``anchor`` 最近的「正常分区」的 symbol 全集（HS300 口径宇宙）。
+
+    正常分区 = 不在隔离清单内、且行数落在 :data:`NORMAL_ROW_BOUNDS`。
+    从 ``anchor`` 出发逐日向外走（先向前、再向后），只读少数分区的 parquet
+    元数据 —— 不做全表 2163 次 ``partition_rows``。小样本夹具里若没有任何
+    分区满足行数区间，则回退到最近的「非隔离」分区，避免整段读取报错。
+    """
+    directory = Path(data_dir) / _table_dir(table)
+    quarantined = set(quarantined_dates(table))
+    low, high = NORMAL_ROW_BOUNDS
+
+    entries: list[tuple[date, Path]] = []
+    for part in sorted(directory.glob("date=*/part.parquet")):
+        try:
+            day = date.fromisoformat(part.parent.name.removeprefix("date="))
+        except ValueError:
+            continue
+        if day in quarantined:
+            continue
+        entries.append((day, part))
+    if not entries:
+        raise FileNotFoundError(
+            f"no normal kline partition available to derive the HS300 universe for {anchor}"
+        )
+
+    days = [entry[0] for entry in entries]
+    idx = bisect.bisect_right(days, anchor) - 1
+    walk: list[tuple[date, Path]] = []
+    i = idx
+    while i >= 0:
+        walk.append(entries[i])
+        i -= 1
+    i = idx + 1
+    while i < len(entries):
+        walk.append(entries[i])
+        i += 1
+
+    chosen: tuple[date, Path] | None = None
+    for _day, part in walk:
+        if low <= partition_rows(part.parent) <= high:
+            chosen = (_day, part)
+            break
+    if chosen is None:
+        chosen = walk[0]  # 回退：最近的「非隔离」分区
+
+    symbols = (
+        pl.scan_parquet(chosen[1])
+        .select("symbol")
+        .unique()
+        .collect()["symbol"]
+        .to_list()
+    )
+    return tuple(sorted(symbols))
+
+
+def normalize_snapshot_universe(
+    df: pl.DataFrame,
+    table: str,
+    data_dir: Path,
+) -> pl.DataFrame:
+    """把全市场快照日的宇宙收敛到 HS300 口径：保留日期，只裁 symbol。
+
+    非快照日原样保留。``data_dir`` 是扩展数据根（``.../data``），
+    必须由调用方提供 —— 该函数不猜测目录。
+    """
+    if df.is_empty() or "date" not in df.columns or "symbol" not in df.columns:
+        return df
+    snaps = set(snapshot_dates(table))
+    present = {day for day in df["date"].unique().to_list() if day in snaps}
+    if not present:
+        return df
+    kept: list[pl.DataFrame] = [
+        df.filter(~pl.col("date").is_in(sorted(present)))
+    ]
+    for day in sorted(present):
+        universe = normal_universe_symbols(table, data_dir, anchor=day)
+        kept.append(
+            df.filter((pl.col("date") == day) & pl.col("symbol").is_in(list(universe)))
+        )
+    return pl.concat(kept, how="vertical")
+
+
+def scan_kline_safe(
+    table: str,
+    data_dir: Path,
+    *,
+    allow_quarantined: bool = False,
+) -> pl.LazyFrame:
+    """安全扫描入口。
+
+    默认排除 ``QUARANTINED`` 里的 6 个日期；``allow_quarantined=True`` 显式取回
+    全市场快照（下沉到 PIT 重建等确实需要完整横截面的场景）。
+
+    只读取 ``part.parquet``，不改写任何字节。
+    """
+    directory = Path(data_dir) / _table_dir(table)
+    parts = sorted(directory.glob("date=*/part.parquet"))
+    if not parts:
+        raise FileNotFoundError(f"no kline partitions under {directory}")
+
+    # kline_daily 的 2026-10-16 多一个 quote_ts 列；用 insert/ignore 归一化。
+    # 物理 date 列已实测与分区名逐项一致，故关闭 hive 推断避免歧义。
+    frame = pl.scan_parquet(
+        parts,
+        missing_columns="insert",
+        extra_columns="ignore",
+        hive_partitioning=False,
+    )
+    if allow_quarantined:
+        return frame
+    return frame.filter(quarantine_filter(table))
+
+
+def partition_rows(partition_dir: Path) -> int:
+    """单分区行数。走 parquet 元数据，不加载全部列。"""
+    path = Path(partition_dir) / "part.parquet"
+    if not path.is_file():
+        raise FileNotFoundError(f"partition file missing: {path}")
+    return int(pl.scan_parquet(path).select(pl.len().alias("rows")).collect().item())
+
+
+def invariant_violations(data_dir: Path, table: str) -> list[tuple[str, int]]:
+    """返回「行数越界且不在隔离清单」的分区 ``(date_iso, rows)``。
+
+    正常情况下必须返回空列表。新增污染分区会立刻在此暴露 —— 这是测试锚点，
+    防止把清单硬编码成「只有这 6 个」而忽略磁盘真实状态。
+    """
+    directory = Path(data_dir) / _table_dir(table)
+    quarantined = set(quarantined_dates(table))
+    low, high = NORMAL_ROW_BOUNDS
+    violations: list[tuple[str, int]] = []
+    for part in sorted(directory.glob("date=*/part.parquet")):
+        try:
+            day = date.fromisoformat(part.parent.name.removeprefix("date="))
+        except ValueError:  # 分区名不是 ISO 日期 → 本身就是异常，照常报出
+            violations.append((part.parent.name.removeprefix("date="), -1))
+            continue
+        rows = partition_rows(part.parent)
+        if low <= rows <= high:
+            continue
+        if day in quarantined:
+            continue
+        violations.append((day.isoformat(), rows))
+    return violations

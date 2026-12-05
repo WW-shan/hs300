@@ -1,0 +1,74 @@
+{
+  "created_at": "2026-12-04T20:30:00+08:00",
+  "data_source": "project_local_ext_data_and_build_alt_factor_data_source",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "recomputed_forward_and_backward_difference_on_every_resolved_row",
+    "level_fields_checked_against_backward_and_forward_asof",
+    "static_scan_recomputed_from_builder_source",
+    "influence_trace_recomputed_from_published_results",
+    "no_frozen_bytes_rewritten",
+    "no_kline_partition_written"
+  ],
+  "gates": {
+    "require_influence_trace": true,
+    "require_local_bytes_only": true,
+    "require_no_data_mutation": true,
+    "require_resolved_row_accounting": true
+  },
+  "hypothesis": "At most one derived field is defective: m1_m2_scissors_chg_1m applies a lag before sorting a month-descending raw series, so the stored value is the next-month difference rather than the trailing one-month change.",
+  "input_hashes": {
+    "build_alt_factor_data": "3b83aac0a496dd9faa6f20c6e9dbefe277393b543743fb3e7239d5b3aba3f3eb",
+    "ext_config": "2e9c49c6348075d5fddcfbeb317e631d8675615ca20069ad2ed755520dce9a77",
+    "money_supply": "0f617c190271c300f7cfb000ab48d35c6249678ec06f184fc8526218cee4d47e",
+    "r460_result": "bcef42305ea2e9649cf2514242514be5e2d9e18636ba6de4ec64c41377bfe838",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r580_sf_v2_result": "2835a80f68f1505ccdea121daa594bd5e46cfa14bc2628e4a30a6131e6d08015",
+    "regime_artifact": "30729040d855c787e3489e39fdee6f3512dd5aa80d253e744de4717e0e4eddef"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audited_field_count": 109,
+    "metrics_are_disclosure_only": true,
+    "read_only": true,
+    "rewrites_frozen_result": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only look-ahead audit; no portfolio return path",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched in this audit",
+        "required": false
+      },
+      "suite_version": "v1"
+    },
+    "tolerance": 1e-09,
+    "writes_into_kline_store": false
+  },
+  "question": "Which of the 109 alt-HS300 factor fields expose information whose effective date is later than the date the field is published?",
+  "research_id": "R580-LA",
+  "research_type": "attribution",
+  "runner": "scripts/research_r580_lookahead_audit_ext_fields.py",
+  "runner_sha256": "4ca797f2839791306b1db50d870cf9b7d982dca50078bbcaadde1bcd3a1ed00c",
+  "sample": {
+    "end": "2026-11-13",
+    "start": "2018-01-02"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

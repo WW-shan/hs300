@@ -1,0 +1,85 @@
+{
+  "created_at": "2026-12-05T10:04:58.858096+08:00",
+  "data_source": "project_frozen_r576_r577a_r578_r581_la_results_and_money_supply_source",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R576 result sidecar must match its exact on-disk bytes",
+    "R581-LA result sidecar must match its exact on-disk bytes",
+    "R581-LA defective reconstruction must reproduce macro_p=0.68831165",
+    "R581-LA repaired reconstruction must reproduce threshold=-0.3, macro_p=0.01298700 and macro_q=0.02191556",
+    "the repaired passing-pair set must equal the six preregistered names",
+    "R578 must equal the preregistered SHA-256 and contain zero target-conditioner rows among 73 confirmed pairs",
+    "all source bytes must remain unchanged after reconstruction"
+  ],
+  "gates": {
+    "require_defective_reconstruction_exact": true,
+    "require_passing_pairs_after": 6,
+    "require_passing_pairs_before": 0,
+    "require_r578_expected_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "require_r578_target_pair_count": 0,
+    "require_repaired_macro_p": 0.012987,
+    "require_repaired_macro_q": 0.02191556,
+    "require_source_bytes_unchanged": true,
+    "require_verified_upstream_sidecars": true
+  },
+  "hypothesis": "After sorting effective_date before shift(1), the repaired m1_m2_scissors_chg_1m conditioner reproduces threshold=-0.3, macro_p=0.01298700, macro_q=0.02191556 and the exact six known passing pairs. R578 remains admitted_for_research because that conditioner occurs in none of its 73 frozen confirmed pairs.",
+  "input_hashes": {
+    "data/factor_research/research/r576_macro_conditional_ic_result.json": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "data/factor_research/research/r577a_pair_level_gate_amendment_result.json": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "data/factor_research/research/r578_macro_gated_portfolio_result.json": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "data/factor_research/research/r581_lookahead_impact_amendment_2026-12-04_result.json": "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2",
+    "data/research/macro/money_supply.parquet": "0f617c190271c300f7cfb000ab48d35c6249678ec06f184fc8526218cee4d47e",
+    "scripts/build_alt_factor_data.py": "0bc933fa93b365284a887e7a0277a7e379ad830e9d9156d7a0c507b965f59bc6",
+    "scripts/research_r581_lookahead_impact_amendment.py": "1c2fc255741c526b5c81f912d5573d47c7aa81105ebb300e10dcb9abaee41c51"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "field": "m1_m2_scissors_chg_1m",
+    "r576_version_upgrade": "deferred_to_user",
+    "read_only": true,
+    "recomputation_delegate": "scripts/research_r581_lookahead_impact_amendment.py",
+    "repair": "sort by effective_date before applying shift(1)",
+    "rewrites_builder": false,
+    "rewrites_existing_results": false,
+    "rewrites_ext_data": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only attribution; no portfolio return path",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched",
+        "required": false
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "Does repairing the build_alt_factor_data.py monthly-difference look-ahead defect change R576's m1_m2_scissors_chg_1m conditioner from zero passing pairs to six while leaving R578's 73 frozen confirmed pairs untouched?",
+  "research_id": "R582",
+  "research_type": "attribution",
+  "runner": "scripts/research_r582_r576_lookahead_amendment.py",
+  "runner_sha256": "09047063c53309022669826927c0533cf4d5cec8a5f4a910179f0c96d34c0307",
+  "sample": {
+    "r576_window": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    },
+    "r578_confirmed_pairs": 73,
+    "r578_target_conditioner_count": 0
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

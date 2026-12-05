@@ -937,11 +937,11 @@ def _macro_extra_daily(dates: list[date]) -> pl.DataFrame:
                 (pl.col("_m1") - pl.col("m2_yoy")).alias("m1_m2_scissors"),
                 (pl.col("month_date") + pl.duration(days=45)).alias("effective_date"),
             ])
+            .sort("effective_date")
             .with_columns(
                 (pl.col("m1_m2_scissors") - pl.col("m1_m2_scissors").shift(1))
                 .alias("m1_m2_scissors_chg_1m")
             )
-            .sort("effective_date")
         )
         out = out.join_asof(
             money.select([

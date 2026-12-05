@@ -1,0 +1,135 @@
+{
+  "conclusion": "watch_only",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "defective_macro_p_reproduced": true,
+      "defective_series_reproduced_exactly": true,
+      "passing_pairs_after_six": true,
+      "passing_pairs_before_zero": true,
+      "r576_source_sidecar_verified": true,
+      "r577a_source_sidecar_verified": true,
+      "r578_confirmed_pair_count_73": true,
+      "r578_sha256_matches_expected": true,
+      "r578_source_sidecar_and_expected_sha256_verified": true,
+      "r578_target_conditioner_rows_zero": true,
+      "r581_la_source_sidecar_verified": true,
+      "regime_flip_reproduced": true,
+      "repaired_summary_reproduced": true,
+      "source_bytes_unchanged": true
+    },
+    "pass": true
+  },
+  "generated_at": "2026-12-05T10:05:02.291002+08:00",
+  "known_limits": [
+    "the repaired figures are an in-memory recomputation through R581-LA, not a rebuilt ext dataset or an overwritten R576 result",
+    "R576 top-level conclusion bytes and version remain unchanged; upgrading R576 remains a user decision",
+    "R578 remains admitted_for_research and is not invalidated by this amendment",
+    "the six passing pairs are conditioner-level statistical evidence, not a portfolio return or trading conclusion",
+    "only m1_m2_scissors_chg_1m is audited; the other ext fields are outside this amendment",
+    "no active version, orders, paper target, leverage, or production enablement is produced"
+  ],
+  "metrics": {
+    "conclusion_impact": "R576 顶层 conclusion 的 admitted_for_research 状态由本 amendment 记录， conditioner 级通过集合发生变化；是否升级 R576 版本由用户决策",
+    "field": "m1_m2_scissors_chg_1m",
+    "passing_pairs": [
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+    ],
+    "passing_pairs_after": 6,
+    "passing_pairs_before": 0,
+    "r578_check": {
+      "conclusion": "admitted_for_research",
+      "confirmed_pair_count": 73,
+      "disposition": "R578 remains admitted_for_research; this amendment neither overturns nor invalidates R578.",
+      "expected_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "observed_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_design_confirmed_pair_count": 73,
+      "result_path": "data/factor_research/research/r578_macro_gated_portfolio_result.json",
+      "sha256_matches": true,
+      "target_conditioner": "m1_m2_scissors_chg_1m",
+      "target_conditioner_rows_in_confirmed_pairs": 0
+    },
+    "regime_note": {
+      "n_same_before_after": true,
+      "note": "R581-LA 记录该 conditioner 的 regime tier 由 inverse_direction 翻转为 watch_conditioner，rank 32→27；修复前后样本数一致。",
+      "rank_after": 27,
+      "rank_before": 32,
+      "source": "R581-LA",
+      "target_key": "ext_alt_hs300_m1_m2_scissors_chg_1m",
+      "tier_after": "watch_conditioner",
+      "tier_before": "inverse_direction"
+    },
+    "repaired_summary": {
+      "best_candidate": "ext_alt_hs300_idio_vol_60d_low",
+      "best_pair_p": 0.000999,
+      "macro_p": 0.012987,
+      "macro_q": 0.02191556,
+      "n_high": 461,
+      "n_low": 364,
+      "passing_pairs": [
+        "ext_alt_hs300_cs_spread_60d",
+        "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "ext_alt_hs300_idio_vol_20d_low",
+        "ext_alt_hs300_idio_vol_40d_low",
+        "ext_alt_hs300_idio_vol_60d_low",
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+      ],
+      "threshold": -0.3
+    },
+    "source_bytes_unchanged": true,
+    "source_result_hashes_by_role": {
+      "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+      "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+      "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r581_la_result": "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "read-only attribution; no parameter search and no return path",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "stord_summary": {
+      "best_candidate": "ext_alt_hs300_lhb_event_count_20d_low",
+      "best_pair_p": 0.05294705,
+      "macro_p": 0.68831165,
+      "macro_q": 0.84474612,
+      "passing_pairs": [],
+      "threshold": 0.2
+    }
+  },
+  "negative_knowledge": [
+    "the frozen m1_m2_scissors_chg_1m column was shifted before sorting effective_date and therefore encoded the negated forward difference",
+    "repairing that ordering changes this R576 conditioner from zero passing pairs to the six preregistered passing pairs",
+    "the defect does not occur in any of R578's 73 frozen confirmed pairs; R578 remains admitted_for_research"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "28a047302989efa031b6eba1f68a46d341fc4518c22b338ace64eae8ebaec3a7",
+  "research_id": "R582",
+  "research_type": "attribution",
+  "runner": "scripts/research_r582_r576_lookahead_amendment.py",
+  "runner_sha256": "09047063c53309022669826927c0533cf4d5cec8a5f4a910179f0c96d34c0307",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2",
+    "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb"
+  ]
+}

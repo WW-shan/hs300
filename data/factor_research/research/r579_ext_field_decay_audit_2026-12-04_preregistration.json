@@ -1,0 +1,144 @@
+{
+  "created_at": "2026-12-04T10:33:11+00:00",
+  "data_source": "versioned_alt_hs300_timeseries_and_local_macro_snapshots",
+  "execution": {
+    "cost_multiplier": 1,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "per_field_last_non_null_date",
+    "per_field_first_all_null_date",
+    "r578_factor_nulls_identical_on_2026_11_05_and_2026_11_20",
+    "local_macro_dependency_exists",
+    "r194_ah_and_r178_margin_account_absent"
+  ],
+  "gates": {
+    "every_partition_has_110_columns": true,
+    "every_partition_has_459_rows": true,
+    "no_data_mutation": true
+  },
+  "hypothesis": "Per-field first-all-null and last-non-null dates will show that the stalled field count is larger than the seven fields named in the forward-prerequisite design, and that most stalls are not locally rebuildable.",
+  "input_hashes": {
+    "ext_timeseries_inventory": "195bcb20e4e3c5ba2d66f7574b21d3bd49df5a4742b4fd6b2ab006e4a72ae9f8"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "expected_columns": 110,
+    "expected_rows_per_partition": 459,
+    "ext_root": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "partition_count": 2163,
+    "r578_comparison_dates": [
+      "2026-11-05",
+      "2026-11-20"
+    ],
+    "r578_factors": [
+      "ext_alt_hs300_dividend_yield",
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_holder_top10_share_chg_yoy",
+      "ext_alt_hs300_lhb_event_count_20d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_short_ratio_low",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_vol_of_vol_20d_low",
+      "ext_alt_hs300_vol_of_vol_60d_low",
+      "ext_alt_hs300_cs_spread_60d"
+    ],
+    "rebuild_grading": {
+      "external_resample_required": [
+        "ah_premium_chg_1m",
+        "ah_premium_z",
+        "margin_safety_chg_20d",
+        "margin_safety_z",
+        "if_net_short_chg_1m",
+        "etf_share_chg_1m",
+        "etf_share_chg_3m",
+        "hs300_turnover_chg_20d_ext2017",
+        "hs300_turnover_z_ext2017",
+        "beta_asymmetry_120d",
+        "hsi_rel_hs300_20d",
+        "market_down_beta_60d_low",
+        "market_skew_60d_low",
+        "price_delay_60d",
+        "idio_vol_20d_low",
+        "idio_vol_40d_low",
+        "idio_vol_60d_low",
+        "northbound_net_buy_20d",
+        "m1_m2_scissors_chg_1m"
+      ],
+      "local_rebuildable": [
+        "shibor_tightness_z"
+      ],
+      "member_list_dependent": [
+        "turnover_hhi_z",
+        "top30_amount_share_z",
+        "hs300_turnover_z",
+        "hs300_turnover_chg_20d",
+        "nh_nl_diff_20d",
+        "nh_nl_diff_z"
+      ]
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Read-only field decay audit; no portfolio return path.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter search or candidate selection is performed.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "stopped_fields_2026_12_02": [
+      "ah_premium_chg_1m",
+      "ah_premium_z",
+      "beta_asymmetry_120d",
+      "etf_share_chg_1m",
+      "etf_share_chg_3m",
+      "hs300_turnover_chg_20d",
+      "hs300_turnover_chg_20d_ext2017",
+      "hs300_turnover_z",
+      "hs300_turnover_z_ext2017",
+      "hsi_rel_hs300_20d",
+      "idio_vol_20d_low",
+      "idio_vol_40d_low",
+      "idio_vol_60d_low",
+      "if_net_short_chg_1m",
+      "m1_m2_scissors_chg_1m",
+      "margin_safety_chg_20d",
+      "margin_safety_z",
+      "market_down_beta_60d_low",
+      "market_skew_60d_low",
+      "nh_nl_diff_20d",
+      "nh_nl_diff_z",
+      "northbound_net_buy_20d",
+      "price_delay_60d",
+      "shibor_tightness_z",
+      "top30_amount_share_z",
+      "turnover_hhi_z"
+    ]
+  },
+  "question": "Which alt extension fields stop producing values, when did each last carry a value, and which are rebuildable from local data?",
+  "research_id": "R579B2",
+  "research_type": "attribution",
+  "runner": "scripts/research_r579_ext_field_decay_audit.py",
+  "runner_sha256": "cf493a306ecfce5ebee9246de580300856b8950d881817304f319c065ea06281",
+  "sample": {
+    "end": "2026-12-02",
+    "partition_count": 2163,
+    "start": "2018-01-02"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

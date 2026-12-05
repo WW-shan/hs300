@@ -20,6 +20,11 @@ from pathlib import Path
 
 import polars as pl
 
+from app.data_quality.kline_partitions import (
+    non_trading_day_filter,
+    normalize_snapshot_universe,
+    quarantined_dates,
+)
 from app.market_time import cn_today
 from app.parquet import parquet_glob
 from app.services.fs_utils import atomic_write_parquet
@@ -346,10 +351,18 @@ def _compute_batch(repo, enriched_dir, instruments, historical_shares,
     from app.indicators.pipeline import compute_indicators, compute_limit_signals
     warmup_start = batch_start - timedelta(days=warmup_days)
     df = pl.scan_parquet(parquet_glob(enriched_dir)).filter(
-        (pl.col("date") >= warmup_start) & (pl.col("date") <= batch_end)
+        non_trading_day_filter("kline_daily_enriched")
+        & (pl.col("date") >= warmup_start)
+        & (pl.col("date") <= batch_end)
     ).collect()
     if df.is_empty():
         return pl.DataFrame()
+    # 全市场快照日是真实交易日: 保留日期, 只把宇宙收敛到 HS300 口径。
+    # 整日丢弃会在滚动窗口留下空洞(实测 40d warmup 只剩 18 个 session,
+    # ma20 只要 20 个 -> 全部 null, above_ma20_pct 从 0.6667 退化为 None)。
+    df = normalize_snapshot_universe(
+        df, "kline_daily_enriched", Path(enriched_dir).parent
+    )
     # 新评分模型只需 change_pct(赚钱/抗跌维) + ma20(趋势维); 不再需要 vol_ratio_5d
     # (compute_limit_signals 文档虽提及但函数体未实际使用, 已验证可安全省去 → 省内存)
     df = compute_indicators(df, needed={"change_pct", "ma20"})
@@ -506,8 +519,13 @@ def run_regime_batch(repo, start: date, end: date) -> pl.DataFrame:
         return result
 
     df = _filter_excluded_symbols(df, excluded_symbols)
+    # 缓存由同一裸扫预热: 非交易日整日丢弃, 快照日保留日期并收敛宇宙。
+    df = df.filter(non_trading_day_filter("kline_daily_enriched"))
     if df.is_empty():
         return pl.DataFrame()
+    df = normalize_snapshot_universe(
+        df, "kline_daily_enriched", Path(repo.store.data_dir)
+    )
 
     return _aggregate_daily(df, index_pct_map)
 
@@ -644,13 +662,16 @@ def detect_stale_dates(data_dir: Path, repo) -> list[date]:
     if existing.is_empty():
         return []
     existing_dates = set(existing["date"].to_list())
+    # 隔离日期永远不会被 _compute_batch 产出, 若仍标记 stale 会形成
+    # 「每次增量都重算 → 产出空 → 下次再标记」的死循环。
+    quarantined = set(quarantined_dates("kline_daily_enriched"))
     for part in enriched_dir.glob("date=*/part.parquet"):
         try:
             ds = part.parent.name.replace("date=", "")
             d = date.fromisoformat(ds)
         except (ValueError, OSError):
             continue
-        if d not in existing_dates:
+        if d in quarantined or d not in existing_dates:
             continue
         try:
             if part.stat().st_mtime > regime_mtime:
@@ -714,12 +735,17 @@ def enriched_date_set(repo) -> set[date]:
     dates: set[date] = set()
     if not enriched_dir.exists():
         return dates
+    # 隔离日期不得进入可计算日集合, 否则 2026-10-15(非交易日)会被当作
+    # 可计算日持续写入伪 regime / 伪主线行。
+    quarantined = set(quarantined_dates("kline_daily_enriched"))
     for part in enriched_dir.glob("date=*/part.parquet"):
         try:
-            ds = part.parent.name.replace("date=", "")
-            dates.add(date.fromisoformat(ds))
+            day = date.fromisoformat(part.parent.name.replace("date=", ""))
         except ValueError:
             continue
+        if day in quarantined:
+            continue
+        dates.add(day)
     return dates
 
 

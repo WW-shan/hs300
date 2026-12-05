@@ -27,6 +27,7 @@ import duckdb
 import polars as pl
 
 from app.config import settings
+from app.data_quality.kline_partitions import quarantined_dates
 from app.enriched_generation import (
     EnrichedGenerationSnapshot,
     EnrichedGenerationUnavailableError,
@@ -51,13 +52,27 @@ _ENRICHED_WARMUP_MAX_ATTEMPTS = 3
 _ENRICHED_WARMUP_PUBLISH_WAIT_SECONDS = 5.0
 
 
+# 只有这两张股票族视图对应的磁盘目录含 6 个污染分区。指数/ETF/分钟表无污染,
+# 因此不施加隔离谓词 (也不在 kline_partitions.SUPPORTED_TABLES 白名单内)。
+_QUARANTINED_VIEW_TABLES = {
+    "kline_daily": "kline_daily",
+    "kline_enriched": "kline_daily_enriched",
+}
+
+
+def _quarantine_sql_predicate(table: str) -> str:
+    literals = ", ".join(f"DATE '{day.isoformat()}'" for day in quarantined_dates(table))
+    return f"date NOT IN ({literals})"
+
+
 def _parquet_view_sql(name: str, glob: str) -> str:
     # DuckDB cannot bind parameters in CREATE VIEW.
     literal = glob.replace("'", "''")
-    return (
-        f"CREATE OR REPLACE VIEW {name} AS "
-        f"SELECT * FROM read_parquet('{literal}', union_by_name=true)"
-    )
+    body = f"SELECT * FROM read_parquet('{literal}', union_by_name=true)"
+    table = _QUARANTINED_VIEW_TABLES.get(name)
+    if table is not None:
+        body = f"SELECT * FROM ({body}) WHERE {_quarantine_sql_predicate(table)}"
+    return f"CREATE OR REPLACE VIEW {name} AS {body}"
 
 
 def replace_with_retry(src: Path, dst: Path, *, attempts: int = 10, delay_s: float = 0.5) -> None:

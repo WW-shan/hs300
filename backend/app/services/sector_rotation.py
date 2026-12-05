@@ -35,6 +35,7 @@ from typing import Any
 
 import polars as pl
 
+from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
 from app.market_time import trading_minutes_elapsed_from_dt
 from app.services.ext_data import ExtConfigStore
 from app.services.rps_rotation import _load_concept_map_df
@@ -114,10 +115,19 @@ def _prev_daily_close(data_dir: Path, target_date: str) -> pl.DataFrame | None:
     daily = data_dir / "kline_daily"
     if not daily.exists():
         return None
+    # 只排除 non_trading_day: 2026-10-15 是非交易日残留(仅 1 行 002294.SZ)。
+    # 若不排除, target=2026-10-16 会把 prevs[-1] 选成 2026-10-15,
+    # 其余 ~299 只 HS300 的 prev_close 全部缺失 → 板块涨幅基准错。
+    # full_market_snapshot 日期(10-16/19/20/21/22)**是**真实交易日且逐个 symbol 的
+    # close 有效; 排除它们会让 prev_close 跳过 1-2 个交易日, 反而算错收益基准。
+    quarantined = {entry.date.isoformat() for entry in NON_TRADING_DAY_PARTITIONS}
     dates = sorted(
         d.name[5:]
         for d in daily.iterdir()
-        if d.is_dir() and d.name.startswith("date=") and (d / "part.parquet").is_file()
+        if d.is_dir()
+        and d.name.startswith("date=")
+        and (d / "part.parquet").is_file()
+        and d.name[5:] not in quarantined
     )
     prevs = [d for d in dates if d < target_date]
     if not prevs:

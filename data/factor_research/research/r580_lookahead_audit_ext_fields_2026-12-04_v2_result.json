@@ -1,0 +1,247 @@
+{
+  "conclusion": "data_gap",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "both_live_strategies_are_research_only": true,
+      "field_inventory_matches_config": true,
+      "level_fields_trailing": true,
+      "market_level_fields_constant_per_date": true,
+      "neg_forward_difference_on_every_row": true,
+      "no_promoted_conclusion_consumes_defect": true,
+      "plus_forward_difference_is_rare": true,
+      "representative_checks_exact": true,
+      "static_scan_single_offender": true
+    },
+    "pass": true
+  },
+  "generated_at": "2026-12-04T21:35:00+08:00",
+  "known_limits": [
+    "v2 supersedes R580-LA (seq 214) because the v1 runner lacked the top-level literal RESEARCH_TYPE and RESEARCH_PREREGISTRATION declarations required by the contract audit",
+    "v2 states the sign explicitly: the stored value is current_month - next_month (the negated next-month difference), not the trailing one-month change",
+    "two live research-only strategies hard-gate on the defective field (ai_hs300_macro_liquidity_quality.py and ai_hs300_industry_macro_combo.py); neither is under .iterations and neither has a published return conclusion, so the exposure is prospective rather than contaminated",
+    "read-only audit: no external data fetched, no ext_data partition written, no frozen result rewritten",
+    "the audit verifies temporal ordering of the local builder pipelines; it does not prove that upstream providers stamp every raw row with its true publication timestamp",
+    "the r196/r197/r199/r201/r194 scan builders were pruned from the working tree in 0d83fd6c; their trailing expanding-z logic was read from git history, not from a live runner",
+    "the m1_m2_scissors_chg_1m defect is present in every ext dataset built by the shared builder (v1, v2 and v3), so the whole 2018-01-02..2026-11-13 span is affected",
+    "no promoted conclusion consumes the defective field, but non-promoted contaminated statistics remain inside R460, R576 and the regime ranking artifact"
+  ],
+  "metrics": {
+    "empirical_checks": {
+      "etf_share_chg_1m": {
+        "match": 1412,
+        "reference": "sorted 510300 shares.shift(1), exposed snapshot+1d",
+        "total": 1412
+      },
+      "shibor_3m_chg_20d": {
+        "match": 2150,
+        "reference": "sorted shibor_3m.shift(20)",
+        "total": 2150
+      }
+    },
+    "field_inventory": {
+      "classification_counts": {
+        "change_or_diff": 31,
+        "level_or_flag": 24,
+        "negated_low": 14,
+        "rolling_days": 32,
+        "zscore": 8
+      },
+      "declared_equals_parquet": true,
+      "declared_fields": 109,
+      "parquet_columns": 109
+    },
+    "forward_difference": {
+      "eq_backward_rate": 0.045581395348837206,
+      "eq_backward_rows": 98,
+      "eq_forward_rate": 1.0,
+      "eq_forward_rows": 2150,
+      "eq_neg_forward_rate": 1.0,
+      "eq_neg_forward_rows": 2150,
+      "eq_plus_forward_rate": 0.046511627906976744,
+      "eq_plus_forward_rows": 100,
+      "interpretation": "on every resolved distinct-daily row the stored value equals the negated next-month difference (current month minus the following month), so the field carries information whose own effective date is one month later; v1 labelled this 'forward difference' which is numerically correct only after the sign is taken",
+      "probe_chg_backward": -0.5999999999999996,
+      "probe_chg_neg_forward": -1.3000000000000007,
+      "probe_chg_plus_forward": 1.3000000000000007,
+      "probe_date": "2026-10-16",
+      "probe_stored": -1.3000000000000007,
+      "raw_source_is_descending": true,
+      "raw_source_row_order": [
+        "2026年10月份",
+        "2026年09月份",
+        "2026年08月份"
+      ],
+      "resolved_rows": 2150,
+      "rows_not_equal_to_backward": 2052,
+      "rows_not_equal_to_backward_rate": 0.9544186046511628,
+      "sign_semantics": "stored == -(next_month - current_month) == current_month - next_month; this is the negated forward difference, not the trailing one-month change"
+    },
+    "influence": {
+      "R460": {
+        "cells": 4,
+        "cells_passing": 0,
+        "classification": "T+1 emotion and macro condition audit; supersedes R458 same-month state assignment; no portfolio promotion",
+        "pass_rows": []
+      },
+      "R575": {
+        "conclusion": "rejected",
+        "deferred_market_level_size": 42,
+        "evaluated_outside_design": false,
+        "present_in_deferred": true
+      },
+      "R576": {
+        "conclusion": "admitted_for_research",
+        "defective_factor_id": "ext_alt_hs300_m1_m2_scissors_chg_1m",
+        "finalists_total": 116,
+        "finalists_with_defective_macro": 0,
+        "finalists_with_level_macro": 4,
+        "macro_q": 0.84474612,
+        "pairs_pass_gate": 0,
+        "pairs_total": 13,
+        "passing_pairs": []
+      },
+      "R578": {
+        "conclusion": "admitted_for_research",
+        "macros": [
+          "ah_premium_chg_1m",
+          "ah_premium_z",
+          "cpi_yoy",
+          "hs300_turnover_z",
+          "hsciei_mom_20d",
+          "hsi_mom_20d",
+          "hsi_rel_hs300_20d",
+          "m1_m2_scissors",
+          "m2_yoy",
+          "margin_safety_z",
+          "market_breadth_above_ma20",
+          "market_trend_score",
+          "nh_nl_diff_20d",
+          "nh_nl_diff_z",
+          "pmi",
+          "qvix_z_252",
+          "shibor_3m",
+          "shibor_tightness_z"
+        ],
+        "uses_defective_field": false,
+        "uses_level_field": true
+      },
+      "alt_hs300_rank_ic_5d_2026-11-10_v2": {
+        "defective_field_excluded": true,
+        "excluded_market_level_size": 38
+      },
+      "alt_hs300_regime_5d_20d_2026-11-10_v2": {
+        "defective_field_rank": 31,
+        "has_defective_field": true,
+        "ranked_factor_count": 38
+      },
+      "live_strategies": {
+        "ai_hs300_industry_macro_combo.py": {
+          "bytes": 1875,
+          "hard_open_gate": true,
+          "path": "data/strategies/ai/ai_hs300_industry_macro_combo.py",
+          "requires_defective_feature": true,
+          "research_only": true,
+          "risk_class": "prospective_only",
+          "under_iterations_dir": false,
+          "why_not_contaminated": "research_only=True, no .iterations directory, and no published return conclusion consumes it"
+        },
+        "ai_hs300_macro_liquidity_quality.py": {
+          "bytes": 1576,
+          "hard_open_gate": true,
+          "path": "data/strategies/ai/ai_hs300_macro_liquidity_quality.py",
+          "requires_defective_feature": true,
+          "research_only": true,
+          "risk_class": "prospective_only",
+          "under_iterations_dir": false,
+          "why_not_contaminated": "research_only=True, no .iterations directory, and no published return conclusion consumes it"
+        }
+      },
+      "r577_macro_conditional_confirmation_result.json": {
+        "conclusion": "rejected",
+        "field_in_metrics": true,
+        "research_id": "R577"
+      },
+      "r577a_pair_level_gate_amendment_result.json": {
+        "conclusion": "admitted_for_research",
+        "field_in_metrics": false,
+        "research_id": "R577A"
+      }
+    },
+    "level_safety": {
+      "m1_m2_scissors.backward": {
+        "match": 2163,
+        "total": 2163
+      },
+      "m1_m2_scissors.forward": {
+        "match": 171,
+        "total": 2150
+      },
+      "m2_yoy.backward": {
+        "match": 2163,
+        "total": 2163
+      },
+      "m2_yoy.forward": {
+        "match": 374,
+        "total": 2150
+      }
+    },
+    "market_level_constancy": {
+      "all_market_level": true,
+      "dates_with_multiple_values": {
+        "etf_share_chg_1m": 0,
+        "m1_m2_scissors": 0,
+        "m1_m2_scissors_chg_1m": 0,
+        "m2_yoy": 0,
+        "shibor_3m_chg_20d": 0
+      },
+      "distinct_dates": 2163,
+      "max_symbols_per_date": 459
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "read-only look-ahead audit; no parameter grid and no return path",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "static_scan": {
+      "calc_before_sort_statements": 1,
+      "offenders": [
+        {
+          "first_calc_line": 1063,
+          "first_sort_line": 1066,
+          "statement_end": 1067,
+          "statement_start": 1047
+        }
+      ],
+      "scanned_file": "scripts/build_alt_factor_data.py",
+      "statements_scanned": 924
+    }
+  },
+  "negative_knowledge": [
+    "m1_m2_scissors_chg_1m stores current_month - next_month on 2150/2150 resolved rows, i.e. the negated next-month difference, so it carries one-month look-ahead",
+    "m1_m2_scissors and m2_yoy are trailing and safe: both match the backward as-of series on 2163/2163 dates",
+    "the defective field never reaches a promoted conclusion: R576 has 0 finalists for it, R578 gates on the safe level field, and R460/R577/R577A fail or exclude it"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "38e4de0e94fe222b927ecdb026e7723dce2fdfd825abeab9ae358d434f22cec2",
+  "research_id": "R580-LA2",
+  "research_type": "attribution",
+  "runner": "scripts/research_r580_lookahead_audit_ext_fields_v2.py",
+  "runner_sha256": "dac2ede974acb72e1db303544ea2acfc75c15e4a70f16316c9d0982805c0ff53",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "2835a80f68f1505ccdea121daa594bd5e46cfa14bc2628e4a30a6131e6d08015"
+  ]
+}

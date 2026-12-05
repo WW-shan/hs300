@@ -21,6 +21,7 @@ from pathlib import Path
 
 import polars as pl
 
+from app.data_quality.kline_partitions import quarantine_filter
 from app.market_time import cn_today
 from app.parquet import parquet_glob
 from app.services.fs_utils import atomic_write_parquet
@@ -166,7 +167,8 @@ def compute_mainline_range(repo, data_dir: Path, start: date, end: date,
         pl.scan_parquet(parquet_glob(enriched_dir))
         .select(["date", "symbol", "consecutive_limit_ups", "amount"])
         .filter(
-            (pl.col("date") >= start) & (pl.col("date") <= end)
+            quarantine_filter("kline_daily_enriched")
+            & (pl.col("date") >= start) & (pl.col("date") <= end)
             & (pl.col("consecutive_limit_ups") >= 1)
         )
         .collect()

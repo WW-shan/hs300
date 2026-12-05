@@ -1,0 +1,199 @@
+{
+  "conclusion": "data_gap",
+  "formal_evidence": null,
+  "gate_results": {
+    "cross_store_consistent": true,
+    "data_mutation": false,
+    "known_isolated_partitions_all_detected": true
+  },
+  "generated_at": "2026-12-04T09:41:34Z",
+  "known_limits": [
+    "This audit classifies partitions; it does not repair or quarantine them.",
+    "The non_trading_day rule relies on data/kline_index_daily as the trading calendar proxy.",
+    "Deeper data lineage (who wrote the 2026-10-16..2026-10-22 full-market partitions) is not established here."
+  ],
+  "metrics": {
+    "inputs": {
+      "current_members_sha256": "26f6ed17b2a439a3d737fb8dbcf68dc5094ea34d9fc0600f25e154dea11c7a76",
+      "kline_daily_enriched_inventory_partitions": 2163,
+      "kline_daily_enriched_inventory_sha256": "3d567c933d3c58a107e1f34f0d03ee4f6c51981c902a70584a3194fcbaa62b77",
+      "kline_daily_inventory_partitions": 2163,
+      "kline_daily_inventory_sha256": "187df4bd42f640627f23a8878c35562a6086ab0700f2d81fdc34b2926db58c3b",
+      "kline_index_daily_inventory_partitions": 2154,
+      "kline_index_daily_inventory_sha256": "cb4cdb04794731dd5c2bb64776eed01ae2e8b810cc674b73de9efa111e940f74"
+    },
+    "known_limits": [
+      "This audit classifies partitions; it does not repair or quarantine them.",
+      "The non_trading_day rule relies on data/kline_index_daily as the trading calendar proxy.",
+      "Deeper data lineage (who wrote the 2026-10-16..2026-10-22 full-market partitions) is not established here."
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Read-only data integrity audit; no portfolio return path.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter search or candidate selection is performed.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "stores": {
+      "kline_daily": {
+        "anomalous_partitions": [
+          {
+            "classification": "non_trading_day",
+            "date": "2026-10-15",
+            "flags": [
+              "suspicious_partial",
+              "non_trading_day"
+            ],
+            "rows": 1
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-16",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5570
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-19",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5563
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-20",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5567
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-21",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5566
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-22",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5567
+          }
+        ],
+        "classification_counts": {
+          "full_market_snapshot": 5,
+          "non_trading_day": 1,
+          "normal": 2157
+        },
+        "max_rows": 5570,
+        "min_rows": 1,
+        "partition_count": 2163
+      },
+      "kline_daily_enriched": {
+        "anomalous_partitions": [
+          {
+            "classification": "non_trading_day",
+            "date": "2026-10-15",
+            "flags": [
+              "suspicious_partial",
+              "non_trading_day"
+            ],
+            "rows": 1
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-16",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5570
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-19",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5563
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-20",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5567
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-21",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5566
+          },
+          {
+            "classification": "full_market_snapshot",
+            "date": "2026-10-22",
+            "flags": [
+              "full_market_snapshot"
+            ],
+            "rows": 5567
+          }
+        ],
+        "classification_counts": {
+          "full_market_snapshot": 5,
+          "non_trading_day": 1,
+          "normal": 2157
+        },
+        "max_rows": 5570,
+        "min_rows": 1,
+        "partition_count": 2163
+      }
+    }
+  },
+  "negative_knowledge": [
+    "kline_daily:2026-10-15:non_trading_day",
+    "kline_daily:2026-10-16:full_market_snapshot",
+    "kline_daily:2026-10-19:full_market_snapshot",
+    "kline_daily:2026-10-20:full_market_snapshot",
+    "kline_daily:2026-10-21:full_market_snapshot",
+    "kline_daily:2026-10-22:full_market_snapshot",
+    "kline_daily_enriched:2026-10-15:non_trading_day",
+    "kline_daily_enriched:2026-10-16:full_market_snapshot",
+    "kline_daily_enriched:2026-10-19:full_market_snapshot",
+    "kline_daily_enriched:2026-10-20:full_market_snapshot",
+    "kline_daily_enriched:2026-10-21:full_market_snapshot",
+    "kline_daily_enriched:2026-10-22:full_market_snapshot"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "c5884df07a5aa8c67044dde36439318564c095b8f41da4122267675755f3eccb",
+  "research_id": "R579A",
+  "research_type": "attribution",
+  "runner": "scripts/research_r579_kline_integrity_audit.py",
+  "runner_sha256": "cd7b2f012ae0f56aa629f91555dae4793f375ea4fbcc3e49ae523660671fc549",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "187df4bd42f640627f23a8878c35562a6086ab0700f2d81fdc34b2926db58c3b",
+    "3d567c933d3c58a107e1f34f0d03ee4f6c51981c902a70584a3194fcbaa62b77",
+    "cb4cdb04794731dd5c2bb64776eed01ae2e8b810cc674b73de9efa111e940f74"
+  ]
+}

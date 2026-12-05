@@ -1,0 +1,279 @@
+{
+  "created_at": "2026-12-04T17:45:01+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "sign_selected_on_train_only",
+    "recent_not_used_for_selection",
+    "no_portfolio_return_claim",
+    "no_active_version_or_order",
+    "all_seven_candidates_were_absent_from_every_prior_research_json",
+    "non_trading_day_2026_10_15_excluded_before_forward_return_shift",
+    "full_market_snapshot_rows_restricted_to_daily_r526_membership",
+    "survivorship_bias_quantified_and_declared",
+    "atr_14_scale_dependence_disclosed_and_neutralized_ic_reported"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "incremental_weight": 0.2,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_abs_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_directional_ic_positive": true
+  },
+  "hypothesis": "At least one of the seven never-tested price/volume factors will show a train-selected rank IC magnitude at or above 0.005, a positive validation directional IC, and positive incremental IC against the stable-seven baseline without exceeding 0.85 correlation.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": "stable7 rank-percentile composite from R547",
+    "blindness_status": "never_referenced_by_any_research_json",
+    "candidates": [
+      "amplitude_trend_20_60",
+      "atr_14",
+      "mom_accel_20_60",
+      "rsi_14_delta_5d",
+      "vol_regime_5_60",
+      "vol_trend_5_10",
+      "vol_trend_5_60"
+    ],
+    "data_integrity": {
+      "excluded_partition_reasons": {
+        "date=2026-10-15": "not a trading day: absent from kline_index_daily and from the r526 membership calendar; single spurious 002294.SZ row"
+      },
+      "excluded_partitions": [
+        "date=2026-10-15"
+      ],
+      "full_market_snapshot_partitions": {
+        "2026-10-16": "real trading day with 5563-5570 rows; rows are kept only when (date, symbol) joins the r526 daily membership",
+        "2026-10-19": "real trading day with 5563-5570 rows; rows are kept only when (date, symbol) joins the r526 daily membership",
+        "2026-10-20": "real trading day with 5563-5570 rows; rows are kept only when (date, symbol) joins the r526 daily membership",
+        "2026-10-21": "real trading day with 5563-5570 rows; rows are kept only when (date, symbol) joins the r526 daily membership",
+        "2026-10-22": "real trading day with 5563-5570 rows; rows are kept only when (date, symbol) joins the r526 daily membership"
+      },
+      "symbol_universe_rule": "price rows are restricted to the 460 r526 ever-members; evaluation sample is restricted to the 300 symbols in the r526 snapshot for that date"
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "leverage": "none",
+      "matching": "signal_close_to_t5_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "factor_specs": {
+      "amplitude_trend_20_60": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [
+          "amplitude"
+        ],
+        "direction_prior": "none_two_sided",
+        "factor_id": "amplitude_trend_20_60",
+        "kind": "virtual",
+        "label": "振幅趋势（20日/60日）",
+        "pit_status": "not_applicable",
+        "scale_free": true,
+        "warmup_bars": 61
+      },
+      "atr_14": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [],
+        "direction_prior": "none_two_sided",
+        "factor_id": "atr_14",
+        "kind": "base",
+        "label": "ATR(14) 原值（非尺度无关）",
+        "pit_status": "not_applicable",
+        "scale_free": false,
+        "warmup_bars": 1
+      },
+      "mom_accel_20_60": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [
+          "momentum_20d",
+          "momentum_60d"
+        ],
+        "direction_prior": "none_two_sided",
+        "factor_id": "mom_accel_20_60",
+        "kind": "virtual",
+        "label": "动量加速度（20日 − 60日）",
+        "pit_status": "not_applicable",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "rsi_14_delta_5d": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [
+          "rsi_14"
+        ],
+        "direction_prior": "none_two_sided",
+        "factor_id": "rsi_14_delta_5d",
+        "kind": "virtual",
+        "label": "RSI(14) 五日变化",
+        "pit_status": "not_applicable",
+        "scale_free": true,
+        "warmup_bars": 6
+      },
+      "vol_regime_5_60": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [
+          "close"
+        ],
+        "direction_prior": "none_two_sided",
+        "factor_id": "vol_regime_5_60",
+        "kind": "virtual",
+        "label": "波动率状态（5日/60日）",
+        "pit_status": "not_applicable",
+        "scale_free": true,
+        "warmup_bars": 61
+      },
+      "vol_trend_5_10": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [
+          "vol_ma10",
+          "vol_ma5"
+        ],
+        "direction_prior": "none_two_sided",
+        "factor_id": "vol_trend_5_10",
+        "kind": "virtual",
+        "label": "成交量趋势（5日/10日）",
+        "pit_status": "not_applicable",
+        "scale_free": true,
+        "warmup_bars": 1
+      },
+      "vol_trend_5_60": {
+        "cross_section_type": "unknown",
+        "data_class": "price",
+        "dependencies": [
+          "volume"
+        ],
+        "direction_prior": "none_two_sided",
+        "factor_id": "vol_trend_5_60",
+        "kind": "virtual",
+        "label": "成交量趋势（5日/60日）",
+        "pit_status": "not_applicable",
+        "scale_free": true,
+        "warmup_bars": 60
+      }
+    },
+    "gates": {
+      "coverage_min": 0.75,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "incremental_weight": 0.2,
+      "recent_policy": "report_only_not_used_for_selection",
+      "stable7_correlation_max": 0.85,
+      "train_abs_ic_min": 0.005,
+      "valid_dates_min": 500,
+      "validation_directional_ic_positive": true
+    },
+    "horizons": [
+      5
+    ],
+    "hypothesis": "At least one of the seven never-tested price/volume factors will show a train-selected rank IC magnitude at or above 0.005, a positive validation directional IC, and positive incremental IC against the stable-seven baseline without exceeding 0.85 correlation.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pre_freeze_exploratory_ic_observed": false,
+    "pre_freeze_exposure_disclosure": "These seven factors appear in no research JSON (full-text scan of 568 files). No IC, coverage, incremental or correlation statistic had been computed for them before this preregistration. The catalog carries research=null for all seven.",
+    "protocol_status": "confirmatory_sign_selected_on_train_only",
+    "question": "Do the seven price/volume factors that have never appeared in any project research JSON carry stable cross-sectional information, and do they add incremental information beyond the train+validation stable-seven baseline?",
+    "sign_policy": {
+      "recent_role": "diagnostic_only_not_used_for_selection",
+      "recent_window": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "selection": "sign chosen on train window only",
+      "train_window": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation_window": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor formulas are frozen registry definitions",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "supplementary_references": [
+      "atr_pct"
+    ],
+    "survivorship_bias_disclosure": {
+      "cause": "kline_daily_enriched contains clean price history only for the current 300 members plus 601059.SH; 159 of the 460 r526 members have no clean price rows at all",
+      "direction_of_bias": "portfolio returns would be overstated, not understated",
+      "effective_cross_section_max": 300,
+      "effective_cross_section_median": 248,
+      "effective_cross_section_min": 208,
+      "mitigation": "report the per-date valid cross-section for every factor and state the survivorship limitation in known_limits; no attempt is made to impute missing delisted/removed constituents",
+      "sessions_below_200": 0,
+      "sessions_below_250": 637,
+      "sessions_below_30": 0,
+      "source": "docs/superpowers/specs/2026-12-04-next-research-round-design.md#2",
+      "status": "known_and_quantified_not_removable_in_this_round",
+      "window_sessions": 1093
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "load_start": "2019-01-01",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do the seven price/volume factors that have never appeared in any project research JSON carry stable cross-sectional information, and do they add incremental information beyond the train+validation stable-seven baseline?",
+  "research_id": "R579",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r579_untested_price_factor_screen.py",
+  "runner_sha256": "95cd96ff2d22a537b240587f9159e437954ad529a909171b32bc6d75beb1a3af",
+  "sample": {
+    "end": "2026-11-05",
+    "load_start": "2019-01-01",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

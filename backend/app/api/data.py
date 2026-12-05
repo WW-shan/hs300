@@ -13,6 +13,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
 from app.enriched_generation import EnrichedPublication
 from app.indicators.pipeline import ENRICHED_COLUMNS
 from app.services.data_status_cache import DataStatusCache
@@ -202,9 +203,12 @@ def _safe_aggregate_daily(repo, view: str = "kline_daily") -> dict | None:
     daily_dir = repo.store.data_dir / "kline_daily"
     if not daily_dir.exists():
         return None
+    # 只有 non_trading_day(2026-10-15)不是真实交易日, 会让「交易日数」多算 1 天。
+    # full_market_snapshot 日期是真实交易日, 必须保留, 否则 trading_days 会少算 5 天。
+    quarantined = {entry.date.isoformat() for entry in NON_TRADING_DAY_PARTITIONS}
     dates: list[str] = []
     for d in daily_dir.iterdir():
-        if d.is_dir() and d.name.startswith("date="):
+        if d.is_dir() and d.name.startswith("date=") and d.name[5:] not in quarantined:
             dates.append(d.name[5:])
     if not dates:
         return None
@@ -240,9 +244,10 @@ def _safe_aggregate_enriched(repo) -> dict | None:
     enriched_dir = repo.store.data_dir / "kline_daily_enriched"
     if not enriched_dir.exists():
         return None
+    quarantined = {entry.date.isoformat() for entry in NON_TRADING_DAY_PARTITIONS}
     dates: list[str] = []
     for d in enriched_dir.iterdir():
-        if d.is_dir() and d.name.startswith("date="):
+        if d.is_dir() and d.name.startswith("date=") and d.name[5:] not in quarantined:
             dates.append(d.name[5:])
     if not dates:
         return None

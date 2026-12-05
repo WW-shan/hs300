@@ -1,0 +1,509 @@
+{
+  "conclusion": "data_gap",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "adjustment_factor_gap_159": true,
+      "clean_kline_gap_159": true,
+      "contaminated_partitions_6": true,
+      "daily_is_not_a_gate": true,
+      "degraded_paths_located": true,
+      "historical_constituents_160": true,
+      "membership_days_86533": true,
+      "planned_rows_positive": true,
+      "provider_gates_located": true,
+      "upstream_result_hash_verified": true
+    },
+    "pass": true
+  },
+  "generated_at": "2026-12-04T20:19:32.309134+08:00",
+  "known_limits": [
+    "this runner fetches nothing into the K-line or adjustment-factor store; execution requires a separate user approval",
+    "clean partitions exclude 6 known contaminated partitions (1 non-trading day + 5 full-market snapshots), which must not be deleted",
+    "upstream probe results are point-in-time read-only observations, not a permanent availability guarantee",
+    "Sina history can stop before exit_date (observed on 3 of 10 probed symbols)",
+    "81 of 160 historical constituents are absent from the instruments master and 159 are absent from the share history, so turnover and price-limit fields stay null for them",
+    "5 historical constituents leave and re-enter the index, so a single contiguous membership interval is not valid",
+    "a missing adjustment factor silently degrades that symbol to unadjusted prices",
+    "ledger registration is deferred to the supervising agent"
+  ],
+  "metrics": {
+    "adj_factor": {
+      "current_without_factor": [
+        "000792.SZ",
+        "002294.SZ",
+        "688047.SH",
+        "688506.SH",
+        "688521.SH",
+        "688981.SH"
+      ],
+      "distinct_symbols": 295,
+      "historical_with_factor": [
+        "601059.SH"
+      ],
+      "historical_without_factor": 159
+    },
+    "contaminated_partitions": [
+      {
+        "daily_rows": 1,
+        "date": "2026-10-15",
+        "enriched_rows": 1,
+        "in_index_calendar": false,
+        "intersect_current_members": 1,
+        "intersect_r526_pit": 0,
+        "missing_from_partition": [],
+        "r526_pit_members": 0
+      },
+      {
+        "daily_rows": 5570,
+        "date": "2026-10-16",
+        "enriched_rows": 5570,
+        "in_index_calendar": true,
+        "intersect_current_members": 300,
+        "intersect_r526_pit": 299,
+        "missing_from_partition": [
+          "601059.SH"
+        ],
+        "r526_pit_members": 300
+      },
+      {
+        "daily_rows": 5563,
+        "date": "2026-10-19",
+        "enriched_rows": 5563,
+        "in_index_calendar": true,
+        "intersect_current_members": 300,
+        "intersect_r526_pit": 300,
+        "missing_from_partition": [],
+        "r526_pit_members": 300
+      },
+      {
+        "daily_rows": 5567,
+        "date": "2026-10-20",
+        "enriched_rows": 5567,
+        "in_index_calendar": true,
+        "intersect_current_members": 300,
+        "intersect_r526_pit": 300,
+        "missing_from_partition": [],
+        "r526_pit_members": 300
+      },
+      {
+        "daily_rows": 5566,
+        "date": "2026-10-21",
+        "enriched_rows": 5566,
+        "in_index_calendar": true,
+        "intersect_current_members": 300,
+        "intersect_r526_pit": 300,
+        "missing_from_partition": [],
+        "r526_pit_members": 300
+      },
+      {
+        "daily_rows": 5567,
+        "date": "2026-10-22",
+        "enriched_rows": 5567,
+        "in_index_calendar": true,
+        "intersect_current_members": 300,
+        "intersect_r526_pit": 300,
+        "missing_from_partition": [],
+        "r526_pit_members": 300
+      }
+    ],
+    "current_members": {
+      "count": 300,
+      "meta": {
+        "count": 300,
+        "meta_keys": [
+          "as_of",
+          "count",
+          "fetched_at",
+          "source"
+        ],
+        "source": "data/hs300/current_members.json"
+      }
+    },
+    "degraded_paths": {
+      "adj_factor_merge_keep_last": {
+        "line": 712,
+        "source": "backend/app/services/kline_sync.py"
+      },
+      "apply_only_when_non_empty": {
+        "line": 1077,
+        "source": "backend/app/indicators/pipeline.py"
+      },
+      "empty_factors_return_raw": {
+        "line": 259,
+        "source": "backend/app/indicators/pipeline.py"
+      },
+      "null_ratio_fills_one": {
+        "line": 304,
+        "source": "backend/app/indicators/pipeline.py"
+      },
+      "partition_upsert_keep_last": {
+        "line": 2931,
+        "source": "backend/app/tickflow/repository.py"
+      },
+      "quote_ts_snapshot_rule": {
+        "detail": "non-null quote_ts earlier than 15:00 marks a snapshot defect; null/absent is authoritative",
+        "line": 199,
+        "source": "backend/app/services/data_integrity.py"
+      },
+      "turnover_null_branch": {
+        "line": 809,
+        "source": "backend/app/indicators/pipeline.py"
+      }
+    },
+    "exit_date_histogram": {
+      "2021-07-16": 20,
+      "2022-01-14": 18,
+      "2022-06-10": 26,
+      "2023-03-17": 10,
+      "2023-06-09": 6,
+      "2023-12-08": 14,
+      "2024-06-14": 11,
+      "2024-12-13": 16,
+      "2025-03-07": 1,
+      "2025-06-13": 6,
+      "2025-09-05": 1,
+      "2025-12-12": 11,
+      "2026-06-12": 19,
+      "2026-10-16": 1
+    },
+    "historical_constituents": {
+      "contaminated_only": 150,
+      "count": 160,
+      "with_clean_kline": [
+        "601059.SH"
+      ],
+      "without_any_kline": [
+        "000627.SZ",
+        "000671.SZ",
+        "000961.SZ",
+        "600068.SH",
+        "600297.SH",
+        "600705.SH",
+        "600837.SH",
+        "601198.SH",
+        "601989.SH"
+      ],
+      "without_clean_kline": 159
+    },
+    "instruments": {
+      "distinct_symbols": 3426,
+      "historical_missing": 81,
+      "historical_missing_symbols": [
+        "600004.SH",
+        "600068.SH",
+        "600079.SH",
+        "600109.SH",
+        "600132.SH",
+        "600143.SH",
+        "600161.SH",
+        "600177.SH",
+        "600208.SH",
+        "600271.SH",
+        "600297.SH",
+        "600299.SH",
+        "600332.SH",
+        "600340.SH",
+        "600352.SH",
+        "600369.SH",
+        "600377.SH",
+        "600383.SH",
+        "600390.SH",
+        "600487.SH",
+        "600498.SH",
+        "600521.SH",
+        "600606.SH",
+        "600637.SH",
+        "600655.SH",
+        "600703.SH",
+        "600705.SH",
+        "600732.SH",
+        "600745.SH",
+        "600754.SH",
+        "600763.SH",
+        "600837.SH",
+        "600848.SH",
+        "600872.SH",
+        "600884.SH",
+        "600998.SH",
+        "601059.SH",
+        "601108.SH",
+        "601155.SH",
+        "601162.SH",
+        "601198.SH",
+        "601216.SH",
+        "601231.SH",
+        "601236.SH",
+        "601298.SH",
+        "601555.SH",
+        "601577.SH",
+        "601615.SH",
+        "601696.SH",
+        "601699.SH",
+        "601799.SH",
+        "601808.SH",
+        "601865.SH",
+        "601933.SH",
+        "601966.SH",
+        "601989.SH",
+        "601990.SH",
+        "603087.SH",
+        "603156.SH",
+        "603160.SH",
+        "603185.SH",
+        "603195.SH",
+        "603233.SH",
+        "603290.SH",
+        "603338.SH",
+        "603486.SH",
+        "603517.SH",
+        "603658.SH",
+        "603659.SH",
+        "603806.SH",
+        "603833.SH",
+        "603882.SH",
+        "603899.SH",
+        "603939.SH",
+        "688005.SH",
+        "688065.SH",
+        "688169.SH",
+        "688187.SH",
+        "688363.SH",
+        "688561.SH",
+        "688599.SH"
+      ],
+      "historical_present": 79
+    },
+    "membership_reentry": [
+      {
+        "member_days": 309,
+        "span_days": 713,
+        "symbol": "000723.SZ"
+      },
+      {
+        "member_days": 1018,
+        "span_days": 1318,
+        "symbol": "600161.SH"
+      },
+      {
+        "member_days": 187,
+        "span_days": 197,
+        "symbol": "601298.SH"
+      },
+      {
+        "member_days": 1131,
+        "span_days": 1136,
+        "symbol": "601989.SH"
+      },
+      {
+        "member_days": 820,
+        "span_days": 1187,
+        "symbol": "688169.SH"
+      }
+    ],
+    "partition_counts": {
+      "clean_symbols": 301,
+      "contaminated_known": 6,
+      "daily_first": "2018-01-02",
+      "daily_last": "2026-12-02",
+      "daily_total": 2163,
+      "enriched_clean": 2157,
+      "enriched_total": 2163,
+      "index_calendar": 2154,
+      "index_first": "2018-01-02",
+      "index_last": "2026-11-20"
+    },
+    "r526": {
+      "first": "2020-12-31",
+      "last": "2026-11-05",
+      "rows": 424200,
+      "sessions": 1414,
+      "sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "symbols": 460
+    },
+    "recovery_workload": {
+      "membership_symbol_days": 86533,
+      "planned_rows_no_warmup": 87619,
+      "planned_rows_warmup_120": 106819,
+      "planned_rows_warmup_60": 97219,
+      "warmup_sessions_recommended": 60
+    },
+    "shares": {
+      "distinct_symbols": 300,
+      "historical_missing": 159,
+      "historical_present": [
+        "601059.SH"
+      ]
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "read-only design study; no parameter search and no return path",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "static_provider_gates": {
+      "adj_factor_override_missing": {
+        "daily_batch_line": 362,
+        "detail": "daily batch accepts provider_name override; adj_factor does not",
+        "source": "backend/app/services/kline_sync.py",
+        "sync_adj_factor_line": 718
+      },
+      "factor_conversion": {
+        "detail": "past qfq-factor series are already converted to per-event ex_factor",
+        "found": true,
+        "line": 467,
+        "needle": "event_factor = previous / current",
+        "source": "backend/app/plugins/akshare/provider.py"
+      },
+      "gates": [
+        {
+          "blocks_historical_constituents": true,
+          "detail": "returns set(load_current_members().symbols); raises AkShareProviderError on failure",
+          "found": true,
+          "line": 434,
+          "needle": "def _current_hs300_symbols(",
+          "source": "backend/app/plugins/akshare/provider.py"
+        },
+        {
+          "anchor": "def get_adj_factors(",
+          "anchor_line": 886,
+          "blocks_historical_constituents": true,
+          "detail": "candidates = sorted(requested & membership)",
+          "found": true,
+          "gate_lines": [
+            908
+          ],
+          "source": "backend/app/plugins/akshare/provider.py"
+        },
+        {
+          "anchor": "def _get_share_history(",
+          "anchor_line": 1019,
+          "blocks_historical_constituents": true,
+          "detail": "requested = sorted(set(requested) & hs300_universe)",
+          "found": true,
+          "gate_lines": [
+            1041
+          ],
+          "source": "backend/app/plugins/akshare/provider.py"
+        },
+        {
+          "anchor": "def get_daily(",
+          "anchor_line": 628,
+          "blocks_historical_constituents": false,
+          "detail": "no HS300 membership filter in get_daily(); not a gate",
+          "found": true,
+          "gate_lines": [],
+          "source": "backend/app/plugins/akshare/provider.py"
+        },
+        {
+          "blocks_historical_constituents": false,
+          "detail": "research-side universe limiter used only when config.hs300 and config.symbols is None",
+          "found": true,
+          "line": 168,
+          "needle": "def _current_hs300_symbols() -> list[str]:",
+          "source": "backend/app/backtest/factor.py"
+        }
+      ]
+    },
+    "tail_coverage_gaps": [
+      {
+        "exit_date": "2021-07-16",
+        "last_hist_session": "2025-08-13",
+        "missing_sessions": 0,
+        "symbol": "000627.SZ"
+      },
+      {
+        "exit_date": "2021-07-16",
+        "last_hist_session": "2023-06-09",
+        "missing_sessions": 0,
+        "symbol": "000671.SZ"
+      },
+      {
+        "exit_date": "2021-07-16",
+        "last_hist_session": "2024-05-08",
+        "missing_sessions": 0,
+        "symbol": "000961.SZ"
+      },
+      {
+        "exit_date": "2021-07-16",
+        "last_hist_session": "2021-09-01",
+        "missing_sessions": 0,
+        "symbol": "600068.SH"
+      },
+      {
+        "exit_date": "2021-07-16",
+        "last_hist_session": "2024-07-17",
+        "missing_sessions": 0,
+        "symbol": "600297.SH"
+      },
+      {
+        "exit_date": "2022-01-14",
+        "last_hist_session": "2025-04-02",
+        "missing_sessions": 0,
+        "symbol": "600705.SH"
+      },
+      {
+        "exit_date": "2025-03-07",
+        "last_hist_session": "2025-02-05",
+        "missing_sessions": 22,
+        "symbol": "600837.SH"
+      },
+      {
+        "exit_date": "2026-10-16",
+        "last_hist_session": "2026-09-14",
+        "missing_sessions": 17,
+        "symbol": "601059.SH"
+      },
+      {
+        "exit_date": "2021-07-16",
+        "last_hist_session": "2026-09-14",
+        "missing_sessions": 0,
+        "symbol": "601198.SH"
+      },
+      {
+        "exit_date": "2025-09-05",
+        "last_hist_session": "2025-08-12",
+        "missing_sessions": 18,
+        "symbol": "601989.SH"
+      }
+    ],
+    "upstream": {
+      "r579_rf_result": {
+        "path": "data/factor_research/research/r579_historical_constituent_recovery_feasibility_2026-12-04_result.json",
+        "sha256": "9c5b17bae6acdb3d18b29f77a6f85d595f84e79d0f52b6b1f5d7611859202141"
+      },
+      "r579_sb_result": {
+        "path": "data/factor_research/research/r579_survivorship_disclosure_2026-12-04_result.json",
+        "sha256": "318db40457e341cbb2641abf7b7ebbed1b9b65cc0ca79cba48939299633b9509"
+      }
+    }
+  },
+  "negative_knowledge": [
+    "get_daily() is not an HS300 gate; the belief that it blocks historical constituents is false",
+    "the Sina history payload already contains amount, so the null share-amount body does not make OHLCV+amount unrecoverable",
+    "the qfq-factor to per-event ex_factor conversion already exists and does not need a new adapter",
+    "recovering prices and factors is not sufficient for turnover or price-limit factors: the instrument master and share history are separate gaps"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "31efc6e8d5d0fb2abfa1b7473c37a5b7a920f64ab70821f08f67fd4fa7e01bed",
+  "research_id": "R580-RP",
+  "research_type": "feasibility_probe",
+  "runner": "scripts/research_r580_historical_constituent_recovery_plan.py",
+  "runner_sha256": "c619c7f13a801f9396c6f957cd8251664dbac7023d40d4efbd918fb580a9e1c7",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "9c5b17bae6acdb3d18b29f77a6f85d595f84e79d0f52b6b1f5d7611859202141",
+    "318db40457e341cbb2641abf7b7ebbed1b9b65cc0ca79cba48939299633b9509"
+  ]
+}

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import polars as pl
 
+from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
 from app.factors import ext_factors
 from app.services.ext_data import ExtConfig, ExtConfigStore, ExtField
 from app.services.fs_utils import atomic_write_parquet
@@ -158,10 +159,15 @@ def _calendar() -> tuple[list[date], list[str]]:
     paths = sorted((DATA / "kline_daily_enriched").glob("date=*/part.parquet"))
     if not paths:
         raise RuntimeError("kline_daily_enriched 为空，无法建立交易日历")
+    # 排除 non_trading_day 残留(2026-10-15, 仅 1 行 002294.SZ)。
+    # 5 个 full_market_snapshot 日是真实交易日(kline_index_daily 有分区),
+    # 必须保留, 否则交易日历会凭空丢 5 天; 其宇宙口径由 symbol 白名单收敛。
+    excluded = sorted(entry.date for entry in NON_TRADING_DAY_PARTITIONS)
     dates = (
         pl.scan_parquet([str(path) for path in paths])
         .select("date")
         .unique()
+        .filter(~pl.col("date").is_in(excluded))
         .collect()
         .sort("date")["date"]
         .to_list()
@@ -922,6 +928,7 @@ def _mainline_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
             pl.col("leader_symbol").cast(pl.String),
             pl.lit(True).alias("_matched"),
         ])
+        .filter(pl.col("industry_l1") != "")
         .unique(subset=["date"], keep="last")
     )
     # A same-day mainline is only known after that day's close. Shift it to
@@ -932,6 +939,10 @@ def _mainline_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
     ).drop("date")
     base = _calendar_frame(dates, symbols)
     base = base.join(industry, on="symbol", how="left")
+    # join_asof(by=...) 要求左表在每个 by 组内 date 单调；_calendar_frame 按
+    # (symbol,date) 排序不满足该要求（polars 只 warning），会导致每个行业
+    # 第一只 symbol 之后的行把该行业最后一期 mainline 广播到全部历史。
+    base = base.sort(["industry_l1", "date"])
     joined = base.join_asof(
         mainline.sort(["industry_l1", "effective_date"]),
         left_on="date",
@@ -939,6 +950,7 @@ def _mainline_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
         by="industry_l1",
         strategy="backward",
     )
+    joined = joined.sort(["date", "symbol"])
     return joined.select([
         "symbol", "date",
         pl.when(pl.col("_matched").is_not_null()).then(1.0).otherwise(0.0)
@@ -1059,11 +1071,11 @@ def _macro_extra_daily(dates: list[date]) -> pl.DataFrame:
                 (pl.col("_m1") - pl.col("m2_yoy")).alias("m1_m2_scissors"),
                 (pl.col("month_date") + pl.duration(days=45)).alias("effective_date"),
             ])
+            .sort("effective_date")
             .with_columns(
                 (pl.col("m1_m2_scissors") - pl.col("m1_m2_scissors").shift(1))
                 .alias("m1_m2_scissors_chg_1m")
             )
-            .sort("effective_date")
         )
         out = out.join_asof(
             money.select([

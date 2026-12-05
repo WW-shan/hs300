@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from tivelo_contracts.base import Digest, canonical_bytes
 from tivelo_contracts.errors import TiveloError
 
+from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
 from app.factors.ext_factors import ext_column_name
 from app.market_time import CN_TZ
 from app.services.ext_data import ExtConfig, ExtConfigStore
@@ -194,13 +195,19 @@ class EntryInputData:
                     continue
             if covered != (lower, end):
                 # Use recorded market-wide sessions only outside the installed calendar.
+                # 只有 non_trading_day 不是真实交易日: 若不排除, 2026-10-15 会成为
+                # 伪交易日, 使 previous_date(2026-10-16) 错误地指向它。
+                # full_market_snapshot 日期(10-16/19/20/21/22)**是**真实交易日, 必须保留,
+                # 否则回测日历会凭空丢掉 5 个交易日。
+                quarantined = {entry.date for entry in NON_TRADING_DAY_PARTITIONS}
                 for table in ("kline_daily", "kline_daily_enriched"):
                     for partition in (self.data_dir / table).glob("date=*"):
                         try:
                             day = date.fromisoformat(partition.name[5:])
                         except ValueError:
                             continue
-                        if (lower <= day <= end and (covered is None or not covered[0] <= day <= covered[1])
+                        if (lower <= day <= end and day not in quarantined
+                                and (covered is None or not covered[0] <= day <= covered[1])
                                 and next(partition.glob("*.parquet"), None)):
                             rows[day] = datetime.combine(day, time(15), tzinfo=CN_TZ).astimezone(UTC)
             return pl.DataFrame(

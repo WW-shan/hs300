@@ -1,0 +1,82 @@
+{
+  "created_at": "2026-12-04T22:56:40.143756+08:00",
+  "data_source": "project_frozen_r576_r577a_r578_r460_and_ext_data",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "defective reconstruction must match the stored column on every date",
+    "recomputed stored perm_p must match every published R576 perm_p",
+    "recomputed stored macro_p must equal 0.68831165",
+    "R578 confirmed pairs must contain zero m1_m2_scissors_chg_1m rows",
+    "R460 bootstrap must be absent for structural, not value, reasons"
+  ],
+  "gates": {
+    "require_defective_series_reproduced_exactly": true,
+    "require_no_data_mutation": true,
+    "require_sidecar_verified_upstream_results": true,
+    "require_stored_macro_p_reproduced": true
+  },
+  "hypothesis": "The stored m1_m2_scissors_chg_1m column equals the negated forward difference. Repairing it changes the R576 conditional-IC result for that one conditioner from zero passing pairs to several, leaves R460 structurally unable to pass (its bootstrap p-value is always absent), and leaves the R578 formal portfolio untouched because the defective field appears in none of its 73 confirmed pairs.",
+  "input_hashes": {
+    "builder": "3b83aac0a496dd9faa6f20c6e9dbefe277393b543743fb3e7239d5b3aba3f3eb",
+    "legacy_builder": "f2019bc518a79e6a84042677d0b785ee1bc228722fab999cad05954d93c23af9",
+    "money_supply": "0f617c190271c300f7cfb000ab48d35c6249678ec06f184fc8526218cee4d47e",
+    "r460_result": "bcef42305ea2e9649cf2514242514be5e2d9e18636ba6de4ec64c41377bfe838",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "regime_result": "30729040d855c787e3489e39fdee6f3512dd5aa80d253e744de4717e0e4eddef"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "effective_offset_days": 45,
+    "field": "m1_m2_scissors_chg_1m",
+    "max_age_days": 60,
+    "read_only": true,
+    "repair": "move .sort('effective_date') before the .shift(1)",
+    "rewrites_builder": false,
+    "rewrites_ext_data": false,
+    "rewrites_published_results": false,
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only attribution; no portfolio return path",
+        "required": false
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid is searched",
+        "required": false
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "If the monthly-difference defect in build_alt_factor_data.py were repaired (sort before shift), would any published R576, R460, R578 or alt-factor regime conclusion change direction or tier?",
+  "research_id": "R581-LA",
+  "research_type": "attribution",
+  "runner": "scripts/research_r581_lookahead_impact_amendment.py",
+  "runner_sha256": "1c2fc255741c526b5c81f912d5573d47c7aa81105ebb300e10dcb9abaee41c51",
+  "sample": {
+    "ext_grid_dates": 2163,
+    "r576_window": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    },
+    "regime_window": {
+      "end": "2026-11-05",
+      "start": "2021-06-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
