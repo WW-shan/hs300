@@ -109,6 +109,214 @@ def test_price_parameter_variants_are_declared_as_extension_fields() -> None:
     assert {"idio_vol_20d_low", "idio_vol_40d_low", "vol_of_vol_20d_low"} <= fields
 
 
+def test_financial_turnover_fields_are_declared_as_extension_fields() -> None:
+    fields = {field.name for field in build_alt_factor_data.FIELDS}
+
+    assert {"inventory_turnover_ttm", "receivable_turnover_ttm"} <= fields
+
+
+def test_financial_turnover_daily_uses_complete_ttm_and_year_ago_average(
+    tmp_path, monkeypatch
+) -> None:
+    balance = pl.DataFrame(
+        {
+            "symbol": ["A"] * 5,
+            "period_end": [
+                date(2023, 12, 31),
+                date(2024, 3, 31),
+                date(2024, 6, 30),
+                date(2024, 9, 30),
+                date(2024, 12, 31),
+            ],
+            "announce_date": [
+                date(2024, 3, 20),
+                date(2024, 4, 20),
+                date(2024, 8, 20),
+                date(2024, 10, 20),
+                date(2025, 4, 29),
+            ],
+            "inventory": [100.0, 105.0, 110.0, 120.0, 130.0],
+            "accounts_receivable": [160.0, 165.0, 180.0, 200.0, 220.0],
+        }
+    )
+    income = pl.DataFrame(
+        {
+            "symbol": ["A"] * 5,
+            "period_end": [
+                date(2023, 12, 31),
+                date(2024, 3, 31),
+                date(2024, 6, 30),
+                date(2024, 9, 30),
+                date(2024, 12, 31),
+            ],
+            "announce_date": [
+                date(2024, 3, 20),
+                date(2024, 4, 20),
+                date(2024, 8, 20),
+                date(2024, 10, 20),
+                date(2025, 4, 28),
+            ],
+            "revenue": [70.0, 100.0, 220.0, 360.0, 520.0],
+            "operating_costs": [45.0, 60.0, 140.0, 220.0, 300.0],
+        }
+    )
+    financial_root = tmp_path / "financials"
+    balance_dir = financial_root / "balance_sheet"
+    income_dir = financial_root / "income"
+    balance_dir.mkdir(parents=True)
+    income_dir.mkdir(parents=True)
+    balance.write_parquet(balance_dir / "part.parquet")
+    income.write_parquet(income_dir / "part.parquet")
+    monkeypatch.setattr(build_alt_factor_data, "DATA", tmp_path)
+
+    out = build_alt_factor_data._financial_turnover_daily(
+        [date(2025, 4, 29), date(2025, 4, 30), date(2025, 5, 1)],
+        ["A"],
+    ).sort("date")
+
+    assert out.columns == [
+        "symbol",
+        "date",
+        "inventory_turnover_ttm",
+        "receivable_turnover_ttm",
+    ]
+    before = out.filter(pl.col("date") == date(2025, 4, 29)).row(0, named=True)
+    available = out.filter(pl.col("date") == date(2025, 4, 30)).row(0, named=True)
+    next_day = out.filter(pl.col("date") == date(2025, 5, 1)).row(0, named=True)
+
+    assert before["inventory_turnover_ttm"] is None
+    assert before["receivable_turnover_ttm"] is None
+    assert available["inventory_turnover_ttm"] == pytest.approx(300.0 / 115.0)
+    assert available["receivable_turnover_ttm"] == pytest.approx(520.0 / 190.0)
+    assert next_day["inventory_turnover_ttm"] == pytest.approx(300.0 / 115.0)
+    assert next_day["receivable_turnover_ttm"] == pytest.approx(520.0 / 190.0)
+
+
+def test_financial_turnover_daily_normalizes_stale_announce_dates(
+    tmp_path, monkeypatch
+) -> None:
+    periods = [
+        date(2023, 12, 31),
+        date(2024, 3, 31),
+        date(2024, 6, 30),
+        date(2024, 9, 30),
+        date(2024, 12, 31),
+    ]
+    balance = pl.DataFrame(
+        {
+            "symbol": ["A"] * 5,
+            "period_end": periods,
+            "announce_date": [
+                date(2024, 3, 20),
+                date(2024, 4, 20),
+                date(2024, 8, 20),
+                date(2024, 10, 20),
+                date(2026, 4, 29),
+            ],
+            "inventory": [100.0, 105.0, 110.0, 120.0, 130.0],
+            "accounts_receivable": [160.0, 165.0, 180.0, 200.0, 220.0],
+        }
+    )
+    income = pl.DataFrame(
+        {
+            "symbol": ["A"] * 5,
+            "period_end": periods,
+            "announce_date": [
+                date(2024, 3, 20),
+                date(2024, 4, 20),
+                date(2024, 8, 20),
+                date(2024, 10, 20),
+                date(2026, 4, 28),
+            ],
+            "revenue": [70.0, 100.0, 220.0, 360.0, 520.0],
+            "operating_costs": [45.0, 60.0, 140.0, 220.0, 300.0],
+        }
+    )
+    financial_root = tmp_path / "financials"
+    balance_dir = financial_root / "balance_sheet"
+    income_dir = financial_root / "income"
+    balance_dir.mkdir(parents=True)
+    income_dir.mkdir(parents=True)
+    balance.write_parquet(balance_dir / "part.parquet")
+    income.write_parquet(income_dir / "part.parquet")
+    monkeypatch.setattr(build_alt_factor_data, "DATA", tmp_path)
+
+    out = build_alt_factor_data._financial_turnover_daily(
+        [date(2025, 4, 30), date(2025, 5, 3), date(2025, 5, 4)],
+        ["A"],
+    ).sort("date")
+
+    before_fallback = out.filter(pl.col("date") == date(2025, 5, 3)).row(0, named=True)
+    after_fallback = out.filter(pl.col("date") == date(2025, 5, 4)).row(0, named=True)
+
+    assert before_fallback["inventory_turnover_ttm"] is None
+    assert after_fallback["inventory_turnover_ttm"] == pytest.approx(300.0 / 115.0)
+    assert after_fallback["receivable_turnover_ttm"] == pytest.approx(520.0 / 190.0)
+
+
+def test_financial_turnover_daily_prefers_latest_period_on_same_effective_date(
+    tmp_path, monkeypatch
+) -> None:
+    periods = [
+        date(2023, 3, 31),
+        date(2023, 6, 30),
+        date(2023, 9, 30),
+        date(2023, 12, 31),
+        date(2024, 3, 31),
+        date(2024, 6, 30),
+        date(2024, 9, 30),
+        date(2024, 12, 31),
+        date(2025, 3, 31),
+    ]
+    announce_dates = [
+        date(2023, 4, 20),
+        date(2023, 8, 20),
+        date(2023, 10, 20),
+        date(2024, 4, 20),
+        date(2024, 4, 20),
+        date(2024, 8, 20),
+        date(2024, 10, 20),
+        date(2026, 4, 29),
+        date(2026, 4, 29),
+    ]
+    balance = pl.DataFrame(
+        {
+            "symbol": ["A"] * len(periods),
+            "period_end": periods,
+            "announce_date": announce_dates,
+            "inventory": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 200.0, 400.0],
+            "accounts_receivable": [100.0] * len(periods),
+        }
+    )
+    income = pl.DataFrame(
+        {
+            "symbol": ["A"] * len(periods),
+            "period_end": periods,
+            "announce_date": announce_dates,
+            "revenue": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0],
+            "operating_costs": [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0],
+        }
+    )
+    financial_root = tmp_path / "financials"
+    balance_dir = financial_root / "balance_sheet"
+    income_dir = financial_root / "income"
+    balance_dir.mkdir(parents=True)
+    income_dir.mkdir(parents=True)
+    balance.write_parquet(balance_dir / "part.parquet")
+    income.write_parquet(income_dir / "part.parquet")
+    monkeypatch.setattr(build_alt_factor_data, "DATA", tmp_path)
+
+    values = [
+        build_alt_factor_data._financial_turnover_daily(
+            [date(2025, 5, 4)],
+            ["A"],
+        )["inventory_turnover_ttm"][0]
+        for _ in range(20)
+    ]
+
+    assert values == pytest.approx([0.24] * len(values))
+
+
 def test_residual_volatility_frame_supports_parameterized_output_name() -> None:
     dates = [date(2024, 1, 1) + timedelta(days=index) for index in range(30)]
     market = pl.DataFrame({

@@ -323,6 +323,11 @@ GROUPS = (
         "HS300 60日已实现偏度反向，市场级广播。",
     ),
     Group(
+        ("inventory_turnover_ttm", "receivable_turnover_ttm"),
+        "financial", "stock_cross_sectional", "declared", False, "high",
+        "TTM营业成本/平均存货与TTM营业收入/平均应收；公告日次一交易日生效，异常公告日按法定截止日回退。",
+    ),
+    Group(
         ("cash_flow_stability_4q_low",),
         "financial", "stock_cross_sectional", "declared", False, "high",
         "现金流/总资产四季稳定性，按法定披露截止日后一日生效。",
@@ -444,6 +449,7 @@ SOURCE_FUNCTION_GROUPS = (
     (("trend_efficiency_60d",), "_trend_efficiency_frame"),
     (("risk_adjusted_momentum_60d",), "_risk_adjusted_momentum_frame"),
     (("market_skew_60d_low",), "_market_skew_daily"),
+    (("inventory_turnover_ttm", "receivable_turnover_ttm"), "_financial_turnover_daily"),
     (("cash_flow_stability_4q_low",), "_cash_flow_stability_daily"),
     (("ocf_margin_4q",), "_ocf_margin_4q_daily"),
     (("cash_to_assets",), "_cash_to_assets_daily"),

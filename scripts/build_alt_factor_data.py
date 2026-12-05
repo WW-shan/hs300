@@ -121,6 +121,8 @@ FIELDS = [
     ExtField("trend_efficiency_60d", "float", "60日趋势效率（净对数收益/绝对路径和）"),
     ExtField("risk_adjusted_momentum_60d", "float", "60日风险调整动量（收益/年化波动率）"),
     ExtField("market_skew_60d_low", "float", "HS300 60日已实现偏度反向"),
+    ExtField("inventory_turnover_ttm", "float", "存货周转率(TTM)"),
+    ExtField("receivable_turnover_ttm", "float", "应收周转率(TTM)"),
     ExtField("cash_flow_stability_4q_low", "float", "经营现金流/总资产4季稳定性反向"),
     ExtField("ocf_margin_4q", "float", "TTM经营现金流/营收(高好)"),
     ExtField("cash_to_assets", "float", "现金及等价物/总资产(高好)"),
@@ -2360,6 +2362,127 @@ def _market_skew_daily(dates: list[date]) -> pl.DataFrame:
     return _market_skew_frame(market)
 
 
+def _financial_turnover_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
+    """Compute PIT inventory and receivable turnover from financial statements."""
+    from app.backtest.fundamentals import _pit_expr
+
+    balance = pl.read_parquet(DATA / "financials" / "balance_sheet" / "part.parquet").select([
+        pl.col("symbol").cast(pl.String),
+        pl.col("period_end").cast(pl.Date),
+        pl.col("announce_date").cast(pl.Date).alias("_balance_announce"),
+        pl.col("inventory").cast(pl.Float64),
+        pl.col("accounts_receivable").cast(pl.Float64),
+    ])
+    income = pl.read_parquet(DATA / "financials" / "income" / "part.parquet").select([
+        pl.col("symbol").cast(pl.String),
+        pl.col("period_end").cast(pl.Date),
+        pl.col("announce_date").cast(pl.Date).alias("_income_announce"),
+        pl.col("revenue").cast(pl.Float64),
+        pl.col("operating_costs").cast(pl.Float64),
+    ])
+    financial = (
+        balance.join(income, on=["symbol", "period_end"], how="inner")
+        .filter(
+            pl.col("symbol").is_in(symbols)
+            & pl.col("period_end").is_not_null()
+            & pl.col("_balance_announce").is_not_null()
+            & pl.col("_income_announce").is_not_null()
+        )
+        .unique(subset=["symbol", "period_end"], keep="last")
+        .sort(["symbol", "period_end"])
+        .with_columns([
+            _pit_expr("_balance_announce").alias("_balance_pit"),
+            _pit_expr("_income_announce").alias("_income_pit"),
+        ])
+        .with_columns([
+            pl.max_horizontal("_balance_pit", "_income_pit").alias("_announce_date"),
+            (pl.col("period_end").dt.year() * 4 + pl.col("period_end").dt.quarter()).alias("_period_index"),
+            pl.col("period_end").shift(1).over("symbol").alias("_previous_period"),
+            pl.col("revenue").shift(1).over("symbol").alias("_previous_revenue"),
+            pl.col("operating_costs").shift(1).over("symbol").alias("_previous_cost"),
+        ])
+        .with_columns(
+            (
+                pl.col("_period_index")
+                - (pl.col("_previous_period").dt.year() * 4 + pl.col("_previous_period").dt.quarter())
+            ).alias("_quarter_gap")
+        )
+        .with_columns([
+            pl.when(pl.col("period_end").dt.quarter() == 1)
+            .then(pl.col("revenue"))
+            .when((pl.col("_quarter_gap") == 1) & pl.col("_previous_revenue").is_not_null())
+            .then(pl.col("revenue") - pl.col("_previous_revenue"))
+            .otherwise(None)
+            .alias("_quarter_revenue"),
+            pl.when(pl.col("period_end").dt.quarter() == 1)
+            .then(pl.col("operating_costs"))
+            .when((pl.col("_quarter_gap") == 1) & pl.col("_previous_cost").is_not_null())
+            .then(pl.col("operating_costs") - pl.col("_previous_cost"))
+            .otherwise(None)
+            .alias("_quarter_operating_costs"),
+        ])
+        .with_columns([
+            pl.col("_quarter_revenue").rolling_sum(4, min_samples=4).over("symbol").alias("_ttm_revenue"),
+            pl.col("_quarter_operating_costs").rolling_sum(4, min_samples=4).over("symbol").alias("_ttm_operating_costs"),
+            pl.col("_quarter_revenue").is_not_null().cast(pl.Int32).rolling_sum(4, min_samples=4).over("symbol").alias("_count4"),
+            pl.col("_period_index").shift(3).over("symbol").alias("_period_index_lag3"),
+            pl.col("_period_index").shift(4).over("symbol").alias("_period_index_lag4"),
+            pl.col("inventory").shift(4).over("symbol").alias("_inventory_lag4"),
+            pl.col("accounts_receivable").shift(4).over("symbol").alias("_receivable_lag4"),
+            pl.col("_announce_date").cast(pl.Int64).rolling_max(5, min_samples=5).over("symbol").cast(pl.Date).alias("_effective_announce"),
+        ])
+        .with_columns((pl.col("_effective_announce") + pl.duration(days=1)).alias("effective_date"))
+        .with_columns([
+            pl.when(
+                (pl.col("_period_index") - pl.col("_period_index_lag3") == 3)
+                & (pl.col("_count4") == 4)
+                & (pl.col("_ttm_operating_costs") > 0)
+                & (pl.col("inventory") > 0)
+                & (pl.col("_period_index") - pl.col("_period_index_lag4") == 4)
+                & (pl.col("_inventory_lag4") > 0)
+            )
+            .then(pl.col("_ttm_operating_costs") / ((pl.col("inventory") + pl.col("_inventory_lag4")) / 2.0))
+            .otherwise(None)
+            .alias("inventory_turnover_ttm"),
+            pl.when(
+                (pl.col("_period_index") - pl.col("_period_index_lag3") == 3)
+                & (pl.col("_count4") == 4)
+                & (pl.col("_ttm_revenue") > 0)
+                & (pl.col("accounts_receivable") > 0)
+                & (pl.col("_period_index") - pl.col("_period_index_lag4") == 4)
+                & (pl.col("_receivable_lag4") > 0)
+            )
+            .then(pl.col("_ttm_revenue") / ((pl.col("accounts_receivable") + pl.col("_receivable_lag4")) / 2.0))
+            .otherwise(None)
+            .alias("receivable_turnover_ttm"),
+        ])
+        .filter(
+            pl.col("inventory_turnover_ttm").is_not_null()
+            | pl.col("receivable_turnover_ttm").is_not_null()
+        )
+        .sort(["symbol", "effective_date", "period_end"])
+        .unique(subset=["symbol", "effective_date"], keep="last")
+        .sort(["symbol", "effective_date"])
+        .select([
+            "symbol", "effective_date", "inventory_turnover_ttm", "receivable_turnover_ttm",
+        ])
+    )
+    daily = _calendar_frame(dates, symbols).select(["symbol", "date"]).sort(["symbol", "date"])
+    return (
+        daily.join_asof(
+            financial.rename({"effective_date": "_effective"}),
+            left_on="date",
+            right_on="_effective",
+            by="symbol",
+            strategy="backward",
+            check_sortedness=False,
+        )
+        .select([
+            "symbol", "date", "inventory_turnover_ttm", "receivable_turnover_ttm",
+        ])
+    )
+
+
 def _cash_flow_stability_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
     """Compute negative 4-quarter stability of operating cash flow over assets."""
     from app.backtest.fundamentals import _statutory_deadline
@@ -3288,13 +3411,14 @@ def main() -> int:
     gross_margin_stability = _gross_margin_stability_4q_daily(dates, symbols)
     gross_margin_yoy_improvement = _gross_margin_yoy_improvement_q_daily(dates, symbols)
     sga_stability = _sga_ratio_stability_4q_daily(dates, symbols)
+    financial_turnover = _financial_turnover_daily(dates, symbols)
 
     from app.services.industry_map import load_industry_l1
     base = _calendar_frame(dates, symbols)
     for frame in (
         holder, dividend, insider, holder_trade, fund_holding,
         lhb, pledge, repurchase, block_trade, analyst, forecast, express,
-        industry, mainline, margin, short_ratio, goodwill, equity_supply, prices, idio_vol, price_delay, cs_spread, vol_of_vol, market_down_beta, beta_asymmetry, trend_efficiency, risk_adjusted_momentum, cash_flow_stability, ocf_margin, cash_to_assets, net_financing, sga_ratio, management_expense_ratio, gross_margin_stability, gross_margin_yoy_improvement, sga_stability,
+        industry, mainline, margin, short_ratio, goodwill, equity_supply, prices, idio_vol, price_delay, cs_spread, vol_of_vol, market_down_beta, beta_asymmetry, trend_efficiency, risk_adjusted_momentum, financial_turnover, cash_flow_stability, ocf_margin, cash_to_assets, net_financing, sga_ratio, management_expense_ratio, gross_margin_stability, gross_margin_yoy_improvement, sga_stability,
     ):
         base = base.join(frame, on=["symbol", "date"], how="left")
     industry_snapshot = load_industry_l1(DATA).select(["symbol", "industry_l1"])
@@ -3330,7 +3454,7 @@ def main() -> int:
         description=(
             "研究实验数据: 增持/减持事件、股东结构变化、基金持仓拥挤度、两融、"
             "龙虎榜、质押、回购、大宗交易、分析师、业绩预告/快报、商誉与研发、"
-            "股权融资供给、分红、ERP、信用/期限利差、市场情绪、HS300残差波动率、价格延迟、Corwin-Schultz价差、波动率稳定性、市场下跌条件beta、beta不对称性、趋势效率、风险调整动量、市场已实现偏度、现金流稳定性、OCF利润率、现金/总资产、净筹资强度、SG&A费用率、SG&A费用率环比改善、SG&A费用率稳定性、管理费用率、毛利率稳定性、毛利率同比改善和SG&A行业内分位。"
+            "股权融资供给、分红、ERP、信用/期限利差、市场情绪、HS300残差波动率、价格延迟、Corwin-Schultz价差、波动率稳定性、市场下跌条件beta、beta不对称性、趋势效率、风险调整动量、市场已实现偏度、存货周转率、应收周转率、现金流稳定性、OCF利润率、现金/总资产、净筹资强度、SG&A费用率、SG&A费用率环比改善、SG&A费用率稳定性、管理费用率、毛利率稳定性、毛利率同比改善和SG&A行业内分位。"
             "仅用于实验策略，不构成可部署结论。"
         ),
     )

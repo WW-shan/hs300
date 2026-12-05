@@ -1,0 +1,204 @@
+{
+  "created_at": "2026-12-05T13:44:19+08:00",
+  "data_source": "project_data_alt_hs300_v4_2026_12_04",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "Coverage below 0.75 or fewer than 500 valid dates leaves the factor in data_gap.",
+    "A non-positive validation IC rejects the candidate even if training IC is high.",
+    "A non-positive training incremental delta or incremental NW p>0.20 rejects the candidate.",
+    "A BH-FDR q>0.20 rejects the candidate.",
+    "A stable7 mean absolute correlation >0.85 rejects the candidate.",
+    "No portfolio, paper-target, order or production policy is emitted."
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "recent_is_diagnostic_only": true,
+    "stable7_correlation_max": 0.85,
+    "train_ic_min": 0.005,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "The two turnover factors will exceed the 0.75 coverage floor after the PIT evaluator fix; final selection still requires all frozen standalone, validation, incremental, FDR and stable7-correlation gates.  No factor is promoted by this screen.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r581_result": "62458e223ba824605503b9eec6f18394defb7b80cb0e4290dc67858ddc591880",
+    "r583_original_result": "2f62713ed0eba61ff6daf290daa6335ee24c5132cf9a750adc68f1296f908e03",
+    "v4_dataset": "713ca23cc5f2b408b5c6a4acabdea7dfbcb9097ae4a44b84b6c022f65669f8d8"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "candidate_specs": {
+      "ext_alt_hs300_pledge_ratio_low": {
+        "dependencies": [],
+        "factor_id": "ext_alt_hs300_pledge_ratio_low",
+        "kind": "base",
+        "label": "质押比例低位",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": false,
+        "source_field": "pledge_ratio_low",
+        "warmup_bars": 1
+      },
+      "inventory_turnover_ttm": {
+        "dependencies": [],
+        "factor_id": "inventory_turnover_ttm",
+        "kind": "base",
+        "label": "存货周转率(TTM)",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "inventory_turnover_ttm",
+        "warmup_bars": 1
+      },
+      "receivable_turnover_ttm": {
+        "dependencies": [],
+        "factor_id": "receivable_turnover_ttm",
+        "kind": "base",
+        "label": "应收周转率(TTM)",
+        "loader": "alt_hs300_v4_timeseries",
+        "scale_free": true,
+        "source_field": "receivable_turnover_ttm",
+        "warmup_bars": 1
+      }
+    },
+    "candidates": [
+      "inventory_turnover_ttm",
+      "receivable_turnover_ttm",
+      "ext_alt_hs300_pledge_ratio_low"
+    ],
+    "coverage_reference": {
+      "expected_change": "inventory/receivable should move from the R581 data-gap coverage to >=0.75; pledge_ratio_low is re-measured on v4 and may remain source-limited",
+      "prior_dataset": "alt_hs300 (v3-era fields; not v4)",
+      "prior_round": "R581"
+    },
+    "data_integrity": {
+      "dropped_partitions": [
+        "date=2026-10-15"
+      ],
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "max_daily_cross_section_asserted": 300,
+      "quarantined_partitions": [
+        "date=2026-10-15",
+        "date=2026-10-16",
+        "date=2026-10-19",
+        "date=2026-10-20",
+        "date=2026-10-21",
+        "date=2026-10-22"
+      ],
+      "snapshot_handling": "full-market snapshots are universe-normalised to the r526 PIT cross-section; they are not deleted because they are real trading days and deleting them would distort horizon=5 returns"
+    },
+    "data_source": {
+      "dataset_id": "alt_hs300_v4_2026_12_04",
+      "field_aliases": {
+        "inventory_turnover_ttm": "inventory_turnover_ttm",
+        "pledge_ratio_low": "ext_alt_hs300_pledge_ratio_low",
+        "receivable_turnover_ttm": "receivable_turnover_ttm"
+      },
+      "mode": "timeseries",
+      "note": "Versioned internal ext_data; ignored by the active extension registry and consumed only through this research runner.",
+      "path": "data/ext_data/alt_hs300_v4_2026_12_04"
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "forward_return": "close.shift(-5).over(symbol)/close - 1",
+      "horizon": 5,
+      "incremental_weight": 0.2,
+      "leverage": "none",
+      "matching": "signal_close_to_t5_close_return",
+      "max_exposure_pct": 1.0,
+      "minimum_cross_section": 30,
+      "neutralization": "industry_l1 + log_float_mv"
+    },
+    "gates": {
+      "max_fdr_q": 0.2,
+      "max_incremental_p": 0.2,
+      "max_stable7_correlation": 0.85,
+      "minimum_coverage": 0.75,
+      "minimum_train_ic": 0.005,
+      "minimum_valid_dates": 500,
+      "recent_is_diagnostic_only": true,
+      "validation_ic_positive": true
+    },
+    "hypothesis": "The two turnover factors will exceed the 0.75 coverage floor after the PIT evaluator fix; final selection still requires all frozen standalone, validation, incremental, FDR and stable7-correlation gates.  No factor is promoted by this screen.",
+    "orientation_protocol": {
+      "rationale": "The financial catalog declares direction=high, but the cross-sectional percentile orientation is still fixed from the training window only, matching R581.",
+      "rule": "train_sign",
+      "train_window_used_for_orientation": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation_and_recent_used_for_orientation": false
+    },
+    "output_policy": {
+      "active_version": null,
+      "no_portfolio_claim": true,
+      "research_only": true
+    },
+    "question": "After materialising inventory_turnover_ttm and receivable_turnover_ttm from balance_sheet+income in the v4 PIT extension dataset, do they clear coverage and incremental gates on the r526 PIT HS300 universe, and does pledge_ratio_low remain a data-gap candidate?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Candidate formulas are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "survivorship_disclosure": {
+      "membership_source": "r526_unified_pit_bundle_window/daily_snapshots.parquet",
+      "note": "Effective cross-section is below the nominal 300 on most sessions because the PIT membership file only reports symbols that had a live snapshot that day.",
+      "sessions_below_250": 637,
+      "sessions_total": 1093,
+      "valid_cross_section_max": 300,
+      "valid_cross_section_median": 248,
+      "valid_cross_section_min": 208
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "After materialising inventory_turnover_ttm and receivable_turnover_ttm from balance_sheet+income in the v4 PIT extension dataset, do they clear coverage and incremental gates on the r526 PIT HS300 universe, and does pledge_ratio_low remain a data-gap candidate?",
+  "research_id": "R583A",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r583_financial_turnover_screen.py",
+  "runner_sha256": "49b2bad105aae4ad225633277e246c756ced115f10b44bdb59f521f2996ff5fa",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
