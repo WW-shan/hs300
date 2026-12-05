@@ -1,0 +1,740 @@
+{
+  "conclusion": "admitted_for_research",
+  "formal_evidence": null,
+  "gate_results": {
+    "candidate_count": 6,
+    "pass": true,
+    "r577a_73_pairs_modified": false,
+    "r578_modified": false,
+    "recommendation": "eligible_as_confirmed_pair_candidates_only",
+    "rejected_count": 0,
+    "research_conformance_classification": "diagnostic_statistical_screen",
+    "selection_uses_recent": false,
+    "source_count": 6
+  },
+  "generated_at": "2026-12-05T15:48:04.452873+08:00",
+  "known_limits": [
+    "R585 tests only the six repaired m1_m2 pairs selected after the R582 look-ahead amendment; selection bias is inherited.",
+    "R577A's 73 confirmed pairs and R578 are not modified; R585 outputs are candidate pairs only.",
+    "R581-LA used independent-label permutation on v3, while R585 uses R577 contiguous-block permutation on v4; permutation p-values are not interchangeable.",
+    "The repaired m1_m2 macro threshold is -0.3; high/low state labels remain persistent and only state blocks are shuffled.",
+    "Block sizes 20 and 60 are diagnostic disclosure only and never participate in the gate.",
+    "In the train+validation selection window, the six v3 and v4 factor series compared here are identical; observed v4 changes outside that window cannot affect R585.",
+    "R582's iid macro_q was an across-macro BH value; R585's macro_q is over one macro and therefore equals its macro_p.",
+    "No recent diagnostics are used for selection, and no portfolio return, order, leverage, active version, or production output is produced."
+  ],
+  "metrics": {
+    "all_six_candidates": true,
+    "candidate_count": 6,
+    "candidate_pairs": [
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+    ],
+    "data_version_comparison": {
+      "all_dates_rows_compared": 992817,
+      "note": "v3 is read only to isolate whether v4 data changes can explain permutation-p differences; R585 inference itself uses v4.",
+      "per_factor_selection_window": {
+        "ext_alt_hs300_cs_spread_60d": {
+          "max_abs_diff": 0.0,
+          "null_mismatches": 0,
+          "value_mismatches": 0
+        },
+        "ext_alt_hs300_holder_top10_share_chg_qoq": {
+          "max_abs_diff": 0.0,
+          "null_mismatches": 0,
+          "value_mismatches": 0
+        },
+        "ext_alt_hs300_idio_vol_20d_low": {
+          "max_abs_diff": 0.0,
+          "null_mismatches": 0,
+          "value_mismatches": 0
+        },
+        "ext_alt_hs300_idio_vol_40d_low": {
+          "max_abs_diff": 0.0,
+          "null_mismatches": 0,
+          "value_mismatches": 0
+        },
+        "ext_alt_hs300_idio_vol_60d_low": {
+          "max_abs_diff": 0.0,
+          "null_mismatches": 0,
+          "value_mismatches": 0
+        },
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": {
+          "max_abs_diff": 0.0,
+          "null_mismatches": 0,
+          "value_mismatches": 0
+        }
+      },
+      "selection_end": "2025-10-13",
+      "selection_rows_compared": 383265,
+      "selection_start": "2022-05-05",
+      "selection_window_series_identical": true
+    },
+    "design": {
+      "block_sizes": {
+        "primary": 5,
+        "sensitivity": [
+          20,
+          60
+        ]
+      },
+      "contract_type_note": "The closed repository research contract calls this type statistical_screen; diagnostic_statistical_screen is the conformance classification used by R577.",
+      "direction_reference": "R581-LA metrics.r576.per_factor_pairs[].repaired_ic_diff; positive means high_state_better and negative means low_state_better",
+      "execution": {
+        "cost_multiplier": 2,
+        "cost_stress_multiplier": 3,
+        "cost_warning_multiplier": 5,
+        "leverage": "none",
+        "matching": "signal_close_to_horizon_close_return",
+        "max_exposure_pct": 1.0
+      },
+      "gates": {
+        "direction_must_match_r581_la": true,
+        "insufficient_state_samples_rejects_pair": true,
+        "macro_fdr_q_max": 0.2,
+        "min_abs_ic_diff": 0.005,
+        "min_dates_per_state": 100,
+        "pair_fdr_q_max": 0.2,
+        "permutations": 1000,
+        "recent_policy": "disclosure_only_not_used_for_selection",
+        "seed_basis": 577001
+      },
+      "hypothesis": "At least the strongest repaired pairs retain the R581-LA direction and pass the frozen block-size-5 pair and macro FDR gates, making them eligible as confirmed-pair candidates.",
+      "macro_construction": "R581-LA money_supply_frame(sort_before_shift=True): compute (m1-m2), set effective_date=month_date+45 days, sort by effective_date before shift(1), then join_asof backward to the v4 daily calendar with age<=60 days",
+      "macro_fdr_policy": "R577 macro aggregation within this round: macro_p=min(1, 6*min(six primary p-values)); macro_q is BH over the single macro tested in this round and therefore equals macro_p",
+      "macro_id": "m1_m2_scissors_chg_1m",
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "pair_fdr_policy": "R577.stats_v2.bh_fdr_qvalues over exactly the six primary block permutation p-values in this round",
+      "primary_test": "R577 block_permutation_test on contiguous high/low macro-state blocks; block size 5; 1000 permutations; R577 deterministic pair seed function inherited",
+      "question": "Do the six m1_m2_scissors_chg_1m pairs that pass after the look-ahead repair survive R577's contiguous-block permutation confirmation gate on ext_data v4?",
+      "reference_pair_set": [
+        "ext_alt_hs300_cs_spread_60d",
+        "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "ext_alt_hs300_idio_vol_20d_low",
+        "ext_alt_hs300_idio_vol_40d_low",
+        "ext_alt_hs300_idio_vol_60d_low",
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+      ],
+      "research_conformance_classification": "diagnostic_statistical_screen",
+      "selection_uses_recent": false,
+      "sensitivity_tests": "R577 block_permutation_test at block sizes 20 and 60; disclosure only and not used by the gate",
+      "source_research_ids": [
+        "R576",
+        "R577",
+        "R581-LA",
+        "R582"
+      ],
+      "standard_validation": {
+        "gbm": {
+          "reason": "Conditional IC reconfirmation produces no portfolio path",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "Block sizes, permutations, pair set, and gate are frozen",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      }
+    },
+    "known_limits": [
+      "R585 tests only the six repaired m1_m2 pairs selected after the R582 look-ahead amendment; selection bias is inherited.",
+      "R577A's 73 confirmed pairs and R578 are not modified; R585 outputs are candidate pairs only.",
+      "R581-LA used independent-label permutation on v3, while R585 uses R577 contiguous-block permutation on v4; permutation p-values are not interchangeable.",
+      "The repaired m1_m2 macro threshold is -0.3; high/low state labels remain persistent and only state blocks are shuffled.",
+      "Block sizes 20 and 60 are diagnostic disclosure only and never participate in the gate.",
+      "In the train+validation selection window, the six v3 and v4 factor series compared here are identical; observed v4 changes outside that window cannot affect R585.",
+      "R582's iid macro_q was an across-macro BH value; R585's macro_q is over one macro and therefore equals its macro_p.",
+      "No recent diagnostics are used for selection, and no portfolio return, order, leverage, active version, or production output is produced."
+    ],
+    "macro_summary": {
+      "macro_id": "m1_m2_scissors_chg_1m",
+      "macro_p": 0.10189812,
+      "macro_p_formula": "min(1, n_tested_pairs * min(primary_block_p))",
+      "macro_p_source": "recomputed_current_round_block_permutation",
+      "macro_q": 0.10189812,
+      "macro_q_scope": "BH over the one macro tested in R585; equals macro_p",
+      "reference_r582_iid_macro_p": 0.012987,
+      "reference_r582_iid_macro_q": 0.02191556,
+      "tested_pairs_in_macro_p": 6,
+      "threshold": -0.3
+    },
+    "negative_knowledge": [],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_results": [
+      {
+        "block_macro_q": 0.10189812,
+        "block_pair_q": 0.11268731,
+        "block_perm_p": 0.05094905,
+        "block_size": 5,
+        "coverage": {
+          "factor_non_null_ratio": 0.807294,
+          "median_cross_section": 239.0,
+          "rows": 338017,
+          "selection_rows": 196518,
+          "selection_valid_dates": 825,
+          "valid_dates": 1093,
+          "valid_dates_ge_30": 825,
+          "valid_rows": 272879
+        },
+        "coverage_gate": true,
+        "direction_match": true,
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "gate": true,
+        "gate_reasons": [],
+        "ic_diff": 0.04675,
+        "insufficient_state_samples": false,
+        "macro_id": "m1_m2_scissors_chg_1m",
+        "mean_ic_high": -0.0282,
+        "mean_ic_low": -0.07495,
+        "n_dates": 825,
+        "n_high": 461,
+        "n_low": 364,
+        "pass_sample": true,
+        "reference_direction": "high_state_better",
+        "reference_ic_diff": 0.04675,
+        "reference_perm_method": "R581-LA independent-label permutation (v3)",
+        "reference_perm_p": 0.002997,
+        "sensitivity": {
+          "20": {
+            "block_perm_p": 0.11688312,
+            "block_size": 20,
+            "ic_diff": 0.04675,
+            "mean_ic_high": -0.0282,
+            "mean_ic_low": -0.07495,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          },
+          "60": {
+            "block_perm_p": 0.12187812,
+            "block_size": 60,
+            "ic_diff": 0.04675,
+            "mean_ic_high": -0.0282,
+            "mean_ic_low": -0.07495,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          }
+        },
+        "valid_dates_gate": true
+      },
+      {
+        "block_macro_q": 0.10189812,
+        "block_pair_q": 0.11268731,
+        "block_perm_p": 0.08891109,
+        "block_size": 5,
+        "coverage": {
+          "factor_non_null_ratio": 0.735223,
+          "median_cross_section": 215.0,
+          "rows": 338017,
+          "selection_rows": 177482,
+          "selection_valid_dates": 825,
+          "valid_dates": 1093,
+          "valid_dates_ge_30": 825,
+          "valid_rows": 248518
+        },
+        "coverage_gate": true,
+        "direction_match": true,
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "gate": true,
+        "gate_reasons": [],
+        "ic_diff": 0.01803,
+        "insufficient_state_samples": false,
+        "macro_id": "m1_m2_scissors_chg_1m",
+        "mean_ic_high": 0.011532,
+        "mean_ic_low": -0.006498,
+        "n_dates": 825,
+        "n_high": 461,
+        "n_low": 364,
+        "pass_sample": true,
+        "reference_direction": "high_state_better",
+        "reference_ic_diff": 0.01803,
+        "reference_perm_method": "R581-LA independent-label permutation (v3)",
+        "reference_perm_p": 0.00599401,
+        "sensitivity": {
+          "20": {
+            "block_perm_p": 0.12487512,
+            "block_size": 20,
+            "ic_diff": 0.01803,
+            "mean_ic_high": 0.011532,
+            "mean_ic_low": -0.006498,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          },
+          "60": {
+            "block_perm_p": 0.16983017,
+            "block_size": 60,
+            "ic_diff": 0.01803,
+            "mean_ic_high": 0.011532,
+            "mean_ic_low": -0.006498,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          }
+        },
+        "valid_dates_gate": true
+      },
+      {
+        "block_macro_q": 0.10189812,
+        "block_pair_q": 0.12787213,
+        "block_perm_p": 0.12787213,
+        "block_size": 5,
+        "coverage": {
+          "factor_non_null_ratio": 0.807294,
+          "median_cross_section": 239.0,
+          "rows": 338017,
+          "selection_rows": 196518,
+          "selection_valid_dates": 825,
+          "valid_dates": 1093,
+          "valid_dates_ge_30": 825,
+          "valid_rows": 272879
+        },
+        "coverage_gate": true,
+        "direction_match": true,
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "gate": true,
+        "gate_reasons": [],
+        "ic_diff": -0.035087,
+        "insufficient_state_samples": false,
+        "macro_id": "m1_m2_scissors_chg_1m",
+        "mean_ic_high": 0.034862,
+        "mean_ic_low": 0.069949,
+        "n_dates": 825,
+        "n_high": 461,
+        "n_low": 364,
+        "pass_sample": true,
+        "reference_direction": "low_state_better",
+        "reference_ic_diff": -0.035087,
+        "reference_perm_method": "R581-LA independent-label permutation (v3)",
+        "reference_perm_p": 0.01198801,
+        "sensitivity": {
+          "20": {
+            "block_perm_p": 0.20779221,
+            "block_size": 20,
+            "ic_diff": -0.035087,
+            "mean_ic_high": 0.034862,
+            "mean_ic_low": 0.069949,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          },
+          "60": {
+            "block_perm_p": 0.24775225,
+            "block_size": 60,
+            "ic_diff": -0.035087,
+            "mean_ic_high": 0.034862,
+            "mean_ic_low": 0.069949,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          }
+        },
+        "valid_dates_gate": true
+      },
+      {
+        "block_macro_q": 0.10189812,
+        "block_pair_q": 0.11268731,
+        "block_perm_p": 0.09390609,
+        "block_size": 5,
+        "coverage": {
+          "factor_non_null_ratio": 0.807294,
+          "median_cross_section": 239.0,
+          "rows": 338017,
+          "selection_rows": 196518,
+          "selection_valid_dates": 825,
+          "valid_dates": 1093,
+          "valid_dates_ge_30": 825,
+          "valid_rows": 272879
+        },
+        "coverage_gate": true,
+        "direction_match": true,
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "gate": true,
+        "gate_reasons": [],
+        "ic_diff": -0.041136,
+        "insufficient_state_samples": false,
+        "macro_id": "m1_m2_scissors_chg_1m",
+        "mean_ic_high": 0.036559,
+        "mean_ic_low": 0.077695,
+        "n_dates": 825,
+        "n_high": 461,
+        "n_low": 364,
+        "pass_sample": true,
+        "reference_direction": "low_state_better",
+        "reference_ic_diff": -0.041136,
+        "reference_perm_method": "R581-LA independent-label permutation (v3)",
+        "reference_perm_p": 0.002997,
+        "sensitivity": {
+          "20": {
+            "block_perm_p": 0.15784216,
+            "block_size": 20,
+            "ic_diff": -0.041136,
+            "mean_ic_high": 0.036559,
+            "mean_ic_low": 0.077695,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          },
+          "60": {
+            "block_perm_p": 0.19080919,
+            "block_size": 60,
+            "ic_diff": -0.041136,
+            "mean_ic_high": 0.036559,
+            "mean_ic_low": 0.077695,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          }
+        },
+        "valid_dates_gate": true
+      },
+      {
+        "block_macro_q": 0.10189812,
+        "block_pair_q": 0.11268731,
+        "block_perm_p": 0.07392607,
+        "block_size": 5,
+        "coverage": {
+          "factor_non_null_ratio": 0.807294,
+          "median_cross_section": 239.0,
+          "rows": 338017,
+          "selection_rows": 196518,
+          "selection_valid_dates": 825,
+          "valid_dates": 1093,
+          "valid_dates_ge_30": 825,
+          "valid_rows": 272879
+        },
+        "coverage_gate": true,
+        "direction_match": true,
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "gate": true,
+        "gate_reasons": [],
+        "ic_diff": -0.045465,
+        "insufficient_state_samples": false,
+        "macro_id": "m1_m2_scissors_chg_1m",
+        "mean_ic_high": 0.029931,
+        "mean_ic_low": 0.075396,
+        "n_dates": 825,
+        "n_high": 461,
+        "n_low": 364,
+        "pass_sample": true,
+        "reference_direction": "low_state_better",
+        "reference_ic_diff": -0.045465,
+        "reference_perm_method": "R581-LA independent-label permutation (v3)",
+        "reference_perm_p": 0.000999,
+        "sensitivity": {
+          "20": {
+            "block_perm_p": 0.16583417,
+            "block_size": 20,
+            "ic_diff": -0.045465,
+            "mean_ic_high": 0.029931,
+            "mean_ic_low": 0.075396,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          },
+          "60": {
+            "block_perm_p": 0.17882118,
+            "block_size": 60,
+            "ic_diff": -0.045465,
+            "mean_ic_high": 0.029931,
+            "mean_ic_low": 0.075396,
+            "n_dates": 825,
+            "n_high": 461,
+            "n_low": 364,
+            "pass_sample": true
+          }
+        },
+        "valid_dates_gate": true
+      },
+      {
+        "block_macro_q": 0.10189812,
+        "block_pair_q": 0.10189812,
+        "block_perm_p": 0.01698302,
+        "block_size": 5,
+        "coverage": {
+          "factor_non_null_ratio": 0.807294,
+          "median_cross_section": 239.0,
+          "rows": 338017,
+          "selection_rows": 196518,
+          "selection_valid_dates": 825,
+          "valid_dates": 1093,
+          "valid_dates_ge_30": 825,
+          "valid_rows": 272879
+        },
+        "coverage_gate": true,
+        "direction_match": true,
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "gate": true,
+        "gate_reasons": [],
+        "ic_diff": -0.026232,
+        "insufficient_state_samples": false,
+        "macro_id": "m1_m2_scissors_chg_1m",
+        "mean_ic_high": -0.010143,
+        "mean_ic_low": 0.01609,
+        "n_dates": 823,
+        "n_high": 459,
+        "n_low": 364,
+        "pass_sample": true,
+        "reference_direction": "low_state_better",
+        "reference_ic_diff": -0.026232,
+        "reference_perm_method": "R581-LA independent-label permutation (v3)",
+        "reference_perm_p": 0.000999,
+        "sensitivity": {
+          "20": {
+            "block_perm_p": 0.01998002,
+            "block_size": 20,
+            "ic_diff": -0.026232,
+            "mean_ic_high": -0.010143,
+            "mean_ic_low": 0.01609,
+            "n_dates": 823,
+            "n_high": 459,
+            "n_low": 364,
+            "pass_sample": true
+          },
+          "60": {
+            "block_perm_p": 0.04195804,
+            "block_size": 60,
+            "ic_diff": -0.026232,
+            "mean_ic_high": -0.010143,
+            "mean_ic_low": 0.01609,
+            "n_dates": 823,
+            "n_high": 459,
+            "n_low": 364,
+            "pass_sample": true
+          }
+        },
+        "valid_dates_gate": true
+      }
+    ],
+    "recommendation": "eligible_as_confirmed_pair_candidates_only",
+    "reference": {
+      "directions": {
+        "ext_alt_hs300_cs_spread_60d": {
+          "direction": "high_state_better",
+          "repaired_ic_diff": 0.04675,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.002997,
+          "source": "R581-LA"
+        },
+        "ext_alt_hs300_holder_top10_share_chg_qoq": {
+          "direction": "high_state_better",
+          "repaired_ic_diff": 0.01803,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.00599401,
+          "source": "R581-LA"
+        },
+        "ext_alt_hs300_idio_vol_20d_low": {
+          "direction": "low_state_better",
+          "repaired_ic_diff": -0.035087,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.01198801,
+          "source": "R581-LA"
+        },
+        "ext_alt_hs300_idio_vol_40d_low": {
+          "direction": "low_state_better",
+          "repaired_ic_diff": -0.041136,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.002997,
+          "source": "R581-LA"
+        },
+        "ext_alt_hs300_idio_vol_60d_low": {
+          "direction": "low_state_better",
+          "repaired_ic_diff": -0.045465,
+          "repaired_n_high": 461,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.000999,
+          "source": "R581-LA"
+        },
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": {
+          "direction": "low_state_better",
+          "repaired_ic_diff": -0.026232,
+          "repaired_n_high": 459,
+          "repaired_n_low": 364,
+          "repaired_perm_p": 0.000999,
+          "source": "R581-LA"
+        }
+      },
+      "r577_protocol": {
+        "conclusion": "rejected",
+        "research_id": "R577",
+        "research_type": "statistical_screen"
+      },
+      "r582_passing_set": {
+        "macro_p": 0.012987,
+        "macro_q": 0.02191556,
+        "passing_pairs": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+        ],
+        "threshold": -0.3
+      }
+    },
+    "reference_comparison": [
+      {
+        "block_minus_reference_p": 0.04795205,
+        "block_over_reference_p_ratio": 17.000017,
+        "current_block_perm_p": 0.05094905,
+        "current_ic_diff": 0.04675,
+        "current_method": "contiguous block permutation (v4)",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "ic_diff_abs_delta": 0.0,
+        "reference_method": "independent-label permutation (v3)",
+        "reference_perm_p": 0.002997,
+        "reference_repaired_ic_diff": 0.04675
+      },
+      {
+        "block_minus_reference_p": 0.08291708,
+        "block_over_reference_p_ratio": 14.833324,
+        "current_block_perm_p": 0.08891109,
+        "current_ic_diff": 0.01803,
+        "current_method": "contiguous block permutation (v4)",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "ic_diff_abs_delta": 0.0,
+        "reference_method": "independent-label permutation (v3)",
+        "reference_perm_p": 0.00599401,
+        "reference_repaired_ic_diff": 0.01803
+      },
+      {
+        "block_minus_reference_p": 0.11588412,
+        "block_over_reference_p_ratio": 10.666669,
+        "current_block_perm_p": 0.12787213,
+        "current_ic_diff": -0.035087,
+        "current_method": "contiguous block permutation (v4)",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "ic_diff_abs_delta": 0.0,
+        "reference_method": "independent-label permutation (v3)",
+        "reference_perm_p": 0.01198801,
+        "reference_repaired_ic_diff": -0.035087
+      },
+      {
+        "block_minus_reference_p": 0.09090909,
+        "block_over_reference_p_ratio": 31.333363,
+        "current_block_perm_p": 0.09390609,
+        "current_ic_diff": -0.041136,
+        "current_method": "contiguous block permutation (v4)",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "ic_diff_abs_delta": 0.0,
+        "reference_method": "independent-label permutation (v3)",
+        "reference_perm_p": 0.002997,
+        "reference_repaired_ic_diff": -0.041136
+      },
+      {
+        "block_minus_reference_p": 0.07292707,
+        "block_over_reference_p_ratio": 74.00007,
+        "current_block_perm_p": 0.07392607,
+        "current_ic_diff": -0.045465,
+        "current_method": "contiguous block permutation (v4)",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "ic_diff_abs_delta": 0.0,
+        "reference_method": "independent-label permutation (v3)",
+        "reference_perm_p": 0.000999,
+        "reference_repaired_ic_diff": -0.045465
+      },
+      {
+        "block_minus_reference_p": 0.01598402,
+        "block_over_reference_p_ratio": 17.00002,
+        "current_block_perm_p": 0.01698302,
+        "current_ic_diff": -0.026232,
+        "current_method": "contiguous block permutation (v4)",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "ic_diff_abs_delta": 0.0,
+        "reference_method": "independent-label permutation (v3)",
+        "reference_perm_p": 0.000999,
+        "reference_repaired_ic_diff": -0.026232
+      }
+    ],
+    "rejected_count": 0,
+    "rejected_pairs": [],
+    "research_conformance_classification": "diagnostic_statistical_screen",
+    "schema_version": 1,
+    "sensitivity_summary": {
+      "20": {
+        "direction_consistent_count": 6,
+        "note": "diagnostic only; not FDR-gated and not used by the gate"
+      },
+      "60": {
+        "direction_consistent_count": 6,
+        "note": "diagnostic only; not FDR-gated and not used by the gate"
+      }
+    },
+    "source_pairs": [
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+    ],
+    "source_result_hash_roles": {
+      "r577_protocol_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+      "r581_la_direction_result": "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2",
+      "r582_passing_set_result": "89ec5e464317a7784fb47072631bb2d57971830be2abb98ac9414d509f870fff"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Conditional IC reconfirmation produces no portfolio path",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Block sizes, permutations, pair set, and gate are frozen",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "negative_knowledge": [],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "7d9a937c2756d750c76af6441778d8453946d9223e8e94d94636b52ae44b1564",
+  "research_id": "R585",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r585_m1m2_pair_reconfirmation.py",
+  "runner_sha256": "bd148cee5d9747b99ebd14f91c223581597d308ea9b4be54fdc5c84825d67f41",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "89ec5e464317a7784fb47072631bb2d57971830be2abb98ac9414d509f870fff",
+    "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2"
+  ]
+}

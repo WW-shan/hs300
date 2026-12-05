@@ -1,0 +1,152 @@
+{
+  "created_at": "2026-12-05T15:47:53.162184+08:00",
+  "data_source": "project_pit_prices_plus_alt_hs300_v4_with_repaired_money_supply",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "signal_close_to_horizon_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "only_the_six_r582_repaired_pairs_are_tested",
+    "r577_block_permutation_function_and_pair_gate_are_reused",
+    "r577_bh_helper_is_used_for_pair_q_and_single_macro_q",
+    "r581_la_repaired_direction_is_required",
+    "v4_factor_panel_is_loaded_without_hardcoded_v3_fallback",
+    "repaired_macro_sorts_before_shift_and_uses_age_le_60",
+    "recent_period_is_not_used_for_selection",
+    "no_portfolio_return_claim_and_no_r577a_or_r578_mutation"
+  ],
+  "gates": {
+    "direction_must_match_r581_la": true,
+    "insufficient_state_samples_rejects_pair": true,
+    "macro_fdr_q_max": 0.2,
+    "min_abs_ic_diff": 0.005,
+    "min_dates_per_state": 100,
+    "pair_fdr_q_max": 0.2,
+    "permutations": 1000,
+    "recent_policy": "disclosure_only_not_used_for_selection",
+    "seed_basis": 577001
+  },
+  "hypothesis": "At least the strongest repaired pairs retain the R581-LA direction and pass the frozen block-size-5 pair and macro FDR gates, making them eligible as confirmed-pair candidates.",
+  "input_hashes": {
+    "ext_v3_timeseries_audit_only": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "ext_v4_config": "b0612147d394076daee05b1da8e0a984cb9440b956961463a70738b39cf99f9d",
+    "ext_v4_timeseries": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "money_supply_parquet": "0f617c190271c300f7cfb000ab48d35c6249678ec06f184fc8526218cee4d47e",
+    "pit_membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577_runner": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+    "r581_la_result": "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2",
+    "r581_la_runner": "1c2fc255741c526b5c81f912d5573d47c7aa81105ebb300e10dcb9abaee41c51",
+    "r582_result": "89ec5e464317a7784fb47072631bb2d57971830be2abb98ac9414d509f870fff"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "block_sizes": {
+      "primary": 5,
+      "sensitivity": [
+        20,
+        60
+      ]
+    },
+    "contract_type_note": "The closed repository research contract calls this type statistical_screen; diagnostic_statistical_screen is the conformance classification used by R577.",
+    "direction_reference": "R581-LA metrics.r576.per_factor_pairs[].repaired_ic_diff; positive means high_state_better and negative means low_state_better",
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_horizon_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "direction_must_match_r581_la": true,
+      "insufficient_state_samples_rejects_pair": true,
+      "macro_fdr_q_max": 0.2,
+      "min_abs_ic_diff": 0.005,
+      "min_dates_per_state": 100,
+      "pair_fdr_q_max": 0.2,
+      "permutations": 1000,
+      "recent_policy": "disclosure_only_not_used_for_selection",
+      "seed_basis": 577001
+    },
+    "hypothesis": "At least the strongest repaired pairs retain the R581-LA direction and pass the frozen block-size-5 pair and macro FDR gates, making them eligible as confirmed-pair candidates.",
+    "macro_construction": "R581-LA money_supply_frame(sort_before_shift=True): compute (m1-m2), set effective_date=month_date+45 days, sort by effective_date before shift(1), then join_asof backward to the v4 daily calendar with age<=60 days",
+    "macro_fdr_policy": "R577 macro aggregation within this round: macro_p=min(1, 6*min(six primary p-values)); macro_q is BH over the single macro tested in this round and therefore equals macro_p",
+    "macro_id": "m1_m2_scissors_chg_1m",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_count": 6,
+    "pair_fdr_policy": "R577.stats_v2.bh_fdr_qvalues over exactly the six primary block permutation p-values in this round",
+    "primary_test": "R577 block_permutation_test on contiguous high/low macro-state blocks; block size 5; 1000 permutations; R577 deterministic pair seed function inherited",
+    "question": "Do the six m1_m2_scissors_chg_1m pairs that pass after the look-ahead repair survive R577's contiguous-block permutation confirmation gate on ext_data v4?",
+    "reference_pair_set": [
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+    ],
+    "research_conformance_classification": "diagnostic_statistical_screen",
+    "selection_uses_recent": false,
+    "sensitivity_tests": "R577 block_permutation_test at block sizes 20 and 60; disclosure only and not used by the gate",
+    "source_research_ids": [
+      "R576",
+      "R577",
+      "R581-LA",
+      "R582"
+    ],
+    "source_result_hash_roles": {
+      "r577_protocol_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+      "r581_la_direction_result": "34ff491d20cccd49c6501c0feb82e25fc43b9be0abfed9847d583b8d5b0f1fc2",
+      "r582_passing_set_result": "89ec5e464317a7784fb47072631bb2d57971830be2abb98ac9414d509f870fff"
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Conditional IC reconfirmation produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Block sizes, permutations, pair set, and gate are frozen",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "question": "Do the six m1_m2_scissors_chg_1m pairs that pass after the look-ahead repair survive R577's contiguous-block permutation confirmation gate on ext_data v4?",
+  "research_id": "R585",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r585_m1m2_pair_reconfirmation.py",
+  "runner_sha256": "bd148cee5d9747b99ebd14f91c223581597d308ea9b4be54fdc5c84825d67f41",
+  "sample": {
+    "end": "2026-11-05",
+    "label_horizon": 5,
+    "recent_start": "2025-10-14",
+    "selection_uses_recent": false,
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
