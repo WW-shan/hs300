@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-05_v96.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-05_v97.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -310,6 +310,8 @@ def main() -> int:
                 "diagnostic_statistical_screen",
                 "non_return_research",
             }:
+                row["disposition"] = "keep"
+            elif status == "statistical_or_derived":
                 row["disposition"] = "keep"
             elif status in {
                 "diagnostic_external_data_feasibility",

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "research_r576_macro_conditional_ic.py"
@@ -161,3 +162,70 @@ def test_pair_gate_requires_diff_and_fdr():
         valid_dates_ok=True,
     )
     assert failing_diff is False
+
+
+def test_state_frame_rejects_symbol_level_panel():
+    module = _load_runner()
+    macro = pl.DataFrame(
+        {
+            "symbol": ["000001.SZ", "000002.SZ", "000001.SZ", "000002.SZ"],
+            "date": [
+                date(2022, 1, 3),
+                date(2022, 1, 3),
+                date(2022, 1, 4),
+                date(2022, 1, 4),
+            ],
+            "macro_x": [1.0, 2.0, 3.0, 4.0],
+        }
+    )
+    with pytest.raises(ValueError, match="symbol-level panel"):
+        module.state_frame(
+            macro,
+            "macro_x",
+            start=date(2022, 1, 3),
+            train_end=date(2022, 1, 4),
+            minimum_dates=1,
+        )
+
+
+def test_state_frame_rejects_duplicate_dates_without_symbol():
+    module = _load_runner()
+    macro = pl.DataFrame(
+        {
+            "date": [date(2022, 1, 3), date(2022, 1, 3)],
+            "macro_x": [1.0, 2.0],
+        }
+    )
+    with pytest.raises(ValueError, match="duplicate dates"):
+        module.state_frame(
+            macro,
+            "macro_x",
+            start=date(2022, 1, 3),
+            train_end=date(2022, 1, 3),
+            minimum_dates=1,
+        )
+
+
+def test_state_frame_accepts_unique_date_level_panel():
+    module = _load_runner()
+    macro = pl.DataFrame(
+        {
+            "date": [
+                date(2022, 1, 3),
+                date(2022, 1, 4),
+                date(2022, 1, 5),
+                date(2022, 1, 6),
+            ],
+            "macro_x": [1.0, 2.0, 3.0, 4.0],
+        }
+    )
+    states = module.state_frame(
+        macro,
+        "macro_x",
+        start=date(2022, 1, 3),
+        train_end=date(2022, 1, 6),
+        minimum_dates=1,
+    )
+    assert states.height == 4
+    assert states["date"].n_unique() == states.height
+    assert states["_threshold"].to_list() == [2.0] * states.height

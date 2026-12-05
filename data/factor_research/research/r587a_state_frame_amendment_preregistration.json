@@ -1,0 +1,101 @@
+{
+  "created_at": "2026-12-05T21:38:48.264006+08:00",
+  "data_source": "project_frozen_r587a_result_and_ledger_record",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R587A result bytes and sidecar must match the pinned result hash.",
+    "The original R587A ledger record must match its pinned record id and fingerprints.",
+    "R587A must contain exactly 137 finalists and 169 pairs before invalidation.",
+    "At least one R587A pair n_dates must be ~196k while IC series dates are ~823-825.",
+    "R587A source must show state_frame(panel, ...) rather than state_frame(macro_daily, ...).",
+    "The R576 state_frame defense must reject symbol-level and duplicate-date input.",
+    "No R587A original result byte may be changed by this amendment.",
+    "R587C must rerun with date-level macro_daily; R587A finalists are not carried forward."
+  ],
+  "gates": {
+    "r587b_invalid_if_published": true,
+    "require_finalist_count_137": true,
+    "require_original_hashes": true,
+    "require_original_ledger_record": true,
+    "require_r587c_rerun": true,
+    "require_symbol_row_duplication": true
+  },
+  "hypothesis": "R587A state construction is invalid: shift(1) moved across symbol rows, duplicating each IC date by the daily cross-section and making every R587A finalist non-evidence. R587B, if published, inherits the defect and is also invalid; R587C must rebuild states from date-level macro_daily.",
+  "input_hashes": {
+    "r576_runner": "82333166d83371264973b6a61245f78cc3f9a4dc4a32e1bb273c7998ad892984",
+    "r587a_ledger_record": "lr_20cd4f3b197fa71639a4eb79",
+    "r587a_markdown": "00b7a97db6436a38bfba3abc9063c2b4060f43b681b401a9db73153a6c78eb09",
+    "r587a_preregistration": "b2ba3417c0846e57cab984a66f237cc181689fa7c89675b66894f6ae82142be5",
+    "r587a_result": "ca389d1812d00043b2119092d4b2b87628860f54a0a41804a778d5ed69b93938",
+    "r587a_runner": "9e837c9ce642a5ac28c0d928e4a9b21349603867fffc6d649ce40984cf07d45f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amendment_verdict": "invalid",
+    "n_dates_interpretation": "n_dates~196k is the IC-date count multiplied by the daily symbol-row cross-section; it is not an independent IC sample.",
+    "n_dates_observed": {
+      "ic_series_dates_max": 825,
+      "ic_series_dates_median": 825,
+      "ic_series_dates_min": 823,
+      "ic_series_dates_values": [
+        823,
+        825
+      ],
+      "max_duplication_factor": 238.203636,
+      "pair_n_dates_max": 196518,
+      "pair_n_dates_median": 196518,
+      "pair_n_dates_min": 196020,
+      "pair_n_dates_values": [
+        196020,
+        196518
+      ],
+      "symbol_row_duplication_confirmed": true
+    },
+    "original_finalist_count": 137,
+    "original_ledger_record_id": "lr_20cd4f3b197fa71639a4eb79",
+    "original_result_sha256": "ca389d1812d00043b2119092d4b2b87628860f54a0a41804a778d5ed69b93938",
+    "r587b_policy": "If R587B is published, it inherits the same state_frame defect and is invalid until rerun with date-level macro_daily.",
+    "r587c_design_requirement": "R587C must call state_frame on a one-row-per-trading-date macro_daily frame, then join states back by date before conditional_test.",
+    "r587c_required": true,
+    "root_cause": "R587A._build_panel returns a symbol x date panel containing macro columns; R587A.run_study passes that panel to R576.state_frame instead of the date-level macro_daily frame.",
+    "standard_validation": {
+      "gbm": {
+        "reason": "read-only state-frame invalidation attribution",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no parameter search or rerun",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "question": "Are the 137 R587A finalists valid after discovering that a symbol-level panel, rather than date-level macro_daily, was passed to R576.state_frame?",
+  "research_id": "R587A_STATE_FRAME_AMENDMENT",
+  "research_type": "attribution",
+  "runner": "scripts/research_r587a_state_frame_amendment.py",
+  "runner_sha256": "af2667e34ff1381abe9b97e548aade97acb1299835c60e337c603058d45470d0",
+  "sample": {
+    "original_record_id": "lr_20cd4f3b197fa71639a4eb79",
+    "original_research_id": "R587A",
+    "r587b_published_at_amendment": false
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
