@@ -56,6 +56,19 @@ from app.factor_research.ledger import ResearchLedger  # noqa: E402
 # alone: the record id is the immutable identity, the sequence is only a hint.
 # --------------------------------------------------------------------------- #
 KNOWN_HISTORICAL_GAPS: dict[str, dict[str, Any]] = {
+    # seq 219 -- r583_financial_turnover_screen_published (R583)
+    # The runner was evolved in place for the R583A windowed rerun (seq 220).
+    # The R583 evidence bytes still match every recorded evidence fingerprint;
+    # only the auxiliary runner link is broken, exactly like seq 133.
+    "lr_da7a8af455402f0872004615": {
+        "sequence": 219,
+        "kind": "auxiliary_drift",
+        "matches_statuses": {"auxiliary_drift"},
+        "reason": (
+            "runner evolved in place for R583A (seq 220); R583 evidence bytes "
+            "still match every recorded fingerprint"
+        ),
+    },
     # seq 62 -- factor_research_automation_published
     # The automation run directory was purged before this audit existed; both
     # referenced artefacts and every recorded hash are unrecoverable.  The
