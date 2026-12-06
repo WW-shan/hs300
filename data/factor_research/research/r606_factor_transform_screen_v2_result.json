@@ -1,0 +1,1316 @@
+{
+  "conclusion": "rejected",
+  "formal_evidence": null,
+  "gate_results": {
+    "data_gaps": [],
+    "finalists": [],
+    "orientation_uses_validation": false,
+    "rejected": [
+      "r606_cs_spread_60d_logdrop_20d",
+      "r606_idio_vol_20d_low_chg_20d",
+      "r606_idio_vol_curve_stability_20_40_60"
+    ],
+    "research_gate_conclusion": "rejected",
+    "selection_uses_recent": false
+  },
+  "generated_at": "2026-12-06T19:54:02+08:00",
+  "known_limits": [
+    "This is a statistical screen, not a portfolio return or execution claim.",
+    "Any finalist is only a candidate clue; independent portfolio and cost validation is required.",
+    "Historical r526 membership and PIT industry are reconstructed project inputs, not provider publication vintages.",
+    "The clean-price evaluation panel contains 422 symbols with usable K-line history out of 460 r526 ever-members.",
+    "R578 13-factor correlations and stable7 correlations are diagnostics, not causal explanations.",
+    "The cs_spread log1p rule fails closed on negative current or lagged values; v4 measured zero such rows through the study end.",
+    "Recent observations are report-only and are not used for candidate selection.",
+    "No active version, orders, paper target, leverage or production configuration is produced.",
+    "GBM and parameter Monte Carlo are not applicable because there is no portfolio path and no parameter search."
+  ],
+  "metrics": {
+    "baseline": {
+      "coverage": {
+        "factor_non_null_ratio": 1.0,
+        "first_valid_date": "2022-05-05",
+        "last_valid_date": "2026-11-05",
+        "maximum_cross_section": 300,
+        "median_cross_section": 280.0,
+        "minimum_cross_section": 253,
+        "notes_compatible_denominator": 327900,
+        "notes_compatible_factor_non_null_ratio": 0.925246,
+        "rows": 303388,
+        "valid_dates": 1093,
+        "valid_factor_rows": 303388
+      },
+      "dataset_rows": 303388,
+      "members": [
+        "amount_level",
+        "bollinger_width",
+        "dividend_yield_quantile",
+        "fund_holding_ratio_absolute",
+        "max_return",
+        "turnover_level",
+        "vol_of_vol"
+      ],
+      "parameters": [
+        {
+          "family_id": "amount_level",
+          "parameter": 120,
+          "tier": "P2"
+        },
+        {
+          "family_id": "bollinger_width",
+          "parameter": 10,
+          "tier": "P2"
+        },
+        {
+          "family_id": "dividend_yield_quantile",
+          "parameter": 0.7,
+          "tier": "P4"
+        },
+        {
+          "family_id": "fund_holding_ratio_absolute",
+          "parameter": -0.05,
+          "tier": "P3"
+        },
+        {
+          "family_id": "max_return",
+          "parameter": 60,
+          "tier": "P2"
+        },
+        {
+          "family_id": "turnover_level",
+          "parameter": 120,
+          "tier": "P2"
+        },
+        {
+          "family_id": "vol_of_vol",
+          "parameter": 20,
+          "tier": "P1"
+        }
+      ]
+    },
+    "candidates": {
+      "r606_cs_spread_60d_logdrop_20d": {
+        "correlation_to_r578_13_max": 0.170055,
+        "correlation_to_r578_13_top": [
+          {
+            "factor_id": "cs_spread_60d",
+            "mean_abs_corr": 0.170055,
+            "mean_signed_corr": 0.170055,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "idio_vol_20d_low",
+            "mean_abs_corr": 0.136851,
+            "mean_signed_corr": 0.136851,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "idio_vol_40d_low",
+            "mean_abs_corr": 0.113481,
+            "mean_signed_corr": 0.113481,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "lhb_event_count_20d_low",
+            "mean_abs_corr": 0.094668,
+            "mean_signed_corr": 0.094668,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "idio_vol_60d_low",
+            "mean_abs_corr": 0.067048,
+            "mean_signed_corr": 0.067048,
+            "n_dates": 1093
+          }
+        ],
+        "correlation_to_stable7": 0.024468,
+        "correlation_to_stable7_signed": 0.024468,
+        "coverage": {
+          "factor_non_null_ratio": 0.998948,
+          "first_valid_date": "2022-05-05",
+          "last_valid_date": "2026-11-05",
+          "maximum_cross_section": 300,
+          "median_cross_section": 248.0,
+          "minimum_cross_section": 207,
+          "notes_compatible_denominator": 327900,
+          "notes_compatible_factor_non_null_ratio": 0.831369,
+          "rows": 272893,
+          "valid_dates": 1093,
+          "valid_factor_rows": 272606
+        },
+        "direction": "high",
+        "effective_cross_section": {
+          "maximum": 300,
+          "median": 248.0,
+          "minimum": 207
+        },
+        "factor_id": "r606_cs_spread_60d_logdrop_20d",
+        "formula": "log1p(cs_spread_60d[t-20]) - log1p(cs_spread_60d[t])",
+        "full_ic": -0.007935,
+        "gate": {
+          "checks": {
+            "coverage_ge_0_75": true,
+            "fdr_q_le_0_20": true,
+            "incremental_nw_p_le_0_20": true,
+            "incremental_train_positive": false,
+            "median_cross_section_ge_30": true,
+            "raw_q_le_0_20": false,
+            "recent_ic_positive": false,
+            "recent_incremental_positive": false,
+            "stable7_corr_le_0_85": true,
+            "train_directional_ic_gt_0": false,
+            "train_nw20_one_sided_p_le_0_20": false,
+            "valid_dates_ge_500": true,
+            "validation_ic_same_sign_positive": false
+          },
+          "conclusion": "rejected",
+          "recent_is_diagnostic_only": true,
+          "selection_checks": {
+            "coverage_ge_0_75": true,
+            "fdr_q_le_0_20": true,
+            "incremental_nw_p_le_0_20": true,
+            "incremental_train_positive": false,
+            "median_cross_section_ge_30": true,
+            "stable7_corr_le_0_85": true,
+            "train_directional_ic_gt_0": false,
+            "valid_dates_ge_500": true,
+            "validation_ic_same_sign_positive": false
+          },
+          "selection_pass": false
+        },
+        "incremental": {
+          "full": {
+            "directional_delta": -0.005484,
+            "n_dates": 1088,
+            "nw_t": -2.423104,
+            "p_value": 0.01538851
+          },
+          "recent": {
+            "directional_delta": -0.006921,
+            "n_dates": 253,
+            "nw_t": -1.528852,
+            "p_value": 0.12630124
+          },
+          "train": {
+            "directional_delta": -0.005836,
+            "n_dates": 649,
+            "nw_t": -1.956657,
+            "p_value": 0.05038784
+          },
+          "validation": {
+            "directional_delta": -0.002298,
+            "n_dates": 186,
+            "nw_t": -0.430523,
+            "p_value": 0.6668153
+          }
+        },
+        "label": "Corwin-Schultz 价差 20 日对数收窄（高好）",
+        "notes_correlation_check": {
+          "max_abs_mean_signed": 0.163637,
+          "mean_signed": -0.163637,
+          "n_months": 55,
+          "top_factor": "cs_spread_60d",
+          "top_five": [
+            {
+              "factor_id": "cs_spread_60d",
+              "mean_abs": 0.200723,
+              "mean_signed": -0.163637,
+              "n_months": 55
+            },
+            {
+              "factor_id": "idio_vol_20d_low",
+              "mean_abs": 0.187576,
+              "mean_signed": 0.132782,
+              "n_months": 55
+            },
+            {
+              "factor_id": "idio_vol_40d_low",
+              "mean_abs": 0.179652,
+              "mean_signed": 0.108069,
+              "n_months": 55
+            },
+            {
+              "factor_id": "lhb_event_count_20d_low",
+              "mean_abs": 0.110321,
+              "mean_signed": 0.09812,
+              "n_months": 55
+            },
+            {
+              "factor_id": "idio_vol_60d_low",
+              "mean_abs": 0.172807,
+              "mean_signed": 0.060964,
+              "n_months": 55
+            }
+          ]
+        },
+        "null_rule": "current and lag20 must be finite and non-negative; otherwise null; negative values are outside the economic/domain rule and fail closed",
+        "q_value": 0.15116352,
+        "raw_ic": {
+          "full": {
+            "average_cross_section": 249.181,
+            "directional_ic": -0.007935,
+            "n_dates": 1088,
+            "nw_t": -1.001511,
+            "p_value": 0.31657979,
+            "p_value_one_sided": 0.84171009,
+            "p_value_two_sided": 0.31657979,
+            "yearly": [
+              {
+                "directional_ic": 0.008913,
+                "n_dates": 165,
+                "year": 2022
+              },
+              {
+                "directional_ic": -0.020991,
+                "n_dates": 242,
+                "year": 2023
+              },
+              {
+                "directional_ic": 0.008669,
+                "n_dates": 242,
+                "year": 2024
+              },
+              {
+                "directional_ic": -0.019062,
+                "n_dates": 243,
+                "year": 2025
+              },
+              {
+                "directional_ic": -0.012702,
+                "n_dates": 196,
+                "year": 2026
+              }
+            ],
+            "yearly_sign_consistency": 0.4
+          },
+          "recent": {
+            "average_cross_section": 284.929,
+            "directional_ic": -0.005753,
+            "n_dates": 253,
+            "nw_t": -0.261388,
+            "p_value": 0.79379347,
+            "p_value_one_sided": 0.60310334,
+            "p_value_two_sided": 0.79379347,
+            "yearly": [
+              {
+                "directional_ic": 0.018144,
+                "n_dates": 57,
+                "year": 2025
+              },
+              {
+                "directional_ic": -0.012702,
+                "n_dates": 196,
+                "year": 2026
+              }
+            ],
+            "yearly_sign_consistency": 0.5
+          },
+          "train": {
+            "average_cross_section": 230.545,
+            "directional_ic": -0.002329,
+            "n_dates": 649,
+            "nw_t": -0.282885,
+            "p_value": 0.77726481,
+            "p_value_one_sided": 0.6113675,
+            "p_value_two_sided": 0.77726481,
+            "yearly": [
+              {
+                "directional_ic": 0.008913,
+                "n_dates": 165,
+                "year": 2022
+              },
+              {
+                "directional_ic": -0.020991,
+                "n_dates": 242,
+                "year": 2023
+              },
+              {
+                "directional_ic": 0.008669,
+                "n_dates": 242,
+                "year": 2024
+              }
+            ],
+            "yearly_sign_consistency": 0.666667
+          },
+          "validation": {
+            "average_cross_section": 265.581,
+            "directional_ic": -0.030464,
+            "n_dates": 186,
+            "nw_t": -1.456313,
+            "p_value": 0.14530598,
+            "p_value_one_sided": 0.92734694,
+            "p_value_two_sided": 0.14530598,
+            "yearly": [
+              {
+                "directional_ic": -0.030464,
+                "n_dates": 186,
+                "year": 2025
+              }
+            ],
+            "yearly_sign_consistency": 0.0
+          }
+        },
+        "raw_q_value": 0.6113675,
+        "recent_ic": -0.005753,
+        "source_columns": [
+          "cs_spread_60d"
+        ],
+        "stable7_corr_dates": 1093,
+        "train_ic": -0.002329,
+        "train_nw20_one_sided_p": 0.6113675,
+        "validation_ic": -0.030464,
+        "validation_nw20_one_sided_p": 0.92734694,
+        "window": "20 trading days; backward lag only"
+      },
+      "r606_idio_vol_20d_low_chg_20d": {
+        "correlation_to_r578_13_max": 0.366916,
+        "correlation_to_r578_13_top": [
+          {
+            "factor_id": "idio_vol_20d_low",
+            "mean_abs_corr": 0.366916,
+            "mean_signed_corr": 0.366916,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "lhb_event_count_20d_low",
+            "mean_abs_corr": 0.182409,
+            "mean_signed_corr": 0.182409,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "cs_spread_60d",
+            "mean_abs_corr": 0.053893,
+            "mean_signed_corr": -0.053893,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "vol_of_vol_60d_low",
+            "mean_abs_corr": 0.043136,
+            "mean_signed_corr": -0.043136,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "idio_vol_60d_low",
+            "mean_abs_corr": 0.033777,
+            "mean_signed_corr": -0.033777,
+            "n_dates": 1093
+          }
+        ],
+        "correlation_to_stable7": 0.015078,
+        "correlation_to_stable7_signed": 0.015078,
+        "coverage": {
+          "factor_non_null_ratio": 0.998948,
+          "first_valid_date": "2022-05-05",
+          "last_valid_date": "2026-11-05",
+          "maximum_cross_section": 300,
+          "median_cross_section": 248.0,
+          "minimum_cross_section": 207,
+          "notes_compatible_denominator": 327900,
+          "notes_compatible_factor_non_null_ratio": 0.831369,
+          "rows": 272893,
+          "valid_dates": 1093,
+          "valid_factor_rows": 272606
+        },
+        "direction": "high",
+        "effective_cross_section": {
+          "maximum": 300,
+          "median": 248.0,
+          "minimum": 207
+        },
+        "factor_id": "r606_idio_vol_20d_low_chg_20d",
+        "formula": "idio_vol_20d_low[t] - idio_vol_20d_low[t-20]",
+        "full_ic": -0.001425,
+        "gate": {
+          "checks": {
+            "coverage_ge_0_75": true,
+            "fdr_q_le_0_20": true,
+            "incremental_nw_p_le_0_20": true,
+            "incremental_train_positive": false,
+            "median_cross_section_ge_30": true,
+            "raw_q_le_0_20": false,
+            "recent_ic_positive": true,
+            "recent_incremental_positive": false,
+            "stable7_corr_le_0_85": true,
+            "train_directional_ic_gt_0": false,
+            "train_nw20_one_sided_p_le_0_20": false,
+            "valid_dates_ge_500": true,
+            "validation_ic_same_sign_positive": false
+          },
+          "conclusion": "rejected",
+          "recent_is_diagnostic_only": true,
+          "selection_checks": {
+            "coverage_ge_0_75": true,
+            "fdr_q_le_0_20": true,
+            "incremental_nw_p_le_0_20": true,
+            "incremental_train_positive": false,
+            "median_cross_section_ge_30": true,
+            "stable7_corr_le_0_85": true,
+            "train_directional_ic_gt_0": false,
+            "valid_dates_ge_500": true,
+            "validation_ic_same_sign_positive": false
+          },
+          "selection_pass": false
+        },
+        "incremental": {
+          "full": {
+            "directional_delta": -0.002101,
+            "n_dates": 1088,
+            "nw_t": -0.942289,
+            "p_value": 0.34604455
+          },
+          "recent": {
+            "directional_delta": -0.002303,
+            "n_dates": 253,
+            "nw_t": -0.499876,
+            "p_value": 0.61716225
+          },
+          "train": {
+            "directional_delta": -0.004042,
+            "n_dates": 649,
+            "nw_t": -1.323825,
+            "p_value": 0.18556111
+          },
+          "validation": {
+            "directional_delta": 0.004948,
+            "n_dates": 186,
+            "nw_t": 1.289595,
+            "p_value": 0.19719136
+          }
+        },
+        "label": "20 日残差波动率反向因子变化（高好）",
+        "notes_correlation_check": {
+          "max_abs_mean_signed": 0.370105,
+          "mean_signed": 0.370105,
+          "n_months": 55,
+          "top_factor": "idio_vol_20d_low",
+          "top_five": [
+            {
+              "factor_id": "idio_vol_20d_low",
+              "mean_abs": 0.372428,
+              "mean_signed": 0.370105,
+              "n_months": 55
+            },
+            {
+              "factor_id": "lhb_event_count_20d_low",
+              "mean_abs": 0.17996,
+              "mean_signed": 0.179099,
+              "n_months": 55
+            },
+            {
+              "factor_id": "cs_spread_60d",
+              "mean_abs": 0.137679,
+              "mean_signed": 0.049107,
+              "n_months": 55
+            },
+            {
+              "factor_id": "vol_of_vol_60d_low",
+              "mean_abs": 0.189719,
+              "mean_signed": -0.035192,
+              "n_months": 55
+            },
+            {
+              "factor_id": "idio_vol_60d_low",
+              "mean_abs": 0.186923,
+              "mean_signed": -0.027674,
+              "n_months": 55
+            }
+          ]
+        },
+        "null_rule": "current and lag20 must be finite; otherwise null",
+        "q_value": 0.18556111,
+        "raw_ic": {
+          "full": {
+            "average_cross_section": 249.181,
+            "directional_ic": -0.001425,
+            "n_dates": 1088,
+            "nw_t": -0.195939,
+            "p_value": 0.84465771,
+            "p_value_one_sided": 0.57767104,
+            "p_value_two_sided": 0.84465771,
+            "yearly": [
+              {
+                "directional_ic": 0.025679,
+                "n_dates": 165,
+                "year": 2022
+              },
+              {
+                "directional_ic": -0.001035,
+                "n_dates": 242,
+                "year": 2023
+              },
+              {
+                "directional_ic": -0.021104,
+                "n_dates": 242,
+                "year": 2024
+              },
+              {
+                "directional_ic": 0.004252,
+                "n_dates": 243,
+                "year": 2025
+              },
+              {
+                "directional_ic": -0.007462,
+                "n_dates": 196,
+                "year": 2026
+              }
+            ],
+            "yearly_sign_consistency": 0.4
+          },
+          "recent": {
+            "average_cross_section": 284.929,
+            "directional_ic": 0.002683,
+            "n_dates": 253,
+            "nw_t": 0.150814,
+            "p_value": 0.88012214,
+            "p_value_one_sided": 0.44006122,
+            "p_value_two_sided": 0.88012214,
+            "yearly": [
+              {
+                "directional_ic": 0.037569,
+                "n_dates": 57,
+                "year": 2025
+              },
+              {
+                "directional_ic": -0.007462,
+                "n_dates": 196,
+                "year": 2026
+              }
+            ],
+            "yearly_sign_consistency": 0.5
+          },
+          "train": {
+            "average_cross_section": 230.545,
+            "directional_ic": -0.001727,
+            "n_dates": 649,
+            "nw_t": -0.189932,
+            "p_value": 0.84936211,
+            "p_value_one_sided": 0.57531879,
+            "p_value_two_sided": 0.84936211,
+            "yearly": [
+              {
+                "directional_ic": 0.025679,
+                "n_dates": 165,
+                "year": 2022
+              },
+              {
+                "directional_ic": -0.001035,
+                "n_dates": 242,
+                "year": 2023
+              },
+              {
+                "directional_ic": -0.021104,
+                "n_dates": 242,
+                "year": 2024
+              }
+            ],
+            "yearly_sign_consistency": 0.333333
+          },
+          "validation": {
+            "average_cross_section": 265.581,
+            "directional_ic": -0.005958,
+            "n_dates": 186,
+            "nw_t": -0.395489,
+            "p_value": 0.69248229,
+            "p_value_one_sided": 0.65375898,
+            "p_value_two_sided": 0.69248229,
+            "yearly": [
+              {
+                "directional_ic": -0.005958,
+                "n_dates": 186,
+                "year": 2025
+              }
+            ],
+            "yearly_sign_consistency": 0.0
+          }
+        },
+        "raw_q_value": 0.6113675,
+        "recent_ic": 0.002683,
+        "source_columns": [
+          "idio_vol_20d_low"
+        ],
+        "stable7_corr_dates": 1093,
+        "train_ic": -0.001727,
+        "train_nw20_one_sided_p": 0.57531879,
+        "validation_ic": -0.005958,
+        "validation_nw20_one_sided_p": 0.65375898,
+        "window": "20 trading days; backward lag only"
+      },
+      "r606_idio_vol_curve_stability_20_40_60": {
+        "correlation_to_r578_13_max": 0.456819,
+        "correlation_to_r578_13_top": [
+          {
+            "factor_id": "vol_of_vol_60d_low",
+            "mean_abs_corr": 0.456819,
+            "mean_signed_corr": 0.456819,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "idio_vol_60d_low",
+            "mean_abs_corr": 0.438847,
+            "mean_signed_corr": 0.438847,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "vol_of_vol_20d_low",
+            "mean_abs_corr": 0.435308,
+            "mean_signed_corr": 0.435308,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "idio_vol_40d_low",
+            "mean_abs_corr": 0.394978,
+            "mean_signed_corr": 0.394978,
+            "n_dates": 1093
+          },
+          {
+            "factor_id": "cs_spread_60d",
+            "mean_abs_corr": 0.29028,
+            "mean_signed_corr": 0.29028,
+            "n_dates": 1093
+          }
+        ],
+        "correlation_to_stable7": 0.397862,
+        "correlation_to_stable7_signed": 0.397862,
+        "coverage": {
+          "factor_non_null_ratio": 0.999949,
+          "first_valid_date": "2022-05-05",
+          "last_valid_date": "2026-11-05",
+          "maximum_cross_section": 300,
+          "median_cross_section": 248.0,
+          "minimum_cross_section": 208,
+          "notes_compatible_denominator": 327900,
+          "notes_compatible_factor_non_null_ratio": 0.832202,
+          "rows": 272893,
+          "valid_dates": 1093,
+          "valid_factor_rows": 272879
+        },
+        "direction": "high",
+        "effective_cross_section": {
+          "maximum": 300,
+          "median": 248.0,
+          "minimum": 208
+        },
+        "factor_id": "r606_idio_vol_curve_stability_20_40_60",
+        "formula": "-abs(idio_vol_20d_low - 2 * idio_vol_40d_low + idio_vol_60d_low)",
+        "full_ic": 0.023068,
+        "gate": {
+          "checks": {
+            "coverage_ge_0_75": true,
+            "fdr_q_le_0_20": true,
+            "incremental_nw_p_le_0_20": true,
+            "incremental_train_positive": false,
+            "median_cross_section_ge_30": true,
+            "raw_q_le_0_20": true,
+            "recent_ic_positive": true,
+            "recent_incremental_positive": false,
+            "stable7_corr_le_0_85": true,
+            "train_directional_ic_gt_0": true,
+            "train_nw20_one_sided_p_le_0_20": true,
+            "valid_dates_ge_500": true,
+            "validation_ic_same_sign_positive": false
+          },
+          "conclusion": "rejected",
+          "recent_is_diagnostic_only": true,
+          "selection_checks": {
+            "coverage_ge_0_75": true,
+            "fdr_q_le_0_20": true,
+            "incremental_nw_p_le_0_20": true,
+            "incremental_train_positive": false,
+            "median_cross_section_ge_30": true,
+            "stable7_corr_le_0_85": true,
+            "train_directional_ic_gt_0": true,
+            "valid_dates_ge_500": true,
+            "validation_ic_same_sign_positive": false
+          },
+          "selection_pass": false
+        },
+        "incremental": {
+          "full": {
+            "directional_delta": -0.001926,
+            "n_dates": 1088,
+            "nw_t": -1.313155,
+            "p_value": 0.1891306
+          },
+          "recent": {
+            "directional_delta": -0.001156,
+            "n_dates": 253,
+            "nw_t": -0.425298,
+            "p_value": 0.67061943
+          },
+          "train": {
+            "directional_delta": -0.003162,
+            "n_dates": 649,
+            "nw_t": -1.586423,
+            "p_value": 0.11264338
+          },
+          "validation": {
+            "directional_delta": 0.001337,
+            "n_dates": 186,
+            "nw_t": 0.410069,
+            "p_value": 0.6817556
+          }
+        },
+        "label": "20/40/60 日残差波动期限结构平直度（高好）",
+        "notes_correlation_check": {
+          "max_abs_mean_signed": 0.460464,
+          "mean_signed": 0.460464,
+          "n_months": 55,
+          "top_factor": "vol_of_vol_60d_low",
+          "top_five": [
+            {
+              "factor_id": "vol_of_vol_60d_low",
+              "mean_abs": 0.460464,
+              "mean_signed": 0.460464,
+              "n_months": 55
+            },
+            {
+              "factor_id": "idio_vol_60d_low",
+              "mean_abs": 0.439877,
+              "mean_signed": 0.439877,
+              "n_months": 55
+            },
+            {
+              "factor_id": "vol_of_vol_20d_low",
+              "mean_abs": 0.437018,
+              "mean_signed": 0.437018,
+              "n_months": 55
+            },
+            {
+              "factor_id": "idio_vol_40d_low",
+              "mean_abs": 0.395342,
+              "mean_signed": 0.395342,
+              "n_months": 55
+            },
+            {
+              "factor_id": "cs_spread_60d",
+              "mean_abs": 0.293996,
+              "mean_signed": -0.293996,
+              "n_months": 55
+            }
+          ]
+        },
+        "null_rule": "all three components must be finite; otherwise null",
+        "q_value": 0.16896507,
+        "raw_ic": {
+          "full": {
+            "average_cross_section": 249.429,
+            "directional_ic": 0.023068,
+            "n_dates": 1088,
+            "nw_t": 2.450073,
+            "p_value": 0.01428274,
+            "p_value_one_sided": 0.00714136,
+            "p_value_two_sided": 0.01428274,
+            "yearly": [
+              {
+                "directional_ic": 0.017562,
+                "n_dates": 165,
+                "year": 2022
+              },
+              {
+                "directional_ic": 0.027739,
+                "n_dates": 242,
+                "year": 2023
+              },
+              {
+                "directional_ic": 0.028916,
+                "n_dates": 242,
+                "year": 2024
+              },
+              {
+                "directional_ic": -0.007072,
+                "n_dates": 243,
+                "year": 2025
+              },
+              {
+                "directional_ic": 0.052081,
+                "n_dates": 196,
+                "year": 2026
+              }
+            ],
+            "yearly_sign_consistency": 0.8
+          },
+          "recent": {
+            "average_cross_section": 285.36,
+            "directional_ic": 0.037023,
+            "n_dates": 253,
+            "nw_t": 1.55709,
+            "p_value": 0.11944903,
+            "p_value_one_sided": 0.05972456,
+            "p_value_two_sided": 0.11944903,
+            "yearly": [
+              {
+                "directional_ic": -0.014756,
+                "n_dates": 57,
+                "year": 2025
+              },
+              {
+                "directional_ic": 0.052081,
+                "n_dates": 196,
+                "year": 2026
+              }
+            ],
+            "yearly_sign_consistency": 0.5
+          },
+          "train": {
+            "average_cross_section": 230.683,
+            "directional_ic": 0.025591,
+            "n_dates": 649,
+            "nw_t": 2.420732,
+            "p_value": 0.01548929,
+            "p_value_one_sided": 0.00774465,
+            "p_value_two_sided": 0.01548929,
+            "yearly": [
+              {
+                "directional_ic": 0.017562,
+                "n_dates": 165,
+                "year": 2022
+              },
+              {
+                "directional_ic": 0.027739,
+                "n_dates": 242,
+                "year": 2023
+              },
+              {
+                "directional_ic": 0.028916,
+                "n_dates": 242,
+                "year": 2024
+              }
+            ],
+            "yearly_sign_consistency": 1.0
+          },
+          "validation": {
+            "average_cross_section": 265.968,
+            "directional_ic": -0.004718,
+            "n_dates": 186,
+            "nw_t": -0.196632,
+            "p_value": 0.84411567,
+            "p_value_one_sided": 0.57794224,
+            "p_value_two_sided": 0.84411567,
+            "yearly": [
+              {
+                "directional_ic": -0.004718,
+                "n_dates": 186,
+                "year": 2025
+              }
+            ],
+            "yearly_sign_consistency": 0.0
+          }
+        },
+        "raw_q_value": 0.02323395,
+        "recent_ic": 0.037023,
+        "source_columns": [
+          "idio_vol_20d_low",
+          "idio_vol_40d_low",
+          "idio_vol_60d_low"
+        ],
+        "stable7_corr_dates": 1093,
+        "train_ic": 0.025591,
+        "train_nw20_one_sided_p": 0.00774465,
+        "validation_ic": -0.004718,
+        "validation_nw20_one_sided_p": 0.57794224,
+        "window": "20/40/60 trading-day trailing residual volatility"
+      }
+    },
+    "conclusion": "rejected",
+    "correlation_vs_notes": {
+      "r606_cs_spread_60d_logdrop_20d": {
+        "actual": 0.163637,
+        "actual_top_factor": "cs_spread_60d",
+        "delta": 0.000117,
+        "expected_top_factor": "cs_spread_60d",
+        "n_months": 55,
+        "notes_expected": 0.16352
+      },
+      "r606_idio_vol_20d_low_chg_20d": {
+        "actual": 0.370105,
+        "actual_top_factor": "idio_vol_20d_low",
+        "delta": 0.0,
+        "expected_top_factor": "idio_vol_20d_low",
+        "n_months": 55,
+        "notes_expected": 0.370105
+      },
+      "r606_idio_vol_curve_stability_20_40_60": {
+        "actual": 0.460464,
+        "actual_top_factor": "vol_of_vol_60d_low",
+        "delta": 0.0,
+        "expected_top_factor": "vol_of_vol_60d_low",
+        "n_months": 55,
+        "notes_expected": 0.460464
+      }
+    },
+    "coverage_vs_notes": {
+      "r606_cs_spread_60d_logdrop_20d": {
+        "actual_full_member_grid": 0.831369,
+        "clean_panel_actual": 0.998948,
+        "clean_panel_rows": 272893,
+        "delta": 0.0,
+        "notes_expected": 0.831369
+      },
+      "r606_idio_vol_20d_low_chg_20d": {
+        "actual_full_member_grid": 0.831369,
+        "clean_panel_actual": 0.998948,
+        "clean_panel_rows": 272893,
+        "delta": 0.0,
+        "notes_expected": 0.831369
+      },
+      "r606_idio_vol_curve_stability_20_40_60": {
+        "actual_full_member_grid": 0.832202,
+        "clean_panel_actual": 0.999949,
+        "clean_panel_rows": 272893,
+        "delta": 0.0,
+        "notes_expected": 0.832202
+      }
+    },
+    "data_gaps": [],
+    "design": {
+      "attempt_lineage": {
+        "current_attempt": 2,
+        "prior_attempt": 1,
+        "prior_failure": "data/factor_research/research/r606_attempt1_contract_failure.json",
+        "prior_failure_reason": "duplicate extension-column projection before evaluation",
+        "prior_result_published": false
+      },
+      "baseline": {
+        "incremental_rule": "0.8 * stable7 percentile + 0.2 * candidate percentile; incremental IC is the daily combined-minus-base IC difference",
+        "incremental_weight": 0.2,
+        "members": [
+          "amount_level",
+          "bollinger_width",
+          "dividend_yield_quantile",
+          "fund_holding_ratio_absolute",
+          "max_return",
+          "turnover_level",
+          "vol_of_vol"
+        ],
+        "name": "stable7 rank-percentile composite from R547",
+        "parameters": [
+          {
+            "family_id": "amount_level",
+            "parameter": 120,
+            "tier": "P2"
+          },
+          {
+            "family_id": "bollinger_width",
+            "parameter": 10,
+            "tier": "P2"
+          },
+          {
+            "family_id": "dividend_yield_quantile",
+            "parameter": 0.7,
+            "tier": "P4"
+          },
+          {
+            "family_id": "fund_holding_ratio_absolute",
+            "parameter": -0.05,
+            "tier": "P3"
+          },
+          {
+            "family_id": "max_return",
+            "parameter": 60,
+            "tier": "P2"
+          },
+          {
+            "family_id": "turnover_level",
+            "parameter": 120,
+            "tier": "P2"
+          },
+          {
+            "family_id": "vol_of_vol",
+            "parameter": 20,
+            "tier": "P1"
+          }
+        ]
+      },
+      "candidate_specs": {
+        "r606_cs_spread_60d_logdrop_20d": {
+          "direction": "high",
+          "formula": "log1p(cs_spread_60d[t-20]) - log1p(cs_spread_60d[t])",
+          "label": "Corwin-Schultz 价差 20 日对数收窄（高好）",
+          "notes_expected_coverage_full_member_grid": 0.831369,
+          "notes_expected_max_r578_corr": 0.16352,
+          "notes_expected_top_r578_factor": "cs_spread_60d",
+          "null_rule": "current and lag20 must be finite and non-negative; otherwise null; negative values are outside the economic/domain rule and fail closed",
+          "source_columns": [
+            "cs_spread_60d"
+          ],
+          "window": "20 trading days; backward lag only"
+        },
+        "r606_idio_vol_20d_low_chg_20d": {
+          "direction": "high",
+          "formula": "idio_vol_20d_low[t] - idio_vol_20d_low[t-20]",
+          "label": "20 日残差波动率反向因子变化（高好）",
+          "notes_expected_coverage_full_member_grid": 0.831369,
+          "notes_expected_max_r578_corr": 0.370105,
+          "notes_expected_top_r578_factor": "idio_vol_20d_low",
+          "null_rule": "current and lag20 must be finite; otherwise null",
+          "source_columns": [
+            "idio_vol_20d_low"
+          ],
+          "window": "20 trading days; backward lag only"
+        },
+        "r606_idio_vol_curve_stability_20_40_60": {
+          "direction": "high",
+          "formula": "-abs(idio_vol_20d_low - 2 * idio_vol_40d_low + idio_vol_60d_low)",
+          "label": "20/40/60 日残差波动期限结构平直度（高好）",
+          "notes_expected_coverage_full_member_grid": 0.832202,
+          "notes_expected_max_r578_corr": 0.460464,
+          "notes_expected_top_r578_factor": "vol_of_vol_60d_low",
+          "null_rule": "all three components must be finite; otherwise null",
+          "source_columns": [
+            "idio_vol_20d_low",
+            "idio_vol_40d_low",
+            "idio_vol_60d_low"
+          ],
+          "window": "20/40/60 trading-day trailing residual volatility"
+        }
+      },
+      "candidates": [
+        "r606_cs_spread_60d_logdrop_20d",
+        "r606_idio_vol_20d_low_chg_20d",
+        "r606_idio_vol_curve_stability_20_40_60"
+      ],
+      "correlation_notes": {
+        "comparison": "55 month-end raw-value cross-sectional Spearman versus R578 13 factors",
+        "expected_max_abs_mean": {
+          "r606_cs_spread_60d_logdrop_20d": 0.16352,
+          "r606_idio_vol_20d_low_chg_20d": 0.370105,
+          "r606_idio_vol_curve_stability_20_40_60": 0.460464
+        }
+      },
+      "coverage_notes": {
+        "clean_price_panel_denominator": "coverage gate denominator is the clean-price factor panel rows following R579/R581/R604",
+        "expected": {
+          "r606_cs_spread_60d_logdrop_20d": 0.831369,
+          "r606_idio_vol_20d_low_chg_20d": 0.831369,
+          "r606_idio_vol_curve_stability_20_40_60": 0.832202
+        },
+        "notes_comparison_denominator": 327900,
+        "notes_comparison_denominator_rule": "notes-compatible coverage keeps the full 1093 x 300 PIT member-day grid as denominator and reports it separately from the gate coverage"
+      },
+      "data_integrity": {
+        "dropped_partitions": [
+          "date=2026-10-15"
+        ],
+        "full_market_snapshot_dates": [
+          "2026-10-16",
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22"
+        ],
+        "lag_calendar": "20 trading rows per symbol, never natural days",
+        "maximum_evaluation_cross_section": 300,
+        "non_trading_day_handling": "2026-10-15 is dropped before any forward-return shift; no label is stretched across a deleted real trading day",
+        "snapshot_handling": "full-market snapshots are retained as real trading days but inner-joined row-wise to the r526 PIT snapshot for the same date"
+      },
+      "data_source": {
+        "config_id": "alt_hs300_v4_2026_12_04",
+        "ext_root": "data/ext_data/alt_hs300_v4_2026_12_04/timeseries",
+        "industry": "data/factor_research/research/r526_unified_pit_bundle_window/industry_history.parquet",
+        "kline_root": "data/kline_daily_enriched",
+        "membership": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet"
+      },
+      "domain_audit": {
+        "domain_rule": "current and lag20 must be finite and non-negative before log1p; negative values fail closed to null",
+        "field": "cs_spread_60d",
+        "lag_pairs": 527048,
+        "lag_pairs_negative": 0,
+        "maximum": 0.028219738507,
+        "minimum": 0.001173494158,
+        "negative_rows": 0,
+        "non_null_rows": 533776,
+        "rows_loaded": 872100,
+        "zero_rows": 0
+      },
+      "execution": {
+        "cost_multiplier": 2,
+        "forward_return": "close.shift(-5).over(symbol) / close - 1",
+        "forward_return_label": "forward_return_5d",
+        "horizon": 5,
+        "leverage": "none",
+        "matching": "signal_close_to_t5_close_return",
+        "max_exposure_pct": 1.0
+      },
+      "gates": {
+        "coverage_min": 0.75,
+        "fdr_q_max": 0.2,
+        "incremental_nw_p_max": 0.2,
+        "incremental_train_positive": true,
+        "median_cross_section_min": 30,
+        "recent_policy": "report_only_not_used_for_selection",
+        "stable7_correlation_max": 0.85,
+        "train_directional_ic_gt": 0.0,
+        "valid_dates_min": 500,
+        "validation_ic_same_sign_positive": true
+      },
+      "hypothesis": "At least one of spread decline, residual-volatility decline and residual-volatility term-structure flatness clears the frozen coverage, directional-IC, validation, incremental, correlation and BH gates. This is a statistical screen only.",
+      "orientation_protocol": {
+        "directions": {
+          "r606_cs_spread_60d_logdrop_20d": "high",
+          "r606_idio_vol_20d_low_chg_20d": "high",
+          "r606_idio_vol_curve_stability_20_40_60": "high"
+        },
+        "rationale": "The feasibility note fixes all three directions from economic priors before any R606 IC is computed. Validation only confirms the same sign.",
+        "rule": "feasibility_note_frozen_directions",
+        "train_ic_sign_used_for_orientation": false,
+        "validation_and_recent_used_for_orientation": false
+      },
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "question": "Do three frozen transformations of already-consumed R578 factors carry independent or incremental cross-sectional information on the r526 PIT HS300 universe after direction is fixed from the feasibility note?",
+      "standard_validation": {
+        "gbm": {
+          "reason": "Statistical factor screen produces no portfolio path",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "Candidate formulas, directions and windows are frozen before evaluation",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "statistical_method": {
+        "bh_family": [
+          "r606_cs_spread_60d_logdrop_20d",
+          "r606_idio_vol_20d_low_chg_20d",
+          "r606_idio_vol_curve_stability_20_40_60"
+        ],
+        "bh_p_value": "train incremental NW5 p",
+        "bh_tests": 3,
+        "ic": "daily cross-sectional Spearman rank IC, direction already applied",
+        "ic_nw_lag": 20,
+        "ic_p_value": "one-sided upper-tail p for directional IC > 0",
+        "incremental_nw_lag": 5,
+        "incremental_p_value": "two-sided normal p from the daily combined-minus-base IC difference",
+        "permutation": "not_applicable_no_permutation",
+        "raw_bh_p_value": "train NW20 one-sided directional IC p; diagnostic only",
+        "seed": null
+      },
+      "windows": {
+        "end": "2026-11-05",
+        "recent_start": "2025-10-14",
+        "start": "2022-05-05",
+        "train_end": "2024-12-31",
+        "validation_end": "2025-10-13",
+        "validation_start": "2025-01-01"
+      }
+    },
+    "finalists": [],
+    "inputs": {
+      "config_id": "alt_hs300_v4_2026_12_04",
+      "domain_audit": {
+        "domain_rule": "current and lag20 must be finite and non-negative before log1p; negative values fail closed to null",
+        "field": "cs_spread_60d",
+        "lag_pairs": 527048,
+        "lag_pairs_negative": 0,
+        "maximum": 0.028219738507,
+        "minimum": 0.001173494158,
+        "negative_rows": 0,
+        "non_null_rows": 533776,
+        "rows_loaded": 872100,
+        "zero_rows": 0
+      },
+      "dropped_partitions": [
+        "date=2026-10-15"
+      ],
+      "evaluation_dates": 1093,
+      "evaluation_rows": 272893,
+      "evaluation_symbols": 301,
+      "factor_panel_dates": 1093,
+      "factor_panel_rows": 272893,
+      "factor_panel_symbols": 301,
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "month_ends": 55,
+      "pit_membership_grid_rows": 327900,
+      "price_rows_after_universe_normalisation": 537172,
+      "snapshot_cross_sections_after_normalisation": {
+        "2026-10-16": 299,
+        "2026-10-19": 300,
+        "2026-10-20": 300,
+        "2026-10-21": 300,
+        "2026-10-22": 300
+      }
+    },
+    "known_limits": [
+      "This is a statistical screen, not a portfolio return or execution claim.",
+      "Any finalist is only a candidate clue; independent portfolio and cost validation is required.",
+      "Historical r526 membership and PIT industry are reconstructed project inputs, not provider publication vintages.",
+      "The clean-price evaluation panel contains 422 symbols with usable K-line history out of 460 r526 ever-members.",
+      "R578 13-factor correlations and stable7 correlations are diagnostics, not causal explanations.",
+      "The cs_spread log1p rule fails closed on negative current or lagged values; v4 measured zero such rows through the study end.",
+      "Recent observations are report-only and are not used for candidate selection.",
+      "No active version, orders, paper target, leverage or production configuration is produced.",
+      "GBM and parameter Monte Carlo are not applicable because there is no portfolio path and no parameter search."
+    ],
+    "negative_knowledge": [
+      "r606_cs_spread_60d_logdrop_20d: train_directional_ic_gt_0, validation_ic_same_sign_positive, incremental_train_positive",
+      "r606_idio_vol_20d_low_chg_20d: train_directional_ic_gt_0, validation_ic_same_sign_positive, incremental_train_positive",
+      "r606_idio_vol_curve_stability_20_40_60: validation_ic_same_sign_positive, incremental_train_positive"
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "rejected": [
+      "r606_cs_spread_60d_logdrop_20d",
+      "r606_idio_vol_20d_low_chg_20d",
+      "r606_idio_vol_curve_stability_20_40_60"
+    ],
+    "research_id": "R606",
+    "research_type": "statistical_screen",
+    "schema_version": 1,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Candidate formulas, directions and windows are frozen before evaluation",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "negative_knowledge": [
+    "r606_cs_spread_60d_logdrop_20d: train_directional_ic_gt_0, validation_ic_same_sign_positive, incremental_train_positive",
+    "r606_idio_vol_20d_low_chg_20d: train_directional_ic_gt_0, validation_ic_same_sign_positive, incremental_train_positive",
+    "r606_idio_vol_curve_stability_20_40_60: validation_ic_same_sign_positive, incremental_train_positive"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "400d82a1e708a9da7cde381d570dc223d6d9129e188f86ea9b13bd6d938a39be",
+  "research_id": "R606",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r606_factor_transform_screen.py",
+  "runner_sha256": "0feea968f398480f2257054faf752718a4e853175db5611ca14dad0581cd2b4e",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195",
+    "416d2f30d18dd3887432c1b1d323d3f6399739cd8ba0956d0faf380b49fc59fa",
+    "62458e223ba824605503b9eec6f18394defb7b80cb0e4290dc67858ddc591880",
+    "278b5e528a136a28585a4e6da8276abb71f80d14c66e2375846ebf505e9663fc",
+    "c7bd4e9049fdf4ceb40a6411af2cb5030b38e32cd0d107ced1035933a168119d"
+  ]
+}

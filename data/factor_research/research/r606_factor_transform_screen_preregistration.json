@@ -1,0 +1,300 @@
+{
+  "created_at": "2026-12-06T19:50:02+08:00",
+  "data_source": "project_data_with_r526_pit_membership_and_v4_ext",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "directions_frozen_before_evaluation_from_feasibility_note",
+    "candidate_formulas_frozen_before_evaluation",
+    "cs_spread_log1p_domain_checked_before_freeze",
+    "lag20_uses_trading_rows_not_natural_days",
+    "non_trading_day_partition_dropped_before_labels",
+    "full_market_snapshots_universe_normalised",
+    "bh_family_is_exactly_three_candidates",
+    "no_portfolio_return_claim"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "median_cross_section_min": 30,
+    "recent_policy": "report_only_not_used_for_selection",
+    "stable7_correlation_max": 0.85,
+    "train_directional_ic_gt": 0.0,
+    "valid_dates_min": 500,
+    "validation_ic_same_sign_positive": true
+  },
+  "hypothesis": "At least one of spread decline, residual-volatility decline and residual-volatility term-structure flatness clears the frozen coverage, directional-IC, validation, incremental, correlation and BH gates. This is a statistical screen only.",
+  "input_hashes": {
+    "ext_v4_tree": "0edf6ec25c42579fb0a410dc98970836043d24e192c4c22fafc695841d8d169b",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_tree": "134d56d006a0d0867b9d96e3ef24f0de7c8b0a6b88eebb8601e339a4c655439d",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_result": "0b8b0c1317dd1be43f59a794bbea557bd2a148a6fcd6e9fbbf879b06ded6e2d8",
+    "r547_result": "16d8e02c680f8cd25d1d21cd701416d4dfd357f44172f7330ba1e4e138325195",
+    "r581_preregistration": "416d2f30d18dd3887432c1b1d323d3f6399739cd8ba0956d0faf380b49fc59fa",
+    "r581_result": "62458e223ba824605503b9eec6f18394defb7b80cb0e4290dc67858ddc591880",
+    "r606_feasibility_notes": "278b5e528a136a28585a4e6da8276abb71f80d14c66e2375846ebf505e9663fc"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": {
+      "incremental_rule": "0.8 * stable7 percentile + 0.2 * candidate percentile; incremental IC is the daily combined-minus-base IC difference",
+      "incremental_weight": 0.2,
+      "members": [
+        "amount_level",
+        "bollinger_width",
+        "dividend_yield_quantile",
+        "fund_holding_ratio_absolute",
+        "max_return",
+        "turnover_level",
+        "vol_of_vol"
+      ],
+      "name": "stable7 rank-percentile composite from R547",
+      "parameters": [
+        {
+          "family_id": "amount_level",
+          "parameter": 120,
+          "tier": "P2"
+        },
+        {
+          "family_id": "bollinger_width",
+          "parameter": 10,
+          "tier": "P2"
+        },
+        {
+          "family_id": "dividend_yield_quantile",
+          "parameter": 0.7,
+          "tier": "P4"
+        },
+        {
+          "family_id": "fund_holding_ratio_absolute",
+          "parameter": -0.05,
+          "tier": "P3"
+        },
+        {
+          "family_id": "max_return",
+          "parameter": 60,
+          "tier": "P2"
+        },
+        {
+          "family_id": "turnover_level",
+          "parameter": 120,
+          "tier": "P2"
+        },
+        {
+          "family_id": "vol_of_vol",
+          "parameter": 20,
+          "tier": "P1"
+        }
+      ]
+    },
+    "candidate_specs": {
+      "r606_cs_spread_60d_logdrop_20d": {
+        "direction": "high",
+        "formula": "log1p(cs_spread_60d[t-20]) - log1p(cs_spread_60d[t])",
+        "label": "Corwin-Schultz 价差 20 日对数收窄（高好）",
+        "notes_expected_coverage_full_member_grid": 0.831369,
+        "notes_expected_max_r578_corr": 0.16352,
+        "notes_expected_top_r578_factor": "cs_spread_60d",
+        "null_rule": "current and lag20 must be finite and non-negative; otherwise null; negative values are outside the economic/domain rule and fail closed",
+        "source_columns": [
+          "cs_spread_60d"
+        ],
+        "window": "20 trading days; backward lag only"
+      },
+      "r606_idio_vol_20d_low_chg_20d": {
+        "direction": "high",
+        "formula": "idio_vol_20d_low[t] - idio_vol_20d_low[t-20]",
+        "label": "20 日残差波动率反向因子变化（高好）",
+        "notes_expected_coverage_full_member_grid": 0.831369,
+        "notes_expected_max_r578_corr": 0.370105,
+        "notes_expected_top_r578_factor": "idio_vol_20d_low",
+        "null_rule": "current and lag20 must be finite; otherwise null",
+        "source_columns": [
+          "idio_vol_20d_low"
+        ],
+        "window": "20 trading days; backward lag only"
+      },
+      "r606_idio_vol_curve_stability_20_40_60": {
+        "direction": "high",
+        "formula": "-abs(idio_vol_20d_low - 2 * idio_vol_40d_low + idio_vol_60d_low)",
+        "label": "20/40/60 日残差波动期限结构平直度（高好）",
+        "notes_expected_coverage_full_member_grid": 0.832202,
+        "notes_expected_max_r578_corr": 0.460464,
+        "notes_expected_top_r578_factor": "vol_of_vol_60d_low",
+        "null_rule": "all three components must be finite; otherwise null",
+        "source_columns": [
+          "idio_vol_20d_low",
+          "idio_vol_40d_low",
+          "idio_vol_60d_low"
+        ],
+        "window": "20/40/60 trading-day trailing residual volatility"
+      }
+    },
+    "candidates": [
+      "r606_cs_spread_60d_logdrop_20d",
+      "r606_idio_vol_20d_low_chg_20d",
+      "r606_idio_vol_curve_stability_20_40_60"
+    ],
+    "correlation_notes": {
+      "comparison": "55 month-end raw-value cross-sectional Spearman versus R578 13 factors",
+      "expected_max_abs_mean": {
+        "r606_cs_spread_60d_logdrop_20d": 0.16352,
+        "r606_idio_vol_20d_low_chg_20d": 0.370105,
+        "r606_idio_vol_curve_stability_20_40_60": 0.460464
+      }
+    },
+    "coverage_notes": {
+      "clean_price_panel_denominator": "coverage gate denominator is the clean-price factor panel rows following R579/R581/R604",
+      "expected": {
+        "r606_cs_spread_60d_logdrop_20d": 0.831369,
+        "r606_idio_vol_20d_low_chg_20d": 0.831369,
+        "r606_idio_vol_curve_stability_20_40_60": 0.832202
+      },
+      "notes_comparison_denominator": 327900,
+      "notes_comparison_denominator_rule": "notes-compatible coverage keeps the full 1093 x 300 PIT member-day grid as denominator and reports it separately from the gate coverage"
+    },
+    "data_integrity": {
+      "dropped_partitions": [
+        "date=2026-10-15"
+      ],
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "lag_calendar": "20 trading rows per symbol, never natural days",
+      "maximum_evaluation_cross_section": 300,
+      "non_trading_day_handling": "2026-10-15 is dropped before any forward-return shift; no label is stretched across a deleted real trading day",
+      "snapshot_handling": "full-market snapshots are retained as real trading days but inner-joined row-wise to the r526 PIT snapshot for the same date"
+    },
+    "data_source": {
+      "config_id": "alt_hs300_v4_2026_12_04",
+      "ext_root": "data/ext_data/alt_hs300_v4_2026_12_04/timeseries",
+      "industry": "data/factor_research/research/r526_unified_pit_bundle_window/industry_history.parquet",
+      "kline_root": "data/kline_daily_enriched",
+      "membership": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet"
+    },
+    "domain_audit": {
+      "domain_rule": "current and lag20 must be finite and non-negative before log1p; negative values fail closed to null",
+      "field": "cs_spread_60d",
+      "lag_pairs": 527048,
+      "lag_pairs_negative": 0,
+      "maximum": 0.028219738507,
+      "minimum": 0.001173494158,
+      "negative_rows": 0,
+      "non_null_rows": 533776,
+      "rows_loaded": 872100,
+      "zero_rows": 0
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "forward_return": "close.shift(-5).over(symbol) / close - 1",
+      "forward_return_label": "forward_return_5d",
+      "horizon": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_t5_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "coverage_min": 0.75,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "median_cross_section_min": 30,
+      "recent_policy": "report_only_not_used_for_selection",
+      "stable7_correlation_max": 0.85,
+      "train_directional_ic_gt": 0.0,
+      "valid_dates_min": 500,
+      "validation_ic_same_sign_positive": true
+    },
+    "hypothesis": "At least one of spread decline, residual-volatility decline and residual-volatility term-structure flatness clears the frozen coverage, directional-IC, validation, incremental, correlation and BH gates. This is a statistical screen only.",
+    "orientation_protocol": {
+      "directions": {
+        "r606_cs_spread_60d_logdrop_20d": "high",
+        "r606_idio_vol_20d_low_chg_20d": "high",
+        "r606_idio_vol_curve_stability_20_40_60": "high"
+      },
+      "rationale": "The feasibility note fixes all three directions from economic priors before any R606 IC is computed. Validation only confirms the same sign.",
+      "rule": "feasibility_note_frozen_directions",
+      "train_ic_sign_used_for_orientation": false,
+      "validation_and_recent_used_for_orientation": false
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "Do three frozen transformations of already-consumed R578 factors carry independent or incremental cross-sectional information on the r526 PIT HS300 universe after direction is fixed from the feasibility note?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Candidate formulas, directions and windows are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistical_method": {
+      "bh_family": [
+        "r606_cs_spread_60d_logdrop_20d",
+        "r606_idio_vol_20d_low_chg_20d",
+        "r606_idio_vol_curve_stability_20_40_60"
+      ],
+      "bh_p_value": "train incremental NW5 p",
+      "bh_tests": 3,
+      "ic": "daily cross-sectional Spearman rank IC, direction already applied",
+      "ic_nw_lag": 20,
+      "ic_p_value": "one-sided upper-tail p for directional IC > 0",
+      "incremental_nw_lag": 5,
+      "incremental_p_value": "two-sided normal p from the daily combined-minus-base IC difference",
+      "permutation": "not_applicable_no_permutation",
+      "raw_bh_p_value": "train NW20 one-sided directional IC p; diagnostic only",
+      "seed": null
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do three frozen transformations of already-consumed R578 factors carry independent or incremental cross-sectional information on the r526 PIT HS300 universe after direction is fixed from the feasibility note?",
+  "research_id": "R606",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r606_factor_transform_screen.py",
+  "runner_sha256": "81670a99857ba39e48c3525b24093c874b26a4f30ca1382d4264e9ea639caf27",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
