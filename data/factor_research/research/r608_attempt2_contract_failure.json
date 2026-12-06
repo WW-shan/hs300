@@ -1,0 +1,20 @@
+{
+  "attempt": 2,
+  "attempted_preregistration": "data/factor_research/research/r608_forward_oos_shadow_v2_preregistration.json",
+  "attempted_preregistration_sha256": "d9db20bcd9e0094689c3b87e5ff7915b7333b7a2c67150a2f0fa8ab7480a35c8",
+  "attempted_runner_sha256": "957f83646347ceee75926e29a2621a61037b67aafe0af7de99c49cf4b0550f05",
+  "created_at": "2026-12-06T22:51:26+08:00",
+  "failed_stage": "shadow_ledger_verification_before_v2_revision_append",
+  "failure_class": "shadow_ledger_historical_daily_path_resolution_bug",
+  "failure_reason": "verify_shadow_ledger resolved the preserved attempt-1 record against the v2 daily directory and rejected the append.",
+  "impact": {
+    "markdown_published": false,
+    "observation_ledger_appended": false,
+    "observation_note": "Attempt-2 preserved valid v2 snapshots but failed before appending a v2 observation. The attempt-1 ledger record remains unchanged.",
+    "result_published": false
+  },
+  "research_id": "R608",
+  "root_cause": "The v2 runner used one current daily directory for every historical ledger record instead of resolving by bound preregistration hash.",
+  "schema_version": 1,
+  "status": "attempt_2_failed_before_result_publication"
+}
