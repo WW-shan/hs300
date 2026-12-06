@@ -1,0 +1,185 @@
+{
+  "created_at": "2026-12-06T11:49:10+08:00",
+  "data_source": "project_data_alt_hs300_v3_2026_12_02_with_r526_pit_plus_r588_current_members_extension",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R578 source result hash is bound and primary variant is conditional_equal",
+    "only the extended recent window changes; train and validation are unchanged",
+    "membership extension is the R588 current_members convention and is not PIT",
+    "R588 IC-level failure is reported separately from the portfolio-level result",
+    "2x and 3x costs are reported; no 5x or production output",
+    "R578/R588/R589/R590 and R577A/R526 files are not modified",
+    "active_version is null and no orders or paper target are generated"
+  ],
+  "gates": {
+    "benchmark_covers_extended_end_required": true,
+    "extended_recent_excess_hs300_annual_positive": true,
+    "extended_recent_excess_sharpe_positive": true,
+    "known_limits": [
+      "R591 is a diagnostic portfolio simulation, not project_formal evidence, and does not establish tradability, capacity, or production readiness.",
+      "R591 extends only the recent window; the R526 PIT membership ends at 2026-11-05.",
+      "Membership after 2026-11-05 uses data/hs300/current_members.json as_of 2026-12-04; extension_is_pit=false and this is lookahead-contaminated.",
+      "If the official 000300.SH index series does not cover 2026-12-02, R591 is data_gap for the official HS300 gate; equal-weight HS300 is reported only as a diagnostic proxy and cannot substitute for the official benchmark.",
+      "The extended window is diagnostic and is not independent out-of-sample evidence; R578 used the same historical factor and macro sources.",
+      "R588 reports 0/73 IC-level pair confirmations on the extended window. R591 asks a separate portfolio-level question and does not contradict R588.",
+      "R578/R588/R589/R590, the R577A 73-pair set, and the R526 PIT membership files are not modified.",
+      "The v3 extension dataset is internal research input; active_version remains null.",
+      "R591 uses R578's frozen conditional_equal construction, score_field=score, equal sizing, open_t+1, no leverage, and max exposure 100%.",
+      "The reported extended_recent_excess_sharpe is a recent-window proxy: annualized extended-recent excess divided by the extended-recent strategy annual-return/sharpe volatility proxy. R578's published 0.853 excess_sharpe is full-period and is reported separately for reference.",
+      "No active version, orders, paper target, leverage, or production enablement is produced."
+    ],
+    "r578_excess_sharpe_min": 0.4,
+    "r578_excess_sharpe_min_is_reference_only": true
+  },
+  "hypothesis": "Portfolio-level excess return may remain positive even when the underlying IC-pair gate fails; this diagnostic separates IC-level failure from portfolio-level performance and is not independent OOS.",
+  "input_hashes": {
+    "current_members": "aa1a6a988b5eecb5d2721084aba8381423fe7ffc9bdcf2d00c57532b28219075",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_runner": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591",
+    "r533_runner": "e07124ad667f36689045506664d873035b78d43c85e2a5460d423f261eba6abd",
+    "r542_runner": "8e59208be7e04b757a4fbbe98ba260d33f4131cd8178fbbec94b1a399a6b29b2",
+    "r545_runner": "501fc04186ad22c9031bef245392895934a6d1d90cdf4cd7c79b6081665c41d8",
+    "r547_runner": "85964675f1f13eca74cfeea6ad85b4a74ca62dd7680af335016fffbb8a65ee25",
+    "r554_runner": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r588_preregistration": "533e1de668b7489c9e2e33af8990dcfd9bfae88829ea4d0bb3b486a50f8b46fa",
+    "r588_result": "9b73508d023b17aef47955df00c3c6b03e30acd10fbf481370947f8769a6e0ed",
+    "r588_runner": "bf42bb956281c45adfa9d31ecc54770626eaba4764e44153c7161636555af558",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "benchmark_requirement": {
+      "data_gap_policy": "If the official HS300 index does not cover the extended end, publish data_gap; do not substitute equal-weight HS300 for the official gate.",
+      "id": "000300.SH",
+      "required_end": "2026-12-02"
+    },
+    "costs": [
+      "2x",
+      "3x"
+    ],
+    "gates": {
+      "benchmark_covers_extended_end_required": true,
+      "extended_recent_excess_hs300_annual_positive": true,
+      "extended_recent_excess_sharpe_positive": true,
+      "known_limits": [
+        "R591 is a diagnostic portfolio simulation, not project_formal evidence, and does not establish tradability, capacity, or production readiness.",
+        "R591 extends only the recent window; the R526 PIT membership ends at 2026-11-05.",
+        "Membership after 2026-11-05 uses data/hs300/current_members.json as_of 2026-12-04; extension_is_pit=false and this is lookahead-contaminated.",
+        "If the official 000300.SH index series does not cover 2026-12-02, R591 is data_gap for the official HS300 gate; equal-weight HS300 is reported only as a diagnostic proxy and cannot substitute for the official benchmark.",
+        "The extended window is diagnostic and is not independent out-of-sample evidence; R578 used the same historical factor and macro sources.",
+        "R588 reports 0/73 IC-level pair confirmations on the extended window. R591 asks a separate portfolio-level question and does not contradict R588.",
+        "R578/R588/R589/R590, the R577A 73-pair set, and the R526 PIT membership files are not modified.",
+        "The v3 extension dataset is internal research input; active_version remains null.",
+        "R591 uses R578's frozen conditional_equal construction, score_field=score, equal sizing, open_t+1, no leverage, and max exposure 100%.",
+        "The reported extended_recent_excess_sharpe is a recent-window proxy: annualized extended-recent excess divided by the extended-recent strategy annual-return/sharpe volatility proxy. R578's published 0.853 excess_sharpe is full-period and is reported separately for reference.",
+        "No active version, orders, paper target, leverage, or production enablement is produced."
+      ],
+      "r578_excess_sharpe_min": 0.4,
+      "r578_excess_sharpe_min_is_reference_only": true
+    },
+    "hypothesis": "Portfolio-level excess return may remain positive even when the underlying IC-pair gate fails; this diagnostic separates IC-level failure from portfolio-level performance and is not independent OOS.",
+    "membership_extension": {
+      "base_membership": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+      "base_membership_end": "2026-11-05",
+      "extension_end": "2026-12-02",
+      "extension_is_pit": false,
+      "extension_start": "2026-11-06",
+      "policy": "R588-equivalent current-member extension for recent-only dates; fail-closed if the source is unavailable or not as-of 2026-12-04",
+      "source": "data/hs300/current_members.json",
+      "source_as_of": "2026-12-04"
+    },
+    "metric_definitions": {
+      "extended_recent_excess_hs300_annual": "annualize(total strategy excess over HS300 in the extended recent window, using 252 / returns_observations)",
+      "extended_recent_excess_sharpe": "extended_recent_excess_hs300_annual / extended_recent_strategy_vol_proxy; vol_proxy = strategy annual_return / strategy sharpe",
+      "incremental_annualized_mean_excess": "incremental_daily_excess_mean * 252",
+      "incremental_daily_excess_mean": "mean of daily strategy-minus-HS300 returns for 2026-11-06..2026-12-02",
+      "incremental_daily_excess_sharpe": "incremental_daily_excess_mean / sample_stdev * sqrt(252)"
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "primary_variant": "conditional_equal",
+    "question": "Does R578's conditional_equal portfolio retain positive excess return versus HS300 when the recent window is extended from 2026-11-05 to 2026-12-02, even though R588 reports 0/73 IC-pair confirmations?",
+    "r578_confirmed_pair_count": 73,
+    "r578_factor_count": 13,
+    "r578_macro_count": 18,
+    "score_field": "score",
+    "sizing": "equal",
+    "source_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "source_research_id": "R578",
+    "source_result": "data/factor_research/research/r578_macro_gated_portfolio_result.json",
+    "source_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "standard_validation": {
+      "gbm": {
+        "reason": "diagnostic portfolio simulation; no GBM claim",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 variant, windows, costs, and construction are frozen; no parameter search",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "expected_incremental_sessions": 19,
+      "extended_end": "2026-12-02",
+      "incremental_window": [
+        "2026-11-06",
+        "2026-12-02"
+      ],
+      "original_end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "train_end": "2024-12-31",
+      "train_start": "2022-05-05",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Does R578's conditional_equal portfolio retain positive excess return versus HS300 when the recent window is extended from 2026-11-05 to 2026-12-02, even though R588 reports 0/73 IC-pair confirmations?",
+  "research_id": "R591",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r591_r578_extended_recent_portfolio_retest.py",
+  "runner_sha256": "09c42363566887b609a1758aade335460ff3b93015ebe3390c3f297500082360",
+  "sample": {
+    "expected_incremental_sessions": 19,
+    "extended_end": "2026-12-02",
+    "incremental_window": [
+      "2026-11-06",
+      "2026-12-02"
+    ],
+    "original_end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "train_end": "2024-12-31",
+    "train_start": "2022-05-05",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
