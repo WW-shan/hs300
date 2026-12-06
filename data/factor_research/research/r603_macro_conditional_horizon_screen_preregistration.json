@@ -1,0 +1,3713 @@
+{
+  "created_at": "2026-12-06T17:50:22+08:00",
+  "data_source": "project_data_alt_hs300_v4_2026_12_04_with_r581_price_panel_and_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "state_frame 只接收 date-level macro_daily；symbol×date 面板绝不传入",
+    "macro_daily 每个日期恰好一行，且每个宏观每日至多一个非空值",
+    "13 factors × 27 macros × 2 horizons = 702 固定 pair 全集",
+    "horizon 10/20 分别独立 add_forward_return_label 与 assign_research_window",
+    "固定 702 pair BH 家族；缺失或 state 样本不足 pair 的 p=1.0 且不剔除",
+    "54 个 (macro,horizon) cell 的 p=min(1, 13*min(pair_p))，BH over 54",
+    "primary block size=5, 1000 permutations；20/60 仅敏感性披露",
+    "direction-agnostic |ic_diff|>=0.005，但 finalist 必须报告符号",
+    "recent 仅披露，不参与 selection",
+    "no portfolio return, GBM, active version, order, paper target, or production output"
+  ],
+  "gates": {
+    "cell_fdr_q_max": 0.2,
+    "direction": "direction-agnostic: |ic_diff| >= 0.005，报告 ic_diff 符号",
+    "median_cross_section_min": 30,
+    "min_abs_ic_diff": 0.005,
+    "missing_macro_policy": "data_gap；pair p=1.0；702 BH 分母不剔除",
+    "n_high_min": 100,
+    "n_low_min": 100,
+    "pair_fdr_q_max": 0.2,
+    "valid_dates_ge_30_min": 500
+  },
+  "hypothesis": "部分 R576 因子-宏观组合的 conditional IC 差异在 10 日或 20 日持有期上仍达到 |IC diff| >= 0.005，并通过 pair 与 macro-horizon 两级 BH-FDR <= 0.20。",
+  "input_hashes": {
+    "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r577_preregistration": "5ec4ad53dca962fd7b21474867daff433447121d3392a5136f996be87bfeeabe",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577_runner": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r587c_preregistration": "f5e9b8f96b1a842351daef5fc84157c843275342390342bd81702fc62440966a",
+    "r587c_result": "ef277bc551b55ebffe2ff06f1f9932727598f0300c0303fac65b3c8dcd40c6e0",
+    "r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "v4_dataset": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "data_source": {
+      "dataset_id": "alt_hs300_v4_2026_12_04",
+      "macro_aggregation": "v4 timeseries 按 date group_by，first non-null 聚合成一行/日，并校验每个宏观每日至多一个非空值",
+      "path": "data/ext_data/alt_hs300_v4_2026_12_04",
+      "price_panel": "R581.build_price_panel + r526 PIT membership + v4 factor join；每个 horizon 独立 add_forward_return_label/assign_research_window",
+      "value_column_count": 111
+    },
+    "factor_ids": [
+      "ext_alt_hs300_dividend_yield",
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_holder_top10_share_chg_yoy",
+      "ext_alt_hs300_lhb_event_count_20d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_short_ratio_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_vol_of_vol_60d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_vol_of_vol_20d_low"
+    ],
+    "horizons": [
+      10,
+      20
+    ],
+    "hypothesis": "部分 R576 因子-宏观组合的 conditional IC 差异在 10 日或 20 日持有期上仍达到 |IC diff| >= 0.005，并通过 pair 与 macro-horizon 两级 BH-FDR <= 0.20。",
+    "macros": [
+      "m1_m2_scissors",
+      "m1_m2_scissors_chg_1m",
+      "m2_yoy",
+      "pmi",
+      "cpi_yoy",
+      "ppi_yoy",
+      "shibor_3m",
+      "shibor_3m_chg_20d",
+      "shibor_tightness_z",
+      "term_spread_10y_2y",
+      "market_breadth_above_ma20",
+      "market_profit_score",
+      "market_trend_score",
+      "market_speculation_score",
+      "market_emotion_score",
+      "qvix_z_252",
+      "nh_nl_diff_20d",
+      "nh_nl_diff_z",
+      "hs300_turnover_z",
+      "hs300_turnover_chg_20d",
+      "ah_premium_z",
+      "ah_premium_chg_1m",
+      "hsi_mom_20d",
+      "hsciei_mom_20d",
+      "hsi_rel_hs300_20d",
+      "if_net_short_chg_1m",
+      "margin_safety_z"
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_count": 702,
+    "pair_universe": [
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 10,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "m1_m2_scissors_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "m2_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "pmi"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "cpi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "ppi_yoy"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_3m_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "shibor_tightness_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "term_spread_10y_2y"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_breadth_above_ma20"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_profit_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_trend_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_speculation_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "market_emotion_score"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "qvix_z_252"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "nh_nl_diff_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hs300_turnover_chg_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "ah_premium_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hsi_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hsciei_mom_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "hsi_rel_hs300_20d"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "if_net_short_chg_1m"
+      },
+      {
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      },
+      {
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "horizon": 20,
+        "macro_id": "margin_safety_z"
+      }
+    ],
+    "pair_universe_sha256": "4314be6da3e01241d2cf7ef58f02ddf18e5bef13918c025ab70d2542e70b3c6a",
+    "protocol": {
+      "block_sizes": {
+        "primary": 5,
+        "sensitivity": [
+          20,
+          60
+        ]
+      },
+      "gate": {
+        "cell_fdr_q_max": 0.2,
+        "direction": "direction-agnostic: |ic_diff| >= 0.005，报告 ic_diff 符号",
+        "median_cross_section_min": 30,
+        "min_abs_ic_diff": 0.005,
+        "missing_macro_policy": "data_gap；pair p=1.0；702 BH 分母不剔除",
+        "n_high_min": 100,
+        "n_low_min": 100,
+        "pair_fdr_q_max": 0.2,
+        "valid_dates_ge_30_min": 500
+      },
+      "multiple_testing": {
+        "cell_bh": "BH over 固定 54 个 (macro, horizon) cell p",
+        "cell_p": "min(1, 13 * min(pair_p within (macro, horizon)))",
+        "pair_bh": "BH over 固定 702 个 pair 的 block_perm_p（缺失 p 记 1.0）"
+      },
+      "pair_count": 702,
+      "pair_seed": "SEED + int(sha256(f'R603|{macro}|{factor}|{horizon}|{block_size}')[:8], 16)",
+      "permutations": 1000,
+      "primary_test": "R577.block_permutation_test 连续区块置换",
+      "recent_policy": "disclosure only; never used for selection",
+      "seed": 603001,
+      "state_rule": "macro_daily（严格一行/日）先按交易日 shift(1) 形成 T-1 可得值，再用训练窗口 2022-05-05..2024-12-31 的中位数拆成 low/high"
+    },
+    "question": "R576 的 13 个因子 × 27 个宏观条件在 horizon=10 与 horizon=20 上是否仍存在方向未知的条件 IC 差异？",
+    "research_type": "statistical_screen",
+    "standard_validation": {
+      "gbm": {
+        "reason": "条件 IC 持有期筛查不产生组合路径",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "horizon 10/20 是预注册固定网格，不是参数搜索",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "horizons": [
+        10,
+        20
+      ],
+      "label_end_purge": true,
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "R576 的 13 个因子 × 27 个宏观条件在 horizon=10 与 horizon=20 上是否仍存在方向未知的条件 IC 差异？",
+  "research_id": "R603",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r603_macro_conditional_horizon_screen.py",
+  "runner_sha256": "4abb9e49840bb6045d9a7f369cc0db8940d2fe8251eb23e3f9d4ae016eac2332",
+  "sample": {
+    "end": "2026-11-05",
+    "horizons": [
+      10,
+      20
+    ],
+    "label_end_purge": true,
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
