@@ -1,0 +1,239 @@
+{
+  "created_at": "2026-12-06T15:22:46+08:00",
+  "data_source": "project_r578_panel_plus_r589_ocf_debt_strict_pit",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "r578_baseline is exactly R578.build_score_panel",
+    "exactly seven R595 ocf_debt factors receive the additional vote",
+    "conditioned support denominator increases by one only for those seven factors",
+    "only_fallback variant replaces macro support only for those seven factors",
+    "strict R526 membership; current_members extension is not used",
+    "ocf_debt attach coverage is fail-closed",
+    "train/validation/recent windows and 2x/3x costs are frozen",
+    "BH is over three variant p-values; baseline has p=1 as reference",
+    "no R578/R595/R589/R584/R581/R587C file is modified",
+    "no active version, orders, paper target, or production output"
+  ],
+  "gates": {
+    "baseline_correlation_max": 0.95,
+    "bh_family": "3 variants: baseline reference p=1 plus two enhancement variants",
+    "formal_evidence_required": true,
+    "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+    "known_limits": [
+      "R598 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+      "R598 uses R595 OOS-validated ocf_debt pair directions, but the portfolio gate uses train+validation+recent rather than the R595 OOS-only window.",
+      "ocf_debt is a symbol-row cross-sectional state, not a date-level macro state.",
+      "Strict R526 PIT membership is used; no current_members.json extension.",
+      "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+      "R597 conditional sleeve failure and R598 2D gating are different mechanisms; R598 does not inherit R597's variant status.",
+      "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+    ],
+    "max_exposure_max": 1.0,
+    "recent_excess_annual_positive": true,
+    "train_bh_fdr_q_max": 0.2,
+    "train_excess_hs300_annual_positive": true,
+    "train_incremental_p_max": 0.2,
+    "validation_excess_annual_min": -0.05,
+    "validation_recent_usage": "required robustness gates; not weight-fitting inputs"
+  },
+  "hypothesis": "The 2D gating variant should improve train excess and remain distinct from the R578 baseline, while the ocf_debt-only fallback is a mechanistic control for the added cross-sectional gate.",
+  "input_hashes": {
+    "financial_balance": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "financial_cash": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "financial_income": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "financial_metrics": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "r526_industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "r526_membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r584_result": "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "r584_runner": "fa1fe81d4a74e750ceef1a33f3e14cba02bc8d49e280d0ce18979c81e5f874ab",
+    "r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "r589_runner": "fc0abeaef0517426e66cea7ed96c04632f91a1bb25926a5342ee0c0400934b43",
+    "r595_preregistration": "e1807ac8f92af220aa88a20a84c7e5a5302be04aca2ed430e5f2a0fe1d1a57f7",
+    "r595_result": "add4c5ba5413e67810f54cf71bfa3d97b1b2683e98b943f49bcb41fe1e79f857",
+    "r595_runner": "e7955c87726fda95984d6b069ddeaee5ebbdddb3e77c5da1a533b606252d7a28",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "v4_timeseries": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "baseline": {
+      "construction": "R578.build_score_panel conditional_equal panel, unchanged",
+      "id": "r578_baseline",
+      "source_result": "data/factor_research/research/r578_macro_gated_portfolio_result.json"
+    },
+    "contract_research_type": "diagnostic_simulation",
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "stop_loss": -0.12
+    },
+    "gates": {
+      "baseline_correlation_max": 0.95,
+      "bh_family": "3 variants: baseline reference p=1 plus two enhancement variants",
+      "formal_evidence_required": true,
+      "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+      "known_limits": [
+        "R598 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+        "R598 uses R595 OOS-validated ocf_debt pair directions, but the portfolio gate uses train+validation+recent rather than the R595 OOS-only window.",
+        "ocf_debt is a symbol-row cross-sectional state, not a date-level macro state.",
+        "Strict R526 PIT membership is used; no current_members.json extension.",
+        "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+        "R597 conditional sleeve failure and R598 2D gating are different mechanisms; R598 does not inherit R597's variant status.",
+        "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+      ],
+      "max_exposure_max": 1.0,
+      "recent_excess_annual_positive": true,
+      "train_bh_fdr_q_max": 0.2,
+      "train_excess_hs300_annual_positive": true,
+      "train_incremental_p_max": 0.2,
+      "validation_excess_annual_min": -0.05,
+      "validation_recent_usage": "required robustness gates; not weight-fitting inputs"
+    },
+    "hypothesis": "The 2D gating variant should improve train excess and remain distinct from the R578 baseline, while the ocf_debt-only fallback is a mechanistic control for the added cross-sectional gate.",
+    "ocf_debt_factor_count": 7,
+    "ocf_debt_pair_sha256": "e6f7a0ef95a073df14a972da26cd75b95929eac76605c1bd875e8306b365fd70",
+    "ocf_debt_pairs": [
+      {
+        "block_perm_p": 0.000999,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "ic_diff": -0.06307624,
+        "pair_q": 0.029470500000000004
+      },
+      {
+        "block_perm_p": 0.01398601,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "ic_diff": -0.05312716,
+        "pair_q": 0.1178820842857143
+      },
+      {
+        "block_perm_p": 0.02197802,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "ic_diff": -0.04985022,
+        "pair_q": 0.1620878975
+      },
+      {
+        "block_perm_p": 0.00699301,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "ic_diff": -0.05861831,
+        "pair_q": 0.06876459833333333
+      },
+      {
+        "block_perm_p": 0.00699301,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "ic_diff": -0.03888437,
+        "pair_q": 0.06876459833333333
+      },
+      {
+        "block_perm_p": 0.000999,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "ic_diff": -0.05861196,
+        "pair_q": 0.029470500000000004
+      },
+      {
+        "block_perm_p": 0.003996,
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "ic_diff": -0.05385347,
+        "pair_q": 0.05894100000000001
+      }
+    ],
+    "ocf_debt_state_rule": "symbol ocf_debt > same-date cross-sectional median is high; <= median is low; null is missing. All R595 ocf_debt ic_diff are negative, so low state casts a favorable vote.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "primary_variant": "r598_ocf_debt_conditioned",
+    "question": "Does adding R595's ocf_debt symbol-row low-state vote to R578's 18 macro gates improve train-window HS300 excess without failing validation/recent robustness?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 construction, ocf_debt vote, windows, and gates are frozen.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": [
+      "r578_baseline",
+      "r598_ocf_debt_conditioned",
+      "r598_ocf_debt_only_fallback"
+    ],
+    "weights": {
+      "conditioned_support": "R578 macro votes plus one ocf_debt vote; denominator increases by one for the seven ocf factors",
+      "factor_weighting": "R578 conditional_equal: active factors receive equal weight within each symbol/date",
+      "fallback": "if n_active < R578.MIN_ACTIVE_FACTORS, all 13 factors receive equal weight",
+      "only_fallback_support": "for seven ocf factors replace macro support with ocf_debt vote; other six keep R578 support",
+      "portfolio_sizing": "equal"
+    },
+    "windows": {
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "question": "Does adding R595's ocf_debt symbol-row low-state vote to R578's 18 macro gates improve train-window HS300 excess without failing validation/recent robustness?",
+  "research_id": "R598",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r598_ocf_debt_conditioned_portfolio.py",
+  "runner_sha256": "27d9fa82027492d9b13f9c6faf46aab2014c8027d0c83fb3de684935599f2759",
+  "sample": {
+    "recent": [
+      "2025-10-14",
+      "2026-11-05"
+    ],
+    "train": [
+      "2022-05-05",
+      "2024-12-31"
+    ],
+    "validation": [
+      "2025-01-01",
+      "2025-10-13"
+    ]
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
