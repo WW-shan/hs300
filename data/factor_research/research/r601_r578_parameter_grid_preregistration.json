@@ -1,0 +1,200 @@
+{
+  "created_at": "2026-12-06T17:03:51+08:00",
+  "data_source": "project_data_r578_panel_r526_pit",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "score_frozen_to_r578_build_score_panel_null_as_zero",
+    "grid_frozen_to_27_points",
+    "train_only_primary_selection",
+    "validation_used_only_for_primary_confirmation",
+    "recent_used_for_disclosure_only",
+    "bh_fdr_family_is_27_with_default_p_1",
+    "no_validation_reselection",
+    "formal_run_manifest_bound_for_every_backtest",
+    "active_version_orders_and_paper_targets_disabled"
+  ],
+  "gates": {
+    "final_admission_cap": "watch_only",
+    "full_3x_excess_min": 0.06,
+    "known_limits": [
+      "This is a diagnostic portfolio simulation, not project_formal evidence; it does not establish tradability, capacity, or production readiness.",
+      "The R578 score uses null-as-zero macro voting in build_score_panel(); score_semantics is frozen to r578_null_as_zero and R599 null-aware voting is not used.",
+      "R578's 73-pair set comes from R577A on the same historical sample; this is not independent out-of-sample evidence.",
+      "The recent window has already been observed repeatedly and is disclosure only.",
+      "The R526 HS300 membership and industry history are reconstruction proxies, not strict provider PIT vintages.",
+      "The final admission cap is watch_only; active_version remains null and no orders or paper targets are generated.",
+      "5x cost is warning-only; 2x is baseline and 3x is the stress gate.",
+      "Turnover is defined as entry notional divided by initial capital and years; it excludes exit notional and is comparable to R584/R586's definition.",
+      "GBM standard validation is not applicable for this diagnostic_simulation parameter-grid study; the parameter Monte Carlo receipt is the applicable standard validation."
+    ],
+    "train_bh_q_max": 0.2,
+    "train_excess_positive": true,
+    "train_mdd_min": -0.18,
+    "train_trades_min": 30,
+    "validation_beats_default": true,
+    "validation_excess_positive": true
+  },
+  "hypothesis": "A local parameter platform, rather than a single train optimum, can preserve the R578 excess-return objective after validation confirmation; but any result remains diagnostic and watch_only because the sample is not independent OOS.",
+  "input_hashes": {
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "extension_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r577_preregistration": "5ec4ad53dca962fd7b21474867daff433447121d3392a5136f996be87bfeeabe",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577_runner": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "contract_research_type": "diagnostic_simulation",
+    "execution": {
+      "benchmark": "hs300_index_000300_sh",
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "excess_definition": "annualize(strategy total return - benchmark total return), matching R578/R554 arithmetic excess",
+      "initial_capital": 1000000.0,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "secondary_benchmark": "hs300_equal_weight_pit"
+    },
+    "fixed_parameters": {
+      "entry_score": 70.0,
+      "exit_score": 40.0,
+      "max_exposure_pct": 1.0,
+      "max_new_positions_per_day": null,
+      "min_active_factors": 2,
+      "position_sizing": "equal",
+      "score_semantics": "r578_null_as_zero",
+      "stop_loss": -0.12,
+      "support_threshold": 0.5,
+      "top_rank": 20,
+      "trailing_stop": null
+    },
+    "gates": {
+      "final_admission_cap": "watch_only",
+      "full_3x_excess_min": 0.06,
+      "known_limits": [
+        "This is a diagnostic portfolio simulation, not project_formal evidence; it does not establish tradability, capacity, or production readiness.",
+        "The R578 score uses null-as-zero macro voting in build_score_panel(); score_semantics is frozen to r578_null_as_zero and R599 null-aware voting is not used.",
+        "R578's 73-pair set comes from R577A on the same historical sample; this is not independent out-of-sample evidence.",
+        "The recent window has already been observed repeatedly and is disclosure only.",
+        "The R526 HS300 membership and industry history are reconstruction proxies, not strict provider PIT vintages.",
+        "The final admission cap is watch_only; active_version remains null and no orders or paper targets are generated.",
+        "5x cost is warning-only; 2x is baseline and 3x is the stress gate.",
+        "Turnover is defined as entry notional divided by initial capital and years; it excludes exit notional and is comparable to R584/R586's definition.",
+        "GBM standard validation is not applicable for this diagnostic_simulation parameter-grid study; the parameter Monte Carlo receipt is the applicable standard validation."
+      ],
+      "train_bh_q_max": 0.2,
+      "train_excess_positive": true,
+      "train_mdd_min": -0.18,
+      "train_trades_min": 30,
+      "validation_beats_default": true,
+      "validation_excess_positive": true
+    },
+    "grid": {
+      "default": {
+        "industry_cap": 3,
+        "max_hold_days": 60,
+        "max_positions": 10
+      },
+      "grid_size": 27,
+      "industry_cap": [
+        2,
+        3,
+        4
+      ],
+      "max_hold_days": [
+        40,
+        60,
+        80
+      ],
+      "max_positions": [
+        5,
+        10,
+        15
+      ]
+    },
+    "hypothesis": "A local parameter platform, rather than a single train optimum, can preserve the R578 excess-return objective after validation confirmation; but any result remains diagnostic and watch_only because the sample is not independent OOS.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "Within the frozen R578 73-pair macro-gated score, is there a train-identifiable, validation-confirmed platform across max_positions, industry_cap, and max_hold_days that improves annual HS300 excess return versus the R578 default p10/h60/cap3?",
+    "score_semantics": "r578_null_as_zero",
+    "score_source": "R578.build_score_panel(score_field=score)",
+    "standard_validation": {
+      "gbm": {
+        "reason": "R601 is a diagnostic_simulation parameter-grid study; no GBM standard-validation claim is made.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "grid_size": 27,
+        "recent_used_for_selection": false,
+        "required": true,
+        "selection_policy": "train_select_validation_confirm",
+        "status": "complete"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "incremental_series": "daily variant return minus default p10/h60/cap3 return, aligned by date",
+      "multiple_testing": "benjamini_hochberg_across_27_grid_points_default_p_1",
+      "newey_west_lag": 20,
+      "p_value": "one_sided_positive_normal_from_newey_west_t",
+      "recent_used_for_selection": false,
+      "selection_window": "train",
+      "validation_window": "primary_only"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Within the frozen R578 73-pair macro-gated score, is there a train-identifiable, validation-confirmed platform across max_positions, industry_cap, and max_hold_days that improves annual HS300 excess return versus the R578 default p10/h60/cap3?",
+  "research_id": "R601",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r601_r578_parameter_grid.py",
+  "runner_sha256": "b50176aae3f99977d4568e780491a5362d825badb19da1c66bcb3fcf34f9f8b3",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

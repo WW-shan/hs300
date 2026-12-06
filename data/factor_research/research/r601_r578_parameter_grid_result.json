@@ -1,0 +1,4170 @@
+{
+  "conclusion": "rejected",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "formal_evidence_all_passed": true,
+      "full_3x_excess_ge_6pct": false,
+      "no_leverage_max_exposure": true,
+      "primary_selected": false,
+      "train_grid_complete": true,
+      "validation_available": false,
+      "validation_beats_default": false,
+      "validation_excess_positive": false
+    },
+    "default_validation_reference_annual_excess_hs300": null,
+    "failed": [
+      "primary_selected",
+      "validation_available",
+      "validation_excess_positive",
+      "validation_beats_default",
+      "full_3x_excess_ge_6pct"
+    ],
+    "final_admission_cap": "watch_only",
+    "full_3x_excess_min": 0.06,
+    "pass": false,
+    "research_gate_conclusion": "rejected"
+  },
+  "generated_at": "2026-12-06T17:04:27+08:00",
+  "known_limits": [
+    "This is a diagnostic portfolio simulation, not project_formal evidence; it does not establish tradability, capacity, or production readiness.",
+    "The R578 score uses null-as-zero macro voting in build_score_panel(); score_semantics is frozen to r578_null_as_zero and R599 null-aware voting is not used.",
+    "R578's 73-pair set comes from R577A on the same historical sample; this is not independent out-of-sample evidence.",
+    "The recent window has already been observed repeatedly and is disclosure only.",
+    "The R526 HS300 membership and industry history are reconstruction proxies, not strict provider PIT vintages.",
+    "The final admission cap is watch_only; active_version remains null and no orders or paper targets are generated.",
+    "5x cost is warning-only; 2x is baseline and 3x is the stress gate.",
+    "Turnover is defined as entry notional divided by initial capital and years; it excludes exit notional and is comparable to R584/R586's definition.",
+    "GBM standard validation is not applicable for this diagnostic_simulation parameter-grid study; the parameter Monte Carlo receipt is the applicable standard validation."
+  ],
+  "metrics": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "bootstrap": {},
+    "coverage": {
+      "active_factor_max": 13,
+      "active_factor_mean": 6.0297,
+      "active_factor_min": 1,
+      "core_non_null": 338003,
+      "date_max": "2026-11-05",
+      "date_min": "2020-12-31",
+      "rows": 338017,
+      "score_non_null": 338017
+    },
+    "default": {
+      "parameter": "p10_cap3_h60",
+      "train": {
+        "annual_excess_equal_weight": 0.0768737543,
+        "annual_excess_hs300": 0.1765004685,
+        "annual_return": 0.1705,
+        "avg_exposure": 0.7499,
+        "comparison": {
+          "equal_weight_hs300_return": 0.29031146,
+          "excess_equal_weight": 0.20978854,
+          "excess_hs300": 0.51887682,
+          "hs300_return": -0.01877682,
+          "returns_observations": 648,
+          "strategy_return": 0.5001
+        },
+        "cost": "2x",
+        "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+        "end": "2024-12-31",
+        "formal_evidence": {
+          "execution_timing": "passed",
+          "lookahead": "passed",
+          "manifest_path": "backtest_runs/c012b9a265.json",
+          "manifest_sha256": "4641aedeb22cdbd23fcb9af182013fc6f2d0045cc2eef9bbd6781e91de65731e",
+          "persistence": "saved",
+          "run_id": "c012b9a265",
+          "schema_version": 2
+        },
+        "label": "train_p10_cap3_h60",
+        "max_drawdown": -0.1638,
+        "observations": 648,
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 60,
+          "max_positions": 10
+        },
+        "sharpe": 1.08,
+        "start": "2022-05-05",
+        "stats": {
+          "annual_return": 0.1705,
+          "avg_exposure": 0.7499,
+          "max_drawdown": -0.1638,
+          "n_trades": 115.0,
+          "profit_factor": 1.68,
+          "sharpe": 1.08,
+          "sortino": 1.78,
+          "total_return": 0.5001,
+          "win_rate": 0.5739,
+          "worst": -0.1247
+        },
+        "total_return": 0.5001,
+        "trade_count": 115,
+        "turnover": 5.3811589961
+      },
+      "validation": null
+    },
+    "design": {
+      "audit_research_classification": "diagnostic_custom_simulation",
+      "contract_research_type": "diagnostic_simulation",
+      "execution": {
+        "benchmark": "hs300_index_000300_sh",
+        "cost_multiplier": 2,
+        "cost_stress_multiplier": 3,
+        "cost_warning_multiplier": 5,
+        "excess_definition": "annualize(strategy total return - benchmark total return), matching R578/R554 arithmetic excess",
+        "initial_capital": 1000000.0,
+        "leverage": "none",
+        "matching": "open_t+1",
+        "max_exposure_pct": 1.0,
+        "secondary_benchmark": "hs300_equal_weight_pit"
+      },
+      "fixed_parameters": {
+        "entry_score": 70.0,
+        "exit_score": 40.0,
+        "max_exposure_pct": 1.0,
+        "max_new_positions_per_day": null,
+        "min_active_factors": 2,
+        "position_sizing": "equal",
+        "score_semantics": "r578_null_as_zero",
+        "stop_loss": -0.12,
+        "support_threshold": 0.5,
+        "top_rank": 20,
+        "trailing_stop": null
+      },
+      "gates": {
+        "final_admission_cap": "watch_only",
+        "full_3x_excess_min": 0.06,
+        "known_limits": [
+          "This is a diagnostic portfolio simulation, not project_formal evidence; it does not establish tradability, capacity, or production readiness.",
+          "The R578 score uses null-as-zero macro voting in build_score_panel(); score_semantics is frozen to r578_null_as_zero and R599 null-aware voting is not used.",
+          "R578's 73-pair set comes from R577A on the same historical sample; this is not independent out-of-sample evidence.",
+          "The recent window has already been observed repeatedly and is disclosure only.",
+          "The R526 HS300 membership and industry history are reconstruction proxies, not strict provider PIT vintages.",
+          "The final admission cap is watch_only; active_version remains null and no orders or paper targets are generated.",
+          "5x cost is warning-only; 2x is baseline and 3x is the stress gate.",
+          "Turnover is defined as entry notional divided by initial capital and years; it excludes exit notional and is comparable to R584/R586's definition.",
+          "GBM standard validation is not applicable for this diagnostic_simulation parameter-grid study; the parameter Monte Carlo receipt is the applicable standard validation."
+        ],
+        "train_bh_q_max": 0.2,
+        "train_excess_positive": true,
+        "train_mdd_min": -0.18,
+        "train_trades_min": 30,
+        "validation_beats_default": true,
+        "validation_excess_positive": true
+      },
+      "grid": {
+        "default": {
+          "industry_cap": 3,
+          "max_hold_days": 60,
+          "max_positions": 10
+        },
+        "grid_size": 27,
+        "industry_cap": [
+          2,
+          3,
+          4
+        ],
+        "max_hold_days": [
+          40,
+          60,
+          80
+        ],
+        "max_positions": [
+          5,
+          10,
+          15
+        ]
+      },
+      "hypothesis": "A local parameter platform, rather than a single train optimum, can preserve the R578 excess-return objective after validation confirmation; but any result remains diagnostic and watch_only because the sample is not independent OOS.",
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "question": "Within the frozen R578 73-pair macro-gated score, is there a train-identifiable, validation-confirmed platform across max_positions, industry_cap, and max_hold_days that improves annual HS300 excess return versus the R578 default p10/h60/cap3?",
+      "score_semantics": "r578_null_as_zero",
+      "score_source": "R578.build_score_panel(score_field=score)",
+      "standard_validation": {
+        "gbm": {
+          "reason": "R601 is a diagnostic_simulation parameter-grid study; no GBM standard-validation claim is made.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "grid_size": 27,
+          "recent_used_for_selection": false,
+          "required": true,
+          "selection_policy": "train_select_validation_confirm",
+          "status": "complete"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "statistics": {
+        "incremental_series": "daily variant return minus default p10/h60/cap3 return, aligned by date",
+        "multiple_testing": "benjamini_hochberg_across_27_grid_points_default_p_1",
+        "newey_west_lag": 20,
+        "p_value": "one_sided_positive_normal_from_newey_west_t",
+        "recent_used_for_selection": false,
+        "selection_window": "train",
+        "validation_window": "primary_only"
+      },
+      "windows": {
+        "end": "2026-11-05",
+        "recent_start": "2025-10-14",
+        "start": "2022-05-05",
+        "train_end": "2024-12-31",
+        "validation_end": "2025-10-13",
+        "validation_start": "2025-01-01"
+      }
+    },
+    "full": {},
+    "gate": {
+      "checks": {
+        "formal_evidence_all_passed": true,
+        "full_3x_excess_ge_6pct": false,
+        "no_leverage_max_exposure": true,
+        "primary_selected": false,
+        "train_grid_complete": true,
+        "validation_available": false,
+        "validation_beats_default": false,
+        "validation_excess_positive": false
+      },
+      "default_validation_reference_annual_excess_hs300": null,
+      "failed": [
+        "primary_selected",
+        "validation_available",
+        "validation_excess_positive",
+        "validation_beats_default",
+        "full_3x_excess_ge_6pct"
+      ],
+      "final_admission_cap": "watch_only",
+      "full_3x_excess_min": 0.06,
+      "pass": false,
+      "research_gate_conclusion": "rejected"
+    },
+    "input_hashes": {
+      "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "extension_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+      "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+      "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+      "r577_preregistration": "5ec4ad53dca962fd7b21474867daff433447121d3392a5136f996be87bfeeabe",
+      "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+      "r577_runner": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+      "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+      "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+      "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+      "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+      "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3"
+    },
+    "points": [
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1964463078,
+        "neighbor_median_sharpe": 1.03,
+        "neighbor_pass_rate": 0.6666666667,
+        "neighbors": 3,
+        "p_value": 0.0933996326,
+        "parameter": "p5_cap2_h40",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 40,
+          "max_positions": 5,
+          "parameter": "p5_cap2_h40"
+        },
+        "q_value": 0.8796164112,
+        "train": {
+          "annual_excess_equal_weight": 0.1545243344,
+          "annual_excess_hs300": 0.2448019329,
+          "annual_return": 0.2392,
+          "avg_exposure": 0.8373,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.44698854,
+            "excess_hs300": 0.75607682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.7373
+          },
+          "cost": "2x",
+          "curve_sha256": "5610b81ccf928b49e51d524ef3030879d3d662befe1df1571c92a1b12ebe693b",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/c564f25ad1.json",
+            "manifest_sha256": "6ae65a4856bf61fc23e370a23a5ee45150c829a3c60aa1ede1bd2fad5c4315b3",
+            "persistence": "saved",
+            "run_id": "c564f25ad1",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap2_h40",
+          "max_drawdown": -0.1474,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 40,
+            "max_positions": 5
+          },
+          "sharpe": 1.25,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.2392,
+            "avg_exposure": 0.8373,
+            "max_drawdown": -0.1474,
+            "n_trades": 84.0,
+            "profit_factor": 1.4,
+            "sharpe": 1.25,
+            "sortino": 2.0,
+            "total_return": 0.7373,
+            "win_rate": 0.6429,
+            "worst": -0.1229
+          },
+          "total_return": 0.7373,
+          "trade_count": 84,
+          "turnover": 8.8929205633
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.2091873851,
+        "neighbor_median_sharpe": 1.14,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.7379812996,
+        "parameter": "p5_cap2_h60",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 60,
+          "max_positions": 5,
+          "parameter": "p5_cap2_h60"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0256857443,
+          "annual_excess_hs300": 0.1323108901,
+          "annual_return": 0.1261,
+          "avg_exposure": 0.867,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.06738854,
+            "excess_hs300": 0.37647682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.3577
+          },
+          "cost": "2x",
+          "curve_sha256": "8862161e085152aad1c25e00af5413748cdca015651ea96494b7028e38033490",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/18210fd899.json",
+            "manifest_sha256": "8fd4bfa211b62e0eccb5eaab9824638bbb00a203c4f48c856ea1f9436bd9232c",
+            "persistence": "saved",
+            "run_id": "18210fd899",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap2_h60",
+          "max_drawdown": -0.2069,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 60,
+            "max_positions": 5
+          },
+          "sharpe": 0.72,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1261,
+            "avg_exposure": 0.867,
+            "max_drawdown": -0.2069,
+            "n_trades": 65.0,
+            "profit_factor": 1.31,
+            "sharpe": 0.72,
+            "sortino": 1.14,
+            "total_return": 0.3577,
+            "win_rate": 0.5846,
+            "worst": -0.1229
+          },
+          "total_return": 0.3577,
+          "trade_count": 65,
+          "turnover": 5.9884146622
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.17187742,
+        "neighbor_median_sharpe": 0.99,
+        "neighbor_pass_rate": 0.6666666667,
+        "neighbors": 3,
+        "p_value": 0.6868326891,
+        "parameter": "p5_cap2_h80",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 80,
+          "max_positions": 5,
+          "parameter": "p5_cap2_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0341510099,
+          "annual_excess_hs300": 0.1395681547,
+          "annual_return": 0.1334,
+          "avg_exposure": 0.8728,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.09018854,
+            "excess_hs300": 0.39927682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.3805
+          },
+          "cost": "2x",
+          "curve_sha256": "96ad60a0f20be8a0927189e67c3ccb153a2b30feca5c63c8bfed14fb0ef6a2d5",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/88d9a4d65f.json",
+            "manifest_sha256": "d98845d1c7c361a609037ddfd28301af3c7fa8bdc42f26819cf0a8261506285a",
+            "persistence": "saved",
+            "run_id": "88d9a4d65f",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap2_h80",
+          "max_drawdown": -0.1666,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 80,
+            "max_positions": 5
+          },
+          "sharpe": 0.76,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1334,
+            "avg_exposure": 0.8728,
+            "max_drawdown": -0.1666,
+            "n_trades": 52.0,
+            "profit_factor": 1.45,
+            "sharpe": 0.76,
+            "sortino": 1.2,
+            "total_return": 0.3805,
+            "win_rate": 0.5962,
+            "worst": -0.129
+          },
+          "total_return": 0.3805,
+          "trade_count": 52,
+          "turnover": 4.9020129628
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.2421605276,
+        "neighbor_median_sharpe": 1.23,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.354322125,
+        "parameter": "p5_cap3_h40",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 40,
+          "max_positions": 5,
+          "parameter": "p5_cap3_h40"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0997189735,
+          "annual_excess_hs300": 0.1964463078,
+          "annual_return": 0.1906,
+          "avg_exposure": 0.8528,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.27688854,
+            "excess_hs300": 0.58597682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5672
+          },
+          "cost": "2x",
+          "curve_sha256": "2871a0da1298798a6cf18095d75a0b67e28bf1f4583e74c6a28d241403f68c2e",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/68e3bab191.json",
+            "manifest_sha256": "f21b3ec98d6a1d7183cae7a388879179c7ba527b1aad23e065b3369e0a997863",
+            "persistence": "saved",
+            "run_id": "68e3bab191",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap3_h40",
+          "max_drawdown": -0.1714,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 40,
+            "max_positions": 5
+          },
+          "sharpe": 1.03,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1906,
+            "avg_exposure": 0.8528,
+            "max_drawdown": -0.1714,
+            "n_trades": 86.0,
+            "profit_factor": 1.35,
+            "sharpe": 1.03,
+            "sortino": 1.64,
+            "total_return": 0.5672,
+            "win_rate": 0.6163,
+            "worst": -0.1229
+          },
+          "total_return": 0.5672,
+          "trade_count": 86,
+          "turnover": 9.0524114606
+        }
+      },
+      {
+        "distance_to_default": 1.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1919443825,
+        "neighbor_median_sharpe": 1.03,
+        "neighbor_pass_rate": 0.8,
+        "neighbors": 5,
+        "p_value": 0.0817534255,
+        "parameter": "p5_cap3_h60",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 60,
+          "max_positions": 5,
+          "parameter": "p5_cap3_h60"
+        },
+        "q_value": 0.8796164112,
+        "train": {
+          "annual_excess_equal_weight": 0.1799001502,
+          "annual_excess_hs300": 0.267413462,
+          "annual_return": 0.2619,
+          "avg_exposure": 0.8725,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.53018854,
+            "excess_hs300": 0.83927682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.8205
+          },
+          "cost": "2x",
+          "curve_sha256": "51db86ca1a1b0e311623e9758be96c94f2206c62a64b33f48e9f3bcb5006df5b",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/a4dd0089b7.json",
+            "manifest_sha256": "b4579229a7ad370a910396243e33cb4273a2cf55cc7142ff0d7a30c56faead08",
+            "persistence": "saved",
+            "run_id": "a4dd0089b7",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap3_h60",
+          "max_drawdown": -0.1443,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 60,
+            "max_positions": 5
+          },
+          "sharpe": 1.29,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.2619,
+            "avg_exposure": 0.8725,
+            "max_drawdown": -0.1443,
+            "n_trades": 62.0,
+            "profit_factor": 1.6,
+            "sharpe": 1.29,
+            "sortino": 2.18,
+            "total_return": 0.8205,
+            "win_rate": 0.6613,
+            "worst": -0.1229
+          },
+          "total_return": 0.8205,
+          "trade_count": 62,
+          "turnover": 6.2679165967
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1828433309,
+        "neighbor_median_sharpe": 1.01,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.3655014392,
+        "parameter": "p5_cap3_h80",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 80,
+          "max_positions": 5,
+          "parameter": "p5_cap3_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0945756585,
+          "annual_excess_hs300": 0.1919443825,
+          "annual_return": 0.1861,
+          "avg_exposure": 0.8857,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.26158854,
+            "excess_hs300": 0.57067682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5519
+          },
+          "cost": "2x",
+          "curve_sha256": "c587a96be9a67e7551615c3c773f0739501cc5de8cb46a794960fdcd3e69feb9",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/e2d5534d61.json",
+            "manifest_sha256": "66e689318a1443c31812367430ecf772d8e95b2dbb7e2b24531c1017e1b5d495",
+            "persistence": "saved",
+            "run_id": "e2d5534d61",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap3_h80",
+          "max_drawdown": -0.1666,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 80,
+            "max_positions": 5
+          },
+          "sharpe": 0.99,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1861,
+            "avg_exposure": 0.8857,
+            "max_drawdown": -0.1666,
+            "n_trades": 53.0,
+            "profit_factor": 1.42,
+            "sharpe": 0.99,
+            "sortino": 1.59,
+            "total_return": 0.5519,
+            "win_rate": 0.6415,
+            "worst": -0.129
+          },
+          "total_return": 0.5519,
+          "trade_count": 53,
+          "turnover": 5.0973315244
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1964463078,
+        "neighbor_median_sharpe": 1.05,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 3,
+        "p_value": 0.140965424,
+        "parameter": "p5_cap4_h40",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 40,
+          "max_positions": 5,
+          "parameter": "p5_cap4_h40"
+        },
+        "q_value": 0.951516612,
+        "train": {
+          "annual_excess_equal_weight": 0.1485737793,
+          "annual_excess_hs300": 0.2395191223,
+          "annual_return": 0.2339,
+          "avg_exposure": 0.8546,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.42788854,
+            "excess_hs300": 0.73697682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.7182
+          },
+          "cost": "2x",
+          "curve_sha256": "772666dfd90d77bf18c57c58de16f3eae4b62df5a8da570b58490bc3c5564846",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/555fa1dbe9.json",
+            "manifest_sha256": "ede5610692f0628d0684ef26f8ed548aa27de2ba3288f3a74537a9f692d8a694",
+            "persistence": "saved",
+            "run_id": "555fa1dbe9",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap4_h40",
+          "max_drawdown": -0.1339,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 40,
+            "max_positions": 5
+          },
+          "sharpe": 1.21,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.2339,
+            "avg_exposure": 0.8546,
+            "max_drawdown": -0.1339,
+            "n_trades": 85.0,
+            "profit_factor": 1.59,
+            "sharpe": 1.21,
+            "sortino": 1.96,
+            "total_return": 0.7182,
+            "win_rate": 0.6118,
+            "worst": -0.1229
+          },
+          "total_return": 0.7182,
+          "trade_count": 85,
+          "turnover": 9.2194377139
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.2136454407,
+        "neighbor_median_sharpe": 1.095,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.2466851303,
+        "parameter": "p5_cap4_h60",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 60,
+          "max_positions": 5,
+          "parameter": "p5_cap4_h60"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.1168578651,
+          "annual_excess_hs300": 0.2114940347,
+          "annual_return": 0.2057,
+          "avg_exposure": 0.8791,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.32868854,
+            "excess_hs300": 0.63777682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.619
+          },
+          "cost": "2x",
+          "curve_sha256": "31821408d38391fb705c6cbde6e287fd1671f9c521b9b87fbc91b821621333bf",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/94839db3c3.json",
+            "manifest_sha256": "90dc5070724886ecd4b1d23bf7bc2c64176c4bedf56028ba7f36befa74bfa3a2",
+            "persistence": "saved",
+            "run_id": "94839db3c3",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap4_h60",
+          "max_drawdown": -0.1443,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 60,
+            "max_positions": 5
+          },
+          "sharpe": 1.05,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.2057,
+            "avg_exposure": 0.8791,
+            "max_drawdown": -0.1443,
+            "n_trades": 63.0,
+            "profit_factor": 1.41,
+            "sharpe": 1.05,
+            "sortino": 1.73,
+            "total_return": 0.619,
+            "win_rate": 0.6508,
+            "worst": -0.1229
+          },
+          "total_return": 0.619,
+          "trade_count": 63,
+          "turnover": 6.0547518422
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1919443825,
+        "neighbor_median_sharpe": 1.03,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 3,
+        "p_value": 0.3908692046,
+        "parameter": "p5_cap4_h80",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 80,
+          "max_positions": 5,
+          "parameter": "p5_cap4_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0898018804,
+          "annual_excess_hs300": 0.187771759,
+          "annual_return": 0.1819,
+          "avg_exposure": 0.8956,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.24748854,
+            "excess_hs300": 0.55657682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5378
+          },
+          "cost": "2x",
+          "curve_sha256": "ecc27a635b5795129e3f38987b3198df7decb8355f4323aacf2faa71ce4c5fd8",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/cbc87f8f35.json",
+            "manifest_sha256": "266b5832325fbf44618aea16043b1a103dcf4a3f18d012a3e4432a99c01641a0",
+            "persistence": "saved",
+            "run_id": "cbc87f8f35",
+            "schema_version": 2
+          },
+          "label": "train_p5_cap4_h80",
+          "max_drawdown": -0.1666,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 80,
+            "max_positions": 5
+          },
+          "sharpe": 0.98,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1819,
+            "avg_exposure": 0.8956,
+            "max_drawdown": -0.1666,
+            "n_trades": 53.0,
+            "profit_factor": 1.39,
+            "sharpe": 0.98,
+            "sortino": 1.58,
+            "total_return": 0.5378,
+            "win_rate": 0.6415,
+            "worst": -0.129
+          },
+          "total_return": 0.5378,
+          "trade_count": 53,
+          "turnover": 5.0485348861
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1849362219,
+        "neighbor_median_sharpe": 1.125,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.0977351568,
+        "parameter": "p10_cap2_h40",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 40,
+          "max_positions": 10,
+          "parameter": "p10_cap2_h40"
+        },
+        "q_value": 0.8796164112,
+        "train": {
+          "annual_excess_equal_weight": 0.121939153,
+          "annual_excess_hs300": 0.2159686665,
+          "annual_return": 0.2102,
+          "avg_exposure": 0.7005,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.34428854,
+            "excess_hs300": 0.65337682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.6346
+          },
+          "cost": "2x",
+          "curve_sha256": "15306e1f25a7c1cf3b7b02dce1ac8959febacf051a3149547dd3abefdfd325de",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/e475bf0bf4.json",
+            "manifest_sha256": "682aa83675e072ff6c4a4d30baa024bffe11655c58c927424da0ff4b42aed9c6",
+            "persistence": "saved",
+            "run_id": "e475bf0bf4",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap2_h40",
+          "max_drawdown": -0.118,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 40,
+            "max_positions": 10
+          },
+          "sharpe": 1.29,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.2102,
+            "avg_exposure": 0.7005,
+            "max_drawdown": -0.118,
+            "n_trades": 139.0,
+            "profit_factor": 1.84,
+            "sharpe": 1.29,
+            "sortino": 2.13,
+            "total_return": 0.6346,
+            "win_rate": 0.5971,
+            "worst": -0.1229
+          },
+          "total_return": 0.6346,
+          "trade_count": 139,
+          "turnover": 6.9008005072
+        }
+      },
+      {
+        "distance_to_default": 1.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.17187742,
+        "neighbor_median_sharpe": 1.03,
+        "neighbor_pass_rate": 0.8,
+        "neighbors": 5,
+        "p_value": 0.5592225995,
+        "parameter": "p10_cap2_h60",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 60,
+          "max_positions": 10,
+          "parameter": "p10_cap2_h60"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0735077097,
+          "annual_excess_hs300": 0.1735728372,
+          "annual_return": 0.1676,
+          "avg_exposure": 0.7452,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.20008854,
+            "excess_hs300": 0.50917682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.4904
+          },
+          "cost": "2x",
+          "curve_sha256": "0785d956819d1c517a8cec758a42c2ba6508dc88c1519e8bb10527d5277a6244",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/8333dadaf2.json",
+            "manifest_sha256": "781794339450d87406caa98fb0c19068c586be19ac77c6dab9b198390d351a4f",
+            "persistence": "saved",
+            "run_id": "8333dadaf2",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap2_h60",
+          "max_drawdown": -0.1552,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 60,
+            "max_positions": 10
+          },
+          "sharpe": 1.03,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1676,
+            "avg_exposure": 0.7452,
+            "max_drawdown": -0.1552,
+            "n_trades": 115.0,
+            "profit_factor": 1.71,
+            "sharpe": 1.03,
+            "sortino": 1.67,
+            "total_return": 0.4904,
+            "win_rate": 0.5652,
+            "worst": -0.1229
+          },
+          "total_return": 0.4904,
+          "trade_count": 115,
+          "turnover": 5.42050901
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1577720036,
+        "neighbor_median_sharpe": 0.99,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.563752595,
+        "parameter": "p10_cap2_h80",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 80,
+          "max_positions": 10,
+          "parameter": "p10_cap2_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0715568511,
+          "annual_excess_hs300": 0.17187742,
+          "annual_return": 0.1659,
+          "avg_exposure": 0.7943,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.19448854,
+            "excess_hs300": 0.50357682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.4848
+          },
+          "cost": "2x",
+          "curve_sha256": "2f3346036f70eb9dcdbb83ef57c213f22ae0f1ce8ff9095f13d17959d9a47178",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/a0d9e23aa3.json",
+            "manifest_sha256": "2dfb4d209a6107dbb74f3a274ffc9f60964f51974df8d1b5fc89a9abac5101cc",
+            "persistence": "saved",
+            "run_id": "a0d9e23aa3",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap2_h80",
+          "max_drawdown": -0.151,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 80,
+            "max_positions": 10
+          },
+          "sharpe": 1.0,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1659,
+            "avg_exposure": 0.7943,
+            "max_drawdown": -0.151,
+            "n_trades": 103.0,
+            "profit_factor": 1.97,
+            "sharpe": 1.0,
+            "sortino": 1.62,
+            "total_return": 0.4848,
+            "win_rate": 0.534,
+            "worst": -0.1233
+          },
+          "total_return": 0.4848,
+          "trade_count": 103,
+          "turnover": 4.8257887728
+        }
+      },
+      {
+        "distance_to_default": 1.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.191353918,
+        "neighbor_median_sharpe": 1.12,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 5,
+        "p_value": 0.2236906891,
+        "parameter": "p10_cap3_h40",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 40,
+          "max_positions": 10,
+          "parameter": "p10_cap3_h40"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0995514884,
+          "annual_excess_hs300": 0.1962996066,
+          "annual_return": 0.1905,
+          "avg_exposure": 0.7141,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.27638854,
+            "excess_hs300": 0.58547682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5667
+          },
+          "cost": "2x",
+          "curve_sha256": "b350433145b3f577fee201ebf9d78bb0b660778553f5050d73a77128c99d8836",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/075635fb05.json",
+            "manifest_sha256": "731b18d152285dbf6ce032c990bba8dc7ca7e53dd08e4d7605fa702f695d8ac0",
+            "persistence": "saved",
+            "run_id": "075635fb05",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap3_h40",
+          "max_drawdown": -0.1357,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 40,
+            "max_positions": 10
+          },
+          "sharpe": 1.15,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1905,
+            "avg_exposure": 0.7141,
+            "max_drawdown": -0.1357,
+            "n_trades": 143.0,
+            "profit_factor": 1.74,
+            "sharpe": 1.15,
+            "sortino": 1.89,
+            "total_return": 0.5667,
+            "win_rate": 0.5804,
+            "worst": -0.1229
+          },
+          "total_return": 0.5667,
+          "trade_count": 143,
+          "turnover": 7.0424676039
+        }
+      },
+      {
+        "distance_to_default": 0.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.17574387,
+        "neighbor_median_sharpe": 1.04,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 6,
+        "p_value": 1.0,
+        "parameter": "p10_cap3_h60",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 60,
+          "max_positions": 10,
+          "parameter": "p10_cap3_h60"
+        },
+        "q_value": 1.0,
+        "train": {
+          "annual_excess_equal_weight": 0.0768737543,
+          "annual_excess_hs300": 0.1765004685,
+          "annual_return": 0.1705,
+          "avg_exposure": 0.7499,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.20978854,
+            "excess_hs300": 0.51887682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5001
+          },
+          "cost": "2x",
+          "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/c012b9a265.json",
+            "manifest_sha256": "4641aedeb22cdbd23fcb9af182013fc6f2d0045cc2eef9bbd6781e91de65731e",
+            "persistence": "saved",
+            "run_id": "c012b9a265",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap3_h60",
+          "max_drawdown": -0.1638,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 60,
+            "max_positions": 10
+          },
+          "sharpe": 1.08,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1705,
+            "avg_exposure": 0.7499,
+            "max_drawdown": -0.1638,
+            "n_trades": 115.0,
+            "profit_factor": 1.68,
+            "sharpe": 1.08,
+            "sortino": 1.78,
+            "total_return": 0.5001,
+            "win_rate": 0.5739,
+            "worst": -0.1247
+          },
+          "total_return": 0.5001,
+          "trade_count": 115,
+          "turnover": 5.3811589961
+        }
+      },
+      {
+        "distance_to_default": 1.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1765004685,
+        "neighbor_median_sharpe": 1.0,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 5,
+        "p_value": 0.4269933555,
+        "parameter": "p10_cap3_h80",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 80,
+          "max_positions": 10,
+          "parameter": "p10_cap3_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0784987939,
+          "annual_excess_hs300": 0.1779149028,
+          "annual_return": 0.172,
+          "avg_exposure": 0.7888,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.21448854,
+            "excess_hs300": 0.52357682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5048
+          },
+          "cost": "2x",
+          "curve_sha256": "fcab577b609b0e990e6f391112697ea7b82c8d1ea51e749079ebc565ca904e68",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/6e8218cd3d.json",
+            "manifest_sha256": "50422988d58995376fa562a420368fb93655eb8d0a8bf34aad7a43c1b4cb3862",
+            "persistence": "saved",
+            "run_id": "6e8218cd3d",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap3_h80",
+          "max_drawdown": -0.1757,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 80,
+            "max_positions": 10
+          },
+          "sharpe": 1.04,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.172,
+            "avg_exposure": 0.7888,
+            "max_drawdown": -0.1757,
+            "n_trades": 103.0,
+            "profit_factor": 1.76,
+            "sharpe": 1.04,
+            "sortino": 1.69,
+            "total_return": 0.5048,
+            "win_rate": 0.5728,
+            "worst": -0.1233
+          },
+          "total_return": 0.5048,
+          "trade_count": 103,
+          "turnover": 4.7923693106
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1798514197,
+        "neighbor_median_sharpe": 1.135,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.2575626301,
+        "parameter": "p10_cap4_h40",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 40,
+          "max_positions": 10,
+          "parameter": "p10_cap4_h40"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0939005181,
+          "annual_excess_hs300": 0.191353918,
+          "annual_return": 0.1855,
+          "avg_exposure": 0.7243,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.25958854,
+            "excess_hs300": 0.56867682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5499
+          },
+          "cost": "2x",
+          "curve_sha256": "d7ed9f2bc24d4dba45fc29e997be7ec75b30ad86f8f1b300917e6c6fc5d1e92e",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/d4c155b3c5.json",
+            "manifest_sha256": "bc7724b51d5938b271aab569add21fba65177f4b620c336530f623704cd04855",
+            "persistence": "saved",
+            "run_id": "d4c155b3c5",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap4_h40",
+          "max_drawdown": -0.1435,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 40,
+            "max_positions": 10
+          },
+          "sharpe": 1.12,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1855,
+            "avg_exposure": 0.7243,
+            "max_drawdown": -0.1435,
+            "n_trades": 144.0,
+            "profit_factor": 1.86,
+            "sharpe": 1.12,
+            "sortino": 1.83,
+            "total_return": 0.5499,
+            "win_rate": 0.5556,
+            "worst": -0.125
+          },
+          "total_return": 0.5499,
+          "trade_count": 144,
+          "turnover": 7.0715119183
+        }
+      },
+      {
+        "distance_to_default": 1.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1770424823,
+        "neighbor_median_sharpe": 1.05,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 5,
+        "p_value": 0.9635577115,
+        "parameter": "p10_cap4_h60",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 60,
+          "max_positions": 10,
+          "parameter": "p10_cap4_h60"
+        },
+        "q_value": 1.0,
+        "train": {
+          "annual_excess_equal_weight": 0.0499345293,
+          "annual_excess_hs300": 0.1531541578,
+          "annual_return": 0.1471,
+          "avg_exposure": 0.7638,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.13348854,
+            "excess_hs300": 0.44257682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.4238
+          },
+          "cost": "2x",
+          "curve_sha256": "a9b1292bcecf6f759c2121e4e1d09e727c06368f8f8b766ca1888795262047db",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/6df9731525.json",
+            "manifest_sha256": "154469343c042a6e2a2445b5c7454a2d7b28cd489748436303da8fe165903ff1",
+            "persistence": "saved",
+            "run_id": "6df9731525",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap4_h60",
+          "max_drawdown": -0.1783,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 60,
+            "max_positions": 10
+          },
+          "sharpe": 0.93,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1471,
+            "avg_exposure": 0.7638,
+            "max_drawdown": -0.1783,
+            "n_trades": 118.0,
+            "profit_factor": 1.56,
+            "sharpe": 0.93,
+            "sortino": 1.49,
+            "total_return": 0.4238,
+            "win_rate": 0.5678,
+            "worst": -0.1229
+          },
+          "total_return": 0.4238,
+          "trade_count": 118,
+          "turnover": 5.4290025067
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1655345303,
+        "neighbor_median_sharpe": 0.96,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.4512079966,
+        "parameter": "p10_cap4_h80",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 80,
+          "max_positions": 10,
+          "parameter": "p10_cap4_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.077496565,
+          "annual_excess_hs300": 0.1770424823,
+          "annual_return": 0.1711,
+          "avg_exposure": 0.7975,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.21158854,
+            "excess_hs300": 0.52067682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5019
+          },
+          "cost": "2x",
+          "curve_sha256": "bd7fbaeab0df1c606f4dfd54f9cbaf060df4cdf1781240394a5477fe314c7653",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/b91d1c8a64.json",
+            "manifest_sha256": "e92b2bb9388be10172964f7980a05f38de36f853cc41f46baf2ff365eed42226",
+            "persistence": "saved",
+            "run_id": "b91d1c8a64",
+            "schema_version": 2
+          },
+          "label": "train_p10_cap4_h80",
+          "max_drawdown": -0.1723,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 80,
+            "max_positions": 10
+          },
+          "sharpe": 1.03,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1711,
+            "avg_exposure": 0.7975,
+            "max_drawdown": -0.1723,
+            "n_trades": 103.0,
+            "profit_factor": 1.75,
+            "sharpe": 1.03,
+            "sortino": 1.68,
+            "total_return": 0.5019,
+            "win_rate": 0.5728,
+            "worst": -0.1233
+          },
+          "total_return": 0.5019,
+          "trade_count": 103,
+          "turnover": 4.7689442344
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1683227141,
+        "neighbor_median_sharpe": 1.15,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 3,
+        "p_value": 0.7328510883,
+        "parameter": "p15_cap2_h40",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 40,
+          "max_positions": 15,
+          "parameter": "p15_cap2_h40"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0546726493,
+          "annual_excess_hs300": 0.1572461791,
+          "annual_return": 0.1512,
+          "avg_exposure": 0.5269,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.14668854,
+            "excess_hs300": 0.45577682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.437
+          },
+          "cost": "2x",
+          "curve_sha256": "c55b17049c9889dcdd736e6fabfa02e75f475573329d086e17c3a50ed53fb5ba",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/67d1ffec7e.json",
+            "manifest_sha256": "61e23b1ebd1e6f3dcb78c467ab1ab3707928feb32d24bf7c56736159b3df6143",
+            "persistence": "saved",
+            "run_id": "67d1ffec7e",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap2_h40",
+          "max_drawdown": -0.1182,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 40,
+            "max_positions": 15
+          },
+          "sharpe": 1.1,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1512,
+            "avg_exposure": 0.5269,
+            "max_drawdown": -0.1182,
+            "n_trades": 159.0,
+            "profit_factor": 1.61,
+            "sharpe": 1.1,
+            "sortino": 1.83,
+            "total_return": 0.437,
+            "win_rate": 0.6101,
+            "worst": -0.1229
+          },
+          "total_return": 0.437,
+          "trade_count": 159,
+          "turnover": 4.8411271961
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1544844776,
+        "neighbor_median_sharpe": 1.035,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.8112318778,
+        "parameter": "p15_cap2_h60",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 60,
+          "max_positions": 15,
+          "parameter": "p15_cap2_h60"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.046829406,
+          "annual_excess_hs300": 0.1504758202,
+          "annual_return": 0.1443,
+          "avg_exposure": 0.5651,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.12488854,
+            "excess_hs300": 0.43397682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.4152
+          },
+          "cost": "2x",
+          "curve_sha256": "c3a6a9edf0aa616a19e503a0c36d557d09d9758090216d170f2de3d27c1bdb3a",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/aeedad62c8.json",
+            "manifest_sha256": "1225d1c914b0ac962756d5eac667e88f2c6a864cd03108dc4d415485f1ddf26e",
+            "persistence": "saved",
+            "run_id": "aeedad62c8",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap2_h60",
+          "max_drawdown": -0.1241,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 60,
+            "max_positions": 15
+          },
+          "sharpe": 1.03,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1443,
+            "avg_exposure": 0.5651,
+            "max_drawdown": -0.1241,
+            "n_trades": 134.0,
+            "profit_factor": 1.7,
+            "sharpe": 1.03,
+            "sortino": 1.68,
+            "total_return": 0.4152,
+            "win_rate": 0.5896,
+            "worst": -0.1229
+          },
+          "total_return": 0.4152,
+          "trade_count": 134,
+          "turnover": 4.0390203933
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1504758202,
+        "neighbor_median_sharpe": 1.0,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 3,
+        "p_value": 0.8859265998,
+        "parameter": "p15_cap2_h80",
+        "params": {
+          "industry_cap": 2,
+          "max_hold_days": 80,
+          "max_positions": 15,
+          "parameter": "p15_cap2_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0369486951,
+          "annual_excess_hs300": 0.1419711701,
+          "annual_return": 0.1358,
+          "avg_exposure": 0.6153,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.09778854,
+            "excess_hs300": 0.40687682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.3881
+          },
+          "cost": "2x",
+          "curve_sha256": "df99be42b5735054e7a1ba9a048f489ade1b5130a6b2491bb0677d0c4efd84e2",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/56cbf6e056.json",
+            "manifest_sha256": "a3af0d3722337732fbf15613330983bd8ec4b4317150c20c84a186199153a0f6",
+            "persistence": "saved",
+            "run_id": "56cbf6e056",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap2_h80",
+          "max_drawdown": -0.1418,
+          "observations": 648,
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 80,
+            "max_positions": 15
+          },
+          "sharpe": 0.95,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1358,
+            "avg_exposure": 0.6153,
+            "max_drawdown": -0.1418,
+            "n_trades": 123.0,
+            "profit_factor": 1.67,
+            "sharpe": 0.95,
+            "sortino": 1.55,
+            "total_return": 0.3881,
+            "win_rate": 0.5854,
+            "worst": -0.1233
+          },
+          "total_return": 0.3881,
+          "trade_count": 123,
+          "turnover": 3.6445863922
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1603247059,
+        "neighbor_median_sharpe": 1.11,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.6249017371,
+        "parameter": "p15_cap3_h40",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 40,
+          "max_positions": 15,
+          "parameter": "p15_cap3_h40"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0674628368,
+          "annual_excess_hs300": 0.1683227141,
+          "annual_return": 0.1623,
+          "avg_exposure": 0.5344,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.18278854,
+            "excess_hs300": 0.49187682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.4731
+          },
+          "cost": "2x",
+          "curve_sha256": "c4c920a8a5d238bb86ef4ae5f560d777001667a37e4ec307bff78075be3713e4",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/7ff8d7c2bc.json",
+            "manifest_sha256": "429e48293231f2ec7772499313348caae0b4b7ad4b1f7a67cc77f06572f83902",
+            "persistence": "saved",
+            "run_id": "7ff8d7c2bc",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap3_h40",
+          "max_drawdown": -0.1176,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 40,
+            "max_positions": 15
+          },
+          "sharpe": 1.15,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1623,
+            "avg_exposure": 0.5344,
+            "max_drawdown": -0.1176,
+            "n_trades": 161.0,
+            "profit_factor": 1.69,
+            "sharpe": 1.15,
+            "sortino": 1.95,
+            "total_return": 0.4731,
+            "win_rate": 0.6025,
+            "worst": -0.1247
+          },
+          "total_return": 0.4731,
+          "trade_count": 161,
+          "turnover": 4.9359387389
+        }
+      },
+      {
+        "distance_to_default": 1.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1504758202,
+        "neighbor_median_sharpe": 1.03,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 5,
+        "p_value": 0.8281110569,
+        "parameter": "p15_cap3_h60",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 60,
+          "max_positions": 15,
+          "parameter": "p15_cap3_h60"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0482754473,
+          "annual_excess_hs300": 0.1517227761,
+          "annual_return": 0.1456,
+          "avg_exposure": 0.5718,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.12888854,
+            "excess_hs300": 0.43797682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.4192
+          },
+          "cost": "2x",
+          "curve_sha256": "60e06a3782ec8ef523616c7b9f935ccd7d8d08c7935ba8d94ea5542bfc41d82a",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/17750387a4.json",
+            "manifest_sha256": "62ce95eb32e249a81cec2d74de52ad2177decb83715dce8e62ebd7a748177b40",
+            "persistence": "saved",
+            "run_id": "17750387a4",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap3_h60",
+          "max_drawdown": -0.1304,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 60,
+            "max_positions": 15
+          },
+          "sharpe": 1.04,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1456,
+            "avg_exposure": 0.5718,
+            "max_drawdown": -0.1304,
+            "n_trades": 137.0,
+            "profit_factor": 1.67,
+            "sharpe": 1.04,
+            "sortino": 1.75,
+            "total_return": 0.4192,
+            "win_rate": 0.5912,
+            "worst": -0.1247
+          },
+          "total_return": 0.4192,
+          "trade_count": 137,
+          "turnover": 4.1087454061
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1468469731,
+        "neighbor_median_sharpe": 0.995,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.8635843142,
+        "parameter": "p15_cap3_h80",
+        "params": {
+          "industry_cap": 3,
+          "max_hold_days": 80,
+          "max_positions": 15,
+          "parameter": "p15_cap3_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0399540072,
+          "annual_excess_hs300": 0.1445550167,
+          "annual_return": 0.1384,
+          "avg_exposure": 0.6273,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.10598854,
+            "excess_hs300": 0.41507682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.3963
+          },
+          "cost": "2x",
+          "curve_sha256": "d95dd46ee93a5bfa517f309ef5c44d61b4aaaaec9c64dc5dc992bc5888dc4b0d",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/ad702957d9.json",
+            "manifest_sha256": "0416132b6c6e1e550bbcd16fc450fbb46b88112769cfe4f2154b95ca749dd86a",
+            "persistence": "saved",
+            "run_id": "ad702957d9",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap3_h80",
+          "max_drawdown": -0.1479,
+          "observations": 648,
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 80,
+            "max_positions": 15
+          },
+          "sharpe": 0.96,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1384,
+            "avg_exposure": 0.6273,
+            "max_drawdown": -0.1479,
+            "n_trades": 127.0,
+            "profit_factor": 1.69,
+            "sharpe": 0.96,
+            "sortino": 1.56,
+            "total_return": 0.3963,
+            "win_rate": 0.5827,
+            "worst": -0.1247
+          },
+          "total_return": 0.3963,
+          "trade_count": 127,
+          "turnover": 3.7772553194
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1683227141,
+        "neighbor_median_sharpe": 1.12,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 3,
+        "p_value": 0.6780383187,
+        "parameter": "p15_cap4_h40",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 40,
+          "max_positions": 15,
+          "parameter": "p15_cap4_h40"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0617885289,
+          "annual_excess_hs300": 0.1634032327,
+          "annual_return": 0.1573,
+          "avg_exposure": 0.539,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.16668854,
+            "excess_hs300": 0.47577682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.457
+          },
+          "cost": "2x",
+          "curve_sha256": "7adbc97cb5b4ebaaad32d59f548b32a867987488439b7a4977de5732e0df788c",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/f2f4cc7ade.json",
+            "manifest_sha256": "c6b2d868326a7ba443abd7b3e29cd0d8e41c6de4d080895e3a432f99a5b2a61b",
+            "persistence": "saved",
+            "run_id": "f2f4cc7ade",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap4_h40",
+          "max_drawdown": -0.1177,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 40,
+            "max_positions": 15
+          },
+          "sharpe": 1.12,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1573,
+            "avg_exposure": 0.539,
+            "max_drawdown": -0.1177,
+            "n_trades": 162.0,
+            "profit_factor": 1.73,
+            "sharpe": 1.12,
+            "sortino": 1.89,
+            "total_return": 0.457,
+            "win_rate": 0.5926,
+            "worst": -0.1229
+          },
+          "total_return": 0.457,
+          "trade_count": 162,
+          "turnover": 4.94934713
+        }
+      },
+      {
+        "distance_to_default": 2.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.152438467,
+        "neighbor_median_sharpe": 0.99,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 4,
+        "p_value": 0.8766217023,
+        "parameter": "p15_cap4_h60",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 60,
+          "max_positions": 15,
+          "parameter": "p15_cap4_h60"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0382697838,
+          "annual_excess_hs300": 0.143106672,
+          "annual_return": 0.1369,
+          "avg_exposure": 0.5733,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.10138854,
+            "excess_hs300": 0.41047682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.3917
+          },
+          "cost": "2x",
+          "curve_sha256": "65f3230d6b46546ba0ded81158143610076d412e9448c36f409dc9eeaf70e561",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/73dba76518.json",
+            "manifest_sha256": "44ea1f1e37f4906153aa64d17d917e37c7661c23da31808d3308e37cfee02213",
+            "persistence": "saved",
+            "run_id": "73dba76518",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap4_h60",
+          "max_drawdown": -0.1334,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 60,
+            "max_positions": 15
+          },
+          "sharpe": 0.98,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1369,
+            "avg_exposure": 0.5733,
+            "max_drawdown": -0.1334,
+            "n_trades": 137.0,
+            "profit_factor": 1.58,
+            "sharpe": 0.98,
+            "sortino": 1.62,
+            "total_return": 0.3917,
+            "win_rate": 0.5985,
+            "worst": -0.1229
+          },
+          "total_return": 0.3917,
+          "trade_count": 137,
+          "turnover": 4.0751558556
+        }
+      },
+      {
+        "distance_to_default": 3.0,
+        "eligible": false,
+        "neighbor_median_excess": 0.1445550167,
+        "neighbor_median_sharpe": 0.98,
+        "neighbor_pass_rate": 1.0,
+        "neighbors": 3,
+        "p_value": 0.8869905861,
+        "parameter": "p15_cap4_h80",
+        "params": {
+          "industry_cap": 4,
+          "max_hold_days": 80,
+          "max_positions": 15,
+          "parameter": "p15_cap4_h80"
+        },
+        "q_value": 0.957949833,
+        "train": {
+          "annual_excess_equal_weight": 0.0352936057,
+          "annual_excess_hs300": 0.1405492929,
+          "annual_return": 0.1344,
+          "avg_exposure": 0.6293,
+          "comparison": {
+            "equal_weight_hs300_return": 0.29031146,
+            "excess_equal_weight": 0.09328854,
+            "excess_hs300": 0.40237682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.3836
+          },
+          "cost": "2x",
+          "curve_sha256": "99e4513ddeda0a37a562e79f20d47ce13d65fc8b440335cbd406f70de64e2052",
+          "end": "2024-12-31",
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/2dd4c98055.json",
+            "manifest_sha256": "23c29c914b711801317fce7040e2ae0465fb86bc03ffe6e73d90bf78278666f5",
+            "persistence": "saved",
+            "run_id": "2dd4c98055",
+            "schema_version": 2
+          },
+          "label": "train_p15_cap4_h80",
+          "max_drawdown": -0.1458,
+          "observations": 648,
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 80,
+            "max_positions": 15
+          },
+          "sharpe": 0.94,
+          "start": "2022-05-05",
+          "stats": {
+            "annual_return": 0.1344,
+            "avg_exposure": 0.6293,
+            "max_drawdown": -0.1458,
+            "n_trades": 127.0,
+            "profit_factor": 1.69,
+            "sharpe": 0.94,
+            "sortino": 1.52,
+            "total_return": 0.3836,
+            "win_rate": 0.5748,
+            "worst": -0.1233
+          },
+          "total_return": 0.3836,
+          "trade_count": 127,
+          "turnover": 3.7489601994
+        }
+      }
+    ],
+    "recent": {},
+    "selection": {
+      "bootstrap": {},
+      "constraints": {
+        "full_3x_excess_min": 0.06,
+        "max_bh_q": 0.2,
+        "max_train_mdd": -0.18,
+        "min_train_excess": 0.0,
+        "min_train_trades": 30,
+        "validation_beats_default": true,
+        "validation_confirmed": false,
+        "validation_excess_positive": true,
+        "validation_gate_passed": false
+      },
+      "eligible": [],
+      "grid_size": 27,
+      "points": [
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1964463078,
+          "neighbor_median_sharpe": 1.03,
+          "neighbor_pass_rate": 0.6666666667,
+          "neighbors": 3,
+          "p_value": 0.0933996326,
+          "parameter": "p5_cap2_h40",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 40,
+            "max_positions": 5,
+            "parameter": "p5_cap2_h40"
+          },
+          "q_value": 0.8796164112,
+          "train": {
+            "annual_excess_equal_weight": 0.1545243344,
+            "annual_excess_hs300": 0.2448019329,
+            "annual_return": 0.2392,
+            "avg_exposure": 0.8373,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.44698854,
+              "excess_hs300": 0.75607682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.7373
+            },
+            "cost": "2x",
+            "curve_sha256": "5610b81ccf928b49e51d524ef3030879d3d662befe1df1571c92a1b12ebe693b",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/c564f25ad1.json",
+              "manifest_sha256": "6ae65a4856bf61fc23e370a23a5ee45150c829a3c60aa1ede1bd2fad5c4315b3",
+              "persistence": "saved",
+              "run_id": "c564f25ad1",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap2_h40",
+            "max_drawdown": -0.1474,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 40,
+              "max_positions": 5
+            },
+            "sharpe": 1.25,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.2392,
+              "avg_exposure": 0.8373,
+              "max_drawdown": -0.1474,
+              "n_trades": 84.0,
+              "profit_factor": 1.4,
+              "sharpe": 1.25,
+              "sortino": 2.0,
+              "total_return": 0.7373,
+              "win_rate": 0.6429,
+              "worst": -0.1229
+            },
+            "total_return": 0.7373,
+            "trade_count": 84,
+            "turnover": 8.8929205633
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.2091873851,
+          "neighbor_median_sharpe": 1.14,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.7379812996,
+          "parameter": "p5_cap2_h60",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 60,
+            "max_positions": 5,
+            "parameter": "p5_cap2_h60"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0256857443,
+            "annual_excess_hs300": 0.1323108901,
+            "annual_return": 0.1261,
+            "avg_exposure": 0.867,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.06738854,
+              "excess_hs300": 0.37647682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3577
+            },
+            "cost": "2x",
+            "curve_sha256": "8862161e085152aad1c25e00af5413748cdca015651ea96494b7028e38033490",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/18210fd899.json",
+              "manifest_sha256": "8fd4bfa211b62e0eccb5eaab9824638bbb00a203c4f48c856ea1f9436bd9232c",
+              "persistence": "saved",
+              "run_id": "18210fd899",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap2_h60",
+            "max_drawdown": -0.2069,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 60,
+              "max_positions": 5
+            },
+            "sharpe": 0.72,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1261,
+              "avg_exposure": 0.867,
+              "max_drawdown": -0.2069,
+              "n_trades": 65.0,
+              "profit_factor": 1.31,
+              "sharpe": 0.72,
+              "sortino": 1.14,
+              "total_return": 0.3577,
+              "win_rate": 0.5846,
+              "worst": -0.1229
+            },
+            "total_return": 0.3577,
+            "trade_count": 65,
+            "turnover": 5.9884146622
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.17187742,
+          "neighbor_median_sharpe": 0.99,
+          "neighbor_pass_rate": 0.6666666667,
+          "neighbors": 3,
+          "p_value": 0.6868326891,
+          "parameter": "p5_cap2_h80",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 80,
+            "max_positions": 5,
+            "parameter": "p5_cap2_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0341510099,
+            "annual_excess_hs300": 0.1395681547,
+            "annual_return": 0.1334,
+            "avg_exposure": 0.8728,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.09018854,
+              "excess_hs300": 0.39927682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3805
+            },
+            "cost": "2x",
+            "curve_sha256": "96ad60a0f20be8a0927189e67c3ccb153a2b30feca5c63c8bfed14fb0ef6a2d5",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/88d9a4d65f.json",
+              "manifest_sha256": "d98845d1c7c361a609037ddfd28301af3c7fa8bdc42f26819cf0a8261506285a",
+              "persistence": "saved",
+              "run_id": "88d9a4d65f",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap2_h80",
+            "max_drawdown": -0.1666,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 80,
+              "max_positions": 5
+            },
+            "sharpe": 0.76,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1334,
+              "avg_exposure": 0.8728,
+              "max_drawdown": -0.1666,
+              "n_trades": 52.0,
+              "profit_factor": 1.45,
+              "sharpe": 0.76,
+              "sortino": 1.2,
+              "total_return": 0.3805,
+              "win_rate": 0.5962,
+              "worst": -0.129
+            },
+            "total_return": 0.3805,
+            "trade_count": 52,
+            "turnover": 4.9020129628
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.2421605276,
+          "neighbor_median_sharpe": 1.23,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.354322125,
+          "parameter": "p5_cap3_h40",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 40,
+            "max_positions": 5,
+            "parameter": "p5_cap3_h40"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0997189735,
+            "annual_excess_hs300": 0.1964463078,
+            "annual_return": 0.1906,
+            "avg_exposure": 0.8528,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.27688854,
+              "excess_hs300": 0.58597682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5672
+            },
+            "cost": "2x",
+            "curve_sha256": "2871a0da1298798a6cf18095d75a0b67e28bf1f4583e74c6a28d241403f68c2e",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/68e3bab191.json",
+              "manifest_sha256": "f21b3ec98d6a1d7183cae7a388879179c7ba527b1aad23e065b3369e0a997863",
+              "persistence": "saved",
+              "run_id": "68e3bab191",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap3_h40",
+            "max_drawdown": -0.1714,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 40,
+              "max_positions": 5
+            },
+            "sharpe": 1.03,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1906,
+              "avg_exposure": 0.8528,
+              "max_drawdown": -0.1714,
+              "n_trades": 86.0,
+              "profit_factor": 1.35,
+              "sharpe": 1.03,
+              "sortino": 1.64,
+              "total_return": 0.5672,
+              "win_rate": 0.6163,
+              "worst": -0.1229
+            },
+            "total_return": 0.5672,
+            "trade_count": 86,
+            "turnover": 9.0524114606
+          }
+        },
+        {
+          "distance_to_default": 1.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1919443825,
+          "neighbor_median_sharpe": 1.03,
+          "neighbor_pass_rate": 0.8,
+          "neighbors": 5,
+          "p_value": 0.0817534255,
+          "parameter": "p5_cap3_h60",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 60,
+            "max_positions": 5,
+            "parameter": "p5_cap3_h60"
+          },
+          "q_value": 0.8796164112,
+          "train": {
+            "annual_excess_equal_weight": 0.1799001502,
+            "annual_excess_hs300": 0.267413462,
+            "annual_return": 0.2619,
+            "avg_exposure": 0.8725,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.53018854,
+              "excess_hs300": 0.83927682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.8205
+            },
+            "cost": "2x",
+            "curve_sha256": "51db86ca1a1b0e311623e9758be96c94f2206c62a64b33f48e9f3bcb5006df5b",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/a4dd0089b7.json",
+              "manifest_sha256": "b4579229a7ad370a910396243e33cb4273a2cf55cc7142ff0d7a30c56faead08",
+              "persistence": "saved",
+              "run_id": "a4dd0089b7",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap3_h60",
+            "max_drawdown": -0.1443,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 60,
+              "max_positions": 5
+            },
+            "sharpe": 1.29,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.2619,
+              "avg_exposure": 0.8725,
+              "max_drawdown": -0.1443,
+              "n_trades": 62.0,
+              "profit_factor": 1.6,
+              "sharpe": 1.29,
+              "sortino": 2.18,
+              "total_return": 0.8205,
+              "win_rate": 0.6613,
+              "worst": -0.1229
+            },
+            "total_return": 0.8205,
+            "trade_count": 62,
+            "turnover": 6.2679165967
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1828433309,
+          "neighbor_median_sharpe": 1.01,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.3655014392,
+          "parameter": "p5_cap3_h80",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 80,
+            "max_positions": 5,
+            "parameter": "p5_cap3_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0945756585,
+            "annual_excess_hs300": 0.1919443825,
+            "annual_return": 0.1861,
+            "avg_exposure": 0.8857,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.26158854,
+              "excess_hs300": 0.57067682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5519
+            },
+            "cost": "2x",
+            "curve_sha256": "c587a96be9a67e7551615c3c773f0739501cc5de8cb46a794960fdcd3e69feb9",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/e2d5534d61.json",
+              "manifest_sha256": "66e689318a1443c31812367430ecf772d8e95b2dbb7e2b24531c1017e1b5d495",
+              "persistence": "saved",
+              "run_id": "e2d5534d61",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap3_h80",
+            "max_drawdown": -0.1666,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 80,
+              "max_positions": 5
+            },
+            "sharpe": 0.99,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1861,
+              "avg_exposure": 0.8857,
+              "max_drawdown": -0.1666,
+              "n_trades": 53.0,
+              "profit_factor": 1.42,
+              "sharpe": 0.99,
+              "sortino": 1.59,
+              "total_return": 0.5519,
+              "win_rate": 0.6415,
+              "worst": -0.129
+            },
+            "total_return": 0.5519,
+            "trade_count": 53,
+            "turnover": 5.0973315244
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1964463078,
+          "neighbor_median_sharpe": 1.05,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 3,
+          "p_value": 0.140965424,
+          "parameter": "p5_cap4_h40",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 40,
+            "max_positions": 5,
+            "parameter": "p5_cap4_h40"
+          },
+          "q_value": 0.951516612,
+          "train": {
+            "annual_excess_equal_weight": 0.1485737793,
+            "annual_excess_hs300": 0.2395191223,
+            "annual_return": 0.2339,
+            "avg_exposure": 0.8546,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.42788854,
+              "excess_hs300": 0.73697682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.7182
+            },
+            "cost": "2x",
+            "curve_sha256": "772666dfd90d77bf18c57c58de16f3eae4b62df5a8da570b58490bc3c5564846",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/555fa1dbe9.json",
+              "manifest_sha256": "ede5610692f0628d0684ef26f8ed548aa27de2ba3288f3a74537a9f692d8a694",
+              "persistence": "saved",
+              "run_id": "555fa1dbe9",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap4_h40",
+            "max_drawdown": -0.1339,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 40,
+              "max_positions": 5
+            },
+            "sharpe": 1.21,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.2339,
+              "avg_exposure": 0.8546,
+              "max_drawdown": -0.1339,
+              "n_trades": 85.0,
+              "profit_factor": 1.59,
+              "sharpe": 1.21,
+              "sortino": 1.96,
+              "total_return": 0.7182,
+              "win_rate": 0.6118,
+              "worst": -0.1229
+            },
+            "total_return": 0.7182,
+            "trade_count": 85,
+            "turnover": 9.2194377139
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.2136454407,
+          "neighbor_median_sharpe": 1.095,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.2466851303,
+          "parameter": "p5_cap4_h60",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 60,
+            "max_positions": 5,
+            "parameter": "p5_cap4_h60"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.1168578651,
+            "annual_excess_hs300": 0.2114940347,
+            "annual_return": 0.2057,
+            "avg_exposure": 0.8791,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.32868854,
+              "excess_hs300": 0.63777682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.619
+            },
+            "cost": "2x",
+            "curve_sha256": "31821408d38391fb705c6cbde6e287fd1671f9c521b9b87fbc91b821621333bf",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/94839db3c3.json",
+              "manifest_sha256": "90dc5070724886ecd4b1d23bf7bc2c64176c4bedf56028ba7f36befa74bfa3a2",
+              "persistence": "saved",
+              "run_id": "94839db3c3",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap4_h60",
+            "max_drawdown": -0.1443,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 60,
+              "max_positions": 5
+            },
+            "sharpe": 1.05,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.2057,
+              "avg_exposure": 0.8791,
+              "max_drawdown": -0.1443,
+              "n_trades": 63.0,
+              "profit_factor": 1.41,
+              "sharpe": 1.05,
+              "sortino": 1.73,
+              "total_return": 0.619,
+              "win_rate": 0.6508,
+              "worst": -0.1229
+            },
+            "total_return": 0.619,
+            "trade_count": 63,
+            "turnover": 6.0547518422
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1919443825,
+          "neighbor_median_sharpe": 1.03,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 3,
+          "p_value": 0.3908692046,
+          "parameter": "p5_cap4_h80",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 80,
+            "max_positions": 5,
+            "parameter": "p5_cap4_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0898018804,
+            "annual_excess_hs300": 0.187771759,
+            "annual_return": 0.1819,
+            "avg_exposure": 0.8956,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.24748854,
+              "excess_hs300": 0.55657682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5378
+            },
+            "cost": "2x",
+            "curve_sha256": "ecc27a635b5795129e3f38987b3198df7decb8355f4323aacf2faa71ce4c5fd8",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/cbc87f8f35.json",
+              "manifest_sha256": "266b5832325fbf44618aea16043b1a103dcf4a3f18d012a3e4432a99c01641a0",
+              "persistence": "saved",
+              "run_id": "cbc87f8f35",
+              "schema_version": 2
+            },
+            "label": "train_p5_cap4_h80",
+            "max_drawdown": -0.1666,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 80,
+              "max_positions": 5
+            },
+            "sharpe": 0.98,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1819,
+              "avg_exposure": 0.8956,
+              "max_drawdown": -0.1666,
+              "n_trades": 53.0,
+              "profit_factor": 1.39,
+              "sharpe": 0.98,
+              "sortino": 1.58,
+              "total_return": 0.5378,
+              "win_rate": 0.6415,
+              "worst": -0.129
+            },
+            "total_return": 0.5378,
+            "trade_count": 53,
+            "turnover": 5.0485348861
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1849362219,
+          "neighbor_median_sharpe": 1.125,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.0977351568,
+          "parameter": "p10_cap2_h40",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 40,
+            "max_positions": 10,
+            "parameter": "p10_cap2_h40"
+          },
+          "q_value": 0.8796164112,
+          "train": {
+            "annual_excess_equal_weight": 0.121939153,
+            "annual_excess_hs300": 0.2159686665,
+            "annual_return": 0.2102,
+            "avg_exposure": 0.7005,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.34428854,
+              "excess_hs300": 0.65337682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.6346
+            },
+            "cost": "2x",
+            "curve_sha256": "15306e1f25a7c1cf3b7b02dce1ac8959febacf051a3149547dd3abefdfd325de",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/e475bf0bf4.json",
+              "manifest_sha256": "682aa83675e072ff6c4a4d30baa024bffe11655c58c927424da0ff4b42aed9c6",
+              "persistence": "saved",
+              "run_id": "e475bf0bf4",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap2_h40",
+            "max_drawdown": -0.118,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 40,
+              "max_positions": 10
+            },
+            "sharpe": 1.29,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.2102,
+              "avg_exposure": 0.7005,
+              "max_drawdown": -0.118,
+              "n_trades": 139.0,
+              "profit_factor": 1.84,
+              "sharpe": 1.29,
+              "sortino": 2.13,
+              "total_return": 0.6346,
+              "win_rate": 0.5971,
+              "worst": -0.1229
+            },
+            "total_return": 0.6346,
+            "trade_count": 139,
+            "turnover": 6.9008005072
+          }
+        },
+        {
+          "distance_to_default": 1.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.17187742,
+          "neighbor_median_sharpe": 1.03,
+          "neighbor_pass_rate": 0.8,
+          "neighbors": 5,
+          "p_value": 0.5592225995,
+          "parameter": "p10_cap2_h60",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 60,
+            "max_positions": 10,
+            "parameter": "p10_cap2_h60"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0735077097,
+            "annual_excess_hs300": 0.1735728372,
+            "annual_return": 0.1676,
+            "avg_exposure": 0.7452,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.20008854,
+              "excess_hs300": 0.50917682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.4904
+            },
+            "cost": "2x",
+            "curve_sha256": "0785d956819d1c517a8cec758a42c2ba6508dc88c1519e8bb10527d5277a6244",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/8333dadaf2.json",
+              "manifest_sha256": "781794339450d87406caa98fb0c19068c586be19ac77c6dab9b198390d351a4f",
+              "persistence": "saved",
+              "run_id": "8333dadaf2",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap2_h60",
+            "max_drawdown": -0.1552,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 60,
+              "max_positions": 10
+            },
+            "sharpe": 1.03,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1676,
+              "avg_exposure": 0.7452,
+              "max_drawdown": -0.1552,
+              "n_trades": 115.0,
+              "profit_factor": 1.71,
+              "sharpe": 1.03,
+              "sortino": 1.67,
+              "total_return": 0.4904,
+              "win_rate": 0.5652,
+              "worst": -0.1229
+            },
+            "total_return": 0.4904,
+            "trade_count": 115,
+            "turnover": 5.42050901
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1577720036,
+          "neighbor_median_sharpe": 0.99,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.563752595,
+          "parameter": "p10_cap2_h80",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 80,
+            "max_positions": 10,
+            "parameter": "p10_cap2_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0715568511,
+            "annual_excess_hs300": 0.17187742,
+            "annual_return": 0.1659,
+            "avg_exposure": 0.7943,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.19448854,
+              "excess_hs300": 0.50357682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.4848
+            },
+            "cost": "2x",
+            "curve_sha256": "2f3346036f70eb9dcdbb83ef57c213f22ae0f1ce8ff9095f13d17959d9a47178",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/a0d9e23aa3.json",
+              "manifest_sha256": "2dfb4d209a6107dbb74f3a274ffc9f60964f51974df8d1b5fc89a9abac5101cc",
+              "persistence": "saved",
+              "run_id": "a0d9e23aa3",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap2_h80",
+            "max_drawdown": -0.151,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 80,
+              "max_positions": 10
+            },
+            "sharpe": 1.0,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1659,
+              "avg_exposure": 0.7943,
+              "max_drawdown": -0.151,
+              "n_trades": 103.0,
+              "profit_factor": 1.97,
+              "sharpe": 1.0,
+              "sortino": 1.62,
+              "total_return": 0.4848,
+              "win_rate": 0.534,
+              "worst": -0.1233
+            },
+            "total_return": 0.4848,
+            "trade_count": 103,
+            "turnover": 4.8257887728
+          }
+        },
+        {
+          "distance_to_default": 1.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.191353918,
+          "neighbor_median_sharpe": 1.12,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 5,
+          "p_value": 0.2236906891,
+          "parameter": "p10_cap3_h40",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 40,
+            "max_positions": 10,
+            "parameter": "p10_cap3_h40"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0995514884,
+            "annual_excess_hs300": 0.1962996066,
+            "annual_return": 0.1905,
+            "avg_exposure": 0.7141,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.27638854,
+              "excess_hs300": 0.58547682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5667
+            },
+            "cost": "2x",
+            "curve_sha256": "b350433145b3f577fee201ebf9d78bb0b660778553f5050d73a77128c99d8836",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/075635fb05.json",
+              "manifest_sha256": "731b18d152285dbf6ce032c990bba8dc7ca7e53dd08e4d7605fa702f695d8ac0",
+              "persistence": "saved",
+              "run_id": "075635fb05",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap3_h40",
+            "max_drawdown": -0.1357,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 40,
+              "max_positions": 10
+            },
+            "sharpe": 1.15,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1905,
+              "avg_exposure": 0.7141,
+              "max_drawdown": -0.1357,
+              "n_trades": 143.0,
+              "profit_factor": 1.74,
+              "sharpe": 1.15,
+              "sortino": 1.89,
+              "total_return": 0.5667,
+              "win_rate": 0.5804,
+              "worst": -0.1229
+            },
+            "total_return": 0.5667,
+            "trade_count": 143,
+            "turnover": 7.0424676039
+          }
+        },
+        {
+          "distance_to_default": 0.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.17574387,
+          "neighbor_median_sharpe": 1.04,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 6,
+          "p_value": 1.0,
+          "parameter": "p10_cap3_h60",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 60,
+            "max_positions": 10,
+            "parameter": "p10_cap3_h60"
+          },
+          "q_value": 1.0,
+          "train": {
+            "annual_excess_equal_weight": 0.0768737543,
+            "annual_excess_hs300": 0.1765004685,
+            "annual_return": 0.1705,
+            "avg_exposure": 0.7499,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.20978854,
+              "excess_hs300": 0.51887682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5001
+            },
+            "cost": "2x",
+            "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/c012b9a265.json",
+              "manifest_sha256": "4641aedeb22cdbd23fcb9af182013fc6f2d0045cc2eef9bbd6781e91de65731e",
+              "persistence": "saved",
+              "run_id": "c012b9a265",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap3_h60",
+            "max_drawdown": -0.1638,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 60,
+              "max_positions": 10
+            },
+            "sharpe": 1.08,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1705,
+              "avg_exposure": 0.7499,
+              "max_drawdown": -0.1638,
+              "n_trades": 115.0,
+              "profit_factor": 1.68,
+              "sharpe": 1.08,
+              "sortino": 1.78,
+              "total_return": 0.5001,
+              "win_rate": 0.5739,
+              "worst": -0.1247
+            },
+            "total_return": 0.5001,
+            "trade_count": 115,
+            "turnover": 5.3811589961
+          }
+        },
+        {
+          "distance_to_default": 1.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1765004685,
+          "neighbor_median_sharpe": 1.0,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 5,
+          "p_value": 0.4269933555,
+          "parameter": "p10_cap3_h80",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 80,
+            "max_positions": 10,
+            "parameter": "p10_cap3_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0784987939,
+            "annual_excess_hs300": 0.1779149028,
+            "annual_return": 0.172,
+            "avg_exposure": 0.7888,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.21448854,
+              "excess_hs300": 0.52357682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5048
+            },
+            "cost": "2x",
+            "curve_sha256": "fcab577b609b0e990e6f391112697ea7b82c8d1ea51e749079ebc565ca904e68",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/6e8218cd3d.json",
+              "manifest_sha256": "50422988d58995376fa562a420368fb93655eb8d0a8bf34aad7a43c1b4cb3862",
+              "persistence": "saved",
+              "run_id": "6e8218cd3d",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap3_h80",
+            "max_drawdown": -0.1757,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 80,
+              "max_positions": 10
+            },
+            "sharpe": 1.04,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.172,
+              "avg_exposure": 0.7888,
+              "max_drawdown": -0.1757,
+              "n_trades": 103.0,
+              "profit_factor": 1.76,
+              "sharpe": 1.04,
+              "sortino": 1.69,
+              "total_return": 0.5048,
+              "win_rate": 0.5728,
+              "worst": -0.1233
+            },
+            "total_return": 0.5048,
+            "trade_count": 103,
+            "turnover": 4.7923693106
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1798514197,
+          "neighbor_median_sharpe": 1.135,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.2575626301,
+          "parameter": "p10_cap4_h40",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 40,
+            "max_positions": 10,
+            "parameter": "p10_cap4_h40"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0939005181,
+            "annual_excess_hs300": 0.191353918,
+            "annual_return": 0.1855,
+            "avg_exposure": 0.7243,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.25958854,
+              "excess_hs300": 0.56867682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5499
+            },
+            "cost": "2x",
+            "curve_sha256": "d7ed9f2bc24d4dba45fc29e997be7ec75b30ad86f8f1b300917e6c6fc5d1e92e",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/d4c155b3c5.json",
+              "manifest_sha256": "bc7724b51d5938b271aab569add21fba65177f4b620c336530f623704cd04855",
+              "persistence": "saved",
+              "run_id": "d4c155b3c5",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap4_h40",
+            "max_drawdown": -0.1435,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 40,
+              "max_positions": 10
+            },
+            "sharpe": 1.12,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1855,
+              "avg_exposure": 0.7243,
+              "max_drawdown": -0.1435,
+              "n_trades": 144.0,
+              "profit_factor": 1.86,
+              "sharpe": 1.12,
+              "sortino": 1.83,
+              "total_return": 0.5499,
+              "win_rate": 0.5556,
+              "worst": -0.125
+            },
+            "total_return": 0.5499,
+            "trade_count": 144,
+            "turnover": 7.0715119183
+          }
+        },
+        {
+          "distance_to_default": 1.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1770424823,
+          "neighbor_median_sharpe": 1.05,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 5,
+          "p_value": 0.9635577115,
+          "parameter": "p10_cap4_h60",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 60,
+            "max_positions": 10,
+            "parameter": "p10_cap4_h60"
+          },
+          "q_value": 1.0,
+          "train": {
+            "annual_excess_equal_weight": 0.0499345293,
+            "annual_excess_hs300": 0.1531541578,
+            "annual_return": 0.1471,
+            "avg_exposure": 0.7638,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.13348854,
+              "excess_hs300": 0.44257682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.4238
+            },
+            "cost": "2x",
+            "curve_sha256": "a9b1292bcecf6f759c2121e4e1d09e727c06368f8f8b766ca1888795262047db",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/6df9731525.json",
+              "manifest_sha256": "154469343c042a6e2a2445b5c7454a2d7b28cd489748436303da8fe165903ff1",
+              "persistence": "saved",
+              "run_id": "6df9731525",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap4_h60",
+            "max_drawdown": -0.1783,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 60,
+              "max_positions": 10
+            },
+            "sharpe": 0.93,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1471,
+              "avg_exposure": 0.7638,
+              "max_drawdown": -0.1783,
+              "n_trades": 118.0,
+              "profit_factor": 1.56,
+              "sharpe": 0.93,
+              "sortino": 1.49,
+              "total_return": 0.4238,
+              "win_rate": 0.5678,
+              "worst": -0.1229
+            },
+            "total_return": 0.4238,
+            "trade_count": 118,
+            "turnover": 5.4290025067
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1655345303,
+          "neighbor_median_sharpe": 0.96,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.4512079966,
+          "parameter": "p10_cap4_h80",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 80,
+            "max_positions": 10,
+            "parameter": "p10_cap4_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.077496565,
+            "annual_excess_hs300": 0.1770424823,
+            "annual_return": 0.1711,
+            "avg_exposure": 0.7975,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.21158854,
+              "excess_hs300": 0.52067682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.5019
+            },
+            "cost": "2x",
+            "curve_sha256": "bd7fbaeab0df1c606f4dfd54f9cbaf060df4cdf1781240394a5477fe314c7653",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/b91d1c8a64.json",
+              "manifest_sha256": "e92b2bb9388be10172964f7980a05f38de36f853cc41f46baf2ff365eed42226",
+              "persistence": "saved",
+              "run_id": "b91d1c8a64",
+              "schema_version": 2
+            },
+            "label": "train_p10_cap4_h80",
+            "max_drawdown": -0.1723,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 80,
+              "max_positions": 10
+            },
+            "sharpe": 1.03,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1711,
+              "avg_exposure": 0.7975,
+              "max_drawdown": -0.1723,
+              "n_trades": 103.0,
+              "profit_factor": 1.75,
+              "sharpe": 1.03,
+              "sortino": 1.68,
+              "total_return": 0.5019,
+              "win_rate": 0.5728,
+              "worst": -0.1233
+            },
+            "total_return": 0.5019,
+            "trade_count": 103,
+            "turnover": 4.7689442344
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1683227141,
+          "neighbor_median_sharpe": 1.15,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 3,
+          "p_value": 0.7328510883,
+          "parameter": "p15_cap2_h40",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 40,
+            "max_positions": 15,
+            "parameter": "p15_cap2_h40"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0546726493,
+            "annual_excess_hs300": 0.1572461791,
+            "annual_return": 0.1512,
+            "avg_exposure": 0.5269,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.14668854,
+              "excess_hs300": 0.45577682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.437
+            },
+            "cost": "2x",
+            "curve_sha256": "c55b17049c9889dcdd736e6fabfa02e75f475573329d086e17c3a50ed53fb5ba",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/67d1ffec7e.json",
+              "manifest_sha256": "61e23b1ebd1e6f3dcb78c467ab1ab3707928feb32d24bf7c56736159b3df6143",
+              "persistence": "saved",
+              "run_id": "67d1ffec7e",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap2_h40",
+            "max_drawdown": -0.1182,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 40,
+              "max_positions": 15
+            },
+            "sharpe": 1.1,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1512,
+              "avg_exposure": 0.5269,
+              "max_drawdown": -0.1182,
+              "n_trades": 159.0,
+              "profit_factor": 1.61,
+              "sharpe": 1.1,
+              "sortino": 1.83,
+              "total_return": 0.437,
+              "win_rate": 0.6101,
+              "worst": -0.1229
+            },
+            "total_return": 0.437,
+            "trade_count": 159,
+            "turnover": 4.8411271961
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1544844776,
+          "neighbor_median_sharpe": 1.035,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.8112318778,
+          "parameter": "p15_cap2_h60",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 60,
+            "max_positions": 15,
+            "parameter": "p15_cap2_h60"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.046829406,
+            "annual_excess_hs300": 0.1504758202,
+            "annual_return": 0.1443,
+            "avg_exposure": 0.5651,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.12488854,
+              "excess_hs300": 0.43397682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.4152
+            },
+            "cost": "2x",
+            "curve_sha256": "c3a6a9edf0aa616a19e503a0c36d557d09d9758090216d170f2de3d27c1bdb3a",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/aeedad62c8.json",
+              "manifest_sha256": "1225d1c914b0ac962756d5eac667e88f2c6a864cd03108dc4d415485f1ddf26e",
+              "persistence": "saved",
+              "run_id": "aeedad62c8",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap2_h60",
+            "max_drawdown": -0.1241,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 60,
+              "max_positions": 15
+            },
+            "sharpe": 1.03,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1443,
+              "avg_exposure": 0.5651,
+              "max_drawdown": -0.1241,
+              "n_trades": 134.0,
+              "profit_factor": 1.7,
+              "sharpe": 1.03,
+              "sortino": 1.68,
+              "total_return": 0.4152,
+              "win_rate": 0.5896,
+              "worst": -0.1229
+            },
+            "total_return": 0.4152,
+            "trade_count": 134,
+            "turnover": 4.0390203933
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1504758202,
+          "neighbor_median_sharpe": 1.0,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 3,
+          "p_value": 0.8859265998,
+          "parameter": "p15_cap2_h80",
+          "params": {
+            "industry_cap": 2,
+            "max_hold_days": 80,
+            "max_positions": 15,
+            "parameter": "p15_cap2_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0369486951,
+            "annual_excess_hs300": 0.1419711701,
+            "annual_return": 0.1358,
+            "avg_exposure": 0.6153,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.09778854,
+              "excess_hs300": 0.40687682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3881
+            },
+            "cost": "2x",
+            "curve_sha256": "df99be42b5735054e7a1ba9a048f489ade1b5130a6b2491bb0677d0c4efd84e2",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/56cbf6e056.json",
+              "manifest_sha256": "a3af0d3722337732fbf15613330983bd8ec4b4317150c20c84a186199153a0f6",
+              "persistence": "saved",
+              "run_id": "56cbf6e056",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap2_h80",
+            "max_drawdown": -0.1418,
+            "observations": 648,
+            "params": {
+              "industry_cap": 2,
+              "max_hold_days": 80,
+              "max_positions": 15
+            },
+            "sharpe": 0.95,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1358,
+              "avg_exposure": 0.6153,
+              "max_drawdown": -0.1418,
+              "n_trades": 123.0,
+              "profit_factor": 1.67,
+              "sharpe": 0.95,
+              "sortino": 1.55,
+              "total_return": 0.3881,
+              "win_rate": 0.5854,
+              "worst": -0.1233
+            },
+            "total_return": 0.3881,
+            "trade_count": 123,
+            "turnover": 3.6445863922
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1603247059,
+          "neighbor_median_sharpe": 1.11,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.6249017371,
+          "parameter": "p15_cap3_h40",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 40,
+            "max_positions": 15,
+            "parameter": "p15_cap3_h40"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0674628368,
+            "annual_excess_hs300": 0.1683227141,
+            "annual_return": 0.1623,
+            "avg_exposure": 0.5344,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.18278854,
+              "excess_hs300": 0.49187682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.4731
+            },
+            "cost": "2x",
+            "curve_sha256": "c4c920a8a5d238bb86ef4ae5f560d777001667a37e4ec307bff78075be3713e4",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/7ff8d7c2bc.json",
+              "manifest_sha256": "429e48293231f2ec7772499313348caae0b4b7ad4b1f7a67cc77f06572f83902",
+              "persistence": "saved",
+              "run_id": "7ff8d7c2bc",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap3_h40",
+            "max_drawdown": -0.1176,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 40,
+              "max_positions": 15
+            },
+            "sharpe": 1.15,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1623,
+              "avg_exposure": 0.5344,
+              "max_drawdown": -0.1176,
+              "n_trades": 161.0,
+              "profit_factor": 1.69,
+              "sharpe": 1.15,
+              "sortino": 1.95,
+              "total_return": 0.4731,
+              "win_rate": 0.6025,
+              "worst": -0.1247
+            },
+            "total_return": 0.4731,
+            "trade_count": 161,
+            "turnover": 4.9359387389
+          }
+        },
+        {
+          "distance_to_default": 1.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1504758202,
+          "neighbor_median_sharpe": 1.03,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 5,
+          "p_value": 0.8281110569,
+          "parameter": "p15_cap3_h60",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 60,
+            "max_positions": 15,
+            "parameter": "p15_cap3_h60"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0482754473,
+            "annual_excess_hs300": 0.1517227761,
+            "annual_return": 0.1456,
+            "avg_exposure": 0.5718,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.12888854,
+              "excess_hs300": 0.43797682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.4192
+            },
+            "cost": "2x",
+            "curve_sha256": "60e06a3782ec8ef523616c7b9f935ccd7d8d08c7935ba8d94ea5542bfc41d82a",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/17750387a4.json",
+              "manifest_sha256": "62ce95eb32e249a81cec2d74de52ad2177decb83715dce8e62ebd7a748177b40",
+              "persistence": "saved",
+              "run_id": "17750387a4",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap3_h60",
+            "max_drawdown": -0.1304,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 60,
+              "max_positions": 15
+            },
+            "sharpe": 1.04,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1456,
+              "avg_exposure": 0.5718,
+              "max_drawdown": -0.1304,
+              "n_trades": 137.0,
+              "profit_factor": 1.67,
+              "sharpe": 1.04,
+              "sortino": 1.75,
+              "total_return": 0.4192,
+              "win_rate": 0.5912,
+              "worst": -0.1247
+            },
+            "total_return": 0.4192,
+            "trade_count": 137,
+            "turnover": 4.1087454061
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1468469731,
+          "neighbor_median_sharpe": 0.995,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.8635843142,
+          "parameter": "p15_cap3_h80",
+          "params": {
+            "industry_cap": 3,
+            "max_hold_days": 80,
+            "max_positions": 15,
+            "parameter": "p15_cap3_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0399540072,
+            "annual_excess_hs300": 0.1445550167,
+            "annual_return": 0.1384,
+            "avg_exposure": 0.6273,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.10598854,
+              "excess_hs300": 0.41507682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3963
+            },
+            "cost": "2x",
+            "curve_sha256": "d95dd46ee93a5bfa517f309ef5c44d61b4aaaaec9c64dc5dc992bc5888dc4b0d",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/ad702957d9.json",
+              "manifest_sha256": "0416132b6c6e1e550bbcd16fc450fbb46b88112769cfe4f2154b95ca749dd86a",
+              "persistence": "saved",
+              "run_id": "ad702957d9",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap3_h80",
+            "max_drawdown": -0.1479,
+            "observations": 648,
+            "params": {
+              "industry_cap": 3,
+              "max_hold_days": 80,
+              "max_positions": 15
+            },
+            "sharpe": 0.96,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1384,
+              "avg_exposure": 0.6273,
+              "max_drawdown": -0.1479,
+              "n_trades": 127.0,
+              "profit_factor": 1.69,
+              "sharpe": 0.96,
+              "sortino": 1.56,
+              "total_return": 0.3963,
+              "win_rate": 0.5827,
+              "worst": -0.1247
+            },
+            "total_return": 0.3963,
+            "trade_count": 127,
+            "turnover": 3.7772553194
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1683227141,
+          "neighbor_median_sharpe": 1.12,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 3,
+          "p_value": 0.6780383187,
+          "parameter": "p15_cap4_h40",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 40,
+            "max_positions": 15,
+            "parameter": "p15_cap4_h40"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0617885289,
+            "annual_excess_hs300": 0.1634032327,
+            "annual_return": 0.1573,
+            "avg_exposure": 0.539,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.16668854,
+              "excess_hs300": 0.47577682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.457
+            },
+            "cost": "2x",
+            "curve_sha256": "7adbc97cb5b4ebaaad32d59f548b32a867987488439b7a4977de5732e0df788c",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/f2f4cc7ade.json",
+              "manifest_sha256": "c6b2d868326a7ba443abd7b3e29cd0d8e41c6de4d080895e3a432f99a5b2a61b",
+              "persistence": "saved",
+              "run_id": "f2f4cc7ade",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap4_h40",
+            "max_drawdown": -0.1177,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 40,
+              "max_positions": 15
+            },
+            "sharpe": 1.12,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1573,
+              "avg_exposure": 0.539,
+              "max_drawdown": -0.1177,
+              "n_trades": 162.0,
+              "profit_factor": 1.73,
+              "sharpe": 1.12,
+              "sortino": 1.89,
+              "total_return": 0.457,
+              "win_rate": 0.5926,
+              "worst": -0.1229
+            },
+            "total_return": 0.457,
+            "trade_count": 162,
+            "turnover": 4.94934713
+          }
+        },
+        {
+          "distance_to_default": 2.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.152438467,
+          "neighbor_median_sharpe": 0.99,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 4,
+          "p_value": 0.8766217023,
+          "parameter": "p15_cap4_h60",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 60,
+            "max_positions": 15,
+            "parameter": "p15_cap4_h60"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0382697838,
+            "annual_excess_hs300": 0.143106672,
+            "annual_return": 0.1369,
+            "avg_exposure": 0.5733,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.10138854,
+              "excess_hs300": 0.41047682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3917
+            },
+            "cost": "2x",
+            "curve_sha256": "65f3230d6b46546ba0ded81158143610076d412e9448c36f409dc9eeaf70e561",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/73dba76518.json",
+              "manifest_sha256": "44ea1f1e37f4906153aa64d17d917e37c7661c23da31808d3308e37cfee02213",
+              "persistence": "saved",
+              "run_id": "73dba76518",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap4_h60",
+            "max_drawdown": -0.1334,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 60,
+              "max_positions": 15
+            },
+            "sharpe": 0.98,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1369,
+              "avg_exposure": 0.5733,
+              "max_drawdown": -0.1334,
+              "n_trades": 137.0,
+              "profit_factor": 1.58,
+              "sharpe": 0.98,
+              "sortino": 1.62,
+              "total_return": 0.3917,
+              "win_rate": 0.5985,
+              "worst": -0.1229
+            },
+            "total_return": 0.3917,
+            "trade_count": 137,
+            "turnover": 4.0751558556
+          }
+        },
+        {
+          "distance_to_default": 3.0,
+          "eligible": false,
+          "neighbor_median_excess": 0.1445550167,
+          "neighbor_median_sharpe": 0.98,
+          "neighbor_pass_rate": 1.0,
+          "neighbors": 3,
+          "p_value": 0.8869905861,
+          "parameter": "p15_cap4_h80",
+          "params": {
+            "industry_cap": 4,
+            "max_hold_days": 80,
+            "max_positions": 15,
+            "parameter": "p15_cap4_h80"
+          },
+          "q_value": 0.957949833,
+          "train": {
+            "annual_excess_equal_weight": 0.0352936057,
+            "annual_excess_hs300": 0.1405492929,
+            "annual_return": 0.1344,
+            "avg_exposure": 0.6293,
+            "comparison": {
+              "equal_weight_hs300_return": 0.29031146,
+              "excess_equal_weight": 0.09328854,
+              "excess_hs300": 0.40237682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3836
+            },
+            "cost": "2x",
+            "curve_sha256": "99e4513ddeda0a37a562e79f20d47ce13d65fc8b440335cbd406f70de64e2052",
+            "end": "2024-12-31",
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/2dd4c98055.json",
+              "manifest_sha256": "23c29c914b711801317fce7040e2ae0465fb86bc03ffe6e73d90bf78278666f5",
+              "persistence": "saved",
+              "run_id": "2dd4c98055",
+              "schema_version": 2
+            },
+            "label": "train_p15_cap4_h80",
+            "max_drawdown": -0.1458,
+            "observations": 648,
+            "params": {
+              "industry_cap": 4,
+              "max_hold_days": 80,
+              "max_positions": 15
+            },
+            "sharpe": 0.94,
+            "start": "2022-05-05",
+            "stats": {
+              "annual_return": 0.1344,
+              "avg_exposure": 0.6293,
+              "max_drawdown": -0.1458,
+              "n_trades": 127.0,
+              "profit_factor": 1.69,
+              "sharpe": 0.94,
+              "sortino": 1.52,
+              "total_return": 0.3836,
+              "win_rate": 0.5748,
+              "worst": -0.1233
+            },
+            "total_return": 0.3836,
+            "trade_count": 127,
+            "turnover": 3.7489601994
+          }
+        }
+      ],
+      "recent_used_for_selection": false,
+      "rejected": [
+        {
+          "parameter": "p5_cap2_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap2_h60",
+          "reasons": [
+            "bh_q_gt_0.20",
+            "train_mdd_lt_-0.18"
+          ]
+        },
+        {
+          "parameter": "p5_cap2_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap3_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap3_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap3_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap4_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap4_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p5_cap4_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap2_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap2_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap2_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap3_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap3_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap3_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap4_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap4_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p10_cap4_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap2_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap2_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap2_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap3_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap3_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap3_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap4_h40",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap4_h60",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        },
+        {
+          "parameter": "p15_cap4_h80",
+          "reasons": [
+            "bh_q_gt_0.20"
+          ]
+        }
+      ],
+      "selected": null,
+      "selection_policy": "train_select_validation_confirm"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R601 is a diagnostic_simulation parameter-grid study; no GBM standard-validation claim is made.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No training candidate passed the economic and BH-FDR eligibility gates; no primary was selected for validation.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "validation": {
+      "default": null,
+      "primary": null
+    }
+  },
+  "negative_knowledge": [
+    "primary_selected",
+    "validation_available",
+    "validation_excess_positive",
+    "validation_beats_default",
+    "full_3x_excess_ge_6pct"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "b72e74e49088803e1ad884164fc3adc6b39528424ddcf957aba157763c0a1411",
+  "research_id": "R601",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r601_r578_parameter_grid.py",
+  "runner_sha256": "b50176aae3f99977d4568e780491a5362d825badb19da1c66bcb3fcf34f9f8b3",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e"
+  ]
+}

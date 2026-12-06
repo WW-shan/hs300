@@ -1,0 +1,227 @@
+{
+  "created_at": "2026-12-06T17:04:40+08:00",
+  "data_source": "project_r578_v3_vs_r600_v5",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "v3_baseline matches R578.build_score_panel with max absolute score difference < 1e-10",
+    "v5 tree hash matches R600 verification and the expected 0b513227... value",
+    "v5 and v3 macro/factor values are compared in train and validation before interpreting deltas",
+    "v5_null_as_zero uses R578 null-as-zero voting; v5_null_aware uses R599 null-aware voting",
+    "strict R526 PIT membership is used for train/validation/recent",
+    "recent gate uses one-sided NW20 p-value for v5_null_aware minus v3_baseline",
+    "extended 2026-12-02 window is diagnostic only and explicitly non-PIT",
+    "formal evidence must pass all six main runs",
+    "no R578/R591/R592/R593/R599 file is modified and no global dataset constant is changed",
+    "no active version, orders, paper target, or production output"
+  ],
+  "gates": {
+    "formal_evidence_required": true,
+    "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+    "known_limits": [
+      "R602 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+      "v5 repairs six of eight stale macro fields; ah_premium_z and ah_premium_chg_1m remain stale because the AH spot endpoint returned ProxyError.",
+      "v5 vs v3 values are expected to match in train and validation; any train/validation delta should reflect only factor/macro splice effects, which are checked before interpretation.",
+      "The extended 2026-12-02 window uses non-PIT current_members.json and is disclosure only.",
+      "Recent has only 14 pollution-window trading days and 19 extended sessions; a positive direction can remain statistically underpowered.",
+      "R602 does not modify R578, R591, R592, R593, R599, or the global VERSIONED_FULL_EXT_DATASET constant.",
+      "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+    ],
+    "max_exposure_max": 1.0,
+    "recent_excess_hs300_delta_vs_v3_baseline_positive": true,
+    "recent_incremental_one_sided_p_max": 0.2,
+    "train_abs_delta_max": 0.005,
+    "validation_delta_min": -0.005
+  },
+  "hypothesis": "R600 repaired six of eight stale macro series. With the same 73 pairs, PIT membership, and R578 execution skeleton, v5 should restore recent factor activation and improve recent excess. v5_null_aware tests the corrected voting semantics when the two AH fields remain stale.",
+  "input_hashes": {
+    "current_members": "aa1a6a988b5eecb5d2721084aba8381423fe7ffc9bdcf2d00c57532b28219075",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "r526_industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "r526_membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_runner": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591",
+    "r533_runner": "e07124ad667f36689045506664d873035b78d43c85e2a5460d423f261eba6abd",
+    "r542_runner": "8e59208be7e04b757a4fbbe98ba260d33f4131cd8178fbbec94b1a399a6b29b2",
+    "r545_runner": "501fc04186ad22c9031bef245392895934a6d1d90cdf4cd7c79b6081665c41d8",
+    "r547_runner": "85964675f1f13eca74cfeea6ad85b4a74ca62dd7680af335016fffbb8a65ee25",
+    "r554_runner": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r584_result": "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "r584_runner": "fa1fe81d4a74e750ceef1a33f3e14cba02bc8d49e280d0ce18979c81e5f874ab",
+    "r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "r591_preregistration": "afdafb3d9f224618d7d532bae6a8cad4dc26ad5a60b42d59bec513b674e78675",
+    "r591_result": "d2422470a7dd725c8220e5200cc22c8e69524f9663b5ceea428fed958f5c264d",
+    "r591_runner": "09c42363566887b609a1758aade335460ff3b93015ebe3390c3f297500082360",
+    "r592_preregistration": "722c10426b53e6f36998d2759f8099359b7997a3696dd8c890f21077efe8dfcd",
+    "r592_result": "2dbeb588b7ca6b856831350fcf41f2f2426318939923643fe8881a450aace50b",
+    "r592_runner": "4632e1142ade81c943506eb922d2d9bf490983c59ef31434a1109e2675e911f9",
+    "r593_preregistration": "3615c11cb4a8bfd4213a38194146dff2fb9461d0e03cc055127c7e15f1a4f4ba",
+    "r593_result": "b2fa386a30eb39da9b704ab439f25426262747863a660d11e2e007cbea7b0bfd",
+    "r593_runner": "764dd82bc875a5387ea3c5b88536259f870396cb08bd2fecc3b19125e8577d02",
+    "r599_preregistration": "3e394c7efda6242a36c0b3477388c379f8d9da2d0ac0338cbc6de0bd2d83fa21",
+    "r599_result": "0c7c5e121e31a1f0020f66fd215aa6ea695758d17af4e2a2d880b09f28f715fe",
+    "r599_runner": "9a1d91e7807ca015b07f5efd172d6a49b19f8acb8e2d290ed09e97604aee2275",
+    "v3_timeseries": "8f100a5bed059b3f0edaf356b509bd45552f45e41695245d28ef5d153886bff4",
+    "v4_timeseries": "8245e96128138abcf52cc393f734609d7203d81dab223a932cd49822f0deff5e",
+    "v5_build_manifest": "0fb86acb90ffe96246fcf0ab634285bdb70e66a7309471e0df54fdc75e572a0c",
+    "v5_scan_overrides": "520d1d766e2a0784309e85074081b28803d3b8e4e81902c097cffb93ee861b54",
+    "v5_timeseries": "0b5132275f3ce72cb5ffb1da3e2863c46b0a9b6e1c7dec0b8daecf85157c3952",
+    "v5_verification": "3ea870a7e514600af39a6f36110987aa33a56dd5df3cc2ce7798978e6815bbd2"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "baseline": {
+      "construction": "R578.build_score_panel conditional_equal panel, unchanged",
+      "id": "v3_baseline",
+      "source_result": "data/factor_research/research/r578_macro_gated_portfolio_result.json"
+    },
+    "contract_research_type": "diagnostic_simulation",
+    "data_sources": {
+      "v3": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+      "v5": "data/ext_data/alt_hs300_v5_2026_12_06/timeseries",
+      "v5_build_manifest": "data/research/r600_repair/v5_build_manifest.json",
+      "v5_repair_status": {
+        "note": "AH spot endpoint remained blocked (ProxyError); v5 keeps the old AH scan and AH fields are stale after 2026-10-16.",
+        "repaired": [
+          "hs300_turnover_z",
+          "margin_safety_z",
+          "nh_nl_diff_20d",
+          "nh_nl_diff_z",
+          "shibor_tightness_z",
+          "hsi_rel_hs300_20d"
+        ],
+        "stale": [
+          "ah_premium_chg_1m",
+          "ah_premium_z"
+        ]
+      },
+      "v5_tree_sha256": "0b5132275f3ce72cb5ffb1da3e2863c46b0a9b6e1c7dec0b8daecf85157c3952",
+      "v5_verification": "data/research/r600_repair/v5_verification.json"
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "stop_loss": -0.12
+    },
+    "extended_diagnostic": {
+      "end": "2026-12-02",
+      "expected_sessions": 19,
+      "incremental_window": [
+        "2026-11-06",
+        "2026-12-02"
+      ],
+      "non_pit": true,
+      "not_in_gate": true,
+      "source": "R591/R592 current_members.json extension"
+    },
+    "gates": {
+      "formal_evidence_required": true,
+      "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+      "known_limits": [
+        "R602 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+        "v5 repairs six of eight stale macro fields; ah_premium_z and ah_premium_chg_1m remain stale because the AH spot endpoint returned ProxyError.",
+        "v5 vs v3 values are expected to match in train and validation; any train/validation delta should reflect only factor/macro splice effects, which are checked before interpretation.",
+        "The extended 2026-12-02 window uses non-PIT current_members.json and is disclosure only.",
+        "Recent has only 14 pollution-window trading days and 19 extended sessions; a positive direction can remain statistically underpowered.",
+        "R602 does not modify R578, R591, R592, R593, R599, or the global VERSIONED_FULL_EXT_DATASET constant.",
+        "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+      ],
+      "max_exposure_max": 1.0,
+      "recent_excess_hs300_delta_vs_v3_baseline_positive": true,
+      "recent_incremental_one_sided_p_max": 0.2,
+      "train_abs_delta_max": 0.005,
+      "validation_delta_min": -0.005
+    },
+    "hypothesis": "R600 repaired six of eight stale macro series. With the same 73 pairs, PIT membership, and R578 execution skeleton, v5 should restore recent factor activation and improve recent excess. v5_null_aware tests the corrected voting semantics when the two AH fields remain stale.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "primary_variant": "v5_null_aware",
+    "question": "Does replacing R578's v3 macro/factor source with the repaired v5 source restore recent HS300 excess while preserving train and validation behavior?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 construction, v5 data source, windows, and gates are frozen.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": [
+      "v3_baseline",
+      "v5_null_as_zero",
+      "v5_null_aware"
+    ],
+    "variants_detail": {
+      "v3_baseline": "R578 v3 panel, null-as-zero voting",
+      "v5_null_as_zero": "v5 panel, R578 null-as-zero voting",
+      "v5_null_aware": "v5 panel, R599 null-aware voting; null votes removed from numerator and denominator"
+    },
+    "windows": {
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "question": "Does replacing R578's v3 macro/factor source with the repaired v5 source restore recent HS300 excess while preserving train and validation behavior?",
+  "research_id": "R602",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r602_v5_macro_repair_portfolio.py",
+  "runner_sha256": "eb2650fdf8d9af343213931453917864faaea9f137eb7ab39475341b8471f958",
+  "sample": {
+    "recent": [
+      "2025-10-14",
+      "2026-11-05"
+    ],
+    "train": [
+      "2022-05-05",
+      "2024-12-31"
+    ],
+    "validation": [
+      "2025-01-01",
+      "2025-10-13"
+    ]
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
