@@ -1,0 +1,225 @@
+{
+  "created_at": "2026-12-06T18:54:07+08:00",
+  "data_source": "project_data_with_r526_pit_membership",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "directions_frozen_before_evaluation",
+    "candidate_formulas_frozen_before_evaluation",
+    "winsorization_and_null_rules_frozen_before_evaluation",
+    "non_trading_day_partition_dropped_before_labels",
+    "full_market_snapshots_universe_normalised",
+    "no_portfolio_return_claim",
+    "bh_family_is_exactly_three_candidates"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "max_corr_r578_13": 0.85,
+    "max_corr_stable7": 0.85,
+    "median_cross_section_min": 30,
+    "neutral_train_positive": true,
+    "neutral_validation_positive": true,
+    "recent_policy": "report_only_not_used_for_selection",
+    "train_ic_min": 0.005,
+    "train_nw20_one_sided_p_max": 0.2,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true,
+    "validation_same_sign": true
+  },
+  "hypothesis": "At least one of cash_flow_mix, financing_flow_share_low and ocfps_yield_ttm clears the frozen coverage, training-IC, validation, incremental, correlation and BH gates. This is a statistical screen only; no portfolio path is produced.",
+  "input_hashes": {
+    "balance_sheet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "cash_flow": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_tree": "25f2a82b30a1bb41b2de237420f7be75575c24b62a4b242a92dcff8d6c4b2674",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "metrics": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": {
+      "incremental_rule": "candidate percentile is blended with the stable7 percentile as 0.8 * stable7 + 0.2 * candidate; incremental IC is the daily combined-vs-base IC difference",
+      "incremental_weight": 0.2,
+      "members": [
+        "amount_level",
+        "bollinger_width",
+        "dividend_yield_quantile",
+        "fund_holding_ratio_absolute",
+        "max_return",
+        "turnover_level",
+        "vol_of_vol"
+      ],
+      "name": "stable7 rank-percentile composite from R547"
+    },
+    "candidate_specs": {
+      "cf_r604_cash_flow_mix": {
+        "direction": "high",
+        "formula": "TTM(OCF) / (abs(TTM(OCF)) + abs(TTM(ICF)) + abs(TTM(FIN))); OCF=net_operating_cash_flow, ICF=net_investing_cash_flow, FIN=net_financing_cash_flow",
+        "label": "现金流经营主导度（高好）",
+        "notes_expected_coverage": 0.9848,
+        "null_rule": "gross_abs_sum < 1% x total_assets => null; four consecutive quarters required",
+        "winsorize": "cross-sectional 1%/99% by date"
+      },
+      "cf_r604_financing_flow_share_low": {
+        "direction": "low",
+        "formula": "abs(TTM(FIN)) / (abs(TTM(OCF)) + abs(TTM(ICF)) + abs(TTM(FIN))); FIN=net_financing_cash_flow",
+        "label": "融资现金流依赖度（低好）",
+        "notes_expected_coverage": 0.9848,
+        "null_rule": "gross_abs_sum < 1% x total_assets => null; four consecutive quarters required",
+        "winsorize": "cross-sectional 1%/99% by date"
+      },
+      "cf_r604_ocfps_yield_ttm": {
+        "direction": "high",
+        "formula": "TTM(operating_cash_per_share) / raw_close; OCFPS is a YTD cumulative flow and is differenced to single quarters before a 4-quarter rolling sum",
+        "label": "每股经营现金流收益率（高好）",
+        "notes_expected_coverage": 0.8251,
+        "null_rule": "four consecutive quarters required; raw_close > 0",
+        "winsorize": "cross-sectional 1%/99% by date"
+      }
+    },
+    "candidates": [
+      "cf_r604_cash_flow_mix",
+      "cf_r604_financing_flow_share_low",
+      "cf_r604_ocfps_yield_ttm"
+    ],
+    "coverage_notes": {
+      "cash_flow_mix": 0.9848,
+      "financing_flow_share_low": 0.9848,
+      "note": "Expected coverages are copied from the R604 feasibility note. Actual coverage is measured on the 2022-05-05..2026-11-05 r526 evaluation panel and reported against these values.",
+      "ocfps_yield_ttm": 0.8251
+    },
+    "data_integrity": {
+      "dropped_partitions": [
+        "date=2026-10-15"
+      ],
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "maximum_evaluation_cross_section": 300,
+      "snapshot_handling": "full-market snapshots are retained as real trading days but inner-joined row-wise to the r526 PIT snapshot for the same date"
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "forward_return": "add_forward_return_label(horizon=5, price_column='close')",
+      "forward_return_label": "forward_return_5d",
+      "horizon": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_t5_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "coverage_min": 0.75,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "max_corr_r578_13": 0.85,
+      "max_corr_stable7": 0.85,
+      "median_cross_section_min": 30,
+      "neutral_train_positive": true,
+      "neutral_validation_positive": true,
+      "recent_policy": "report_only_not_used_for_selection",
+      "train_ic_min": 0.005,
+      "train_nw20_one_sided_p_max": 0.2,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true,
+      "validation_same_sign": true
+    },
+    "hypothesis": "At least one of cash_flow_mix, financing_flow_share_low and ocfps_yield_ttm clears the frozen coverage, training-IC, validation, incremental, correlation and BH gates. This is a statistical screen only; no portfolio path is produced.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "Do the three R604 residual cash-flow composition / valuation factors carry stable, incremental cross-sectional information on the r526 PIT HS300 panel after the R578 factor library has been exhausted?",
+    "source_columns": {
+      "balance_sheet": {
+        "total_assets": "total_assets"
+      },
+      "cash_flow": {
+        "net_financing_cash_flow": "net_financing_cash_flow",
+        "net_investing_cash_flow": "net_investing_cash_flow",
+        "net_operating_cash_flow": "net_operating_cash_flow"
+      },
+      "kline": {
+        "close": "close",
+        "raw_close": "raw_close"
+      },
+      "metrics": {
+        "operating_cash_per_share": "operating_cash_per_share"
+      }
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Candidate formulas and directions are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistical_method": {
+      "bh_family": [
+        "cf_r604_cash_flow_mix",
+        "cf_r604_financing_flow_share_low",
+        "cf_r604_ocfps_yield_ttm"
+      ],
+      "bh_p_value": "train incremental NW5 p",
+      "bh_tests": 3,
+      "ic": "daily cross-sectional Spearman rank IC, direction already applied",
+      "ic_nw_lag": 20,
+      "ic_p_value": "one-sided upper-tail p for directional IC > 0",
+      "incremental_nw_lag": 5,
+      "incremental_p_value": "two-sided normal p from R575/R581 _delta_summary",
+      "permutation": "not_applicable_no_permutation",
+      "raw_bh_p_value": "train NW20 one-sided IC p (reported, not selection gate)",
+      "seed": null
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do the three R604 residual cash-flow composition / valuation factors carry stable, incremental cross-sectional information on the r526 PIT HS300 panel after the R578 factor library has been exhausted?",
+  "research_id": "R604",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r604_cash_flow_composition_screen.py",
+  "runner_sha256": "878081bd434ba4b0a498ad32d7243f41f658ab5dc404940c857bd7d0c9b40de1",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
