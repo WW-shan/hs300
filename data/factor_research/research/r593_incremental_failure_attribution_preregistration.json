@@ -1,0 +1,131 @@
+{
+  "created_at": "2026-12-06T14:00:25+08:00",
+  "data_source": "frozen_r592_result_plus_diagnostic_trade_replay",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R592 result and preregistration hashes match the pinned values",
+    "R591 and R578 source hashes remain unchanged",
+    "R578._run_window replay metrics match R592 strategy return, drawdown, and trade count",
+    "macro states use date-level macro_daily, never symbol-level panel",
+    "factor IC windows are exactly recent-before-increment and incremental",
+    "industry exposure is derived only from the diagnostic trade replay",
+    "no R578/R588/R589/R590/R591/R592 file is modified",
+    "no active version, orders, paper target, or production enablement"
+  ],
+  "gates": {
+    "costs": [
+      "2x",
+      "3x"
+    ],
+    "factor_count": 13,
+    "known_limits": [
+      "R593 is attribution only; it does not create a new return gate or production claim.",
+      "R592 remains the frozen official-benchmark return reference.",
+      "Trade replay is diagnostic and uses the same non-PIT membership extension."
+    ],
+    "macro_state_count": 18,
+    "rerun_trade_metrics_must_match_r592": true,
+    "source_hashes_required": true
+  },
+  "hypothesis": "The R592 official excess decay is attributable to identifiable macro state transitions and factor IC weakness, with observable portfolio industry and turnover changes; this is attribution, not a new return gate.",
+  "input_hashes": {
+    "current_members": "aa1a6a988b5eecb5d2721084aba8381423fe7ffc9bdcf2d00c57532b28219075",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "kline_index_daily": "28aec7f9fc9fb9c4912ddec07bffdec164b98c3b610a6c0cb0e4aa495de10ceb",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r588_preregistration": "533e1de668b7489c9e2e33af8990dcfd9bfae88829ea4d0bb3b486a50f8b46fa",
+    "r588_result": "9b73508d023b17aef47955df00c3c6b03e30acd10fbf481370947f8769a6e0ed",
+    "r588_runner": "bf42bb956281c45adfa9d31ecc54770626eaba4764e44153c7161636555af558",
+    "r591_preregistration": "afdafb3d9f224618d7d532bae6a8cad4dc26ad5a60b42d59bec513b674e78675",
+    "r591_result": "d2422470a7dd725c8220e5200cc22c8e69524f9663b5ceea428fed958f5c264d",
+    "r591_runner": "09c42363566887b609a1758aade335460ff3b93015ebe3390c3f297500082360",
+    "r592_preregistration": "722c10426b53e6f36998d2759f8099359b7997a3696dd8c890f21077efe8dfcd",
+    "r592_result": "2dbeb588b7ca6b856831350fcf41f2f2426318939923643fe8881a450aace50b",
+    "r592_runner": "4632e1142ade81c943506eb922d2d9bf490983c59ef31434a1109e2675e911f9",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "attribution_scope": "macro state switches; directional rank IC decay; trade-derived industry exposure, turnover, and cost diagnostics",
+    "costs": [
+      "2x",
+      "3x"
+    ],
+    "factor_count": 13,
+    "hypothesis": "The R592 official excess decay is attributable to identifiable macro state transitions and factor IC weakness, with observable portfolio industry and turnover changes; this is attribution, not a new return gate.",
+    "macro_count": 18,
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "Which macro-state switches, factor IC decays, industry exposures, and turnover/cost changes explain R578's extended-recent excess decay in 2026-11-06..2026-12-02?",
+    "replay_policy": "R578._run_window is rerun only to recover trades/holdings; R592 remains the frozen official-return reference",
+    "research_type": "attribution",
+    "source_r591": {
+      "preregistration_sha256": "afdafb3d9f224618d7d532bae6a8cad4dc26ad5a60b42d59bec513b674e78675",
+      "result_sha256": "d2422470a7dd725c8220e5200cc22c8e69524f9663b5ceea428fed958f5c264d"
+    },
+    "source_r592": {
+      "preregistration_sha256": "722c10426b53e6f36998d2759f8099359b7997a3696dd8c890f21077efe8dfcd",
+      "result_sha256": "2dbeb588b7ca6b856831350fcf41f2f2426318939923643fe8881a450aace50b",
+      "runner_sha256": "4632e1142ade81c943506eb922d2d9bf490983c59ef31434a1109e2675e911f9"
+    },
+    "source_research_ids": [
+      "R578",
+      "R588",
+      "R591",
+      "R592"
+    ],
+    "standard_validation": {
+      "gbm": {
+        "reason": "attribution study; no portfolio claim or GBM",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no parameter search; R578/R592 inputs frozen",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "incremental_end": "2026-12-02",
+      "incremental_start": "2026-11-06",
+      "recent_end_before_increment": "2026-11-05",
+      "recent_start": "2025-10-14"
+    }
+  },
+  "question": "Which macro-state switches, factor IC decays, industry exposures, and turnover/cost changes explain R578's extended-recent excess decay in 2026-11-06..2026-12-02?",
+  "research_id": "R593",
+  "research_type": "attribution",
+  "runner": "scripts/research_r593_incremental_failure_attribution.py",
+  "runner_sha256": "764dd82bc875a5387ea3c5b88536259f870396cb08bd2fecc3b19125e8577d02",
+  "sample": {
+    "incremental_end": "2026-12-02",
+    "incremental_start": "2026-11-06",
+    "recent_end_before_increment": "2026-11-05",
+    "recent_start": "2025-10-14"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
