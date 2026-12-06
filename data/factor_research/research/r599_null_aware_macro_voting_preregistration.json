@@ -1,0 +1,246 @@
+{
+  "created_at": "2026-12-06T15:47:59+08:00",
+  "data_source": "project_r578_panel_with_r591_r592_extension",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "r578_baseline matches R578.build_score_panel with max absolute score difference < 1e-10",
+    "only null-vote denominator/numerator aggregation differs for r599_null_aware",
+    "seven declared stale macros have last valid date 2026-10-16",
+    "zero non-null vote denominator maps support to null and active to 0",
+    "strict R526 PIT membership is used for train/validation/recent; current_members is not used in the gate",
+    "extended 2026-12-02 window is diagnostic only and explicitly non-PIT",
+    "train/validation/recent windows and 2x/3x costs are frozen",
+    "formal evidence must pass all six main runs",
+    "supporting crosscheck note is hash-bound and reports the same active-set/score diagnostics",
+    "no R578/R591/R592/R593/R598 file is modified",
+    "no active version, orders, paper target, or production output"
+  ],
+  "gates": {
+    "baseline_correlation_max": 0.95,
+    "bh_family": "one enhancement variant; q=p",
+    "formal_evidence_required": true,
+    "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+    "known_limits": [
+      "R599 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+      "The seven stale macros are a data-pipeline problem; R599 only changes voting semantics and does not repair data.",
+      "R578.support_fraction is already null-aware; build_score_panel's fill-null/fixed-denominator path is the internal inconsistency being tested.",
+      "The pollution window had zero fallback dates in both semantics; the defect changes active-set composition (12/14 dates), not fallback frequency.",
+      "hsi_rel_hs300_20d has extra nulls at 2026-10-15 and 2026-11-23..2026-12-02; only the first is inside the R578 panel window.",
+      "The extended recent window uses the non-PIT current_members.json extension and is diagnostic disclosure only.",
+      "R599 does not modify R578, R591, R592, R593, or R598 bytes.",
+      "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+      "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+    ],
+    "max_exposure_max": 1.0,
+    "recent_excess_annual_positive": true,
+    "train_bh_fdr_q_max": 0.2,
+    "train_excess_hs300_delta_vs_baseline_positive": true,
+    "train_incremental_p_max": 0.2,
+    "validation_excess_annual_min": -0.05
+  },
+  "hypothesis": "Seven R578 macro series stop updating after 2026-10-16. R578's filled-zero votes mechanically suppress affected factors; removing null votes from both numerator and denominator should restore factor activation and improve recent excess relative to baseline.",
+  "input_hashes": {
+    "current_members": "aa1a6a988b5eecb5d2721084aba8381423fe7ffc9bdcf2d00c57532b28219075",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "r526_industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "r526_membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r530_runner": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591",
+    "r533_runner": "e07124ad667f36689045506664d873035b78d43c85e2a5460d423f261eba6abd",
+    "r542_runner": "8e59208be7e04b757a4fbbe98ba260d33f4131cd8178fbbec94b1a399a6b29b2",
+    "r545_runner": "501fc04186ad22c9031bef245392895934a6d1d90cdf4cd7c79b6081665c41d8",
+    "r547_runner": "85964675f1f13eca74cfeea6ad85b4a74ca62dd7680af335016fffbb8a65ee25",
+    "r554_runner": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r584_result": "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "r584_runner": "fa1fe81d4a74e750ceef1a33f3e14cba02bc8d49e280d0ce18979c81e5f874ab",
+    "r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "r588_preregistration": "533e1de668b7489c9e2e33af8990dcfd9bfae88829ea4d0bb3b486a50f8b46fa",
+    "r588_result": "9b73508d023b17aef47955df00c3c6b03e30acd10fbf481370947f8769a6e0ed",
+    "r588_runner": "bf42bb956281c45adfa9d31ecc54770626eaba4764e44153c7161636555af558",
+    "r591_preregistration": "afdafb3d9f224618d7d532bae6a8cad4dc26ad5a60b42d59bec513b674e78675",
+    "r591_result": "d2422470a7dd725c8220e5200cc22c8e69524f9663b5ceea428fed958f5c264d",
+    "r591_runner": "09c42363566887b609a1758aade335460ff3b93015ebe3390c3f297500082360",
+    "r592_preregistration": "722c10426b53e6f36998d2759f8099359b7997a3696dd8c890f21077efe8dfcd",
+    "r592_result": "2dbeb588b7ca6b856831350fcf41f2f2426318939923643fe8881a450aace50b",
+    "r592_runner": "4632e1142ade81c943506eb922d2d9bf490983c59ef31434a1109e2675e911f9",
+    "r593_preregistration": "3615c11cb4a8bfd4213a38194146dff2fb9461d0e03cc055127c7e15f1a4f4ba",
+    "r593_result": "b2fa386a30eb39da9b704ab439f25426262747863a660d11e2e007cbea7b0bfd",
+    "r593_runner": "764dd82bc875a5387ea3c5b88536259f870396cb08bd2fecc3b19125e8577d02",
+    "r599_crosscheck_note": "74bb1040b869a26af55a2aa120d98f614aa32295c6502616dd79dc4bf829a6ce",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "v4_timeseries": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_custom_simulation",
+    "baseline": {
+      "construction": "R578.build_score_panel conditional_equal panel, unchanged",
+      "id": "r578_baseline",
+      "source_result": "data/factor_research/research/r578_macro_gated_portfolio_result.json"
+    },
+    "contract_research_type": "diagnostic_simulation",
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "stop_loss": -0.12
+    },
+    "extended_diagnostic": {
+      "end": "2026-12-02",
+      "expected_sessions": 19,
+      "incremental_window": [
+        "2026-11-06",
+        "2026-12-02"
+      ],
+      "non_pit": true,
+      "not_in_gate": true,
+      "source": "R591/R592 current_members.json extension"
+    },
+    "gates": {
+      "baseline_correlation_max": 0.95,
+      "bh_family": "one enhancement variant; q=p",
+      "formal_evidence_required": true,
+      "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+      "known_limits": [
+        "R599 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+        "The seven stale macros are a data-pipeline problem; R599 only changes voting semantics and does not repair data.",
+        "R578.support_fraction is already null-aware; build_score_panel's fill-null/fixed-denominator path is the internal inconsistency being tested.",
+        "The pollution window had zero fallback dates in both semantics; the defect changes active-set composition (12/14 dates), not fallback frequency.",
+        "hsi_rel_hs300_20d has extra nulls at 2026-10-15 and 2026-11-23..2026-12-02; only the first is inside the R578 panel window.",
+        "The extended recent window uses the non-PIT current_members.json extension and is diagnostic disclosure only.",
+        "R599 does not modify R578, R591, R592, R593, or R598 bytes.",
+        "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+        "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+      ],
+      "max_exposure_max": 1.0,
+      "recent_excess_annual_positive": true,
+      "train_bh_fdr_q_max": 0.2,
+      "train_excess_hs300_delta_vs_baseline_positive": true,
+      "train_incremental_p_max": 0.2,
+      "validation_excess_annual_min": -0.05
+    },
+    "hypothesis": "Seven R578 macro series stop updating after 2026-10-16. R578's filled-zero votes mechanically suppress affected factors; removing null votes from both numerator and denominator should restore factor activation and improve recent excess relative to baseline.",
+    "mechanism_defect": {
+      "active_set_crosscheck": "12/14 pollution dates (85.7%) have different active sets; mean symmetric difference 2.75 factors.",
+      "affected_pairs": {
+        "hsi_rel_hs300_20d": 1,
+        "stale7": 32,
+        "total": 33
+      },
+      "expected_stale_last_valid_date": "2026-10-16",
+      "hsi_rel_hs300_20d_null_dates": [
+        "2026-10-15",
+        "2026-11-23..2026-12-02"
+      ],
+      "internal_consistency": "R578.support_fraction (lines 199-215) already skips null states and divides by the non-null vote count; build_score_panel (lines 515-529) duplicates the logic with fill_null(0) and a fixed denominator. R599 aligns panel aggregation to the helper's existing null-aware semantics rather than inventing a new rule.",
+      "macro_value_null_start": "2026-10-19",
+      "pollution_fallback": "0/14 pollution dates in both semantics; the defect changes active-set composition, not fallback frequency.",
+      "pollution_panel_dates": 14,
+      "stale_macros": [
+        "ah_premium_chg_1m",
+        "ah_premium_z",
+        "hs300_turnover_z",
+        "margin_safety_z",
+        "nh_nl_diff_20d",
+        "nh_nl_diff_z",
+        "shibor_tightness_z"
+      ],
+      "state_null_start": "2026-10-20",
+      "summary": "R578 fills null macro votes with zero while retaining the full pair denominator, treating missing data as an opposing vote."
+    },
+    "null_aware_voting": {
+      "denominator": "count(non_null votes) for the factor's macro pairs",
+      "numerator": "sum(non_null votes), with null votes contributing zero",
+      "only_difference": "null votes are removed from both numerator and denominator for null-aware; baseline uses R578's fill-null-with-zero over the full pair count",
+      "unchanged": "rank percentile, direction, >=0.5 activation threshold, MIN_ACTIVE_FACTORS=2 fallback, equal weighting",
+      "zero_denominator_policy": "support=null and active=0; activation is not proven"
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "primary_variant": "r599_null_aware",
+    "question": "Does replacing R578's null-as-zero macro vote aggregation with null-aware voting restore recent HS300 excess without damaging train/validation evidence?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 construction, voting fix, windows, and gates are frozen.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "supporting_crosscheck": {
+      "path": "data/factor_research/research/notes/r599_null_voting_crosscheck_2026-12-06.md",
+      "sha256": "74bb1040b869a26af55a2aa120d98f614aa32295c6502616dd79dc4bf829a6ce"
+    },
+    "variants": [
+      "r578_baseline",
+      "r599_null_aware"
+    ],
+    "windows": {
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "question": "Does replacing R578's null-as-zero macro vote aggregation with null-aware voting restore recent HS300 excess without damaging train/validation evidence?",
+  "research_id": "R599",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r599_null_aware_macro_voting.py",
+  "runner_sha256": "9a1d91e7807ca015b07f5efd172d6a49b19f8acb8e2d290ed09e97604aee2275",
+  "sample": {
+    "recent": [
+      "2025-10-14",
+      "2026-11-05"
+    ],
+    "train": [
+      "2022-05-05",
+      "2024-12-31"
+    ],
+    "validation": [
+      "2025-01-01",
+      "2025-10-13"
+    ]
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

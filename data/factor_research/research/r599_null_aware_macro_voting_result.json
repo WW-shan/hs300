@@ -1,0 +1,2833 @@
+{
+  "conclusion": "rejected",
+  "formal_evidence": null,
+  "gate_results": {
+    "admitted_count": 0,
+    "contract_conclusion": "rejected",
+    "enhancement_variant_count": 1,
+    "gates": {
+      "r578_baseline": {
+        "candidate_pass": false,
+        "recent_excess_hs300_annual": 0.1075777618,
+        "status": "baseline",
+        "train_baseline_corr": 1.0,
+        "train_excess_hs300_annual": 0.1765004685,
+        "validation_excess_hs300_annual": -0.0067944128,
+        "variant_id": "r578_baseline"
+      },
+      "r599_null_aware": {
+        "candidate_pass": false,
+        "checks": {
+          "baseline_corr_le_0_95": false,
+          "formal_evidence_complete": true,
+          "max_exposure_le_1": true,
+          "recent_excess_hs300_annual_positive": true,
+          "train_bh_fdr_q_le_0_20": false,
+          "train_excess_hs300_delta_vs_baseline_positive": false,
+          "train_incremental_p_le_0_20": false,
+          "validation_excess_hs300_annual_gt_minus_0_05": true
+        },
+        "formal_evidence": {
+          "all_six_runs_complete": true,
+          "run_count": 6,
+          "runs": {
+            "recent_2x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/1673520681.json",
+              "manifest_sha256": "b88d76fb4b107bd7e3aff2c3b0c67f189a4e86bc5fc24bf966d491efa6a07fe2",
+              "persistence": "saved",
+              "run_id": "1673520681"
+            },
+            "recent_3x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/6c84d6993a.json",
+              "manifest_sha256": "6ecddcb4924420a726a1cc9509b61fc91f7192ba8057eb747f48610246301bd6",
+              "persistence": "saved",
+              "run_id": "6c84d6993a"
+            },
+            "train_2x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/09cef434f7.json",
+              "manifest_sha256": "c155642f243674be63f453196b0946587b5537931efab702c3d7e49f2790985e",
+              "persistence": "saved",
+              "run_id": "09cef434f7"
+            },
+            "train_3x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/c93c43a3ba.json",
+              "manifest_sha256": "de9cf4d19f03c7ddbe11aec1f0970bb47eb99cee0aa9dfc6dbf4d178118458a9",
+              "persistence": "saved",
+              "run_id": "c93c43a3ba"
+            },
+            "validation_2x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/b379b0c3e4.json",
+              "manifest_sha256": "b1d8cd094870e10501f48dd0094170c1b6804b9fa02834bb4c920aaa5f579206",
+              "persistence": "saved",
+              "run_id": "b379b0c3e4"
+            },
+            "validation_3x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/4ab1b11bcb.json",
+              "manifest_sha256": "5923c7189f38ed288c77b25e12d9f43b44ae0784c91e767a451127b3b809e32b",
+              "persistence": "saved",
+              "run_id": "4ab1b11bcb"
+            }
+          }
+        },
+        "max_exposure": 1.0,
+        "recent_excess_hs300_annual": 0.1036801147,
+        "status": "reject",
+        "train_baseline_corr": 1.0,
+        "train_excess_hs300_annual": 0.1765004685,
+        "train_excess_hs300_delta_vs_baseline": 0.0,
+        "train_incremental_p": null,
+        "train_incremental_q": null,
+        "validation_excess_hs300_annual": -0.0067944128,
+        "variant_id": "r599_null_aware"
+      }
+    },
+    "passing_variants": [],
+    "recent_use": "required_robustness_gate_only",
+    "rejected_count": 1,
+    "research_gate_conclusion": "rejected",
+    "selection_uses_recent": true,
+    "variant_count": 2
+  },
+  "generated_at": "2026-12-06T15:49:09+08:00",
+  "known_limits": [
+    "R599 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+    "The seven stale macros are a data-pipeline problem; R599 only changes voting semantics and does not repair data.",
+    "R578.support_fraction is already null-aware; build_score_panel's fill-null/fixed-denominator path is the internal inconsistency being tested.",
+    "The pollution window had zero fallback dates in both semantics; the defect changes active-set composition (12/14 dates), not fallback frequency.",
+    "hsi_rel_hs300_20d has extra nulls at 2026-10-15 and 2026-11-23..2026-12-02; only the first is inside the R578 panel window.",
+    "The extended recent window uses the non-PIT current_members.json extension and is diagnostic disclosure only.",
+    "R599 does not modify R578, R591, R592, R593, or R598 bytes.",
+    "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+    "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced.",
+    "The baseline is R578.build_score_panel and is asserted before variant scoring.",
+    "Null-aware voting removes null votes from numerator and denominator; zero valid votes yields active=0.",
+    "The extended diagnostic uses non-PIT current membership and never enters the gate."
+  ],
+  "metrics": {
+    "baseline_windows": {
+      "recent": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0428956254,
+          "annual_excess_hs300": 0.1075777618,
+          "annual_return": 0.0161,
+          "avg_exposure": 0.9103,
+          "comparison": {
+            "curve_sha256": "04a7384299ffb4654ad969f1da677a4ac500aa1ffc8d547c548748174d0984e6",
+            "equal_weight_hs300_return": -0.02743907,
+            "excess_equal_weight": 0.04393907,
+            "excess_hs300": 0.1102755,
+            "hs300_return": -0.0937755,
+            "returns_observations": 258,
+            "strategy_return": 0.0165
+          },
+          "cost": "2x",
+          "curve_points": 259,
+          "curve_sha256": "04a7384299ffb4654ad969f1da677a4ac500aa1ffc8d547c548748174d0984e6",
+          "end": "2026-11-05",
+          "equity_first": 1000000.0,
+          "equity_last": 1016541.61,
+          "excess_sharpe_equal_weight": 0.5062216665,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/85aa801df6.json",
+            "manifest_sha256": "a622aa271e0286929c86f8c1a82d60f76864318bfd0e308f36ea8050c0008cec",
+            "persistence": "saved",
+            "run_id": "85aa801df6",
+            "schema_version": 2
+          },
+          "label": "r599_r578_baseline_recent_2x",
+          "max_drawdown": -0.1227,
+          "observations": 258,
+          "sharpe": 0.19,
+          "start": "2025-10-14",
+          "total_return": 0.0165,
+          "trade_count": 56,
+          "turnover": 5.3109293316
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.0357719391,
+          "annual_excess_hs300": 0.1004643092,
+          "annual_return": 0.0089,
+          "avg_exposure": 0.911,
+          "comparison": {
+            "curve_sha256": "df491368c263122a84a06047a4adc3bc34a4c529972437d6b72140b611f5630a",
+            "equal_weight_hs300_return": -0.02743907,
+            "excess_equal_weight": 0.03663907,
+            "excess_hs300": 0.1029755,
+            "hs300_return": -0.0937755,
+            "returns_observations": 258,
+            "strategy_return": 0.0092
+          },
+          "cost": "3x",
+          "curve_points": 259,
+          "curve_sha256": "df491368c263122a84a06047a4adc3bc34a4c529972437d6b72140b611f5630a",
+          "end": "2026-11-05",
+          "equity_first": 1000000.0,
+          "equity_last": 1009194.34,
+          "excess_sharpe_equal_weight": 0.5225114707,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/9f055346da.json",
+            "manifest_sha256": "e07f4ed0b66d1a967be437fad895ff4c8751865d5d217e3c774348b7b87e8466",
+            "persistence": "saved",
+            "run_id": "9f055346da",
+            "schema_version": 2
+          },
+          "label": "r599_r578_baseline_recent_3x",
+          "max_drawdown": -0.1262,
+          "observations": 258,
+          "sharpe": 0.13,
+          "start": "2025-10-14",
+          "total_return": 0.0092,
+          "trade_count": 56,
+          "turnover": 5.2977043423
+        }
+      },
+      "train": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0874316694,
+          "annual_excess_hs300": 0.1765004685,
+          "annual_return": 0.1705,
+          "avg_exposure": 0.7499,
+          "comparison": {
+            "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+            "equal_weight_hs300_return": 0.25957625,
+            "excess_equal_weight": 0.24052375,
+            "excess_hs300": 0.51887682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5001
+          },
+          "cost": "2x",
+          "curve_points": 649,
+          "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+          "end": "2024-12-31",
+          "equity_first": 1000000.0,
+          "equity_last": 1500094.08,
+          "excess_sharpe_equal_weight": 0.5538193719,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/9b994ca478.json",
+            "manifest_sha256": "348ebef0160eecbed5c8426847b0e89c1b53b547b1db78f57ccd074f3cb3a3e5",
+            "persistence": "saved",
+            "run_id": "9b994ca478",
+            "schema_version": 2
+          },
+          "label": "r599_r578_baseline_train_2x",
+          "max_drawdown": -0.1638,
+          "observations": 648,
+          "sharpe": 1.08,
+          "start": "2022-05-05",
+          "total_return": 0.5001,
+          "trade_count": 115,
+          "turnover": 5.3811589961
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.078821687,
+          "annual_excess_hs300": 0.1689011298,
+          "annual_return": 0.1629,
+          "avg_exposure": 0.7499,
+          "comparison": {
+            "curve_sha256": "ee370af224083db48ed9ac851466a38d284df0bfc207dfaddb5c342ce9ddf337",
+            "equal_weight_hs300_return": 0.25957625,
+            "excess_equal_weight": 0.21542375,
+            "excess_hs300": 0.49377682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.475
+          },
+          "cost": "3x",
+          "curve_points": 649,
+          "curve_sha256": "ee370af224083db48ed9ac851466a38d284df0bfc207dfaddb5c342ce9ddf337",
+          "end": "2024-12-31",
+          "equity_first": 1000000.0,
+          "equity_last": 1475006.22,
+          "excess_sharpe_equal_weight": 0.4983814465,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/0c4ea064ab.json",
+            "manifest_sha256": "f1e598183cda3c899a6e2225273cd0b905fd7efa8e159f4e8048013ace08a1d9",
+            "persistence": "saved",
+            "run_id": "0c4ea064ab",
+            "schema_version": 2
+          },
+          "label": "r599_r578_baseline_train_3x",
+          "max_drawdown": -0.1688,
+          "observations": 648,
+          "sharpe": 1.03,
+          "start": "2022-05-05",
+          "total_return": 0.475,
+          "trade_count": 115,
+          "turnover": 5.3376176778
+        }
+      },
+      "validation": {
+        "2x": {
+          "annual_excess_equal_weight": -0.0815382717,
+          "annual_excess_hs300": -0.0067944128,
+          "annual_return": 0.2263,
+          "avg_exposure": 0.9302,
+          "comparison": {
+            "curve_sha256": "f0241dd8ec5cbc48d1edb0eafa43b590e2ea1488955ad1fbf04c8b973f6f2b7b",
+            "equal_weight_hs300_return": 0.2230317,
+            "excess_equal_weight": -0.0605317,
+            "excess_hs300": -0.00499248,
+            "hs300_return": 0.16749248,
+            "returns_observations": 185,
+            "strategy_return": 0.1625
+          },
+          "cost": "2x",
+          "curve_points": 186,
+          "curve_sha256": "f0241dd8ec5cbc48d1edb0eafa43b590e2ea1488955ad1fbf04c8b973f6f2b7b",
+          "end": "2025-10-13",
+          "equity_first": 1000000.0,
+          "equity_last": 1162504.86,
+          "excess_sharpe_equal_weight": -0.5512751024,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/168d790c9e.json",
+            "manifest_sha256": "73e05d681302767da0430adeb266744b6f0ac277a4cc4617c96cc0d0346dae08",
+            "persistence": "saved",
+            "run_id": "168d790c9e",
+            "schema_version": 2
+          },
+          "label": "r599_r578_baseline_validation_2x",
+          "max_drawdown": -0.0739,
+          "observations": 185,
+          "sharpe": 1.53,
+          "start": "2025-01-01",
+          "total_return": 0.1625,
+          "trade_count": 38,
+          "turnover": 5.4088360949
+        },
+        "3x": {
+          "annual_excess_equal_weight": -0.0899178053,
+          "annual_excess_hs300": -0.0153506588,
+          "annual_return": 0.2173,
+          "avg_exposure": 0.9306,
+          "comparison": {
+            "curve_sha256": "9baa992edbe40bac12bbf40ee2265013ae23d3fa62ee314618582987ecf623d2",
+            "equal_weight_hs300_return": 0.2230317,
+            "excess_equal_weight": -0.0668317,
+            "excess_hs300": -0.01129248,
+            "hs300_return": 0.16749248,
+            "returns_observations": 185,
+            "strategy_return": 0.1562
+          },
+          "cost": "3x",
+          "curve_points": 186,
+          "curve_sha256": "9baa992edbe40bac12bbf40ee2265013ae23d3fa62ee314618582987ecf623d2",
+          "end": "2025-10-13",
+          "equity_first": 1000000.0,
+          "equity_last": 1156207.37,
+          "excess_sharpe_equal_weight": -0.6124176342,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/fd2bd7390c.json",
+            "manifest_sha256": "22de5f610a162bb911d9061e71ce5a140cb0164e5834128e0b52a780ecd72809",
+            "persistence": "saved",
+            "run_id": "fd2bd7390c",
+            "schema_version": 2
+          },
+          "label": "r599_r578_baseline_validation_3x",
+          "max_drawdown": -0.0743,
+          "observations": 185,
+          "sharpe": 1.48,
+          "start": "2025-01-01",
+          "total_return": 0.1562,
+          "trade_count": 38,
+          "turnover": 5.4012582642
+        }
+      }
+    },
+    "deltas_vs_baseline": {
+      "recent": {
+        "2x": {
+          "annual_excess_equal_weight": -0.0039032457,
+          "annual_excess_hs300": -0.0038976471,
+          "annual_return": -0.004,
+          "max_drawdown": 0.0,
+          "sharpe": -0.03,
+          "trade_count": 0,
+          "turnover": -0.0038684344
+        },
+        "3x": {
+          "annual_excess_equal_weight": -0.0040014856,
+          "annual_excess_hs300": -0.0039957065,
+          "annual_return": -0.0039,
+          "max_drawdown": 0.0,
+          "sharpe": -0.03,
+          "trade_count": 0,
+          "turnover": -0.0031830432
+        }
+      },
+      "train": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0,
+          "annual_excess_hs300": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": 0.0,
+          "trade_count": 0,
+          "turnover": 0.0
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.0,
+          "annual_excess_hs300": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": 0.0,
+          "trade_count": 0,
+          "turnover": 0.0
+        }
+      },
+      "validation": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0,
+          "annual_excess_hs300": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": 0.0,
+          "trade_count": 0,
+          "turnover": 0.0
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.0,
+          "annual_excess_hs300": 0.0,
+          "annual_return": 0.0,
+          "max_drawdown": 0.0,
+          "sharpe": 0.0,
+          "trade_count": 0,
+          "turnover": 0.0
+        }
+      }
+    },
+    "design": {
+      "audit_research_classification": "diagnostic_custom_simulation",
+      "baseline": {
+        "construction": "R578.build_score_panel conditional_equal panel, unchanged",
+        "id": "r578_baseline",
+        "source_result": "data/factor_research/research/r578_macro_gated_portfolio_result.json"
+      },
+      "contract_research_type": "diagnostic_simulation",
+      "execution": {
+        "cost_multiplier": 2,
+        "cost_stress_multiplier": 3,
+        "industry_cap": 3,
+        "leverage": "none",
+        "matching": "open_t+1",
+        "max_exposure_pct": 1.0,
+        "max_hold_days": 60,
+        "max_positions": 10,
+        "stop_loss": -0.12
+      },
+      "extended_diagnostic": {
+        "end": "2026-12-02",
+        "expected_sessions": 19,
+        "incremental_window": [
+          "2026-11-06",
+          "2026-12-02"
+        ],
+        "non_pit": true,
+        "not_in_gate": true,
+        "source": "R591/R592 current_members.json extension"
+      },
+      "gates": {
+        "baseline_correlation_max": 0.95,
+        "bh_family": "one enhancement variant; q=p",
+        "formal_evidence_required": true,
+        "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+        "known_limits": [
+          "R599 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+          "The seven stale macros are a data-pipeline problem; R599 only changes voting semantics and does not repair data.",
+          "R578.support_fraction is already null-aware; build_score_panel's fill-null/fixed-denominator path is the internal inconsistency being tested.",
+          "The pollution window had zero fallback dates in both semantics; the defect changes active-set composition (12/14 dates), not fallback frequency.",
+          "hsi_rel_hs300_20d has extra nulls at 2026-10-15 and 2026-11-23..2026-12-02; only the first is inside the R578 panel window.",
+          "The extended recent window uses the non-PIT current_members.json extension and is diagnostic disclosure only.",
+          "R599 does not modify R578, R591, R592, R593, or R598 bytes.",
+          "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+          "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+        ],
+        "max_exposure_max": 1.0,
+        "recent_excess_annual_positive": true,
+        "train_bh_fdr_q_max": 0.2,
+        "train_excess_hs300_delta_vs_baseline_positive": true,
+        "train_incremental_p_max": 0.2,
+        "validation_excess_annual_min": -0.05
+      },
+      "hypothesis": "Seven R578 macro series stop updating after 2026-10-16. R578's filled-zero votes mechanically suppress affected factors; removing null votes from both numerator and denominator should restore factor activation and improve recent excess relative to baseline.",
+      "mechanism_defect": {
+        "active_set_crosscheck": "12/14 pollution dates (85.7%) have different active sets; mean symmetric difference 2.75 factors.",
+        "affected_pairs": {
+          "hsi_rel_hs300_20d": 1,
+          "stale7": 32,
+          "total": 33
+        },
+        "expected_stale_last_valid_date": "2026-10-16",
+        "hsi_rel_hs300_20d_null_dates": [
+          "2026-10-15",
+          "2026-11-23..2026-12-02"
+        ],
+        "internal_consistency": "R578.support_fraction (lines 199-215) already skips null states and divides by the non-null vote count; build_score_panel (lines 515-529) duplicates the logic with fill_null(0) and a fixed denominator. R599 aligns panel aggregation to the helper's existing null-aware semantics rather than inventing a new rule.",
+        "macro_value_null_start": "2026-10-19",
+        "pollution_fallback": "0/14 pollution dates in both semantics; the defect changes active-set composition, not fallback frequency.",
+        "pollution_panel_dates": 14,
+        "stale_macros": [
+          "ah_premium_chg_1m",
+          "ah_premium_z",
+          "hs300_turnover_z",
+          "margin_safety_z",
+          "nh_nl_diff_20d",
+          "nh_nl_diff_z",
+          "shibor_tightness_z"
+        ],
+        "state_null_start": "2026-10-20",
+        "summary": "R578 fills null macro votes with zero while retaining the full pair denominator, treating missing data as an opposing vote."
+      },
+      "null_aware_voting": {
+        "denominator": "count(non_null votes) for the factor's macro pairs",
+        "numerator": "sum(non_null votes), with null votes contributing zero",
+        "only_difference": "null votes are removed from both numerator and denominator for null-aware; baseline uses R578's fill-null-with-zero over the full pair count",
+        "unchanged": "rank percentile, direction, >=0.5 activation threshold, MIN_ACTIVE_FACTORS=2 fallback, equal weighting",
+        "zero_denominator_policy": "support=null and active=0; activation is not proven"
+      },
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "primary_variant": "r599_null_aware",
+      "question": "Does replacing R578's null-as-zero macro vote aggregation with null-aware voting restore recent HS300 excess without damaging train/validation evidence?",
+      "standard_validation": {
+        "gbm": {
+          "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "R578 construction, voting fix, windows, and gates are frozen.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "supporting_crosscheck": {
+        "path": "data/factor_research/research/notes/r599_null_voting_crosscheck_2026-12-06.md",
+        "sha256": "74bb1040b869a26af55a2aa120d98f614aa32295c6502616dd79dc4bf829a6ce"
+      },
+      "variants": [
+        "r578_baseline",
+        "r599_null_aware"
+      ],
+      "windows": {
+        "recent": [
+          "2025-10-14",
+          "2026-11-05"
+        ],
+        "train": [
+          "2022-05-05",
+          "2024-12-31"
+        ],
+        "validation": [
+          "2025-01-01",
+          "2025-10-13"
+        ]
+      }
+    },
+    "extended_diagnostic": {
+      "benchmark_coverage": {
+        "covers_extended_end": true,
+        "end": "2026-12-02",
+        "id": "000300.SH",
+        "missing_sessions": [],
+        "reason": null,
+        "required_end": "2026-12-02",
+        "start": "2025-10-14"
+      },
+      "comparison": {
+        "2x": {
+          "baseline_incremental_19d": {
+            "benchmark_return": -0.00907252,
+            "complete": true,
+            "daily_excess_hs300_annualized_mean": 0.0184016572,
+            "daily_excess_hs300_cumulative": 0.0006793919,
+            "daily_excess_hs300_mean": 7.30224e-05,
+            "daily_excess_hs300_positive_ratio": 0.368421,
+            "daily_excess_hs300_sharpe": 0.13051402,
+            "end": "2026-12-02",
+            "excess_hs300": 0.00163347,
+            "observations": 19,
+            "start": "2026-11-06",
+            "strategy_return": -0.00743905
+          },
+          "baseline_recent_excess_hs300_annual": 0.1104502,
+          "delta_incremental_19d_daily_mean": 8.80098e-05,
+          "delta_incremental_19d_excess": 0.00209344,
+          "delta_recent_excess_hs300_annual": -0.0034191,
+          "null_aware_incremental_19d": {
+            "benchmark_return": -0.00907252,
+            "complete": true,
+            "daily_excess_hs300_annualized_mean": 0.040580115,
+            "daily_excess_hs300_cumulative": 0.0022107922,
+            "daily_excess_hs300_mean": 0.0001610322,
+            "daily_excess_hs300_positive_ratio": 0.421053,
+            "daily_excess_hs300_sharpe": 0.26266905,
+            "end": "2026-12-02",
+            "excess_hs300": 0.00372691,
+            "observations": 19,
+            "start": "2026-11-06",
+            "strategy_return": -0.00534561
+          },
+          "null_aware_recent_excess_hs300_annual": 0.1070311
+        },
+        "3x": {
+          "baseline_incremental_19d": {
+            "benchmark_return": -0.00907252,
+            "complete": true,
+            "daily_excess_hs300_annualized_mean": -0.0086941662,
+            "daily_excess_hs300_cumulative": -0.0013504822,
+            "daily_excess_hs300_mean": -3.45007e-05,
+            "daily_excess_hs300_positive_ratio": 0.368421,
+            "daily_excess_hs300_sharpe": -0.06221824,
+            "end": "2026-12-02",
+            "excess_hs300": -0.00034026,
+            "observations": 19,
+            "start": "2026-11-06",
+            "strategy_return": -0.00941278
+          },
+          "baseline_recent_excess_hs300_annual": 0.10221507,
+          "delta_incremental_19d_daily_mean": 0.0001453458,
+          "delta_incremental_19d_excess": 0.00310766,
+          "delta_recent_excess_hs300_annual": -0.00209778,
+          "null_aware_incremental_19d": {
+            "benchmark_return": -0.00907252,
+            "complete": true,
+            "daily_excess_hs300_annualized_mean": 0.027932964,
+            "daily_excess_hs300_cumulative": 0.0012518764,
+            "daily_excess_hs300_mean": 0.0001108451,
+            "daily_excess_hs300_positive_ratio": 0.473684,
+            "daily_excess_hs300_sharpe": 0.18039971,
+            "end": "2026-12-02",
+            "excess_hs300": 0.0027674,
+            "observations": 19,
+            "start": "2026-11-06",
+            "strategy_return": -0.00630512
+          },
+          "null_aware_recent_excess_hs300_annual": 0.10011729
+        }
+      },
+      "diagnostic_only": true,
+      "membership_evidence": {
+        "base_membership_end": "2026-11-05",
+        "extension_end": "2026-12-02",
+        "extension_is_pit": false,
+        "extension_limitation": "Recent-only membership extension uses the current 300-member list; it is lookahead-contaminated and is not used for selection.",
+        "extension_sessions": 19,
+        "extension_source": "data/hs300/current_members.json",
+        "extension_source_as_of": "2026-12-04",
+        "extension_start": "2026-11-06",
+        "extension_symbol_count": 300
+      },
+      "non_pit": true,
+      "panel_coverage": {
+        "baseline_active_max_abs_diff": 0.0,
+        "baseline_core_max_abs_diff": 0.0,
+        "baseline_score_max_abs_diff": 0.0,
+        "frame": {
+          "date_max": "2026-12-02",
+          "date_min": "2020-12-31",
+          "dates": 1433,
+          "factor_count": 13,
+          "macro_count": 18,
+          "pair_count": 73,
+          "rows": 343717
+        },
+        "r578_coverage": {
+          "active_factor_max": 13,
+          "active_factor_mean": 5.9628,
+          "active_factor_min": 1,
+          "core_non_null": 343684,
+          "date_max": "2026-12-02",
+          "date_min": "2020-12-31",
+          "rows": 343717,
+          "score_non_null": 343717
+        },
+        "variants": {
+          "r578_baseline": {
+            "active_factor_max": 13,
+            "active_factor_mean": 5.96285,
+            "active_factor_min": 1,
+            "rows": 343717,
+            "score_non_null": 343717,
+            "score_null_count": 0
+          },
+          "r599_null_aware": {
+            "active_factor_max": 13,
+            "active_factor_mean": 6.067,
+            "active_factor_min": 1,
+            "rows": 343717,
+            "score_non_null": 343717,
+            "score_null_count": 0
+          }
+        }
+      },
+      "variants": {
+        "r578_baseline": {
+          "2x": {
+            "avg_exposure": 0.9152,
+            "cost": "2x",
+            "end": "2026-12-02",
+            "equal_weight_excess_annual": 0.04220355,
+            "equal_weight_excess_sharpe": 0.46377529,
+            "equal_weight_excess_total": 0.04648632,
+            "equal_weight_hs300_return": -0.02643182,
+            "excess_hs300_annual": 0.1104502,
+            "excess_hs300_total": 0.12205174,
+            "excess_sharpe": 1.21373843,
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/cb08b41fb6.json",
+              "manifest_sha256": "7604666befa671e3b0b5313d7589615dc2e062d614e0fd196d39451d9dfdd100",
+              "persistence": "saved",
+              "run_id": "cb08b41fb6",
+              "schema_version": 2
+            },
+            "hs300_return": -0.10199724,
+            "incremental": {
+              "equal_weight_hs300": {
+                "benchmark_return": -0.02050092,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.1690395146,
+                "daily_excess_hs300_cumulative": 0.0122176862,
+                "daily_excess_hs300_mean": 0.0006707917,
+                "daily_excess_hs300_positive_ratio": 0.631579,
+                "daily_excess_hs300_sharpe": 1.30590541,
+                "end": "2026-12-02",
+                "excess_hs300": 0.01306187,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00743905
+              },
+              "official_hs300": {
+                "benchmark_return": -0.00907252,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.0184016572,
+                "daily_excess_hs300_cumulative": 0.0006793919,
+                "daily_excess_hs300_mean": 7.30224e-05,
+                "daily_excess_hs300_positive_ratio": 0.368421,
+                "daily_excess_hs300_sharpe": 0.13051402,
+                "end": "2026-12-02",
+                "excess_hs300": 0.00163347,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00743905
+              }
+            },
+            "max_drawdown": -0.1227,
+            "official_hs300_covers_extended_end": true,
+            "official_hs300_partial": null,
+            "returns_observations": 277,
+            "start": "2025-10-14",
+            "stats": {
+              "annual_return": 0.0182,
+              "avg_exposure": 0.9152,
+              "max_drawdown": -0.1227,
+              "n_trades": 60.0,
+              "profit_factor": 1.11,
+              "sharpe": 0.2,
+              "sortino": 0.32,
+              "total_return": 0.0201,
+              "win_rate": 0.5,
+              "worst": -0.1233
+            },
+            "strategy_return": 0.0200545,
+            "strategy_vol_proxy": 0.091,
+            "trade_count": 60
+          },
+          "3x": {
+            "avg_exposure": 0.9152,
+            "cost": "3x",
+            "end": "2026-12-02",
+            "equal_weight_excess_annual": 0.03391622,
+            "equal_weight_excess_sharpe": 0.47962337,
+            "equal_weight_excess_total": 0.03734302,
+            "equal_weight_hs300_return": -0.02643182,
+            "excess_hs300_annual": 0.10221507,
+            "excess_hs300_total": 0.11290844,
+            "excess_sharpe": 1.44546569,
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/8a509a3567.json",
+              "manifest_sha256": "e91f32add987035ae8142dcc2202da24ca3474765db3dd59be9bcb57d2fd0aa9",
+              "persistence": "saved",
+              "run_id": "8a509a3567",
+              "schema_version": 2
+            },
+            "hs300_return": -0.10199724,
+            "incremental": {
+              "equal_weight_hs300": {
+                "benchmark_return": -0.02050092,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.1419436913,
+                "daily_excess_hs300_cumulative": 0.0101519192,
+                "daily_excess_hs300_mean": 0.0005632686,
+                "daily_excess_hs300_positive_ratio": 0.631579,
+                "daily_excess_hs300_sharpe": 1.09573287,
+                "end": "2026-12-02",
+                "excess_hs300": 0.01108814,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00941278
+              },
+              "official_hs300": {
+                "benchmark_return": -0.00907252,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": -0.0086941662,
+                "daily_excess_hs300_cumulative": -0.0013504822,
+                "daily_excess_hs300_mean": -3.45007e-05,
+                "daily_excess_hs300_positive_ratio": 0.368421,
+                "daily_excess_hs300_sharpe": -0.06221824,
+                "end": "2026-12-02",
+                "excess_hs300": -0.00034026,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00941278
+              }
+            },
+            "max_drawdown": -0.1262,
+            "official_hs300_covers_extended_end": true,
+            "official_hs300_partial": null,
+            "returns_observations": 277,
+            "start": "2025-10-14",
+            "stats": {
+              "annual_return": 0.0099,
+              "avg_exposure": 0.9152,
+              "max_drawdown": -0.1262,
+              "n_trades": 60.0,
+              "profit_factor": 1.07,
+              "sharpe": 0.14,
+              "sortino": 0.22,
+              "total_return": 0.0109,
+              "win_rate": 0.5,
+              "worst": -0.1245
+            },
+            "strategy_return": 0.0109112,
+            "strategy_vol_proxy": 0.07071429,
+            "trade_count": 60
+          }
+        },
+        "r599_null_aware": {
+          "2x": {
+            "avg_exposure": 0.9036,
+            "cost": "2x",
+            "end": "2026-12-02",
+            "equal_weight_excess_annual": 0.03876283,
+            "equal_weight_excess_sharpe": 0.47464692,
+            "equal_weight_excess_total": 0.04268934,
+            "equal_weight_hs300_return": -0.02643182,
+            "excess_hs300_annual": 0.1070311,
+            "excess_hs300_total": 0.11825476,
+            "excess_sharpe": 1.31058487,
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/0130f7b2c7.json",
+              "manifest_sha256": "4011c34864ea95ad2a911ca911de24710cf45da54875b337dc9d2e25ac0059ab",
+              "persistence": "saved",
+              "run_id": "0130f7b2c7",
+              "schema_version": 2
+            },
+            "hs300_return": -0.10199724,
+            "incremental": {
+              "equal_weight_hs300": {
+                "benchmark_return": -0.02050092,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.1912179725,
+                "daily_excess_hs300_cumulative": 0.0136695889,
+                "daily_excess_hs300_mean": 0.0007588015,
+                "daily_excess_hs300_positive_ratio": 0.526316,
+                "daily_excess_hs300_sharpe": 1.25046128,
+                "end": "2026-12-02",
+                "excess_hs300": 0.01515531,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00534561
+              },
+              "official_hs300": {
+                "benchmark_return": -0.00907252,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.040580115,
+                "daily_excess_hs300_cumulative": 0.0022107922,
+                "daily_excess_hs300_mean": 0.0001610322,
+                "daily_excess_hs300_positive_ratio": 0.421053,
+                "daily_excess_hs300_sharpe": 0.26266905,
+                "end": "2026-12-02",
+                "excess_hs300": 0.00372691,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00534561
+              }
+            },
+            "max_drawdown": -0.1227,
+            "official_hs300_covers_extended_end": true,
+            "official_hs300_partial": null,
+            "returns_observations": 277,
+            "start": "2025-10-14",
+            "stats": {
+              "annual_return": 0.0147,
+              "avg_exposure": 0.9036,
+              "max_drawdown": -0.1227,
+              "n_trades": 59.0,
+              "profit_factor": 1.22,
+              "sharpe": 0.18,
+              "sortino": 0.28,
+              "total_return": 0.0163,
+              "win_rate": 0.4746,
+              "worst": -0.1233
+            },
+            "strategy_return": 0.01625752,
+            "strategy_vol_proxy": 0.08166667,
+            "trade_count": 59
+          },
+          "3x": {
+            "avg_exposure": 0.9045,
+            "cost": "3x",
+            "end": "2026-12-02",
+            "equal_weight_excess_annual": 0.03180507,
+            "equal_weight_excess_sharpe": 0.48930876,
+            "equal_weight_excess_total": 0.03501497,
+            "equal_weight_hs300_return": -0.02643182,
+            "excess_hs300_annual": 0.10011729,
+            "excess_hs300_total": 0.11058039,
+            "excess_sharpe": 1.54026598,
+            "formal_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/c44b41b8c4.json",
+              "manifest_sha256": "746c7ea31b5ffdc478eaad06f5cc13220fb28a2ed0cac2aca61a5d86ebc4ab05",
+              "persistence": "saved",
+              "run_id": "c44b41b8c4",
+              "schema_version": 2
+            },
+            "hs300_return": -0.10199724,
+            "incremental": {
+              "equal_weight_hs300": {
+                "benchmark_return": -0.02050092,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.1785708215,
+                "daily_excess_hs300_cumulative": 0.0127006127,
+                "daily_excess_hs300_mean": 0.0007086144,
+                "daily_excess_hs300_positive_ratio": 0.526316,
+                "daily_excess_hs300_sharpe": 1.165292,
+                "end": "2026-12-02",
+                "excess_hs300": 0.0141958,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00630512
+              },
+              "official_hs300": {
+                "benchmark_return": -0.00907252,
+                "complete": true,
+                "daily_excess_hs300_annualized_mean": 0.027932964,
+                "daily_excess_hs300_cumulative": 0.0012518764,
+                "daily_excess_hs300_mean": 0.0001108451,
+                "daily_excess_hs300_positive_ratio": 0.473684,
+                "daily_excess_hs300_sharpe": 0.18039971,
+                "end": "2026-12-02",
+                "excess_hs300": 0.0027674,
+                "observations": 19,
+                "start": "2026-11-06",
+                "strategy_return": -0.00630512
+              }
+            },
+            "max_drawdown": -0.1262,
+            "official_hs300_covers_extended_end": true,
+            "official_hs300_partial": null,
+            "returns_observations": 277,
+            "start": "2025-10-14",
+            "stats": {
+              "annual_return": 0.0078,
+              "avg_exposure": 0.9045,
+              "max_drawdown": -0.1262,
+              "n_trades": 59.0,
+              "profit_factor": 1.18,
+              "sharpe": 0.12,
+              "sortino": 0.19,
+              "total_return": 0.0086,
+              "win_rate": 0.4746,
+              "worst": -0.1245
+            },
+            "strategy_return": 0.00858315,
+            "strategy_vol_proxy": 0.065,
+            "trade_count": 59
+          }
+        }
+      }
+    },
+    "gates": {
+      "r578_baseline": {
+        "candidate_pass": false,
+        "recent_excess_hs300_annual": 0.1075777618,
+        "status": "baseline",
+        "train_baseline_corr": 1.0,
+        "train_excess_hs300_annual": 0.1765004685,
+        "validation_excess_hs300_annual": -0.0067944128,
+        "variant_id": "r578_baseline"
+      },
+      "r599_null_aware": {
+        "candidate_pass": false,
+        "checks": {
+          "baseline_corr_le_0_95": false,
+          "formal_evidence_complete": true,
+          "max_exposure_le_1": true,
+          "recent_excess_hs300_annual_positive": true,
+          "train_bh_fdr_q_le_0_20": false,
+          "train_excess_hs300_delta_vs_baseline_positive": false,
+          "train_incremental_p_le_0_20": false,
+          "validation_excess_hs300_annual_gt_minus_0_05": true
+        },
+        "formal_evidence": {
+          "all_six_runs_complete": true,
+          "run_count": 6,
+          "runs": {
+            "recent_2x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/1673520681.json",
+              "manifest_sha256": "b88d76fb4b107bd7e3aff2c3b0c67f189a4e86bc5fc24bf966d491efa6a07fe2",
+              "persistence": "saved",
+              "run_id": "1673520681"
+            },
+            "recent_3x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/6c84d6993a.json",
+              "manifest_sha256": "6ecddcb4924420a726a1cc9509b61fc91f7192ba8057eb747f48610246301bd6",
+              "persistence": "saved",
+              "run_id": "6c84d6993a"
+            },
+            "train_2x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/09cef434f7.json",
+              "manifest_sha256": "c155642f243674be63f453196b0946587b5537931efab702c3d7e49f2790985e",
+              "persistence": "saved",
+              "run_id": "09cef434f7"
+            },
+            "train_3x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/c93c43a3ba.json",
+              "manifest_sha256": "de9cf4d19f03c7ddbe11aec1f0970bb47eb99cee0aa9dfc6dbf4d178118458a9",
+              "persistence": "saved",
+              "run_id": "c93c43a3ba"
+            },
+            "validation_2x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/b379b0c3e4.json",
+              "manifest_sha256": "b1d8cd094870e10501f48dd0094170c1b6804b9fa02834bb4c920aaa5f579206",
+              "persistence": "saved",
+              "run_id": "b379b0c3e4"
+            },
+            "validation_3x": {
+              "complete": true,
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/4ab1b11bcb.json",
+              "manifest_sha256": "5923c7189f38ed288c77b25e12d9f43b44ae0784c91e767a451127b3b809e32b",
+              "persistence": "saved",
+              "run_id": "4ab1b11bcb"
+            }
+          }
+        },
+        "max_exposure": 1.0,
+        "recent_excess_hs300_annual": 0.1036801147,
+        "status": "reject",
+        "train_baseline_corr": 1.0,
+        "train_excess_hs300_annual": 0.1765004685,
+        "train_excess_hs300_delta_vs_baseline": 0.0,
+        "train_incremental_p": null,
+        "train_incremental_q": null,
+        "validation_excess_hs300_annual": -0.0067944128,
+        "variant_id": "r599_null_aware"
+      }
+    },
+    "increment_tests": {
+      "r599_null_aware": {
+        "recent": {
+          "2x": {
+            "mean_daily_delta": -1.61679e-05,
+            "n_dates": 258,
+            "nw_t": -0.88035363,
+            "p_value": 0.3786677658,
+            "q_value": 0.3786677658
+          },
+          "3x": {
+            "mean_daily_delta": -1.62157e-05,
+            "n_dates": 258,
+            "nw_t": -0.87496421,
+            "p_value": 0.3815933792,
+            "q_value": 0.3815933792
+          }
+        },
+        "train": {
+          "2x": {
+            "mean_daily_delta": null,
+            "n_dates": 648,
+            "nw_t": null,
+            "p_value": null,
+            "q_value": null
+          },
+          "3x": {
+            "mean_daily_delta": null,
+            "n_dates": 648,
+            "nw_t": null,
+            "p_value": null,
+            "q_value": null
+          }
+        },
+        "validation": {
+          "2x": {
+            "mean_daily_delta": null,
+            "n_dates": 185,
+            "nw_t": null,
+            "p_value": null,
+            "q_value": null
+          },
+          "3x": {
+            "mean_daily_delta": null,
+            "n_dates": 185,
+            "nw_t": null,
+            "p_value": null,
+            "q_value": null
+          }
+        }
+      }
+    },
+    "inputs": {
+      "extended_membership": {
+        "base_membership_end": "2026-11-05",
+        "extension_end": "2026-12-02",
+        "extension_is_pit": false,
+        "extension_limitation": "Recent-only membership extension uses the current 300-member list; it is lookahead-contaminated and is not used for selection.",
+        "extension_sessions": 19,
+        "extension_source": "data/hs300/current_members.json",
+        "extension_source_as_of": "2026-12-04",
+        "extension_start": "2026-11-06",
+        "extension_symbol_count": 300
+      },
+      "factor_null_vote_stats_recent": [
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_cs_spread_60d",
+          "macro_ids": [
+            "m2_yoy",
+            "shibor_tightness_z",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "nh_nl_diff_20d",
+            "hs300_turnover_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.0251938,
+          "null_vote_slots": 52,
+          "pair_count": 8,
+          "vote_slots": 2064
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_dividend_yield",
+          "macro_ids": [
+            "m2_yoy",
+            "shibor_tightness_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.03023256,
+          "null_vote_slots": 39,
+          "pair_count": 5,
+          "vote_slots": 1290
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+          "macro_ids": [
+            "m1_m2_scissors",
+            "pmi",
+            "shibor_3m",
+            "shibor_tightness_z",
+            "qvix_z_252",
+            "hs300_turnover_z",
+            "margin_safety_z"
+          ],
+          "null_vote_ratio": 0.02159468,
+          "null_vote_slots": 39,
+          "pair_count": 7,
+          "vote_slots": 1806
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 0,
+          "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "macro_ids": [
+            "hsi_mom_20d",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.0,
+          "null_vote_slots": 0,
+          "pair_count": 2,
+          "vote_slots": 516
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 14,
+          "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "macro_ids": [
+            "ah_premium_chg_1m",
+            "hsi_mom_20d",
+            "hsciei_mom_20d",
+            "hsi_rel_hs300_20d"
+          ],
+          "null_vote_ratio": 0.01356589,
+          "null_vote_slots": 14,
+          "pair_count": 4,
+          "vote_slots": 1032
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "nh_nl_diff_20d",
+            "ah_premium_chg_1m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.01439646,
+          "null_vote_slots": 26,
+          "pair_count": 7,
+          "vote_slots": 1806
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "ah_premium_z",
+            "ah_premium_chg_1m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.01439646,
+          "null_vote_slots": 26,
+          "pair_count": 7,
+          "vote_slots": 1806
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.01679587,
+          "null_vote_slots": 26,
+          "pair_count": 6,
+          "vote_slots": 1548
+        },
+        {
+          "dates_all_null": 13,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+          "macro_ids": [
+            "nh_nl_diff_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.0503876,
+          "null_vote_slots": 39,
+          "pair_count": 3,
+          "vote_slots": 774
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 0,
+          "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "macro_ids": [
+            "pmi",
+            "cpi_yoy",
+            "shibor_3m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.0,
+          "null_vote_slots": 0,
+          "pair_count": 4,
+          "vote_slots": 1032
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_short_ratio_low",
+          "macro_ids": [
+            "m1_m2_scissors",
+            "shibor_tightness_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m",
+            "hsi_mom_20d",
+            "hsciei_mom_20d",
+            "margin_safety_z"
+          ],
+          "null_vote_ratio": 0.02879291,
+          "null_vote_slots": 52,
+          "pair_count": 7,
+          "vote_slots": 1806
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "shibor_tightness_z",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "hs300_turnover_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.0251938,
+          "null_vote_slots": 52,
+          "pair_count": 8,
+          "vote_slots": 2064
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 258,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+          "macro_ids": [
+            "shibor_tightness_z",
+            "market_trend_score",
+            "nh_nl_diff_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.04031008,
+          "null_vote_slots": 52,
+          "pair_count": 5,
+          "vote_slots": 1290
+        }
+      ],
+      "factor_null_vote_stats_tail": [
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_cs_spread_60d",
+          "macro_ids": [
+            "m2_yoy",
+            "shibor_tightness_z",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "nh_nl_diff_20d",
+            "hs300_turnover_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.46428571,
+          "null_vote_slots": 52,
+          "pair_count": 8,
+          "vote_slots": 112
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_dividend_yield",
+          "macro_ids": [
+            "m2_yoy",
+            "shibor_tightness_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.55714286,
+          "null_vote_slots": 39,
+          "pair_count": 5,
+          "vote_slots": 70
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+          "macro_ids": [
+            "m1_m2_scissors",
+            "pmi",
+            "shibor_3m",
+            "shibor_tightness_z",
+            "qvix_z_252",
+            "hs300_turnover_z",
+            "margin_safety_z"
+          ],
+          "null_vote_ratio": 0.39795918,
+          "null_vote_slots": 39,
+          "pair_count": 7,
+          "vote_slots": 98
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 0,
+          "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "macro_ids": [
+            "hsi_mom_20d",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.0,
+          "null_vote_slots": 0,
+          "pair_count": 2,
+          "vote_slots": 28
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "macro_ids": [
+            "ah_premium_chg_1m",
+            "hsi_mom_20d",
+            "hsciei_mom_20d",
+            "hsi_rel_hs300_20d"
+          ],
+          "null_vote_ratio": 0.23214286,
+          "null_vote_slots": 13,
+          "pair_count": 4,
+          "vote_slots": 56
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "nh_nl_diff_20d",
+            "ah_premium_chg_1m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.26530612,
+          "null_vote_slots": 26,
+          "pair_count": 7,
+          "vote_slots": 98
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "ah_premium_z",
+            "ah_premium_chg_1m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.26530612,
+          "null_vote_slots": 26,
+          "pair_count": 7,
+          "vote_slots": 98
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.30952381,
+          "null_vote_slots": 26,
+          "pair_count": 6,
+          "vote_slots": 84
+        },
+        {
+          "dates_all_null": 13,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+          "macro_ids": [
+            "nh_nl_diff_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.92857143,
+          "null_vote_slots": 39,
+          "pair_count": 3,
+          "vote_slots": 42
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 0,
+          "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "macro_ids": [
+            "pmi",
+            "cpi_yoy",
+            "shibor_3m",
+            "hsciei_mom_20d"
+          ],
+          "null_vote_ratio": 0.0,
+          "null_vote_slots": 0,
+          "pair_count": 4,
+          "vote_slots": 56
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_short_ratio_low",
+          "macro_ids": [
+            "m1_m2_scissors",
+            "shibor_tightness_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m",
+            "hsi_mom_20d",
+            "hsciei_mom_20d",
+            "margin_safety_z"
+          ],
+          "null_vote_ratio": 0.53061224,
+          "null_vote_slots": 52,
+          "pair_count": 7,
+          "vote_slots": 98
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+          "macro_ids": [
+            "m2_yoy",
+            "shibor_tightness_z",
+            "market_breadth_above_ma20",
+            "market_trend_score",
+            "qvix_z_252",
+            "hs300_turnover_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.46428571,
+          "null_vote_slots": 52,
+          "pair_count": 8,
+          "vote_slots": 112
+        },
+        {
+          "dates_all_null": 0,
+          "dates_total": 14,
+          "dates_with_any_null": 13,
+          "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+          "macro_ids": [
+            "shibor_tightness_z",
+            "market_trend_score",
+            "nh_nl_diff_z",
+            "ah_premium_z",
+            "ah_premium_chg_1m"
+          ],
+          "null_vote_ratio": 0.74285714,
+          "null_vote_slots": 52,
+          "pair_count": 5,
+          "vote_slots": 70
+        }
+      ],
+      "macro_null_stats": [
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2018-05-02",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "ah_premium_chg_1m",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 2042
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2019-04-01",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "ah_premium_z",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 1829
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "cpi_yoy",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2019-01-02",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "hs300_turnover_z",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 1887
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "hsciei_mom_20d",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "hsi_mom_20d",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.42105263,
+          "extension_valid_dates": 11,
+          "first_null_date_recent_extended": "2026-10-15",
+          "first_valid_date": "2018-01-30",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-11-20",
+          "macro_id": "hsi_rel_hs300_20d",
+          "null_dates_recent_extended": [
+            "2026-10-15",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": "2026-10-16",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2134
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "m1_m2_scissors",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "m2_yoy",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2018-03-01",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "margin_safety_z",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 2082
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "market_breadth_above_ma20",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "market_trend_score",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2018-04-02",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "nh_nl_diff_20d",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 2060
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2019-01-02",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "nh_nl_diff_z",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 1887
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "pmi",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2021-01-05",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "qvix_z_252",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 1432
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 0.0,
+          "extension_valid_dates": 19,
+          "first_null_date_recent_extended": null,
+          "first_valid_date": "2018-01-02",
+          "is_declared_stale": false,
+          "last_valid_date": "2026-12-02",
+          "macro_id": "shibor_3m",
+          "null_dates_recent_extended": [],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.0,
+          "recent_valid_dates": 258,
+          "state_null_start": null,
+          "tail_dates_total": 14,
+          "tail_null_ratio": 0.0,
+          "tail_valid_dates": 14,
+          "valid_dates": 2163
+        },
+        {
+          "extension_dates_total": 19,
+          "extension_null_ratio": 1.0,
+          "extension_valid_dates": 0,
+          "first_null_date_recent_extended": "2026-10-19",
+          "first_valid_date": "2018-03-01",
+          "is_declared_stale": true,
+          "last_valid_date": "2026-10-16",
+          "macro_id": "shibor_tightness_z",
+          "null_dates_recent_extended": [
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-27",
+            "2026-10-28",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-11",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-26",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02"
+          ],
+          "recent_dates_total": 258,
+          "recent_null_ratio": 0.05426357,
+          "recent_valid_dates": 244,
+          "state_null_start": "2026-10-20",
+          "tail_dates_total": 14,
+          "tail_null_ratio": 1.0,
+          "tail_valid_dates": 0,
+          "valid_dates": 2082
+        }
+      ],
+      "membership": {
+        "current_members_used_in_gate": false,
+        "pit_end": "2026-11-05",
+        "strict_r526": true
+      },
+      "pair_impact": {
+        "affected_pairs": 33,
+        "hsi_rel_pairs": 1,
+        "stale7_pairs": 32,
+        "total_confirmed_pairs": 73
+      },
+      "panel": {
+        "baseline_active_max_abs_diff": 0.0,
+        "baseline_core_max_abs_diff": 0.0,
+        "baseline_score_max_abs_diff": 0.0,
+        "frame": {
+          "date_max": "2026-11-05",
+          "date_min": "2020-12-31",
+          "dates": 1414,
+          "factor_count": 13,
+          "macro_count": 18,
+          "pair_count": 73,
+          "rows": 338017
+        },
+        "r578_coverage": {
+          "active_factor_max": 13,
+          "active_factor_mean": 6.0297,
+          "active_factor_min": 1,
+          "core_non_null": 338003,
+          "date_max": "2026-11-05",
+          "date_min": "2020-12-31",
+          "rows": 338017,
+          "score_non_null": 338017
+        },
+        "variants": {
+          "r578_baseline": {
+            "active_factor_max": 13,
+            "active_factor_mean": 6.02967,
+            "active_factor_min": 1,
+            "rows": 338017,
+            "score_non_null": 338017,
+            "score_null_count": 0
+          },
+          "r599_null_aware": {
+            "active_factor_max": 13,
+            "active_factor_mean": 6.06192,
+            "active_factor_min": 1,
+            "rows": 338017,
+            "score_non_null": 338017,
+            "score_null_count": 0
+          }
+        }
+      },
+      "pollution_panel_diagnostic": {
+        "active_set_diff_dates": 12,
+        "active_set_diff_ratio": 0.85714286,
+        "baseline_fallback_dates": 0,
+        "baseline_n_active_distribution": {
+          "2": 1,
+          "3": 13
+        },
+        "changed_score_ratio_all_rows": 0.82214286,
+        "changed_score_ratio_finite": 0.8248925,
+        "changed_score_rows": 3453,
+        "finite_score_rows": 4186,
+        "macro_value_null_start": "2026-10-19",
+        "max_symmetric_difference": 8,
+        "mean_symmetric_difference": 2.75,
+        "mean_symmetric_difference_all_dates": 2.357143,
+        "null_aware_fallback_dates": 0,
+        "null_aware_n_active_distribution": {
+          "11": 1,
+          "3": 2,
+          "5": 9,
+          "6": 2
+        },
+        "panel_dates": 14,
+        "state_null_start": "2026-10-20",
+        "symbol_date_rows": 4200
+      },
+      "supporting_evidence": {
+        "path": "data/factor_research/research/notes/r599_null_voting_crosscheck_2026-12-06.md",
+        "sha256": "74bb1040b869a26af55a2aa120d98f614aa32295c6502616dd79dc4bf829a6ce"
+      }
+    },
+    "known_limits": [
+      "R599 is a diagnostic simulation, not project_formal evidence; R578's admitted_for_research status is unchanged.",
+      "The seven stale macros are a data-pipeline problem; R599 only changes voting semantics and does not repair data.",
+      "R578.support_fraction is already null-aware; build_score_panel's fill-null/fixed-denominator path is the internal inconsistency being tested.",
+      "The pollution window had zero fallback dates in both semantics; the defect changes active-set composition (12/14 dates), not fallback frequency.",
+      "hsi_rel_hs300_20d has extra nulls at 2026-10-15 and 2026-11-23..2026-12-02; only the first is inside the R578 panel window.",
+      "The extended recent window uses the non-PIT current_members.json extension and is diagnostic disclosure only.",
+      "R599 does not modify R578, R591, R592, R593, or R598 bytes.",
+      "The R587C/R581 panel retains the documented PIT survivorship limitation.",
+      "No 5x warning, GBM suite, parameter search, active version, order, paper target, or production enablement is produced.",
+      "The baseline is R578.build_score_panel and is asserted before variant scoring.",
+      "Null-aware voting removes null votes from numerator and denominator; zero valid votes yields active=0.",
+      "The extended diagnostic uses non-PIT current membership and never enters the gate."
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "passing_variants": [],
+    "pollution_window": {
+      "2x": {
+        "baseline": {
+          "annualized_mean": 0.798946542,
+          "cumulative": 0.0443483646,
+          "mean": 0.0031704228,
+          "observations": 14,
+          "positive_ratio": 0.571429,
+          "sharpe": 4.2147588
+        },
+        "daily": [
+          {
+            "baseline_excess": 0.0138119507,
+            "date": "2026-10-19",
+            "delta": 0.0,
+            "null_aware_excess": 0.0138119507
+          },
+          {
+            "baseline_excess": -0.0036537528,
+            "date": "2026-10-20",
+            "delta": 0.0,
+            "null_aware_excess": -0.0036537528
+          },
+          {
+            "baseline_excess": 0.0003376811,
+            "date": "2026-10-21",
+            "delta": 0.0,
+            "null_aware_excess": 0.0003376811
+          },
+          {
+            "baseline_excess": 0.0122659107,
+            "date": "2026-10-22",
+            "delta": 0.0016965493,
+            "null_aware_excess": 0.01396246
+          },
+          {
+            "baseline_excess": -0.0011283757,
+            "date": "2026-10-23",
+            "delta": -0.0031555155,
+            "null_aware_excess": -0.0042838912
+          },
+          {
+            "baseline_excess": 0.0073674062,
+            "date": "2026-10-26",
+            "delta": 0.0002905389,
+            "null_aware_excess": 0.0076579452
+          },
+          {
+            "baseline_excess": 0.0091905266,
+            "date": "2026-10-27",
+            "delta": 0.0006925113,
+            "null_aware_excess": 0.0098830378
+          },
+          {
+            "baseline_excess": -0.0074456711,
+            "date": "2026-10-28",
+            "delta": 0.0011192162,
+            "null_aware_excess": -0.006326455
+          },
+          {
+            "baseline_excess": 0.0230686705,
+            "date": "2026-10-29",
+            "delta": -0.0016834579,
+            "null_aware_excess": 0.0213852126
+          },
+          {
+            "baseline_excess": 0.0051335483,
+            "date": "2026-10-30",
+            "delta": 0.0060641677,
+            "null_aware_excess": 0.011197716
+          },
+          {
+            "baseline_excess": -0.0050142553,
+            "date": "2026-11-02",
+            "delta": -0.003059374,
+            "null_aware_excess": -0.0080736292
+          },
+          {
+            "baseline_excess": 0.0187205591,
+            "date": "2026-11-03",
+            "delta": -0.0033568014,
+            "null_aware_excess": 0.0153637577
+          },
+          {
+            "baseline_excess": -0.0215700253,
+            "date": "2026-11-04",
+            "delta": -0.0026340374,
+            "null_aware_excess": -0.0242040627
+          },
+          {
+            "baseline_excess": -0.006698254,
+            "date": "2026-11-05",
+            "delta": -0.0001451081,
+            "null_aware_excess": -0.0068433621
+          }
+        ],
+        "delta": {
+          "annualized_mean": -0.0750835962,
+          "cumulative": -0.0042033399,
+          "mean": -0.0002979508,
+          "observations": 14,
+          "positive_ratio": 0.357143,
+          "sharpe": -1.89948805
+        },
+        "end": "2026-11-05",
+        "null_aware": {
+          "annualized_mean": 0.7238629458,
+          "cumulative": 0.0399277508,
+          "mean": 0.002872472,
+          "observations": 14,
+          "positive_ratio": 0.571429,
+          "sharpe": 3.66262788
+        },
+        "start": "2026-10-19"
+      },
+      "3x": {
+        "baseline": {
+          "annualized_mean": 0.787428189,
+          "cumulative": 0.0436710493,
+          "mean": 0.003124715,
+          "observations": 14,
+          "positive_ratio": 0.571429,
+          "sharpe": 4.12980966
+        },
+        "daily": [
+          {
+            "baseline_excess": 0.0138801139,
+            "date": "2026-10-19",
+            "delta": 0.0,
+            "null_aware_excess": 0.0138801139
+          },
+          {
+            "baseline_excess": -0.0037783847,
+            "date": "2026-10-20",
+            "delta": 0.0,
+            "null_aware_excess": -0.0037783847
+          },
+          {
+            "baseline_excess": 0.0003087531,
+            "date": "2026-10-21",
+            "delta": 0.0,
+            "null_aware_excess": 0.0003087531
+          },
+          {
+            "baseline_excess": 0.0121950976,
+            "date": "2026-10-22",
+            "delta": 0.0017652787,
+            "null_aware_excess": 0.0139603763
+          },
+          {
+            "baseline_excess": -0.0011035032,
+            "date": "2026-10-23",
+            "delta": -0.0031550235,
+            "null_aware_excess": -0.0042585267
+          },
+          {
+            "baseline_excess": 0.0074406959,
+            "date": "2026-10-26",
+            "delta": 0.0002899987,
+            "null_aware_excess": 0.0077306946
+          },
+          {
+            "baseline_excess": 0.0091841558,
+            "date": "2026-10-27",
+            "delta": 0.0006923464,
+            "null_aware_excess": 0.0098765021
+          },
+          {
+            "baseline_excess": -0.0074124587,
+            "date": "2026-10-28",
+            "delta": 0.0011184694,
+            "null_aware_excess": -0.0062939893
+          },
+          {
+            "baseline_excess": 0.0231507717,
+            "date": "2026-10-29",
+            "delta": -0.0016833083,
+            "null_aware_excess": 0.0214674634
+          },
+          {
+            "baseline_excess": 0.0051674567,
+            "date": "2026-10-30",
+            "delta": 0.0060603796,
+            "null_aware_excess": 0.0112278363
+          },
+          {
+            "baseline_excess": -0.0050700155,
+            "date": "2026-11-02",
+            "delta": -0.0030569599,
+            "null_aware_excess": -0.0081269754
+          },
+          {
+            "baseline_excess": 0.0187536097,
+            "date": "2026-11-03",
+            "delta": -0.0033556433,
+            "null_aware_excess": 0.0153979664
+          },
+          {
+            "baseline_excess": -0.0215849087,
+            "date": "2026-11-04",
+            "delta": -0.0027152208,
+            "null_aware_excess": -0.0243001295
+          },
+          {
+            "baseline_excess": -0.0073853731,
+            "date": "2026-11-05",
+            "delta": -0.0001439657,
+            "null_aware_excess": -0.0075293388
+          }
+        ],
+        "delta": {
+          "annualized_mean": -0.0753056766,
+          "cumulative": -0.0042159238,
+          "mean": -0.0002988321,
+          "observations": 14,
+          "positive_ratio": 0.357143,
+          "sharpe": -1.89816943
+        },
+        "end": "2026-11-05",
+        "null_aware": {
+          "annualized_mean": 0.7121225106,
+          "cumulative": 0.0392373152,
+          "mean": 0.002825883,
+          "observations": 14,
+          "positive_ratio": 0.571429,
+          "sharpe": 3.57892488
+        },
+        "start": "2026-10-19"
+      }
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 construction, null-aware voting, windows, and gates are frozen.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variant_correlations": {
+      "r599_null_aware": 1.0
+    },
+    "variant_windows": {
+      "recent": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0389923797,
+          "annual_excess_hs300": 0.1036801147,
+          "annual_return": 0.0121,
+          "avg_exposure": 0.9069,
+          "comparison": {
+            "curve_sha256": "d395d79a35d308bf441741e5dcf87710efe3ecdf2f39231cdab1142ff85b3fee",
+            "equal_weight_hs300_return": -0.02743907,
+            "excess_equal_weight": 0.03993907,
+            "excess_hs300": 0.1062755,
+            "hs300_return": -0.0937755,
+            "returns_observations": 258,
+            "strategy_return": 0.0125
+          },
+          "cost": "2x",
+          "curve_points": 259,
+          "curve_sha256": "d395d79a35d308bf441741e5dcf87710efe3ecdf2f39231cdab1142ff85b3fee",
+          "end": "2026-11-05",
+          "equity_first": 1000000.0,
+          "equity_last": 1012473.43,
+          "excess_sharpe_equal_weight": 0.5156017148,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/1673520681.json",
+            "manifest_sha256": "b88d76fb4b107bd7e3aff2c3b0c67f189a4e86bc5fc24bf966d491efa6a07fe2",
+            "persistence": "saved",
+            "run_id": "1673520681",
+            "schema_version": 2
+          },
+          "label": "r599_r599_null_aware_recent_2x",
+          "max_drawdown": -0.1227,
+          "observations": 258,
+          "sharpe": 0.16,
+          "start": "2025-10-14",
+          "total_return": 0.0125,
+          "trade_count": 56,
+          "turnover": 5.3070608972
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.0317704535,
+          "annual_excess_hs300": 0.0964686027,
+          "annual_return": 0.005,
+          "avg_exposure": 0.9076,
+          "comparison": {
+            "curve_sha256": "edc1d319f7e9ce8f205762f115e7048970f6d262987778e8ef5e0b27df9bbb3a",
+            "equal_weight_hs300_return": -0.02743907,
+            "excess_equal_weight": 0.03253907,
+            "excess_hs300": 0.0988755,
+            "hs300_return": -0.0937755,
+            "returns_observations": 258,
+            "strategy_return": 0.0051
+          },
+          "cost": "3x",
+          "curve_points": 259,
+          "curve_sha256": "edc1d319f7e9ce8f205762f115e7048970f6d262987778e8ef5e0b27df9bbb3a",
+          "end": "2026-11-05",
+          "equity_first": 1000000.0,
+          "equity_last": 1005143.22,
+          "excess_sharpe_equal_weight": 0.6354090708,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/6c84d6993a.json",
+            "manifest_sha256": "6ecddcb4924420a726a1cc9509b61fc91f7192ba8057eb747f48610246301bd6",
+            "persistence": "saved",
+            "run_id": "6c84d6993a",
+            "schema_version": 2
+          },
+          "label": "r599_r599_null_aware_recent_3x",
+          "max_drawdown": -0.1262,
+          "observations": 258,
+          "sharpe": 0.1,
+          "start": "2025-10-14",
+          "total_return": 0.0051,
+          "trade_count": 56,
+          "turnover": 5.2945212991
+        }
+      },
+      "train": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0874316694,
+          "annual_excess_hs300": 0.1765004685,
+          "annual_return": 0.1705,
+          "avg_exposure": 0.7499,
+          "comparison": {
+            "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+            "equal_weight_hs300_return": 0.25957625,
+            "excess_equal_weight": 0.24052375,
+            "excess_hs300": 0.51887682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.5001
+          },
+          "cost": "2x",
+          "curve_points": 649,
+          "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+          "end": "2024-12-31",
+          "equity_first": 1000000.0,
+          "equity_last": 1500094.08,
+          "excess_sharpe_equal_weight": 0.5538193719,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/09cef434f7.json",
+            "manifest_sha256": "c155642f243674be63f453196b0946587b5537931efab702c3d7e49f2790985e",
+            "persistence": "saved",
+            "run_id": "09cef434f7",
+            "schema_version": 2
+          },
+          "label": "r599_r599_null_aware_train_2x",
+          "max_drawdown": -0.1638,
+          "observations": 648,
+          "sharpe": 1.08,
+          "start": "2022-05-05",
+          "total_return": 0.5001,
+          "trade_count": 115,
+          "turnover": 5.3811589961
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.078821687,
+          "annual_excess_hs300": 0.1689011298,
+          "annual_return": 0.1629,
+          "avg_exposure": 0.7499,
+          "comparison": {
+            "curve_sha256": "ee370af224083db48ed9ac851466a38d284df0bfc207dfaddb5c342ce9ddf337",
+            "equal_weight_hs300_return": 0.25957625,
+            "excess_equal_weight": 0.21542375,
+            "excess_hs300": 0.49377682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.475
+          },
+          "cost": "3x",
+          "curve_points": 649,
+          "curve_sha256": "ee370af224083db48ed9ac851466a38d284df0bfc207dfaddb5c342ce9ddf337",
+          "end": "2024-12-31",
+          "equity_first": 1000000.0,
+          "equity_last": 1475006.22,
+          "excess_sharpe_equal_weight": 0.4983814465,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/c93c43a3ba.json",
+            "manifest_sha256": "de9cf4d19f03c7ddbe11aec1f0970bb47eb99cee0aa9dfc6dbf4d178118458a9",
+            "persistence": "saved",
+            "run_id": "c93c43a3ba",
+            "schema_version": 2
+          },
+          "label": "r599_r599_null_aware_train_3x",
+          "max_drawdown": -0.1688,
+          "observations": 648,
+          "sharpe": 1.03,
+          "start": "2022-05-05",
+          "total_return": 0.475,
+          "trade_count": 115,
+          "turnover": 5.3376176778
+        }
+      },
+      "validation": {
+        "2x": {
+          "annual_excess_equal_weight": -0.0815382717,
+          "annual_excess_hs300": -0.0067944128,
+          "annual_return": 0.2263,
+          "avg_exposure": 0.9302,
+          "comparison": {
+            "curve_sha256": "f0241dd8ec5cbc48d1edb0eafa43b590e2ea1488955ad1fbf04c8b973f6f2b7b",
+            "equal_weight_hs300_return": 0.2230317,
+            "excess_equal_weight": -0.0605317,
+            "excess_hs300": -0.00499248,
+            "hs300_return": 0.16749248,
+            "returns_observations": 185,
+            "strategy_return": 0.1625
+          },
+          "cost": "2x",
+          "curve_points": 186,
+          "curve_sha256": "f0241dd8ec5cbc48d1edb0eafa43b590e2ea1488955ad1fbf04c8b973f6f2b7b",
+          "end": "2025-10-13",
+          "equity_first": 1000000.0,
+          "equity_last": 1162504.86,
+          "excess_sharpe_equal_weight": -0.5512751024,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/b379b0c3e4.json",
+            "manifest_sha256": "b1d8cd094870e10501f48dd0094170c1b6804b9fa02834bb4c920aaa5f579206",
+            "persistence": "saved",
+            "run_id": "b379b0c3e4",
+            "schema_version": 2
+          },
+          "label": "r599_r599_null_aware_validation_2x",
+          "max_drawdown": -0.0739,
+          "observations": 185,
+          "sharpe": 1.53,
+          "start": "2025-01-01",
+          "total_return": 0.1625,
+          "trade_count": 38,
+          "turnover": 5.4088360949
+        },
+        "3x": {
+          "annual_excess_equal_weight": -0.0899178053,
+          "annual_excess_hs300": -0.0153506588,
+          "annual_return": 0.2173,
+          "avg_exposure": 0.9306,
+          "comparison": {
+            "curve_sha256": "9baa992edbe40bac12bbf40ee2265013ae23d3fa62ee314618582987ecf623d2",
+            "equal_weight_hs300_return": 0.2230317,
+            "excess_equal_weight": -0.0668317,
+            "excess_hs300": -0.01129248,
+            "hs300_return": 0.16749248,
+            "returns_observations": 185,
+            "strategy_return": 0.1562
+          },
+          "cost": "3x",
+          "curve_points": 186,
+          "curve_sha256": "9baa992edbe40bac12bbf40ee2265013ae23d3fa62ee314618582987ecf623d2",
+          "end": "2025-10-13",
+          "equity_first": 1000000.0,
+          "equity_last": 1156207.37,
+          "excess_sharpe_equal_weight": -0.6124176342,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/4ab1b11bcb.json",
+            "manifest_sha256": "5923c7189f38ed288c77b25e12d9f43b44ae0784c91e767a451127b3b809e32b",
+            "persistence": "saved",
+            "run_id": "4ab1b11bcb",
+            "schema_version": 2
+          },
+          "label": "r599_r599_null_aware_validation_3x",
+          "max_drawdown": -0.0743,
+          "observations": 185,
+          "sharpe": 1.48,
+          "start": "2025-01-01",
+          "total_return": 0.1562,
+          "trade_count": 38,
+          "turnover": 5.4012582642
+        }
+      }
+    }
+  },
+  "negative_knowledge": [
+    "R599 is a diagnostic simulation, not project_formal evidence.",
+    "R578 admitted_for_research status is not changed by R599.",
+    "Variant statuses: r578_baseline=baseline, r599_null_aware=reject",
+    "The seven stale macros are a data-pipeline problem; R599 does not repair data.",
+    "The pollution window fallback did not trigger; the defect changes active-set composition, not fallback frequency.",
+    "hsi_rel_hs300_20d has extra nulls outside the R578 panel window; the extended nulls are disclosure only.",
+    "The extended 2026-12-02 window is non-PIT and is disclosure only."
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "3e394c7efda6242a36c0b3477388c379f8d9da2d0ac0338cbc6de0bd2d83fa21",
+  "research_id": "R599",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r599_null_aware_macro_voting.py",
+  "runner_sha256": "9a1d91e7807ca015b07f5efd172d6a49b19f8acb8e2d290ed09e97604aee2275",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "d2422470a7dd725c8220e5200cc22c8e69524f9663b5ceea428fed958f5c264d",
+    "2dbeb588b7ca6b856831350fcf41f2f2426318939923643fe8881a450aace50b",
+    "b2fa386a30eb39da9b704ab439f25426262747863a660d11e2e007cbea7b0bfd",
+    "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4",
+    "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331"
+  ]
+}
