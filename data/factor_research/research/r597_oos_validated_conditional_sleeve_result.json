@@ -1,0 +1,1689 @@
+{
+  "conclusion": "rejected",
+  "formal_evidence": null,
+  "gate_results": {
+    "admitted_count": 0,
+    "conditioner_count": 2,
+    "contract_conclusion": "rejected",
+    "gates": {
+      "ocf_debt": {
+        "candidate_pass": false,
+        "checks": {
+          "stable7_corr_le_0_85": true,
+          "train_bh_fdr_q_le_0_20": false,
+          "train_delta_annual_excess_positive": false,
+          "train_incremental_p_le_0_20": false
+        },
+        "conditioner_id": "ocf_debt",
+        "correlation_to_stable7": 0.66843,
+        "notes": "Gate uses train-window p/q and annual-excess delta; validation/recent are reporting-only.",
+        "status": "reject",
+        "train_delta_annual_excess_2x": -0.0073493447,
+        "train_delta_annual_excess_3x_stress": -0.0072709677,
+        "train_p_value_2x": 0.7401360276,
+        "train_q_value_2x": 0.7401360276
+      },
+      "roe_latest": {
+        "candidate_pass": false,
+        "checks": {
+          "stable7_corr_le_0_85": true,
+          "train_bh_fdr_q_le_0_20": false,
+          "train_delta_annual_excess_positive": true,
+          "train_incremental_p_le_0_20": true
+        },
+        "conditioner_id": "roe_latest",
+        "correlation_to_stable7": 0.404608,
+        "notes": "Gate uses train-window p/q and annual-excess delta; validation/recent are reporting-only.",
+        "status": "reject",
+        "train_delta_annual_excess_2x": 0.0531394173,
+        "train_delta_annual_excess_3x_stress": 0.0528434299,
+        "train_p_value_2x": 0.1575216495,
+        "train_q_value_2x": 0.315043299
+      }
+    },
+    "pair_count": 8,
+    "passing_variants": [],
+    "protocol": {
+      "audit_research_classification": "diagnostic_custom_simulation",
+      "classification_note": "The executable ResearchResultEnvelope enum uses diagnostic_simulation; the legacy conformance label for this non-formal portfolio path is diagnostic_custom_simulation.",
+      "conditioner_count": 2,
+      "conditioner_ids": [
+        "ocf_debt",
+        "roe_latest"
+      ],
+      "contract_research_type": "diagnostic_simulation",
+      "execution": {
+        "cost_multiplier": 2,
+        "cost_stress_multiplier": 3,
+        "industry_cap": 3,
+        "leverage": "none",
+        "matching": "open_t+1",
+        "max_exposure_pct": 1.0,
+        "max_hold_days": 60,
+        "max_positions": 10,
+        "stop_loss": -0.12
+      },
+      "factor_ids": [
+        "ext_alt_hs300_dividend_yield",
+        "ext_alt_hs300_fund_holding_ratio_low",
+        "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "ext_alt_hs300_lhb_event_count_20d_low",
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "ext_alt_hs300_short_ratio_low",
+        "ext_alt_hs300_idio_vol_20d_low",
+        "ext_alt_hs300_idio_vol_40d_low",
+        "ext_alt_hs300_idio_vol_60d_low",
+        "ext_alt_hs300_vol_of_vol_20d_low",
+        "ext_alt_hs300_vol_of_vol_60d_low",
+        "ext_alt_hs300_cs_spread_60d"
+      ],
+      "gates": {
+        "bh_family": "2 conditioner variants, train-window 2x incremental p-values",
+        "known_limits": [
+          "R597 is a diagnostic custom simulation, not project-formal evidence.",
+          "R595's 8 OOS-validated finalists are a frozen source; R597 does not modify R589 bytes.",
+          "R584 and R586 already reject standalone financial turnover sleeves; R597 tests only conditional weighting of the R576 factor panel.",
+          "The r526/R581 panel retains the documented survivorship limitation (median effective cross-section ~248/300).",
+          "Train/validation/recent are separate portfolio restarts; validation/recent are reporting-only and not used for selection.",
+          "Conditional weights use R595 direction-agnostic |ic_diff|; no post-run direction flipping or pair re-selection is allowed.",
+          "No 5x warning run, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+        ],
+        "primary_window": "train",
+        "recent_is_diagnostic_only": true,
+        "stable7_correlation_max": 0.85,
+        "stress_3x_is_diagnostic": true,
+        "train_bh_fdr_q_max": 0.2,
+        "train_delta_annual_excess_positive": true,
+        "train_incremental_p_max": 0.2
+      },
+      "hypothesis": "At least one financial conditioner variant produces a positive train-window annual-excess delta, incremental p <= 0.20 and BH q <= 0.20 over the two-variant family while remaining reasonably distinct from stable7.",
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "pair_count": 8,
+      "pairs": [
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_dividend_yield",
+          "ic_diff": -0.06307624,
+          "importance": 1.0,
+          "pair_q": 0.029470500000000004,
+          "perm_p": 0.000999,
+          "weight_high": 0.0,
+          "weight_low": 0.22615248
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+          "ic_diff": -0.05312716,
+          "importance": 1.0,
+          "pair_q": 0.1178820842857143,
+          "perm_p": 0.01398601,
+          "weight_high": 0.0,
+          "weight_low": 0.20625432
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+          "ic_diff": -0.04985022,
+          "importance": 1.0,
+          "pair_q": 0.1620878975,
+          "perm_p": 0.02197802,
+          "weight_high": 0.00029956,
+          "weight_low": 0.19970044
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+          "ic_diff": -0.05861831,
+          "importance": 1.0,
+          "pair_q": 0.06876459833333333,
+          "perm_p": 0.00699301,
+          "weight_high": 0.0,
+          "weight_low": 0.21723662
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+          "ic_diff": -0.03888437,
+          "importance": 1.0,
+          "pair_q": 0.06876459833333333,
+          "perm_p": 0.00699301,
+          "weight_high": 0.02223126,
+          "weight_low": 0.17776874
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+          "ic_diff": -0.05861196,
+          "importance": 1.0,
+          "pair_q": 0.029470500000000004,
+          "perm_p": 0.000999,
+          "weight_high": 0.0,
+          "weight_low": 0.21722392
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+          "ic_diff": -0.05385347,
+          "importance": 1.0,
+          "pair_q": 0.05894100000000001,
+          "perm_p": 0.003996,
+          "weight_high": 0.0,
+          "weight_low": 0.20770694
+        },
+        {
+          "conditioner_id": "roe_latest",
+          "conditioner_q": 0.20779200000000003,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_short_ratio_low",
+          "ic_diff": -0.07893348,
+          "importance": 1.0,
+          "pair_q": 0.05894100000000001,
+          "perm_p": 0.003996,
+          "weight_high": 0.0,
+          "weight_low": 0.25786696
+        }
+      ],
+      "pairs_by_conditioner": {
+        "ocf_debt": 7,
+        "roe_latest": 1
+      },
+      "question": "Can the 8 direction-agnostic R595 OOS-validated financial-conditioner IC pairs be converted into a 20% conditional sleeve that improves stable7 train-window annual excess under the R584/R578 execution protocol?",
+      "source_research_id": "R595",
+      "source_result": "data/factor_research/research/r595_financial_conditioner_oos_retest_result.json",
+      "standard_validation": {
+        "gbm": {
+          "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "Conditional weights and pair set are frozen before execution.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "state_rule": "Use R589/R595 symbol-level same-date cross-sectional median state: conditioner value > date median is high; otherwise low.",
+      "weights": {
+        "conditional_weight_base": 0.1,
+        "conditioned_sleeve_total": 0.2,
+        "formula": "score_pct = 100*(0.80*stable7_pct + 0.20*sum_i(w_i*factor_i_pct)/sum_i(w_i))",
+        "ic_diff_scale": 2.0,
+        "missing_policy": "if no conditioner pair is available, fall back to stable7 only; never impute a financial/factor value",
+        "normalization": "per symbol/date renormalise available pair weights to sum to 1; missing factor percentile or conditioner state is omitted",
+        "pair_importance": "equal within one conditioner",
+        "stable7": 0.8
+      },
+      "windows": {
+        "recent": [
+          "2025-10-14",
+          "2026-11-05"
+        ],
+        "train": [
+          "2022-05-05",
+          "2024-12-31"
+        ],
+        "validation": [
+          "2025-01-01",
+          "2025-10-13"
+        ]
+      }
+    },
+    "rejected_count": 2,
+    "research_gate_conclusion": "rejected",
+    "selection_uses_recent": false
+  },
+  "generated_at": "2026-12-06T14:51:09+08:00",
+  "known_limits": [
+    "R597 is a diagnostic custom simulation, not project-formal evidence.",
+    "R595's 8 OOS-validated finalists are a frozen source; R597 does not modify R589 bytes.",
+    "R584 and R586 already reject standalone financial turnover sleeves; R597 tests only conditional weighting of the R576 factor panel.",
+    "The r526/R581 panel retains the documented survivorship limitation (median effective cross-section ~248/300).",
+    "Train/validation/recent are separate portfolio restarts; validation/recent are reporting-only and not used for selection.",
+    "Conditional weights use R595 direction-agnostic |ic_diff|; no post-run direction flipping or pair re-selection is allowed.",
+    "No 5x warning run, GBM suite, parameter search, active version, order, paper target, or production enablement is produced.",
+    "The conditional sleeve is not a new factor: it uses the 8 frozen R595 OOS pair IC differences only.",
+    "The conditioner state is a same-date cross-sectional median split and is not a time-series macro regime.",
+    "The variant score renormalises available pair weights; missing financial/factor values fall back to stable7 rather than being imputed."
+  ],
+  "metrics": {
+    "baseline": {
+      "id": "stable7",
+      "loader": "R581._build_base -> R547._stable_core",
+      "members": [
+        "amount_level",
+        "bollinger_width",
+        "dividend_yield_quantile",
+        "fund_holding_ratio_absolute",
+        "max_return",
+        "turnover_level",
+        "vol_of_vol"
+      ]
+    },
+    "baseline_windows": {
+      "recent": {
+        "2x": {
+          "annual_excess_equal_weight": 0.0357719391,
+          "annual_excess_hs300": 0.1004643092,
+          "annual_return": 0.0089,
+          "avg_exposure": 0.5115,
+          "comparison": {
+            "curve_sha256": "e8f9a25ffa5be5c11037144f84273e73b6a035b0caf9455f3f9c3c2126171f82",
+            "equal_weight_hs300_return": -0.02743907,
+            "excess_equal_weight": 0.03663907,
+            "excess_hs300": 0.1029755,
+            "hs300_return": -0.0937755,
+            "returns_observations": 258,
+            "strategy_return": 0.0092
+          },
+          "cost": "2x",
+          "curve_points": 259,
+          "curve_sha256": "e8f9a25ffa5be5c11037144f84273e73b6a035b0caf9455f3f9c3c2126171f82",
+          "end": "2026-11-05",
+          "equity_first": 1000000.0,
+          "equity_last": 1009173.51,
+          "excess_sharpe_equal_weight": 0.6430910409,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/a4c534babe.json",
+            "manifest_sha256": "ec6fcb6e76ac593e089a3bd49c613da961ce643c583c7feaad8980d0fad84548",
+            "persistence": "saved",
+            "run_id": "a4c534babe",
+            "schema_version": 2
+          },
+          "label": "stable7_recent_2x",
+          "max_drawdown": -0.0964,
+          "observations": 258,
+          "sharpe": 0.16,
+          "start": "2025-10-14",
+          "total_return": 0.0092,
+          "trade_count": 30,
+          "turnover": 2.9768607433
+        },
+        "3x": {
+          "annual_excess_equal_weight": 0.0313800449,
+          "annual_excess_hs300": 0.0960787591,
+          "annual_return": 0.0046,
+          "avg_exposure": 0.5108,
+          "comparison": {
+            "curve_sha256": "a7aee075300620b9528f4b297b86b0a1eee542d111c387dfd3a86390ff90dcb4",
+            "equal_weight_hs300_return": -0.02743907,
+            "excess_equal_weight": 0.03213907,
+            "excess_hs300": 0.0984755,
+            "hs300_return": -0.0937755,
+            "returns_observations": 258,
+            "strategy_return": 0.0047
+          },
+          "cost": "3x",
+          "curve_points": 259,
+          "curve_sha256": "a7aee075300620b9528f4b297b86b0a1eee542d111c387dfd3a86390ff90dcb4",
+          "end": "2026-11-05",
+          "equity_first": 1000000.0,
+          "equity_last": 1004690.25,
+          "excess_sharpe_equal_weight": 0.68217489,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/1814c04f09.json",
+            "manifest_sha256": "0f674ab17c1ad413fd545c8a32dbbbfb50e74ffa1cb9df16d9b378bd23d751fb",
+            "persistence": "saved",
+            "run_id": "1814c04f09",
+            "schema_version": 2
+          },
+          "label": "stable7_recent_3x",
+          "max_drawdown": -0.0977,
+          "observations": 258,
+          "sharpe": 0.1,
+          "start": "2025-10-14",
+          "total_return": 0.0047,
+          "trade_count": 30,
+          "turnover": 2.9695247595
+        }
+      },
+      "train": {
+        "2x": {
+          "annual_excess_equal_weight": -0.0268428889,
+          "annual_excess_hs300": 0.0772157751,
+          "annual_return": 0.0706,
+          "avg_exposure": 0.4934,
+          "comparison": {
+            "curve_sha256": "2b5d2dd59268cf318799256f98a946c03549f81d9caee260daa9e640af80e783",
+            "equal_weight_hs300_return": 0.25957625,
+            "excess_equal_weight": -0.06757625,
+            "excess_hs300": 0.21077682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.192
+          },
+          "cost": "2x",
+          "curve_points": 649,
+          "curve_sha256": "2b5d2dd59268cf318799256f98a946c03549f81d9caee260daa9e640af80e783",
+          "end": "2024-12-31",
+          "equity_first": 1000000.0,
+          "equity_last": 1191997.6,
+          "excess_sharpe_equal_weight": -0.2433349699,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/442a6e1caf.json",
+            "manifest_sha256": "75dcb99959cbb09ace22f4f8769c2a444c85c06388176aa4d8f91e8498f95752",
+            "persistence": "saved",
+            "run_id": "442a6e1caf",
+            "schema_version": 2
+          },
+          "label": "stable7_train_2x",
+          "max_drawdown": -0.1258,
+          "observations": 648,
+          "sharpe": 0.64,
+          "start": "2022-05-05",
+          "total_return": 0.192,
+          "trade_count": 61,
+          "turnover": 2.4323685478
+        },
+        "3x": {
+          "annual_excess_equal_weight": -0.030629117,
+          "annual_excess_hs300": 0.0739904805,
+          "annual_return": 0.0673,
+          "avg_exposure": 0.4941,
+          "comparison": {
+            "curve_sha256": "4f1da71d78cbf631a12af177ebad806b63e87d3f3b9f2822ccf83f378faaf3b8",
+            "equal_weight_hs300_return": 0.25957625,
+            "excess_equal_weight": -0.07687625,
+            "excess_hs300": 0.20147682,
+            "hs300_return": -0.01877682,
+            "returns_observations": 648,
+            "strategy_return": 0.1827
+          },
+          "cost": "3x",
+          "curve_points": 649,
+          "curve_sha256": "4f1da71d78cbf631a12af177ebad806b63e87d3f3b9f2822ccf83f378faaf3b8",
+          "end": "2024-12-31",
+          "equity_first": 1000000.0,
+          "equity_last": 1182681.53,
+          "excess_sharpe_equal_weight": -0.2776190398,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/804c49431f.json",
+            "manifest_sha256": "4fb7c44ac29e7987de30143a85c1697aa3c7117b71b0b7179ab7b1a7ce76bafd",
+            "persistence": "saved",
+            "run_id": "804c49431f",
+            "schema_version": 2
+          },
+          "label": "stable7_train_3x",
+          "max_drawdown": -0.1262,
+          "observations": 648,
+          "sharpe": 0.61,
+          "start": "2022-05-05",
+          "total_return": 0.1827,
+          "trade_count": 61,
+          "turnover": 2.4271013394
+        }
+      },
+      "validation": {
+        "2x": {
+          "annual_excess_equal_weight": -0.2894011651,
+          "annual_excess_hs300": -0.2194371522,
+          "annual_return": 0.0016,
+          "avg_exposure": 0.7226,
+          "comparison": {
+            "curve_sha256": "179a584a515b57602b95705da9712cc94bb685fe1eb3de146185ffaa640c4b12",
+            "equal_weight_hs300_return": 0.2230317,
+            "excess_equal_weight": -0.2218317,
+            "excess_hs300": -0.16629248,
+            "hs300_return": 0.16749248,
+            "returns_observations": 185,
+            "strategy_return": 0.0012
+          },
+          "cost": "2x",
+          "curve_points": 186,
+          "curve_sha256": "179a584a515b57602b95705da9712cc94bb685fe1eb3de146185ffaa640c4b12",
+          "end": "2025-10-13",
+          "equity_first": 1000000.0,
+          "equity_last": 1001163.63,
+          "excess_sharpe_equal_weight": -12.6613009743,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/75918d8df9.json",
+            "manifest_sha256": "deb7d2dbe9b21e5fe06c9d7e04b8552927ff8b62545c0b7c559b56d7adeb8ee4",
+            "persistence": "saved",
+            "run_id": "75918d8df9",
+            "schema_version": 2
+          },
+          "label": "stable7_validation_2x",
+          "max_drawdown": -0.0875,
+          "observations": 185,
+          "sharpe": 0.07,
+          "start": "2025-01-01",
+          "total_return": 0.0012,
+          "trade_count": 26,
+          "turnover": 3.4533381619
+        },
+        "3x": {
+          "annual_excess_equal_weight": -0.2943720635,
+          "annual_excess_hs300": -0.2245340403,
+          "annual_return": -0.0038,
+          "avg_exposure": 0.7223,
+          "comparison": {
+            "curve_sha256": "eeac50230299f3f8520971fb637a1a7599bdcc4c060b756e2099203b9f2e08de",
+            "equal_weight_hs300_return": 0.2230317,
+            "excess_equal_weight": -0.2258317,
+            "excess_hs300": -0.17029248,
+            "hs300_return": 0.16749248,
+            "returns_observations": 185,
+            "strategy_return": -0.0028
+          },
+          "cost": "3x",
+          "curve_points": 186,
+          "curve_sha256": "eeac50230299f3f8520971fb637a1a7599bdcc4c060b756e2099203b9f2e08de",
+          "end": "2025-10-13",
+          "equity_first": 1000000.0,
+          "equity_last": 997217.1,
+          "excess_sharpe_equal_weight": null,
+          "execution_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/cec889122a.json",
+            "manifest_sha256": "50dbd67c758d354feb2183b6463dfa3c5e3bee9ad90339cf3e53206cedfc69fe",
+            "persistence": "saved",
+            "run_id": "cec889122a",
+            "schema_version": 2
+          },
+          "label": "stable7_validation_3x",
+          "max_drawdown": -0.0887,
+          "observations": 185,
+          "sharpe": 0.02,
+          "start": "2025-01-01",
+          "total_return": -0.0028,
+          "trade_count": 26,
+          "turnover": 3.4483798917
+        }
+      }
+    },
+    "deltas_vs_stable7": {
+      "ocf_debt": {
+        "recent": {
+          "2x": {
+            "annual_excess_equal_weight": -0.0384687481,
+            "annual_excess_hs300": -0.0384122498,
+            "annual_return": -0.0383,
+            "max_drawdown": 0.0206,
+            "sharpe": -0.59,
+            "trade_count": -2,
+            "turnover": -0.2853491526
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.0379842643,
+            "annual_excess_hs300": -0.037928251,
+            "annual_return": -0.0379,
+            "max_drawdown": 0.0209,
+            "sharpe": -0.59,
+            "trade_count": -2,
+            "turnover": -0.2834393246
+          }
+        },
+        "train": {
+          "2x": {
+            "annual_excess_equal_weight": -0.0073493447,
+            "annual_excess_hs300": -0.0062563467,
+            "annual_return": -0.0063,
+            "max_drawdown": 0.0359,
+            "sharpe": 0.06,
+            "trade_count": -9,
+            "turnover": -0.3504718156
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.0072709677,
+            "annual_excess_hs300": -0.0061808746,
+            "annual_return": -0.0062,
+            "max_drawdown": 0.0346,
+            "sharpe": 0.06,
+            "trade_count": -9,
+            "turnover": -0.3507047677
+          }
+        },
+        "validation": {
+          "2x": {
+            "annual_excess_equal_weight": 0.0803901195,
+            "annual_excess_hs300": 0.0823448717,
+            "annual_return": 0.0873,
+            "max_drawdown": 0.0363,
+            "sharpe": 0.84,
+            "trade_count": -4,
+            "turnover": -0.4655377167
+          },
+          "3x": {
+            "annual_excess_equal_weight": 0.0816518039,
+            "annual_excess_hs300": 0.0836455774,
+            "annual_return": 0.0887,
+            "max_drawdown": 0.0369,
+            "sharpe": 0.86,
+            "trade_count": -4,
+            "turnover": -0.4610296547
+          }
+        }
+      },
+      "roe_latest": {
+        "recent": {
+          "2x": {
+            "annual_excess_equal_weight": -0.0106389112,
+            "annual_excess_hs300": -0.010623497,
+            "annual_return": -0.0106,
+            "max_drawdown": 0.0034,
+            "sharpe": -0.14,
+            "trade_count": -1,
+            "turnover": -0.1566257456
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.0103471143,
+            "annual_excess_hs300": -0.0103320613,
+            "annual_return": -0.0104,
+            "max_drawdown": 0.0034,
+            "sharpe": -0.14,
+            "trade_count": -1,
+            "turnover": -0.1536840948
+          }
+        },
+        "train": {
+          "2x": {
+            "annual_excess_equal_weight": 0.0531394173,
+            "annual_excess_hs300": 0.0457250242,
+            "annual_return": 0.046,
+            "max_drawdown": 0.0263,
+            "sharpe": 0.33,
+            "trade_count": 0,
+            "turnover": 0.1167569705
+          },
+          "3x": {
+            "annual_excess_equal_weight": 0.0528434299,
+            "annual_excess_hs300": 0.0454087418,
+            "annual_return": 0.0458,
+            "max_drawdown": 0.0261,
+            "sharpe": 0.33,
+            "trade_count": 0,
+            "turnover": 0.1152979062
+          }
+        },
+        "validation": {
+          "2x": {
+            "annual_excess_equal_weight": 0.044519181,
+            "annual_excess_hs300": 0.0456202409,
+            "annual_return": 0.0484,
+            "max_drawdown": 0.0272,
+            "sharpe": 0.45,
+            "trade_count": 2,
+            "turnover": 0.3079961572
+          },
+          "3x": {
+            "annual_excess_equal_weight": 0.0441856465,
+            "annual_excess_hs300": 0.0452839955,
+            "annual_return": 0.0481,
+            "max_drawdown": 0.0273,
+            "sharpe": 0.45,
+            "trade_count": 2,
+            "turnover": 0.3114157835
+          }
+        }
+      }
+    },
+    "design": {
+      "audit_research_classification": "diagnostic_custom_simulation",
+      "classification_note": "The executable ResearchResultEnvelope enum uses diagnostic_simulation; the legacy conformance label for this non-formal portfolio path is diagnostic_custom_simulation.",
+      "conditioner_count": 2,
+      "conditioner_ids": [
+        "ocf_debt",
+        "roe_latest"
+      ],
+      "contract_research_type": "diagnostic_simulation",
+      "execution": {
+        "cost_multiplier": 2,
+        "cost_stress_multiplier": 3,
+        "industry_cap": 3,
+        "leverage": "none",
+        "matching": "open_t+1",
+        "max_exposure_pct": 1.0,
+        "max_hold_days": 60,
+        "max_positions": 10,
+        "stop_loss": -0.12
+      },
+      "factor_ids": [
+        "ext_alt_hs300_dividend_yield",
+        "ext_alt_hs300_fund_holding_ratio_low",
+        "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "ext_alt_hs300_lhb_event_count_20d_low",
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "ext_alt_hs300_short_ratio_low",
+        "ext_alt_hs300_idio_vol_20d_low",
+        "ext_alt_hs300_idio_vol_40d_low",
+        "ext_alt_hs300_idio_vol_60d_low",
+        "ext_alt_hs300_vol_of_vol_20d_low",
+        "ext_alt_hs300_vol_of_vol_60d_low",
+        "ext_alt_hs300_cs_spread_60d"
+      ],
+      "gates": {
+        "bh_family": "2 conditioner variants, train-window 2x incremental p-values",
+        "known_limits": [
+          "R597 is a diagnostic custom simulation, not project-formal evidence.",
+          "R595's 8 OOS-validated finalists are a frozen source; R597 does not modify R589 bytes.",
+          "R584 and R586 already reject standalone financial turnover sleeves; R597 tests only conditional weighting of the R576 factor panel.",
+          "The r526/R581 panel retains the documented survivorship limitation (median effective cross-section ~248/300).",
+          "Train/validation/recent are separate portfolio restarts; validation/recent are reporting-only and not used for selection.",
+          "Conditional weights use R595 direction-agnostic |ic_diff|; no post-run direction flipping or pair re-selection is allowed.",
+          "No 5x warning run, GBM suite, parameter search, active version, order, paper target, or production enablement is produced."
+        ],
+        "primary_window": "train",
+        "recent_is_diagnostic_only": true,
+        "stable7_correlation_max": 0.85,
+        "stress_3x_is_diagnostic": true,
+        "train_bh_fdr_q_max": 0.2,
+        "train_delta_annual_excess_positive": true,
+        "train_incremental_p_max": 0.2
+      },
+      "hypothesis": "At least one financial conditioner variant produces a positive train-window annual-excess delta, incremental p <= 0.20 and BH q <= 0.20 over the two-variant family while remaining reasonably distinct from stable7.",
+      "output_policy": {
+        "active_version": null,
+        "orders_generated": false,
+        "paper_target_generated": false,
+        "production_enabled": false
+      },
+      "pair_count": 8,
+      "pairs": [
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_dividend_yield",
+          "ic_diff": -0.06307624,
+          "importance": 1.0,
+          "pair_q": 0.029470500000000004,
+          "perm_p": 0.000999,
+          "weight_high": 0.0,
+          "weight_low": 0.22615248
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+          "ic_diff": -0.05312716,
+          "importance": 1.0,
+          "pair_q": 0.1178820842857143,
+          "perm_p": 0.01398601,
+          "weight_high": 0.0,
+          "weight_low": 0.20625432
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+          "ic_diff": -0.04985022,
+          "importance": 1.0,
+          "pair_q": 0.1620878975,
+          "perm_p": 0.02197802,
+          "weight_high": 0.00029956,
+          "weight_low": 0.19970044
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+          "ic_diff": -0.05861831,
+          "importance": 1.0,
+          "pair_q": 0.06876459833333333,
+          "perm_p": 0.00699301,
+          "weight_high": 0.0,
+          "weight_low": 0.21723662
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+          "ic_diff": -0.03888437,
+          "importance": 1.0,
+          "pair_q": 0.06876459833333333,
+          "perm_p": 0.00699301,
+          "weight_high": 0.02223126,
+          "weight_low": 0.17776874
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+          "ic_diff": -0.05861196,
+          "importance": 1.0,
+          "pair_q": 0.029470500000000004,
+          "perm_p": 0.000999,
+          "weight_high": 0.0,
+          "weight_low": 0.21722392
+        },
+        {
+          "conditioner_id": "ocf_debt",
+          "conditioner_q": 0.10389600000000002,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+          "ic_diff": -0.05385347,
+          "importance": 1.0,
+          "pair_q": 0.05894100000000001,
+          "perm_p": 0.003996,
+          "weight_high": 0.0,
+          "weight_low": 0.20770694
+        },
+        {
+          "conditioner_id": "roe_latest",
+          "conditioner_q": 0.20779200000000003,
+          "direction": "conditioner_low_better",
+          "factor_id": "ext_alt_hs300_short_ratio_low",
+          "ic_diff": -0.07893348,
+          "importance": 1.0,
+          "pair_q": 0.05894100000000001,
+          "perm_p": 0.003996,
+          "weight_high": 0.0,
+          "weight_low": 0.25786696
+        }
+      ],
+      "pairs_by_conditioner": {
+        "ocf_debt": 7,
+        "roe_latest": 1
+      },
+      "question": "Can the 8 direction-agnostic R595 OOS-validated financial-conditioner IC pairs be converted into a 20% conditional sleeve that improves stable7 train-window annual excess under the R584/R578 execution protocol?",
+      "source_research_id": "R595",
+      "source_result": "data/factor_research/research/r595_financial_conditioner_oos_retest_result.json",
+      "standard_validation": {
+        "gbm": {
+          "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "Conditional weights and pair set are frozen before execution.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "state_rule": "Use R589/R595 symbol-level same-date cross-sectional median state: conditioner value > date median is high; otherwise low.",
+      "weights": {
+        "conditional_weight_base": 0.1,
+        "conditioned_sleeve_total": 0.2,
+        "formula": "score_pct = 100*(0.80*stable7_pct + 0.20*sum_i(w_i*factor_i_pct)/sum_i(w_i))",
+        "ic_diff_scale": 2.0,
+        "missing_policy": "if no conditioner pair is available, fall back to stable7 only; never impute a financial/factor value",
+        "normalization": "per symbol/date renormalise available pair weights to sum to 1; missing factor percentile or conditioner state is omitted",
+        "pair_importance": "equal within one conditioner",
+        "stable7": 0.8
+      },
+      "windows": {
+        "recent": [
+          "2025-10-14",
+          "2026-11-05"
+        ],
+        "train": [
+          "2022-05-05",
+          "2024-12-31"
+        ],
+        "validation": [
+          "2025-01-01",
+          "2025-10-13"
+        ]
+      }
+    },
+    "evaluation": {
+      "base_rows": 272893,
+      "max_daily_cross_section": 300,
+      "membership_rows": 424200,
+      "panel_dates": 1414,
+      "panel_rows": 338017,
+      "score_coverage": {
+        "rows": 272893,
+        "stable7_non_null": 272893,
+        "variant_correlations": {
+          "ocf_debt": 0.66843,
+          "roe_latest": 0.404608
+        },
+        "variants": {
+          "ocf_debt": {
+            "correlation_to_stable7": 0.66843,
+            "pair_count": 7,
+            "rows": 272893,
+            "score_coverage": 1.0,
+            "score_non_null": 272893,
+            "sleeve_non_null": 272879
+          },
+          "roe_latest": {
+            "correlation_to_stable7": 0.404608,
+            "pair_count": 1,
+            "rows": 272893,
+            "score_coverage": 1.0,
+            "score_non_null": 272893,
+            "sleeve_non_null": 38828
+          }
+        }
+      }
+    },
+    "gates": {
+      "ocf_debt": {
+        "candidate_pass": false,
+        "checks": {
+          "stable7_corr_le_0_85": true,
+          "train_bh_fdr_q_le_0_20": false,
+          "train_delta_annual_excess_positive": false,
+          "train_incremental_p_le_0_20": false
+        },
+        "conditioner_id": "ocf_debt",
+        "correlation_to_stable7": 0.66843,
+        "notes": "Gate uses train-window p/q and annual-excess delta; validation/recent are reporting-only.",
+        "status": "reject",
+        "train_delta_annual_excess_2x": -0.0073493447,
+        "train_delta_annual_excess_3x_stress": -0.0072709677,
+        "train_p_value_2x": 0.7401360276,
+        "train_q_value_2x": 0.7401360276
+      },
+      "roe_latest": {
+        "candidate_pass": false,
+        "checks": {
+          "stable7_corr_le_0_85": true,
+          "train_bh_fdr_q_le_0_20": false,
+          "train_delta_annual_excess_positive": true,
+          "train_incremental_p_le_0_20": true
+        },
+        "conditioner_id": "roe_latest",
+        "correlation_to_stable7": 0.404608,
+        "notes": "Gate uses train-window p/q and annual-excess delta; validation/recent are reporting-only.",
+        "status": "reject",
+        "train_delta_annual_excess_2x": 0.0531394173,
+        "train_delta_annual_excess_3x_stress": 0.0528434299,
+        "train_p_value_2x": 0.1575216495,
+        "train_q_value_2x": 0.315043299
+      }
+    },
+    "increment_tests": {
+      "stitched_full": {
+        "ocf_debt": {
+          "2x": {
+            "mean_daily_delta": -2.372e-07,
+            "n_dates": 1091,
+            "nw_t": -0.00295663,
+            "p_value": 0.997640953,
+            "q_value": 0.997640953
+          },
+          "3x": {
+            "mean_daily_delta": 1.3213e-06,
+            "n_dates": 1091,
+            "nw_t": 0.01638837,
+            "p_value": 0.9869245614,
+            "q_value": 0.9869245614
+          }
+        },
+        "roe_latest": {
+          "2x": {
+            "mean_daily_delta": 0.0001228477,
+            "n_dates": 1091,
+            "nw_t": 1.45765763,
+            "p_value": 0.1449349371,
+            "q_value": 0.2898698742
+          },
+          "3x": {
+            "mean_daily_delta": 0.0001226317,
+            "n_dates": 1091,
+            "nw_t": 1.45630344,
+            "p_value": 0.1453087539,
+            "q_value": 0.2906175078
+          }
+        }
+      },
+      "windows": {
+        "ocf_debt": {
+          "recent": {
+            "2x": {
+              "mean_daily_delta": -0.0001565575,
+              "n_dates": 258,
+              "nw_t": -0.93458695,
+              "p_value": 0.3500012089,
+              "q_value": 0.7000024178
+            },
+            "3x": {
+              "mean_daily_delta": -0.000155243,
+              "n_dates": 258,
+              "nw_t": -0.92516325,
+              "p_value": 0.3548809987,
+              "q_value": 0.7097619974
+            }
+          },
+          "train": {
+            "2x": {
+              "mean_daily_delta": -3.27445e-05,
+              "n_dates": 648,
+              "nw_t": -0.33167322,
+              "p_value": 0.7401360276,
+              "q_value": 0.7401360276
+            },
+            "3x": {
+              "mean_daily_delta": -3.25606e-05,
+              "n_dates": 648,
+              "nw_t": -0.32833034,
+              "p_value": 0.7426619068,
+              "q_value": 0.7426619068
+            }
+          },
+          "validation": {
+            "2x": {
+              "mean_daily_delta": 0.0003316296,
+              "n_dates": 185,
+              "nw_t": 1.83230659,
+              "p_value": 0.0669057558,
+              "q_value": 0.1338115116
+            },
+            "3x": {
+              "mean_daily_delta": 0.0003383433,
+              "n_dates": 185,
+              "nw_t": 1.85159658,
+              "p_value": 0.0640837745,
+              "q_value": 0.128167549
+            }
+          }
+        },
+        "roe_latest": {
+          "recent": {
+            "2x": {
+              "mean_daily_delta": -4.07376e-05,
+              "n_dates": 258,
+              "nw_t": -0.34116296,
+              "p_value": 0.732980907,
+              "q_value": 0.732980907
+            },
+            "3x": {
+              "mean_daily_delta": -3.97768e-05,
+              "n_dates": 258,
+              "nw_t": -0.33218507,
+              "p_value": 0.7397495194,
+              "q_value": 0.7397495194
+            }
+          },
+          "train": {
+            "2x": {
+              "mean_daily_delta": 0.0001691801,
+              "n_dates": 648,
+              "nw_t": 1.41345614,
+              "p_value": 0.1575216495,
+              "q_value": 0.315043299
+            },
+            "3x": {
+              "mean_daily_delta": 0.0001685696,
+              "n_dates": 648,
+              "nw_t": 1.4100903,
+              "p_value": 0.1585130224,
+              "q_value": 0.3170260448
+            }
+          },
+          "validation": {
+            "2x": {
+              "mean_daily_delta": 0.0001886944,
+              "n_dates": 185,
+              "nw_t": 0.99016304,
+              "p_value": 0.3220944325,
+              "q_value": 0.3220944325
+            },
+            "3x": {
+              "mean_daily_delta": 0.0001882189,
+              "n_dates": 185,
+              "nw_t": 0.98867541,
+              "p_value": 0.3228219762,
+              "q_value": 0.3228219762
+            }
+          }
+        }
+      }
+    },
+    "inputs": {
+      "financial_pit_audit": {
+        "financial_pit_rule": "financial_pit_date(period_end, announce_date) == snapshot._announce_metrics",
+        "mismatches": 0,
+        "rows_checked": 125403
+      },
+      "membership": "R581._load_membership",
+      "panel_evidence": {
+        "financial_panel": {
+          "macro_daily": {
+            "inconsistent_dates": {},
+            "v4_dates": 2162,
+            "v4_rows": 992358
+          },
+          "macro_daily_dates": 2162,
+          "macro_daily_rows": 2162,
+          "price_panel": {
+            "price_rows_after_universe_normalisation": 537172,
+            "snapshot_cross_sections_after_normalisation": {
+              "2026-10-16": 299,
+              "2026-10-19": 300,
+              "2026-10-20": 300,
+              "2026-10-21": 300,
+              "2026-10-22": 300
+            }
+          }
+        },
+        "price_panel": {
+          "price_rows_after_universe_normalisation": 537172,
+          "snapshot_cross_sections_after_normalisation": {
+            "2026-10-16": 299,
+            "2026-10-19": 300,
+            "2026-10-20": 300,
+            "2026-10-21": 300,
+            "2026-10-22": 300
+          }
+        },
+        "score_panel": {
+          "rows": 272893,
+          "stable7_non_null": 272893,
+          "variant_correlations": {
+            "ocf_debt": 0.66843,
+            "roe_latest": 0.404608
+          },
+          "variants": {
+            "ocf_debt": {
+              "correlation_to_stable7": 0.66843,
+              "pair_count": 7,
+              "rows": 272893,
+              "score_coverage": 1.0,
+              "score_non_null": 272893,
+              "sleeve_non_null": 272879
+            },
+            "roe_latest": {
+              "correlation_to_stable7": 0.404608,
+              "pair_count": 1,
+              "rows": 272893,
+              "score_coverage": 1.0,
+              "score_non_null": 272893,
+              "sleeve_non_null": 38828
+            }
+          }
+        }
+      },
+      "v4_dataset": "data/ext_data/alt_hs300_v4_2026_12_04",
+      "v4_dataset_sha256": "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+    },
+    "known_limits": [
+      "R597 is a diagnostic custom simulation, not project-formal evidence.",
+      "R595's 8 OOS-validated finalists are a frozen source; R597 does not modify R589 bytes.",
+      "R584 and R586 already reject standalone financial turnover sleeves; R597 tests only conditional weighting of the R576 factor panel.",
+      "The r526/R581 panel retains the documented survivorship limitation (median effective cross-section ~248/300).",
+      "Train/validation/recent are separate portfolio restarts; validation/recent are reporting-only and not used for selection.",
+      "Conditional weights use R595 direction-agnostic |ic_diff|; no post-run direction flipping or pair re-selection is allowed.",
+      "No 5x warning run, GBM suite, parameter search, active version, order, paper target, or production enablement is produced.",
+      "The conditional sleeve is not a new factor: it uses the 8 frozen R595 OOS pair IC differences only.",
+      "The conditioner state is a same-date cross-sectional median split and is not a time-series macro regime.",
+      "The variant score renormalises available pair weights; missing financial/factor values fall back to stable7 rather than being imputed."
+    ],
+    "negative_knowledge": [
+      "R597 is a diagnostic simulation, not a project_formal backtest; no active version or execution output is approved.",
+      "R584/R586 already rejected standalone financial sleeves; R597 tests only conditional weighting of the existing R576 factor panel.",
+      "Variant statuses: ocf_debt=reject, roe_latest=reject",
+      "Validation and recent windows are reporting-only and never select a variant.",
+      "No 5x warning run, GBM suite, parameter search, or continuous full-period holdback is claimed."
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "passing_variants": [],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Diagnostic portfolio simulation; no GBM standard-validation claim.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Conditional weights and pair set are frozen before execution.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variant_correlations": {
+      "ocf_debt": 0.66843,
+      "roe_latest": 0.404608
+    },
+    "variants": {
+      "ocf_debt": {
+        "recent": {
+          "2x": {
+            "annual_excess_equal_weight": -0.002696809,
+            "annual_excess_hs300": 0.0620520594,
+            "annual_return": -0.0294,
+            "avg_exposure": 0.464,
+            "comparison": {
+              "curve_sha256": "e59c80612e86d7dba1f966a081bbc36b3d4a19c9efe5c4c037055556d1e4f8f2",
+              "equal_weight_hs300_return": -0.02743907,
+              "excess_equal_weight": -0.00276093,
+              "excess_hs300": 0.0635755,
+              "hs300_return": -0.0937755,
+              "returns_observations": 258,
+              "strategy_return": -0.0302
+            },
+            "cost": "2x",
+            "curve_points": 259,
+            "curve_sha256": "e59c80612e86d7dba1f966a081bbc36b3d4a19c9efe5c4c037055556d1e4f8f2",
+            "end": "2026-11-05",
+            "equity_first": 1000000.0,
+            "equity_last": 969806.8,
+            "excess_sharpe_equal_weight": null,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/ab01a4d387.json",
+              "manifest_sha256": "2c552829ff5d4458defaa34689d65b80429f21b1e06862f8fabee90d46d07028",
+              "persistence": "saved",
+              "run_id": "ab01a4d387",
+              "schema_version": 2
+            },
+            "label": "ocf_debt_recent_2x",
+            "max_drawdown": -0.0758,
+            "observations": 258,
+            "sharpe": -0.43,
+            "start": "2025-10-14",
+            "total_return": -0.0302,
+            "trade_count": 28,
+            "turnover": 2.6915115907
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.0066042194,
+            "annual_excess_hs300": 0.0581505081,
+            "annual_return": -0.0333,
+            "avg_exposure": 0.4637,
+            "comparison": {
+              "curve_sha256": "8fe4d7c62457f49ffc83b8b1d53e85ec979d423accca2a00cc20828693dd382f",
+              "equal_weight_hs300_return": -0.02743907,
+              "excess_equal_weight": -0.00676093,
+              "excess_hs300": 0.0595755,
+              "hs300_return": -0.0937755,
+              "returns_observations": 258,
+              "strategy_return": -0.0342
+            },
+            "cost": "3x",
+            "curve_points": 259,
+            "curve_sha256": "8fe4d7c62457f49ffc83b8b1d53e85ec979d423accca2a00cc20828693dd382f",
+            "end": "2026-11-05",
+            "equity_first": 1000000.0,
+            "equity_last": 965815.9,
+            "excess_sharpe_equal_weight": null,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/30655065c2.json",
+              "manifest_sha256": "4ff935198e9b71aeac490c3935024f5a128771a5a026b10d9bf0858ccc2fcbec",
+              "persistence": "saved",
+              "run_id": "30655065c2",
+              "schema_version": 2
+            },
+            "label": "ocf_debt_recent_3x",
+            "max_drawdown": -0.0768,
+            "observations": 258,
+            "sharpe": -0.49,
+            "start": "2025-10-14",
+            "total_return": -0.0342,
+            "trade_count": 28,
+            "turnover": 2.6860854349
+          }
+        },
+        "train": {
+          "2x": {
+            "annual_excess_equal_weight": -0.0341922336,
+            "annual_excess_hs300": 0.0709594284,
+            "annual_return": 0.0643,
+            "avg_exposure": 0.4233,
+            "comparison": {
+              "curve_sha256": "5b874006aafc1ce053065d9082b5d1d1dae7d602e537f8b0de3b288dbc33ac50",
+              "equal_weight_hs300_return": 0.25957625,
+              "excess_equal_weight": -0.08557625,
+              "excess_hs300": 0.19277682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.174
+            },
+            "cost": "2x",
+            "curve_points": 649,
+            "curve_sha256": "5b874006aafc1ce053065d9082b5d1d1dae7d602e537f8b0de3b288dbc33ac50",
+            "end": "2024-12-31",
+            "equity_first": 1000000.0,
+            "equity_last": 1174016.43,
+            "excess_sharpe_equal_weight": -0.372232714,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/e64fb94b79.json",
+              "manifest_sha256": "837124a1190e7eb5a3501850d812a55a1c071811e0d074f97e20b306068d5ba0",
+              "persistence": "saved",
+              "run_id": "e64fb94b79",
+              "schema_version": 2
+            },
+            "label": "ocf_debt_train_2x",
+            "max_drawdown": -0.0899,
+            "observations": 648,
+            "sharpe": 0.7,
+            "start": "2022-05-05",
+            "total_return": 0.174,
+            "trade_count": 52,
+            "turnover": 2.0818967322
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.0379000847,
+            "annual_excess_hs300": 0.0678096059,
+            "annual_return": 0.0611,
+            "avg_exposure": 0.4236,
+            "comparison": {
+              "curve_sha256": "8067f88f02806ab02afa1646de5c5541710a80523832b289f33843ef566619eb",
+              "equal_weight_hs300_return": 0.25957625,
+              "excess_equal_weight": -0.09457625,
+              "excess_hs300": 0.18377682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.165
+            },
+            "cost": "3x",
+            "curve_points": 649,
+            "curve_sha256": "8067f88f02806ab02afa1646de5c5541710a80523832b289f33843ef566619eb",
+            "end": "2024-12-31",
+            "equity_first": 1000000.0,
+            "equity_last": 1165042.97,
+            "excess_sharpe_equal_weight": -0.4155983102,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/4b6a46f9e4.json",
+              "manifest_sha256": "d3562116af88c26af2fdc46aa36ce3da901b1912ca7e1f8481e4f1e38dfbe7e5",
+              "persistence": "saved",
+              "run_id": "4b6a46f9e4",
+              "schema_version": 2
+            },
+            "label": "ocf_debt_train_3x",
+            "max_drawdown": -0.0916,
+            "observations": 648,
+            "sharpe": 0.67,
+            "start": "2022-05-05",
+            "total_return": 0.165,
+            "trade_count": 52,
+            "turnover": 2.0763965717
+          }
+        },
+        "validation": {
+          "2x": {
+            "annual_excess_equal_weight": -0.2090110456,
+            "annual_excess_hs300": -0.1370922805,
+            "annual_return": 0.0889,
+            "avg_exposure": 0.6092,
+            "comparison": {
+              "curve_sha256": "207b154744d1ca4f11b5fd49bdd91ca204ad805f307552cc893c6b6d7e1bfd1c",
+              "equal_weight_hs300_return": 0.2230317,
+              "excess_equal_weight": -0.1581317,
+              "excess_hs300": -0.10259248,
+              "hs300_return": 0.16749248,
+              "returns_observations": 185,
+              "strategy_return": 0.0649
+            },
+            "cost": "2x",
+            "curve_points": 186,
+            "curve_sha256": "207b154744d1ca4f11b5fd49bdd91ca204ad805f307552cc893c6b6d7e1bfd1c",
+            "end": "2025-10-13",
+            "equity_first": 1000000.0,
+            "equity_last": 1064863.39,
+            "excess_sharpe_equal_weight": -2.1394831439,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/93408a9833.json",
+              "manifest_sha256": "3aa48a14676b1d4800fa470b4572a99c6d5bddb932af723d27d25ecd6d8923cd",
+              "persistence": "saved",
+              "run_id": "93408a9833",
+              "schema_version": 2
+            },
+            "label": "ocf_debt_validation_2x",
+            "max_drawdown": -0.0512,
+            "observations": 185,
+            "sharpe": 0.91,
+            "start": "2025-01-01",
+            "total_return": 0.0649,
+            "trade_count": 22,
+            "turnover": 2.9878004452
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.2127202596,
+            "annual_excess_hs300": -0.1408884629,
+            "annual_return": 0.0849,
+            "avg_exposure": 0.6097,
+            "comparison": {
+              "curve_sha256": "dda53dae195c5f36de21f12f27c7347cf5ba04d9d8d02a82aca3ee47d5e87c0e",
+              "equal_weight_hs300_return": 0.2230317,
+              "excess_equal_weight": -0.1610317,
+              "excess_hs300": -0.10549248,
+              "hs300_return": 0.16749248,
+              "returns_observations": 185,
+              "strategy_return": 0.062
+            },
+            "cost": "3x",
+            "curve_points": 186,
+            "curve_sha256": "dda53dae195c5f36de21f12f27c7347cf5ba04d9d8d02a82aca3ee47d5e87c0e",
+            "end": "2025-10-13",
+            "equity_first": 1000000.0,
+            "equity_last": 1061977.61,
+            "excess_sharpe_equal_weight": -2.2048743042,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/2290b5b211.json",
+              "manifest_sha256": "14eecc95de7fd36742796153a22b312310bc08b38af50ec6942391b1ce15d25b",
+              "persistence": "saved",
+              "run_id": "2290b5b211",
+              "schema_version": 2
+            },
+            "label": "ocf_debt_validation_3x",
+            "max_drawdown": -0.0518,
+            "observations": 185,
+            "sharpe": 0.88,
+            "start": "2025-01-01",
+            "total_return": 0.062,
+            "trade_count": 22,
+            "turnover": 2.987350237
+          }
+        }
+      },
+      "roe_latest": {
+        "recent": {
+          "2x": {
+            "annual_excess_equal_weight": 0.0251330279,
+            "annual_excess_hs300": 0.0898408122,
+            "annual_return": -0.0017,
+            "avg_exposure": 0.5608,
+            "comparison": {
+              "curve_sha256": "66c4862272e381c2f050467925b54541956d067a80646bf68dd825eb15d96527",
+              "equal_weight_hs300_return": -0.02743907,
+              "excess_equal_weight": 0.02573907,
+              "excess_hs300": 0.0920755,
+              "hs300_return": -0.0937755,
+              "returns_observations": 258,
+              "strategy_return": -0.0017
+            },
+            "cost": "2x",
+            "curve_points": 259,
+            "curve_sha256": "66c4862272e381c2f050467925b54541956d067a80646bf68dd825eb15d96527",
+            "end": "2026-11-05",
+            "equity_first": 1000000.0,
+            "equity_last": 998271.41,
+            "excess_sharpe_equal_weight": null,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/aa7d912aa5.json",
+              "manifest_sha256": "383da1abdce48ab644226638879abd366223490503a93d9fc7f3162f129f116d",
+              "persistence": "saved",
+              "run_id": "aa7d912aa5",
+              "schema_version": 2
+            },
+            "label": "roe_latest_recent_2x",
+            "max_drawdown": -0.093,
+            "observations": 258,
+            "sharpe": 0.02,
+            "start": "2025-10-14",
+            "total_return": -0.0017,
+            "trade_count": 29,
+            "turnover": 2.8202349977
+          },
+          "3x": {
+            "annual_excess_equal_weight": 0.0210329306,
+            "annual_excess_hs300": 0.0857466978,
+            "annual_return": -0.0058,
+            "avg_exposure": 0.5609,
+            "comparison": {
+              "curve_sha256": "19e6a169272588b45e949d4b4769e709dd1da1ba533e5d38ce4bc161a8b2680a",
+              "equal_weight_hs300_return": -0.02743907,
+              "excess_equal_weight": 0.02153907,
+              "excess_hs300": 0.0878755,
+              "hs300_return": -0.0937755,
+              "returns_observations": 258,
+              "strategy_return": -0.0059
+            },
+            "cost": "3x",
+            "curve_points": 259,
+            "curve_sha256": "19e6a169272588b45e949d4b4769e709dd1da1ba533e5d38ce4bc161a8b2680a",
+            "end": "2026-11-05",
+            "equity_first": 1000000.0,
+            "equity_last": 994073.56,
+            "excess_sharpe_equal_weight": null,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/0ee2863737.json",
+              "manifest_sha256": "2760b3cc3238ed1a92283a3dad752b08dbee2f111e465a5ca07c3c42c4200ba5",
+              "persistence": "saved",
+              "run_id": "0ee2863737",
+              "schema_version": 2
+            },
+            "label": "roe_latest_recent_3x",
+            "max_drawdown": -0.0943,
+            "observations": 258,
+            "sharpe": -0.04,
+            "start": "2025-10-14",
+            "total_return": -0.0059,
+            "trade_count": 29,
+            "turnover": 2.8158406647
+          }
+        },
+        "train": {
+          "2x": {
+            "annual_excess_equal_weight": 0.0262965284,
+            "annual_excess_hs300": 0.1229407993,
+            "annual_return": 0.1166,
+            "avg_exposure": 0.4748,
+            "comparison": {
+              "curve_sha256": "b075651f5f1f813b8994a7a3fe29fbb2b0995d54a1d0063621617dc773bfe4b4",
+              "equal_weight_hs300_return": 0.25957625,
+              "excess_equal_weight": 0.06902375,
+              "excess_hs300": 0.34737682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3286
+            },
+            "cost": "2x",
+            "curve_points": 649,
+            "curve_sha256": "b075651f5f1f813b8994a7a3fe29fbb2b0995d54a1d0063621617dc773bfe4b4",
+            "end": "2024-12-31",
+            "equity_first": 1000000.0,
+            "equity_last": 1328569.62,
+            "excess_sharpe_equal_weight": 0.2187618568,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/b0affe9a6d.json",
+              "manifest_sha256": "d36c84b5230fbd317b9ed57973e14fda83764311208f963810a4e97527504455",
+              "persistence": "saved",
+              "run_id": "b0affe9a6d",
+              "schema_version": 2
+            },
+            "label": "roe_latest_train_2x",
+            "max_drawdown": -0.0995,
+            "observations": 648,
+            "sharpe": 0.97,
+            "start": "2022-05-05",
+            "total_return": 0.3286,
+            "trade_count": 61,
+            "turnover": 2.5491255183
+          },
+          "3x": {
+            "annual_excess_equal_weight": 0.0222143129,
+            "annual_excess_hs300": 0.1193992223,
+            "annual_return": 0.1131,
+            "avg_exposure": 0.4751,
+            "comparison": {
+              "curve_sha256": "680ca84be7a8ad63e7ea2aac3cc821e8438e09d3828406808290b784f81518b3",
+              "equal_weight_hs300_return": 0.25957625,
+              "excess_equal_weight": 0.05812375,
+              "excess_hs300": 0.33647682,
+              "hs300_return": -0.01877682,
+              "returns_observations": 648,
+              "strategy_return": 0.3177
+            },
+            "cost": "3x",
+            "curve_points": 649,
+            "curve_sha256": "680ca84be7a8ad63e7ea2aac3cc821e8438e09d3828406808290b784f81518b3",
+            "end": "2024-12-31",
+            "equity_first": 1000000.0,
+            "equity_last": 1317700.15,
+            "excess_sharpe_equal_weight": 0.1846282418,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/2beb62808b.json",
+              "manifest_sha256": "784773eb3f67b2b4849791947213ff5273e3de9c1b5099c29b1981c3aa8eba9e",
+              "persistence": "saved",
+              "run_id": "2beb62808b",
+              "schema_version": 2
+            },
+            "label": "roe_latest_train_3x",
+            "max_drawdown": -0.1001,
+            "observations": 648,
+            "sharpe": 0.94,
+            "start": "2022-05-05",
+            "total_return": 0.3177,
+            "trade_count": 61,
+            "turnover": 2.5423992456
+          }
+        },
+        "validation": {
+          "2x": {
+            "annual_excess_equal_weight": -0.2448819841,
+            "annual_excess_hs300": -0.1738169113,
+            "annual_return": 0.05,
+            "avg_exposure": 0.7268,
+            "comparison": {
+              "curve_sha256": "4962f8851d95605b9998273278612979f8e8e1e749fda389b379802159c67f42",
+              "equal_weight_hs300_return": 0.2230317,
+              "excess_equal_weight": -0.1863317,
+              "excess_hs300": -0.13079248,
+              "hs300_return": 0.16749248,
+              "returns_observations": 185,
+              "strategy_return": 0.0367
+            },
+            "cost": "2x",
+            "curve_points": 186,
+            "curve_sha256": "4962f8851d95605b9998273278612979f8e8e1e749fda389b379802159c67f42",
+            "end": "2025-10-13",
+            "equity_first": 1000000.0,
+            "equity_last": 1036681.74,
+            "excess_sharpe_equal_weight": -2.5467726344,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/e9e37b70ab.json",
+              "manifest_sha256": "ddc6b35b20af4b0bdda389209ff7d54d73f3e39f923cbb8e7071a7530df97de8",
+              "persistence": "saved",
+              "run_id": "e9e37b70ab",
+              "schema_version": 2
+            },
+            "label": "roe_latest_validation_2x",
+            "max_drawdown": -0.0603,
+            "observations": 185,
+            "sharpe": 0.52,
+            "start": "2025-01-01",
+            "total_return": 0.0367,
+            "trade_count": 28,
+            "turnover": 3.7613343191
+          },
+          "3x": {
+            "annual_excess_equal_weight": -0.250186417,
+            "annual_excess_hs300": -0.1792500448,
+            "annual_return": 0.0443,
+            "avg_exposure": 0.7272,
+            "comparison": {
+              "curve_sha256": "97ccd333b57e1fd2f25ab14ea4127e5d20189e9ac8286d0d69effd4ddf6a7ce3",
+              "equal_weight_hs300_return": 0.2230317,
+              "excess_equal_weight": -0.1905317,
+              "excess_hs300": -0.13499248,
+              "hs300_return": 0.16749248,
+              "returns_observations": 185,
+              "strategy_return": 0.0325
+            },
+            "cost": "3x",
+            "curve_points": 186,
+            "curve_sha256": "97ccd333b57e1fd2f25ab14ea4127e5d20189e9ac8286d0d69effd4ddf6a7ce3",
+            "end": "2025-10-13",
+            "equity_first": 1000000.0,
+            "equity_last": 1032497.91,
+            "excess_sharpe_equal_weight": -2.654347991,
+            "execution_evidence": {
+              "execution_timing": "passed",
+              "lookahead": "passed",
+              "manifest_path": "backtest_runs/76dae61683.json",
+              "manifest_sha256": "5c9c6fb9cabe41224ca5bca8a0f24b004abd38764112b38adc62ab4a269729a8",
+              "persistence": "saved",
+              "run_id": "76dae61683",
+              "schema_version": 2
+            },
+            "label": "roe_latest_validation_3x",
+            "max_drawdown": -0.0614,
+            "observations": 185,
+            "sharpe": 0.47,
+            "start": "2025-01-01",
+            "total_return": 0.0325,
+            "trade_count": 28,
+            "turnover": 3.7597956752
+          }
+        }
+      }
+    }
+  },
+  "negative_knowledge": [
+    "R597 is a diagnostic simulation, not a project_formal backtest; no active version or execution output is approved.",
+    "R584/R586 already rejected standalone financial sleeves; R597 tests only conditional weighting of the existing R576 factor panel.",
+    "Variant statuses: ocf_debt=reject, roe_latest=reject",
+    "Validation and recent windows are reporting-only and never select a variant.",
+    "No 5x warning run, GBM suite, parameter search, or continuous full-period holdback is claimed."
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "48d651b17b3e296d2e2f1806e76c2529a5cd44d8ca6995c6da044a97f85f28cb",
+  "research_id": "R597",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r597_oos_validated_conditional_sleeve.py",
+  "runner_sha256": "dc627eb6df373cac736881f1f2a14ffa0727c7d18f8dba88d17bd561ad266716",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "add4c5ba5413e67810f54cf71bfa3d97b1b2683e98b943f49bcb41fe1e79f857",
+    "5e2a479a1c82c2d8de7938fdd62cf8b9d27075abad743973a834507d9e3bc32a",
+    "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "0e845dbb59d8618d557f59979977ca181da38921cb36a13edb7c08bcce02feb4"
+  ]
+}
