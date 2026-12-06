@@ -1,0 +1,517 @@
+{
+  "created_at": "2026-12-06T14:12:45+08:00",
+  "data_source": "project_r589_financial_pit_strict_r526_membership",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "exactly 59 R589 finalist pairs are tested; no rejected pair is added",
+    "R589 result, preregistration, and runner hashes match the pinned values",
+    "OOS window is exactly 2025-10-14..2026-11-05 and strict PIT",
+    "no current_members.json extension is used in R595",
+    "conditioner states are symbol-row values from R589; paired IC diff is date-level",
+    "primary block sign-flip uses block 5 and 1000 permutations; 20/60 are sensitivity disclosure only",
+    "pair BH uses fixed 59-pair denominator; sign reversal is diagnostic only",
+    "no portfolio return, GBM, active version, order, paper target, or production output"
+  ],
+  "gates": {
+    "coverage_total_dates": 258,
+    "coverage_valid_dates_ge_30_min": 240,
+    "min_abs_ic_diff": 0.005,
+    "min_high_symbols": 30,
+    "min_low_symbols": 30,
+    "n_dates_min": 100,
+    "pair_fdr_q_max": 0.2
+  },
+  "hypothesis": "At least one R589 finalist pair survives a contiguous block sign-flip test on the OOS recent window at pair BH-FDR <= 0.20; the test does not require the OOS sign to match R589.",
+  "input_hashes": {
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r587c_result": "ef277bc551b55ebffe2ff06f1f9932727598f0300c0303fac65b3c8dcd40c6e0",
+    "r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "r589_input_financial_balance": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "r589_input_financial_cash": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "r589_input_financial_income": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "r589_input_financial_metrics": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "r589_input_r383_result": "bef4cf8363a1c27166eea336a2cb5654380bf02b504395cbbdd7a29080b8d264",
+    "r589_input_r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r589_input_r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r589_input_r581_runner": "ac190cdf86a8a51b92b8c8c0803e00ee374531e63e7365143a6af9b8dc0c0eb0",
+    "r589_input_r587c_result": "ef277bc551b55ebffe2ff06f1f9932727598f0300c0303fac65b3c8dcd40c6e0",
+    "r589_input_r587c_runner": "dca991d8605a5afe05c146778a9b5935fe4dd8ba88fe2645d808ff9816b88a5a",
+    "r589_preregistration": "135d04ffc790226f982442678a99392ec10549fcad637ad7ce8d7e1c5bad9599",
+    "r589_result": "187a5397b635f4026f24e9ae723fe428ce188cca6ab84578247e0a11eb9b6fb9",
+    "r589_runner": "fc0abeaef0517426e66cea7ed96c04632f91a1bb25926a5342ee0c0400934b43",
+    "r592_result": "2dbeb588b7ca6b856831350fcf41f2f2426318939923643fe8881a450aace50b"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "candidate_count": 59,
+    "candidate_pair_set_sha256": "c3d4e3a05e871e62978335d1b5654fa38381048a04d9f253af6e58c1e7fb8f06",
+    "candidate_source": "R589 metrics.finalists",
+    "candidates": [
+      {
+        "conditioner_id": "gross_margin_latest",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": 0.021175,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "gross_margin_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": -0.012401,
+        "r589_pair_q": 0.10389610612244898
+      },
+      {
+        "conditioner_id": "gross_margin_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": -0.013822,
+        "r589_pair_q": 0.050793646222222225
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": 0.018149,
+        "r589_pair_q": 0.014842285714285716
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "r589_ic_diff": -0.008804,
+        "r589_pair_q": 0.16245573381818182
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "r589_ic_diff": -0.029337,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": -0.035518,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": -0.033751,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "r589_ic_diff": -0.012061,
+        "r589_pair_q": 0.041075211162790705
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "r589_ic_diff": -0.02418,
+        "r589_pair_q": 0.006926400000000001
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "r589_ic_diff": -0.024807,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "net_income_yoy_latest",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "r589_ic_diff": -0.033342,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "net_margin_latest",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": -0.020897,
+        "r589_pair_q": 0.006926400000000001
+      },
+      {
+        "conditioner_id": "net_margin_latest",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "r589_ic_diff": 0.021016,
+        "r589_pair_q": 0.012593454545454547
+      },
+      {
+        "conditioner_id": "net_margin_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "r589_ic_diff": 0.010333,
+        "r589_pair_q": 0.1695146905263158
+      },
+      {
+        "conditioner_id": "net_margin_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": 0.011075,
+        "r589_pair_q": 0.17017464413793104
+      },
+      {
+        "conditioner_id": "net_margin_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": 0.011965,
+        "r589_pair_q": 0.1529037041509434
+      },
+      {
+        "conditioner_id": "net_margin_latest",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "r589_ic_diff": -0.015073,
+        "r589_pair_q": 0.029304026666666667
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": 0.03507,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "r589_ic_diff": -0.02357,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "r589_ic_diff": -0.015097,
+        "r589_pair_q": 0.006926400000000001
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "r589_ic_diff": -0.024522,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "r589_ic_diff": -0.046626,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": -0.051989,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": -0.050589,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+        "r589_ic_diff": -0.021785,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "r589_ic_diff": -0.035545,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_debt",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "r589_ic_diff": -0.02861,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "ocf_ni",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": -0.016415,
+        "r589_pair_q": 0.00974025
+      },
+      {
+        "conditioner_id": "ocf_ni",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "r589_ic_diff": 0.017047,
+        "r589_pair_q": 0.006926400000000001
+      },
+      {
+        "conditioner_id": "ocf_ni",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "r589_ic_diff": -0.020499,
+        "r589_pair_q": 0.09956710833333333
+      },
+      {
+        "conditioner_id": "ocf_ni",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "r589_ic_diff": -0.013186,
+        "r589_pair_q": 0.00974025
+      },
+      {
+        "conditioner_id": "ocf_ni",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "r589_ic_diff": 0.009977,
+        "r589_pair_q": 0.1426024956862745
+      },
+      {
+        "conditioner_id": "ocf_ni",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "r589_ic_diff": 0.007961,
+        "r589_pair_q": 0.19194365152542373
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": -0.017717,
+        "r589_pair_q": 0.031168826
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "r589_ic_diff": 0.015179,
+        "r589_pair_q": 0.054206653913043475
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+        "r589_ic_diff": -0.011231,
+        "r589_pair_q": 0.105974024
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "r589_ic_diff": 0.014701,
+        "r589_pair_q": 0.04958677454545455
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": 0.016065,
+        "r589_pair_q": 0.041075211162790705
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": 0.014182,
+        "r589_pair_q": 0.06410610893617022
+      },
+      {
+        "conditioner_id": "operating_margin_ttm",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "r589_ic_diff": 0.011415,
+        "r589_pair_q": 0.1695146905263158
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": 0.026762,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "r589_ic_diff": -0.02291,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+        "r589_ic_diff": -0.014775,
+        "r589_pair_q": 0.14585414
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "r589_ic_diff": -0.039145,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": -0.039128,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": -0.035925,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+        "r589_ic_diff": -0.015065,
+        "r589_pair_q": 0.029304026666666667
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "r589_ic_diff": -0.014684,
+        "r589_pair_q": 0.15392015407407408
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "r589_ic_diff": -0.032946,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "revenue_yoy_latest",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "r589_ic_diff": -0.03177,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_cs_spread_60d",
+        "r589_ic_diff": 0.016756,
+        "r589_pair_q": 0.02020202888888889
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+        "r589_ic_diff": 0.015553,
+        "r589_pair_q": 0.02246402810810811
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+        "r589_ic_diff": -0.033304,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+        "r589_ic_diff": -0.032105,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+        "r589_ic_diff": -0.02473,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_short_ratio_low",
+        "r589_ic_diff": -0.021522,
+        "r589_pair_q": 0.03547670829268293
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+        "r589_ic_diff": -0.027969,
+        "r589_pair_q": 0.003996
+      },
+      {
+        "conditioner_id": "roe_latest",
+        "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+        "r589_ic_diff": -0.016839,
+        "r589_pair_q": 0.014842285714285716
+      }
+    ],
+    "disclosure_window": {
+      "extended_end": "2026-12-02",
+      "note": "2026-12-02 extension is disclosure only; gate ends 2026-11-05.",
+      "start": "2025-10-14",
+      "used_for_gate": false
+    },
+    "factor_ids": [
+      "ext_alt_hs300_dividend_yield",
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_holder_top10_share_chg_yoy",
+      "ext_alt_hs300_lhb_event_count_20d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_short_ratio_low",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_vol_of_vol_20d_low",
+      "ext_alt_hs300_vol_of_vol_60d_low",
+      "ext_alt_hs300_cs_spread_60d"
+    ],
+    "financial_conditioner_ids": [
+      "gross_margin_latest",
+      "net_margin_latest",
+      "roe_latest",
+      "net_income_yoy_latest",
+      "revenue_yoy_latest",
+      "ocf_ni",
+      "ocf_debt",
+      "operating_margin_ttm"
+    ],
+    "hypothesis": "At least one R589 finalist pair survives a contiguous block sign-flip test on the OOS recent window at pair BH-FDR <= 0.20; the test does not require the OOS sign to match R589.",
+    "oos_window": {
+      "current_members_extension": false,
+      "end": "2026-11-05",
+      "expected_dates": 258,
+      "start": "2025-10-14",
+      "strict_pit_membership": true
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "protocol": {
+      "block_size": 5,
+      "conditioner_bh": "BH over 8 financial conditioners; reported, not a pair gate",
+      "conditioner_p": "min(1, 13 * min(pair p within conditioner))",
+      "direction_agnostic": true,
+      "gate": {
+        "coverage_total_dates": 258,
+        "coverage_valid_dates_ge_30_min": 240,
+        "min_abs_ic_diff": 0.005,
+        "min_high_symbols": 30,
+        "min_low_symbols": 30,
+        "n_dates_min": 100,
+        "pair_fdr_q_max": 0.2
+      },
+      "pair_bh": "BH over fixed 59 R589 finalists",
+      "pair_seed": "sha256(R595|conditioner|factor|block_size)[:8] + 595001",
+      "paired_diff": "ic_high - ic_low, one value per date",
+      "permutations": 1000,
+      "primary_test": "contiguous block sign-flip permutation on daily paired IC diffs",
+      "seed": 595001,
+      "sensitivity_block_sizes": [
+        20,
+        60
+      ],
+      "sign_reversal": "diagnostic only; not a gate"
+    },
+    "question": "Do the 59 R589 financial-conditioner pairs retain a nonzero direction-agnostic conditional IC difference in the strict-PIT 2025-10-14..2026-11-05 OOS window?",
+    "research_type": "statistical_screen",
+    "standard_validation": {
+      "gbm": {
+        "reason": "conditional IC OOS screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "candidate set, state rule, block sizes, seed, and window are frozen",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    }
+  },
+  "question": "Do the 59 R589 financial-conditioner pairs retain a nonzero direction-agnostic conditional IC difference in the strict-PIT 2025-10-14..2026-11-05 OOS window?",
+  "research_id": "R595",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r595_financial_conditioner_oos_retest.py",
+  "runner_sha256": "e7955c87726fda95984d6b069ddeaee5ebbdddb3e77c5da1a533b606252d7a28",
+  "sample": {
+    "current_members_extension": false,
+    "end": "2026-11-05",
+    "expected_dates": 258,
+    "start": "2025-10-14",
+    "strict_pit_membership": true
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
