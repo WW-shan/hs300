@@ -1,0 +1,661 @@
+{
+  "created_at": "2026-12-06T18:14:55+08:00",
+  "data_source": "project_data_v3_r578_panel_with_r603_horizon_finalists",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "h5_baseline is exactly R578.build_score_panel score panel",
+    "R603 h10/h20 finalists are frozen with pair-set hashes and direction mapping",
+    "direction mapping is direct and asserted against ic_diff sign",
+    "horizon affects only pair membership, not factor rank or macro state computation",
+    "support>=0.5, MIN_ACTIVE_FACTORS=2 fallback, null-as-zero match R578",
+    "execution parameters are fixed to R578 defaults",
+    "BH is over three variant p-values; baseline reference p=1",
+    "recent is a pre-registered robustness gate, not a pair-selection input",
+    "no R578/R603/R577A/other published file is modified",
+    "no active version, orders, paper target, or production output"
+  ],
+  "gates": {
+    "baseline_correlation_max": 0.95,
+    "bh_family": "3 variants: baseline reference p=1 plus two enhancement variants",
+    "formal_evidence_required": true,
+    "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+    "known_limits": [
+      "R605 是 diagnostic_simulation，不是 project_formal；不改变 R578 的 admitted_for_research 状态。",
+      "R603 h10/h20 finalist 与 h5 的 73 对高度重叠（h10 31/31、h20 32/45），变体与 baseline 可能高度相关。",
+      "BH 家族只有 3 个 p 值（baseline p=1，有效 2 个检验），q=p×3/rank 相对宽松但已预注册。",
+      "recent 是非独立 OOS，只作为预注册稳健性 gate，不参与 pair 集合选择或权重拟合。",
+      "null-as-zero 语义与 R578 一致；R599 已审计其与 null-aware 的差异。",
+      "R603 finalist 在 v4 数据上验证，R605 组合面板使用 R578 的 v3 数据；这是跨数据集迁移假设。",
+      "R581/R587C 价格面板仍保留 PIT 幸存者偏差限制。",
+      "不产生 active version、orders、paper target、leverage 或 production enablement。"
+    ],
+    "max_exposure_max": 1.0,
+    "recent_excess_annual_positive": true,
+    "recent_usage": "pre-registered robustness gate only; not used for pair selection or parameter fitting",
+    "train_bh_fdr_q_max": 0.2,
+    "train_excess_hs300_delta_positive": true,
+    "train_nw_p_max": 0.2,
+    "validation_excess_annual_min": -0.05
+  },
+  "hypothesis": "R603 在 10/20 日持有期上验证的 conditional IC 差异如果具有组合可迁移性，则 horizon-specific gating score 应在 train 窗口改善，并通过预注册的validation/recent 稳健性门禁。",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "51adf52666505bfb48a00c3fac6d732311698fd9a6d53f3f7328fbfc49fab331",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r584_runner": "fa1fe81d4a74e750ceef1a33f3e14cba02bc8d49e280d0ce18979c81e5f874ab",
+    "r603_preregistration": "6c4ca05c53806d0c022983def738fcce92d901ca41143abaaa301663b8c8fd93",
+    "r603_result": "337c4865b0af75cc42d1abc63d8ba18ddff0d36d8e12f4f350b8ebff3b695e4f",
+    "r603_runner": "4abb9e49840bb6045d9a7f369cc0db8940d2fe8251eb23e3f9d4ae016eac2332",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audit_research_classification": "diagnostic_signal_horizon_variant",
+    "baseline": {
+      "construction": "R578.build_score_panel 原样（73 对 h5 gating）",
+      "id": "h5_baseline",
+      "source_result": "data/factor_research/research/r578_macro_gated_portfolio_result.json"
+    },
+    "contract_research_type": "diagnostic_simulation",
+    "direction_mapping": {
+      "fail_closed": true,
+      "mapping_rule": "直接使用 R603 finalist 的 direction 字段，并断言其与 ic_diff 符号一致",
+      "r576_direction_check": "R576 result 的 direction 同样由 ic_diff 符号定义，语义一致",
+      "r578_semantics": "R578 support_fraction：high_state_better 在 state==1 投赞成票；low_state_better 在 state==0 投赞成票",
+      "r603_direction_semantics": "R603 direction 来自 ic_diff = mean_ic_high - mean_ic_low：ic_diff>0 -> high_state_better；ic_diff<0 -> low_state_better"
+    },
+    "enhancement_variants": [
+      "h10_gated",
+      "h20_gated"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "stop_loss": -0.12
+    },
+    "gates": {
+      "baseline_correlation_max": 0.95,
+      "bh_family": "3 variants: baseline reference p=1 plus two enhancement variants",
+      "formal_evidence_required": true,
+      "formal_evidence_scope": "all six runs: train/validation/recent x 2x/3x",
+      "known_limits": [
+        "R605 是 diagnostic_simulation，不是 project_formal；不改变 R578 的 admitted_for_research 状态。",
+        "R603 h10/h20 finalist 与 h5 的 73 对高度重叠（h10 31/31、h20 32/45），变体与 baseline 可能高度相关。",
+        "BH 家族只有 3 个 p 值（baseline p=1，有效 2 个检验），q=p×3/rank 相对宽松但已预注册。",
+        "recent 是非独立 OOS，只作为预注册稳健性 gate，不参与 pair 集合选择或权重拟合。",
+        "null-as-zero 语义与 R578 一致；R599 已审计其与 null-aware 的差异。",
+        "R603 finalist 在 v4 数据上验证，R605 组合面板使用 R578 的 v3 数据；这是跨数据集迁移假设。",
+        "R581/R587C 价格面板仍保留 PIT 幸存者偏差限制。",
+        "不产生 active version、orders、paper target、leverage 或 production enablement。"
+      ],
+      "max_exposure_max": 1.0,
+      "recent_excess_annual_positive": true,
+      "recent_usage": "pre-registered robustness gate only; not used for pair selection or parameter fitting",
+      "train_bh_fdr_q_max": 0.2,
+      "train_excess_hs300_delta_positive": true,
+      "train_nw_p_max": 0.2,
+      "validation_excess_annual_min": -0.05
+    },
+    "hypothesis": "R603 在 10/20 日持有期上验证的 conditional IC 差异如果具有组合可迁移性，则 horizon-specific gating score 应在 train 窗口改善，并通过预注册的validation/recent 稳健性门禁。",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_sets": {
+      "h10_gated": {
+        "horizon": 10,
+        "pair_count": 31,
+        "pair_sha256": "3c1819555fe72320e500220c1a865f1bca8764cdd0476d9bd57095dc0351f280",
+        "pairs": [
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": -0.121704,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_dividend_yield",
+            "ic_diff": 0.128716,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+            "ic_diff": 0.091812,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+            "ic_diff": 0.102013,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+            "ic_diff": 0.117201,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+            "ic_diff": 0.077307,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": 0.086724,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": 0.092379,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+            "ic_diff": 0.092143,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+            "ic_diff": 0.037816,
+            "macro_id": "ah_premium_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": 0.064697,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": -0.067112,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": -0.068577,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+            "ic_diff": -0.039621,
+            "macro_id": "hsciei_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+            "ic_diff": -0.027179,
+            "macro_id": "hsciei_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": -0.062691,
+            "macro_id": "hsciei_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+            "ic_diff": -0.038733,
+            "macro_id": "hsi_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": -0.056621,
+            "macro_id": "hsi_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": -0.07913,
+            "macro_id": "m1_m2_scissors"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+            "ic_diff": -0.035454,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+            "ic_diff": -0.08708,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": 0.054103,
+            "macro_id": "pmi"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+            "ic_diff": -0.038997,
+            "macro_id": "pmi"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": 0.065426,
+            "macro_id": "shibor_3m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+            "ic_diff": 0.032099,
+            "macro_id": "shibor_3m"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": -0.069804,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_dividend_yield",
+            "ic_diff": 0.097409,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": 0.06513,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": 0.071578,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": 0.081484,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+            "ic_diff": 0.080691,
+            "macro_id": "shibor_tightness_z"
+          }
+        ]
+      },
+      "h20_gated": {
+        "horizon": 20,
+        "pair_count": 45,
+        "pair_sha256": "2f9bb018119a878e9dfb30b6220f19a19babaedc916f841f68c019f4671431a0",
+        "pairs": [
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": -0.13113,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_dividend_yield",
+            "ic_diff": 0.146713,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+            "ic_diff": 0.102624,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+            "ic_diff": 0.107655,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+            "ic_diff": 0.130109,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+            "ic_diff": 0.078793,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": 0.092214,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": 0.096005,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+            "ic_diff": 0.095793,
+            "macro_id": "ah_premium_chg_1m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": 0.079258,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": -0.104275,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+            "ic_diff": -0.03403,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": -0.066419,
+            "macro_id": "hs300_turnover_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+            "ic_diff": -0.036409,
+            "macro_id": "hsciei_mom_20d"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+            "ic_diff": 0.027901,
+            "macro_id": "hsciei_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": -0.074388,
+            "macro_id": "hsciei_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+            "ic_diff": -0.038709,
+            "macro_id": "hsi_mom_20d"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+            "ic_diff": 0.026498,
+            "macro_id": "hsi_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": -0.070831,
+            "macro_id": "hsi_mom_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": -0.110664,
+            "macro_id": "m1_m2_scissors"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": 0.091253,
+            "macro_id": "nh_nl_diff_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+            "ic_diff": -0.094539,
+            "macro_id": "nh_nl_diff_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+            "ic_diff": -0.089598,
+            "macro_id": "nh_nl_diff_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+            "ic_diff": -0.088761,
+            "macro_id": "nh_nl_diff_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+            "ic_diff": -0.04888,
+            "macro_id": "nh_nl_diff_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": -0.066411,
+            "macro_id": "nh_nl_diff_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+            "ic_diff": -0.069263,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+            "ic_diff": -0.081827,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+            "ic_diff": -0.085792,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_lhb_event_count_20d_low",
+            "ic_diff": -0.033999,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": -0.071742,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+            "ic_diff": -0.094925,
+            "macro_id": "nh_nl_diff_z"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+            "ic_diff": -0.052118,
+            "macro_id": "pmi"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": -0.072192,
+            "macro_id": "qvix_z_252"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": 0.08312,
+            "macro_id": "shibor_3m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+            "ic_diff": 0.034183,
+            "macro_id": "shibor_3m"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+            "ic_diff": 0.042538,
+            "macro_id": "shibor_3m"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_qoq",
+            "ic_diff": -0.028668,
+            "macro_id": "shibor_3m_chg_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_holder_top10_share_chg_yoy",
+            "ic_diff": -0.036019,
+            "macro_id": "shibor_3m_chg_20d"
+          },
+          {
+            "direction": "low_state_better",
+            "factor_id": "ext_alt_hs300_cs_spread_60d",
+            "ic_diff": -0.091611,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_dividend_yield",
+            "ic_diff": 0.143489,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_fund_holding_ratio_low",
+            "ic_diff": 0.109004,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_short_ratio_low",
+            "ic_diff": 0.10965,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_20d_low",
+            "ic_diff": 0.104468,
+            "macro_id": "shibor_tightness_z"
+          },
+          {
+            "direction": "high_state_better",
+            "factor_id": "ext_alt_hs300_vol_of_vol_60d_low",
+            "ic_diff": 0.109317,
+            "macro_id": "shibor_tightness_z"
+          }
+        ]
+      }
+    },
+    "question": "把 R578 的宏观门控 pair 集合替换为 R603 horizon=10 或 horizon=20 finalist 后，组合相对 HS300 的超额是否优于 R578 h5 baseline？",
+    "rank_rule": "因子 rank percentile 使用原始因子值按日期计算，与 R578 完全相同",
+    "signal_horizon_usage": "R603 finalist pair 集合按 horizon 选择；R578 执行参数不变",
+    "standard_validation": {
+      "gbm": {
+        "reason": "诊断组合变体不产生 GBM 标准验证声明。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "pair 集合来自 R603 预注册 finalist，不是本轮参数搜索。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "state_rule": "R576.state_frame：宏观值 shift(1) 后按训练期中位数拆 low/high；horizon 只影响 pair 集合，不改变 state 计算",
+    "variants": [
+      "h5_baseline",
+      "h10_gated",
+      "h20_gated"
+    ],
+    "weighting_rule": "factor support = 该 factor 的 active pair votes / 该 factor 的 pair 总数；support>=0.5 激活；n_active<MIN_ACTIVE_FACTORS=2 时全部 13 因子等权 fallback；null macro state 在 support 中按 0.0 计（null-as-zero）",
+    "windows": {
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "question": "把 R578 的宏观门控 pair 集合替换为 R603 horizon=10 或 horizon=20 finalist 后，组合相对 HS300 的超额是否优于 R578 h5 baseline？",
+  "research_id": "R605",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r605_signal_horizon_portfolio.py",
+  "runner_sha256": "e3f2c54a0b00b623a882015a919e4855b1bc866a321969bd271f21a5e91b1aae",
+  "sample": {
+    "recent": [
+      "2025-10-14",
+      "2026-11-05"
+    ],
+    "train": [
+      "2022-05-05",
+      "2024-12-31"
+    ],
+    "validation": [
+      "2025-01-01",
+      "2025-10-13"
+    ]
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
