@@ -23,6 +23,7 @@ from __future__ import annotations
 import bisect
 import json
 import math
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -36,6 +37,42 @@ from app.services.fs_utils import atomic_write_parquet
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 CONFIG_ID = "alt_hs300"
+
+
+def _scan_path(name: str) -> Path:
+    """Resolve an evidence scan, optionally through ALT_SCAN_OVERRIDES.
+
+    The override file is a JSON object mapping the basename (for example
+    ``r201_turnover_scan.json``) to an absolute path or a path relative to the
+    repository root.  With no override the legacy evidence path is returned.
+    """
+    raw = os.environ.get("ALT_SCAN_OVERRIDES", "").strip()
+    if raw:
+        mapping = json.loads(Path(raw).read_text(encoding="utf-8"))
+        value = mapping.get(name)
+        if value:
+            path = Path(value)
+            if not path.is_absolute():
+                path = (ROOT / path).resolve()
+            if not path.exists():
+                raise RuntimeError(f"ALT_SCAN_OVERRIDES target missing: {path}")
+            return path
+    return DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / name
+
+
+def _hk_cache_dir() -> Path:
+    raw = os.environ.get("ALT_HK_CACHE_DIR", "").strip()
+    if not raw:
+        return DATA / "research" / "r195_hk"
+    path = Path(raw)
+    return path if path.is_absolute() else (ROOT / path).resolve()
+
+
+def _strict_hk_freshness() -> bool:
+    # Legacy builds keep their old behavior.  Repair builds opt in by setting
+    # ALT_HK_CACHE_DIR, and the strict checks below then prevent stale HSI/HSCEI
+    # carry-forward from silently producing a non-null hsi_rel factor.
+    return bool(os.environ.get("ALT_HK_CACHE_DIR", "").strip())
 FIELDS = [
     ExtField("insider_buy_20d", "float", "董监高竞价增持事件强度(20日)"),
     ExtField("insider_net_buy_20d", "float", "董监高竞价净增持事件强度(20日)"),
@@ -1426,7 +1463,7 @@ def _if_position_daily(dates: list[date]) -> pl.DataFrame:
     available_date = month_end + 1 day; the signal is a market-level column
     broadcast to all symbols.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r187_cffex_probe.json"
+    evidence = _scan_path("r187_cffex_probe.json")
     if not evidence.exists():
         raise RuntimeError("R187 CFFEX 探针结果缺失")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1480,7 +1517,7 @@ def _ah_premium_daily(dates: list[date]) -> pl.DataFrame:
     the archived source scan script). Signal is broadcast daily with
     a 45-day freshness cap; values are PIT month-end figures.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r194_ah_premium_scan.json"
+    evidence = _scan_path("r194_ah_premium_scan.json")
     if not evidence.exists():
         raise RuntimeError("R194 A-H premium scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1507,8 +1544,11 @@ def _hk_risk_daily(dates: list[date]) -> pl.DataFrame:
     HSI/HSCEI close at 16:00 HK time, after the A-share close; the asof join
     keeps the signal PIT (last HK close on or before the A-share date).
     """
-    cache = DATA / "research" / "r195_hk"
+    cache = _hk_cache_dir()
+    strict = _strict_hk_freshness()
     frames = []
+    cache_max: dict[str, date] = {}
+    calendar_end = max(dates)
     for symbol, col in [("HSI", "hsi_mom_20d"), ("HSCEI", "hsciei_mom_20d")]:
         path = cache / f"{symbol}.parquet"
         if not path.exists():
@@ -1517,7 +1557,23 @@ def _hk_risk_daily(dates: list[date]) -> pl.DataFrame:
         frame = frame.with_columns(
             (pl.col("close") / pl.col("close").shift(20) - 1.0).alias(col)
         ).select(["date", col]).filter(pl.col(col).is_not_null())
+        if frame.is_empty():
+            raise RuntimeError(f"R195 港股指数缓存为空: {path}")
+        cache_max[symbol] = frame["date"].max()
+        if strict:
+            if frame.height < 10:
+                raise RuntimeError(f"R195 港股指数缓存行数不足: {path} rows={frame.height}")
+            if frame[col].tail(10).n_unique() == 1:
+                raise RuntimeError(
+                    f"R195 港股动量尾部 10 个交易日恒定: {path} {col}"
+                )
         frames.append(frame)
+    if strict:
+        for symbol, last in cache_max.items():
+            if (calendar_end - last) > timedelta(days=5):
+                raise RuntimeError(
+                    f"R195 港股指数 cache 陈旧: {symbol} max={last} calendar_end={calendar_end}"
+                )
     paths = sorted((DATA / "kline_index_daily").glob("date=*/part.parquet"))
     hs300 = (
         pl.scan_parquet([str(p) for p in paths], extra_columns="ignore")
@@ -1544,7 +1600,7 @@ def _margin_safety_daily(dates: list[date]) -> pl.DataFrame:
     the archived source scan script). Signal is broadcast daily
     with a 45-day freshness cap; values are PIT month-end figures.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r196_margin_safety_scan.json"
+    evidence = _scan_path("r196_margin_safety_scan.json")
     if not evidence.exists():
         raise RuntimeError("R196 margin safety scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1571,7 +1627,7 @@ def _breadth_daily(dates: list[date]) -> pl.DataFrame:
     the archived source scan script). Signal is broadcast daily with a
     45-day freshness cap; values are PIT month-end figures.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r197_breadth_scan.json"
+    evidence = _scan_path("r197_breadth_scan.json")
     if not evidence.exists():
         raise RuntimeError("R197 breadth scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1598,7 +1654,7 @@ def _shibor_tightness_daily(dates: list[date]) -> pl.DataFrame:
     the archived source scan script). Signal is broadcast daily with a
     45-day freshness cap; values are PIT month-end figures.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r198_shibor_scan.json"
+    evidence = _scan_path("r198_shibor_scan.json")
     if not evidence.exists():
         raise RuntimeError("R198 SHIBOR scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1624,7 +1680,7 @@ def _concentration_daily(dates: list[date]) -> pl.DataFrame:
     the archived source scan script). Signal is broadcast daily
     with a 45-day freshness cap; values are PIT month-end figures.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r199_concentration_scan.json"
+    evidence = _scan_path("r199_concentration_scan.json")
     if not evidence.exists():
         raise RuntimeError("R199 concentration scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1651,7 +1707,7 @@ def _turnover_level_daily(dates: list[date]) -> pl.DataFrame:
     the archived source scan script). Signal is broadcast daily with a
     45-day freshness cap; values are PIT month-end figures.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r201_turnover_scan.json"
+    evidence = _scan_path("r201_turnover_scan.json")
     if not evidence.exists():
         raise RuntimeError("R201 turnover scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))
@@ -1678,7 +1734,7 @@ def _turnover_extended_daily(dates: list[date]) -> pl.DataFrame:
     turnover history through 2017. The signal is broadcast daily with the same
     45-day freshness cap used by the R201 factor.
     """
-    evidence = DATA / "strategies" / "ai" / ".iterations" / "ai_hs300_multi_factor_rank" / "evidence" / "r203_turnover_scan.json"
+    evidence = _scan_path("r203_turnover_scan.json")
     if not evidence.exists():
         raise RuntimeError("R203 turnover scan missing")
     payload = json.loads(evidence.read_text(encoding="utf-8"))

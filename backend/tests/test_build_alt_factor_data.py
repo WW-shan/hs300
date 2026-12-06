@@ -367,3 +367,36 @@ def test_hk_risk_daily_ignores_extra_index_columns(tmp_path, monkeypatch) -> Non
     assert out["hsi_mom_20d"].null_count() == 20
     assert out["hsciei_mom_20d"].null_count() == 20
     assert out["hsi_rel_hs300_20d"].null_count() == 20
+
+
+def test_scan_path_uses_legacy_path_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("ALT_SCAN_OVERRIDES", raising=False)
+    expected = (
+        build_alt_factor_data.DATA
+        / "strategies"
+        / "ai"
+        / ".iterations"
+        / "ai_hs300_multi_factor_rank"
+        / "evidence"
+        / "r201_turnover_scan.json"
+    )
+    assert build_alt_factor_data._scan_path("r201_turnover_scan.json") == expected
+
+
+def test_scan_path_honors_override_file(tmp_path, monkeypatch) -> None:
+    override = tmp_path / "r201_turnover_scan.json"
+    override.write_text("{}", encoding="utf-8")
+    mapping = tmp_path / "scan_overrides.json"
+    mapping.write_text(
+        '{"r201_turnover_scan.json": "' + str(override) + '"}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ALT_SCAN_OVERRIDES", str(mapping))
+
+    assert build_alt_factor_data._scan_path("r201_turnover_scan.json") == override
+
+
+def test_hk_cache_override_enables_strict_freshness(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("ALT_HK_CACHE_DIR", str(tmp_path))
+    assert build_alt_factor_data._hk_cache_dir() == tmp_path
+    assert build_alt_factor_data._strict_hk_freshness() is True
