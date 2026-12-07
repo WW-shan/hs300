@@ -1,0 +1,392 @@
+{
+  "created_at": "2026-12-08T02:58:39+08:00",
+  "data_source": "project_historical_kline_5416f_r578_revalidation_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R578 原 16-key gate 文档逐字段等于 RAW_R578_GATES；5x 只披露，不作硬拒绝",
+    "R578 原 14 条 _gate check 名称与顺序完整保留",
+    "kline_daily_enriched 完整树哈希 = 5416f...",
+    "kline_daily_enriched 窗口树哈希覆盖 load_start=2019-01-01..end=2026-11-05",
+    "v3 extension timeseries 树哈希 = 735a...",
+    "73-pair confirmed pair hash = 913e...",
+    "R578 score identity：coverage 完全一致且 canonical score sha256 = 563bab...",
+    "按 R578.run_study 原矩阵执行 17 个真实 run；validation 仅 2x、conditional_vol14 仅 2x",
+    "每个 run 均要求 formal evidence persistence=saved、lookahead=passed、execution_timing=passed",
+    "用 R578._gate 原实现逐条判 14 条 gate，阈值不放宽",
+    "14 条全过时研究 gate 结论 = revalidated_on_current_snapshot，最终结论仍为 diagnostic_only",
+    "任一失败时结论 = rejected，并列出失败条目与 gap",
+    "不修改 R578/R625 已发布字节；不生成 active version、订单、纸面目标或生产启用",
+    "无前向采集、同步、定时任务、网络抓取；PIT 终点 2026-11-05"
+  ],
+  "gates": {
+    "comparison_policy": "旧发布值取 R578 result 的 metrics/gate_results；当前值取本轮同口径重跑的 R578._gate 输出；阈值逐字段照搬 R578 原 gates，不放宽。",
+    "downside_capture_max": 1.0,
+    "excess_sharpe_min": 0.4,
+    "five_x_hard_rejection": false,
+    "formal_evidence_required": true,
+    "full_beats_static_control": true,
+    "full_excess_annual_min": 0.08,
+    "gate_check_count": 14,
+    "gate_check_names": [
+      "primary_core_excess",
+      "primary_symmetric_capture_diagnostic",
+      "full_excess_annual_min",
+      "recent_excess_annual_positive",
+      "excess_sharpe_min",
+      "downside_capture_max",
+      "upside_capture_min_defensive",
+      "validation_excess_noise_floor",
+      "validation_beats_static_control",
+      "full_beats_static_control",
+      "recent_beats_static_control",
+      "stress_3x_excess_annual_min",
+      "formal_evidence_all_passed",
+      "no_leverage_max_exposure"
+    ],
+    "gate_evaluator": "R578._gate / app.research.gate_policy_excess.evaluate_gate_policy_excess",
+    "known_limits": [
+      "R626 是 diagnostic_simulation，不是新的 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+      "R626 只在当前 KLINE 5416f 快照上重验 R578 的 14 条原始 admission gate；R578 原发布字节、结论与状态保持不变，不被追溯改写。",
+      "R578 的旧价格快照不可恢复（data/** 不入 git）；本轮是当前快照重验，不是旧快照重建，也不声称复现旧发布的绝对水平。",
+      "R625 已量化：旧/当前完整矩阵 close 有效单元中 99.66% 完全相同（344854/346023），1169 个微差，max |Δ|=0.09079；qfq 日收益 max |Δ|≈1.69e-7；R578 score 逐值一致（canonical sha256 563bab...）。",
+      "R578 score 一致但收益不同，主要来自未绑定的矩阵列几何、session_ids/total_shares 与 backtest engine 代码变化；这不是因子或宏观状态定义变化。",
+      "当前 HS300 membership 与 industry history 是重建代理，不是严格 PIT 历史成分；历史宇宙为当前 300 只成分股回溯投影，存在幸存者偏差。",
+      "73 对来自 R577A 在同一历史样本上的确认，不是独立 OOS；R626 不重新选择因子、pair 或阈值。",
+      "Capture 为 R578 的 yearly bucket proxy（按年度 bucket 的策略均值/HS300 均值），不是日度跟踪误差或逐日 capture。",
+      "R578 原实现把非 2x 的 variant comparison 字段复用为 2x comparison；R626 为每个实际 run 单独计算 comparison，避免该展示层缺陷。",
+      "5x 成本仅为 warning-only，不参与硬拒绝；2x 为基线，3x 为压力门槛。",
+      "R626 不进行前向采集、同步、定时任务、网络抓取、订单生成、纸面目标或生产启用；PIT 终点为 2026-11-05。",
+      "R578.run_study 实际执行 17 个真实 _run_window（不含 GBM 合成路径）；R626 按同一矩阵执行 17 个 run，R578 原矩阵中 validation 仅 2x、conditional_vol14 仅 2x。"
+    ],
+    "max_exposure_pct": 1.0,
+    "no_leverage": true,
+    "primary_core_excess": true,
+    "primary_symmetric_capture_diagnostic": true,
+    "recent_beats_static_control": true,
+    "recent_excess_annual_positive": true,
+    "stress_3x_excess_annual_min": 0.06,
+    "upside_capture_min_defensive": 0.0,
+    "validation_beats_static_control": true,
+    "validation_excess_noise_floor": -0.02
+  },
+  "hypothesis": "R625 已发现 R578 的 score 逐值一致但回测收益因价格树未绑定而显著不同；R626 假设若不改变 R578 的任何阈值或定义，仅把回测重跑到当前快照，R578 的绝对水平 gate（尤其 validation_excess_noise_floor=-0.02）可能失败，因此原始 admitted_for_research 不能跨快照复现。",
+  "input_hashes": {
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_window": "a6c3f293f5ac00b10c5dc8d92c19504fc4d545ba15bfd1d47b5d9843cd704ace",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_result_markdown": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r625_preregistration": "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+    "r625_result": "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+    "r625_result_markdown": "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+    "r625_runner": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "costs": [
+      "2x",
+      "3x",
+      "5x"
+    ],
+    "gates": {
+      "comparison_policy": "旧发布值取 R578 result 的 metrics/gate_results；当前值取本轮同口径重跑的 R578._gate 输出；阈值逐字段照搬 R578 原 gates，不放宽。",
+      "downside_capture_max": 1.0,
+      "excess_sharpe_min": 0.4,
+      "five_x_hard_rejection": false,
+      "formal_evidence_required": true,
+      "full_beats_static_control": true,
+      "full_excess_annual_min": 0.08,
+      "gate_check_count": 14,
+      "gate_check_names": [
+        "primary_core_excess",
+        "primary_symmetric_capture_diagnostic",
+        "full_excess_annual_min",
+        "recent_excess_annual_positive",
+        "excess_sharpe_min",
+        "downside_capture_max",
+        "upside_capture_min_defensive",
+        "validation_excess_noise_floor",
+        "validation_beats_static_control",
+        "full_beats_static_control",
+        "recent_beats_static_control",
+        "stress_3x_excess_annual_min",
+        "formal_evidence_all_passed",
+        "no_leverage_max_exposure"
+      ],
+      "gate_evaluator": "R578._gate / app.research.gate_policy_excess.evaluate_gate_policy_excess",
+      "known_limits": [
+        "R626 是 diagnostic_simulation，不是新的 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+        "R626 只在当前 KLINE 5416f 快照上重验 R578 的 14 条原始 admission gate；R578 原发布字节、结论与状态保持不变，不被追溯改写。",
+        "R578 的旧价格快照不可恢复（data/** 不入 git）；本轮是当前快照重验，不是旧快照重建，也不声称复现旧发布的绝对水平。",
+        "R625 已量化：旧/当前完整矩阵 close 有效单元中 99.66% 完全相同（344854/346023），1169 个微差，max |Δ|=0.09079；qfq 日收益 max |Δ|≈1.69e-7；R578 score 逐值一致（canonical sha256 563bab...）。",
+        "R578 score 一致但收益不同，主要来自未绑定的矩阵列几何、session_ids/total_shares 与 backtest engine 代码变化；这不是因子或宏观状态定义变化。",
+        "当前 HS300 membership 与 industry history 是重建代理，不是严格 PIT 历史成分；历史宇宙为当前 300 只成分股回溯投影，存在幸存者偏差。",
+        "73 对来自 R577A 在同一历史样本上的确认，不是独立 OOS；R626 不重新选择因子、pair 或阈值。",
+        "Capture 为 R578 的 yearly bucket proxy（按年度 bucket 的策略均值/HS300 均值），不是日度跟踪误差或逐日 capture。",
+        "R578 原实现把非 2x 的 variant comparison 字段复用为 2x comparison；R626 为每个实际 run 单独计算 comparison，避免该展示层缺陷。",
+        "5x 成本仅为 warning-only，不参与硬拒绝；2x 为基线，3x 为压力门槛。",
+        "R626 不进行前向采集、同步、定时任务、网络抓取、订单生成、纸面目标或生产启用；PIT 终点为 2026-11-05。",
+        "R578.run_study 实际执行 17 个真实 _run_window（不含 GBM 合成路径）；R626 按同一矩阵执行 17 个 run，R578 原矩阵中 validation 仅 2x、conditional_vol14 仅 2x。"
+      ],
+      "max_exposure_pct": 1.0,
+      "no_leverage": true,
+      "primary_core_excess": true,
+      "primary_symmetric_capture_diagnostic": true,
+      "recent_beats_static_control": true,
+      "recent_excess_annual_positive": true,
+      "stress_3x_excess_annual_min": 0.06,
+      "upside_capture_min_defensive": 0.0,
+      "validation_beats_static_control": true,
+      "validation_excess_noise_floor": -0.02
+    },
+    "hypothesis": "R625 已发现 R578 的 score 逐值一致但回测收益因价格树未绑定而显著不同；R626 假设若不改变 R578 的任何阈值或定义，仅把回测重跑到当前快照，R578 的绝对水平 gate（尤其 validation_excess_noise_floor=-0.02）可能失败，因此原始 admitted_for_research 不能跨快照复现。",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pit_end": "2026-11-05",
+    "question": "在当前 KLINE 5416f 价格快照上，R578 的 conditional_equal 主变体是否仍满足其原始 14 条 admission gate（绝对超额、Sharpe、capture、validation noise floor、相对 static_equal 对照、3x 压力、formal evidence 与无杠杆约束）？",
+    "revalidation": {
+      "audit_round": "R625",
+      "preserve_r578_artifacts": true,
+      "r578_original_status_unchanged": true,
+      "reason": "R625 证明 R578 preregistration 未绑定 KLINE/价格树；价格重物化后 score 逐值一致但 validation/recent 收益不同，因此依赖绝对阈值的 admission 必须在当前快照上重验。",
+      "target_conclusion": "admitted_for_research",
+      "target_research_type": "project_formal",
+      "target_round": "R578"
+    },
+    "run_matrix": {
+      "gbm_runs": 0,
+      "notes": [
+        "R578.run_study 实际只对 full/recent 各跑 2x/3x/5x，对 validation 只跑 2x；conditional_vol14 只跑 2x。",
+        "R626 严格照搬该 17-run 矩阵；train 仅在窗口定义中披露，R578.run_study 不单独跑 train。",
+        "GBM 按 R626 任务声明为 not_applicable，不执行。"
+      ],
+      "per_variant": {
+        "conditional_equal": {
+          "full": [
+            "2x",
+            "3x",
+            "5x"
+          ],
+          "recent": [
+            "2x",
+            "3x",
+            "5x"
+          ],
+          "validation": [
+            "2x"
+          ]
+        },
+        "conditional_vol14": {
+          "full": [
+            "2x"
+          ],
+          "recent": [
+            "2x"
+          ],
+          "validation": [
+            "2x"
+          ]
+        },
+        "static_equal": {
+          "full": [
+            "2x",
+            "3x",
+            "5x"
+          ],
+          "recent": [
+            "2x",
+            "3x",
+            "5x"
+          ],
+          "validation": [
+            "2x"
+          ]
+        }
+      },
+      "run_specs": [
+        {
+          "cost": "2x",
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "variant": "conditional_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "5x",
+          "variant": "conditional_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_equal",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "static_equal",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "variant": "static_equal",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "variant": "static_equal",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "static_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "variant": "static_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "5x",
+          "variant": "static_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "static_equal",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_vol14",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_vol14",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_vol14",
+          "window": "validation"
+        }
+      ],
+      "source": "R578.run_study",
+      "total_real_runs": 17
+    },
+    "score_identity_policy": "直接调用发布版 R578.build_score_panel；coverage 必须与 R578 发布值完全一致，canonical score sha256 必须等于 R625 记录的 563babda1e1120ac6f4fad7b194ea90ca6e45f7f2e2b91cc86418ae47161ce63。",
+    "score_source": "R578.build_score_panel（未修改，未重定义因子、pair、宏观状态或权重）",
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R626 是纯历史 PIT 的 R578 admission gate 重验，不生成合成行情压力或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R626 固定 R578 的 73-pair、因子集合、宏观状态与参数，不做参数搜索。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "study_scope": "current_snapshot_revalidation_only",
+    "variants": {
+      "conditional_equal": "R578 原 primary：majority-gated composite + equal sizing（score）",
+      "conditional_vol14": "R578 原 secondary：majority-gated composite + up_vol_target_14 sizing（score）",
+      "static_equal": "R578 原 control：all-factor core_score + equal sizing"
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "在当前 KLINE 5416f 价格快照上，R578 的 conditional_equal 主变体是否仍满足其原始 14 条 admission gate（绝对超额、Sharpe、capture、validation noise floor、相对 static_equal 对照、3x 压力、formal evidence 与无杠杆约束）？",
+  "research_id": "R626",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r626_r578_current_snapshot_revalidation.py",
+  "runner_sha256": "ca43368b15e75baed4856abe1385eac57e8f28adf812bd286a550e23a99e2b16",
+  "sample": {
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "full": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    },
+    "kline_source": "data/kline_daily_enriched",
+    "kline_window_end": "2026-11-05",
+    "kline_window_start": "2019-01-01",
+    "pair_count": 73,
+    "pair_hash": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "pair_source": "R578.load_confirmed_pairs",
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
