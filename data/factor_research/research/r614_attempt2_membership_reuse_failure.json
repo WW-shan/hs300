@@ -1,0 +1,34 @@
+{
+  "attempt": 2,
+  "attempted_preregistration": "data/factor_research/research/r614_minute_5m_collector_v2_preregistration.json",
+  "attempted_preregistration_sha256": "e2934819954ff26cd00991409c416a4be9d6dbbc8e7a967a8ef83c11a167cf47",
+  "attempted_research_id": "R614",
+  "attempted_runner_sha256": "12ac094fe92f85f2792ce9f88f16a874daf3867fcbcde1cc2da3dadc8200df00",
+  "correction": {
+    "regression_gate": "preflight must verify all 42 membership sidecars and manifest counts",
+    "rule": "Verify each existing membership snapshot against its sidecar and source membership; reuse it byte-for-byte when valid, and generate only missing dates."
+  },
+  "created_at": "2026-12-07T14:09:48+08:00",
+  "failed_stage": "membership_resume_existing_snapshot_byte_mismatch",
+  "failure_class": "immutable_snapshot_not_reused_by_recovery_path",
+  "failure_reason": "The v2 recovery path regenerated four historical membership snapshots with a new captured_at value and correctly refused to overwrite the v1 snapshots.",
+  "impact": {
+    "collection_log_written": true,
+    "data_partitions_written": true,
+    "markdown_published": false,
+    "membership_snapshots_overwritten": false,
+    "membership_snapshots_written": 4,
+    "result_published": false
+  },
+  "original_preregistration_remains_immutable": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "research_id": "R614",
+  "root_cause": "The v1 run wrote valid PIT membership snapshots for 2026-10-09, 10-12, 10-13 and 10-14 before hitting the 2026-10-15 r387 source gap; the v2 recovery path did not verify-and-reuse existing immutable snapshots.",
+  "schema_version": 1,
+  "status": "attempt_2_failed_before_result_publication"
+}

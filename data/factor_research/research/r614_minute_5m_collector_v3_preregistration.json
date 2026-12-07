@@ -1,0 +1,139 @@
+{
+  "created_at": "2026-12-07T14:11:10+08:00",
+  "data_source": "akshare_sina_stock_zh_a_minute_5m",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable",
+    "max_exposure_pct": 1e-06
+  },
+  "falsification_checks": [
+    "same canonical frame written twice must skip the second write",
+    "a differing closed-date partition must fail instead of overwrite",
+    "an intraday extension may add keys but cannot change existing values",
+    "duplicate (symbol, datetime) keys or out-of-session bars must fail",
+    "prices must remain positive and OHLC envelopes must be valid",
+    "a date failure rate above 10% must be marked partial",
+    "membership files without a verified sidecar must fail preflight",
+    "collection log sequence and SHA-256 hash chain must verify end to end",
+    "data/kline_minute and data/financials must receive no writes",
+    "no orders, paper targets, active version or production output is produced"
+  ],
+  "gates": {
+    "append_only_collection_log": true,
+    "fail_closed_symbol_quality": true,
+    "idempotent_partition_writes": true,
+    "membership_snapshot_per_date": true,
+    "no_product_store_writes": true,
+    "partition_schema_exact": true
+  },
+  "hypothesis": "A dedicated 5-minute research store can preserve raw Sina bars and daily membership evidence without contaminating the 1-minute product store, while marking intraday, source-boundary and non-PIT join gaps explicitly.",
+  "input_hashes": {
+    "akshare_plugin_requirements": "48f3c682d097183c5a0e423937ae83340b537f1e4f1c19fcc7d47c04edf74ef3",
+    "attempt1_failure_record": "dd180e0c7570de69898ea7dec6a4969eba31c3ba648bbd3be0aa7be4379d1b20",
+    "attempt2_failure_record": "863fc85624840e9d7ec36cab2e76ddcea7bb9c1992b09f2b444aa86b6c745b02",
+    "hs300_current_members": "f97f140a72eb9b6c6aafb902a276cca9b952deaaa02fe9ab7f544ed5cb58d1e7",
+    "original_preregistration": "3b682ed59aa529b69050c06e2a30681dcbead3b291dc2895279bcc7ff774d8ed",
+    "predecessor_preregistration": "e2934819954ff26cd00991409c416a4be9d6dbbc8e7a967a8ef83c11a167cf47",
+    "r387_daily_membership": "4634484e36c13612bbbd3ca0ddffa226a9e9b85202fc4d157f5730c3aadd61a8",
+    "r612_minute_feasibility_notes": "717adb5f89bc945c17b306befa3db747e7c98a4c68dcf8e346974c3b8d799375",
+    "runner": "b2bea08ca8016eb5a64ace042e5fb11d5529f9243b130403f1804af61ee9e503"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amendment": {
+      "change": "emit an explicit non-PIT current-member proxy for isolated r387 PIT source gaps; verify-and-reuse existing immutable membership snapshots; resume publication from immutable partitions without refetching",
+      "failed_attempt_records": [
+        {
+          "path": "data/factor_research/research/r614_attempt1_membership_pit_source_gap.json",
+          "sha256": "dd180e0c7570de69898ea7dec6a4969eba31c3ba648bbd3be0aa7be4379d1b20"
+        },
+        {
+          "path": "data/factor_research/research/r614_attempt2_membership_reuse_failure.json",
+          "sha256": "863fc85624840e9d7ec36cab2e76ddcea7bb9c1992b09f2b444aa86b6c745b02"
+        }
+      ],
+      "original_preregistration": "data/factor_research/research/r614_minute_5m_collector_preregistration.json",
+      "original_preregistration_sha256": "3b682ed59aa529b69050c06e2a30681dcbead3b291dc2895279bcc7ff774d8ed",
+      "predecessor_preregistration": "data/factor_research/research/r614_minute_5m_collector_v2_preregistration.json",
+      "predecessor_preregistration_sha256": "e2934819954ff26cd00991409c416a4be9d6dbbc8e7a967a8ef83c11a167cf47"
+    },
+    "amount_unit": "CNY",
+    "append_only": true,
+    "classification": "minute_5m_research_infrastructure",
+    "compression": "ZSTD",
+    "expected_bars_full_day": 48,
+    "factor_testing_deferred": true,
+    "failure_rate_threshold": 0.1,
+    "future_factor_candidates": [
+      "rv5_resid",
+      "open30_rev",
+      "illiq5_intraday"
+    ],
+    "intraday_extension": "new keys only when the existing date remains partial_intraday; overlapping values must be byte-equivalent at row level",
+    "minimum_bars_full_day": 40,
+    "partition": "date=YYYY-MM-DD/part.parquet",
+    "request_interval_seconds": [
+      0.1,
+      0.2
+    ],
+    "retries": 3,
+    "same_day_idempotence": "canonical frame hash equal => skip",
+    "schema": [
+      "symbol",
+      "date",
+      "datetime",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume",
+      "amount"
+    ],
+    "source_adjust": "raw",
+    "source_frequency": "5m",
+    "source_period": "5",
+    "standard_validation": {
+      "gbm": {
+        "reason": "non-return data collection; no strategy return path is executed",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no parameter grid or strategy selection is performed",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "storage_root": "data/research/r614_minute_5m",
+    "symbols_default": "current",
+    "symbols_optional": "ever",
+    "timezone": "Asia/Shanghai_wall_clock_naive",
+    "volume_unit": "hands"
+  },
+  "question": "Can an idempotent, append-only 5-minute research collector persist HS300 current/ever-member bars and daily PIT membership snapshots with fail-closed quality gates?",
+  "research_id": "R614",
+  "research_type": "non_return_research",
+  "runner": "scripts/research_r614_minute_5m_collector.py",
+  "runner_sha256": "b2bea08ca8016eb5a64ace042e5fb11d5529f9243b130403f1804af61ee9e503",
+  "sample": {
+    "current_member_count": 300,
+    "default_symbols_pool": "current",
+    "ever_member_count": 460,
+    "execution_symbols_pool": "ever_if_time_allows",
+    "history_end": "2026-12-07",
+    "history_start": "2026-10-09",
+    "source_bounded_history_days": 42
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

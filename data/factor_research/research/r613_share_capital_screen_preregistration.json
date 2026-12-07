@@ -1,0 +1,199 @@
+{
+  "created_at": "2026-12-07T13:59:17+08:00",
+  "data_source": "eastmoney_RPT_F10_EH_EQUITY_research_cache_plus_r526_pit",
+  "execution": {
+    "cost_multiplier": 2,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "selection_uses_training_and_validation_only",
+    "recent_not_used_for_selection",
+    "directions_frozen_before_evaluation",
+    "candidate_formulas_frozen_before_evaluation",
+    "pit_rules_frozen_before_evaluation",
+    "missing_notice_never_replaced_by_change_date",
+    "split_bonus_event_windows_nulled",
+    "single_share_source_eastmoney",
+    "non_trading_day_partition_dropped_before_labels",
+    "full_market_snapshots_universe_normalised",
+    "no_portfolio_return_claim",
+    "bh_family_is_exactly_four_candidates",
+    "qa_gate_must_pass_before_freeze"
+  ],
+  "gates": {
+    "coverage_min": 0.75,
+    "fdr_q_max": 0.2,
+    "incremental_nw_p_max": 0.2,
+    "incremental_train_positive": true,
+    "median_cross_section_min": 30,
+    "pit_violations": 0,
+    "source_symbol_coverage_min": 0.95,
+    "stable7_corr_max": 0.85,
+    "train_ic_min_notes": 0.005,
+    "train_ic_positive": true,
+    "valid_dates_min": 500,
+    "validation_ic_positive": true
+  },
+  "hypothesis": "At least one of free-float ratio level, one-year free-float ratio change, 20-day total-share dilution, and 20-day float-unlock excess clears the frozen coverage, IC, validation, incremental, BH and stable7-correlation gates. This is a statistical screen only; no portfolio path is produced.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_tree": "fb97c8c6f1c1655122ad5426304e41031edd29dab61be6b27a16f81e5250f61c",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "share_events": "f8b5b2b60ab08e765d4b27f247055f4c4664836ba583782e5b3e8208dc173a24",
+    "share_qa": "22481817bdc38a568ceb785aa4012f95de72bd4b703d9eec43e635e8600ef497"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": {
+      "incremental_rule": "candidate percentile is blended with the stable7 percentile as 0.8 * stable7 + 0.2 * candidate; incremental IC is the daily combined-vs-base IC difference",
+      "incremental_weight": 0.2,
+      "members": [
+        "amount_level",
+        "bollinger_width",
+        "dividend_yield_quantile",
+        "fund_holding_ratio_absolute",
+        "max_return",
+        "turnover_level",
+        "vol_of_vol"
+      ],
+      "name": "stable7 rank-percentile composite from R547"
+    },
+    "candidate_specs": {
+      "sc613_dilution_20d_low": {
+        "direction": "low",
+        "formula": "max(0, TOTAL_SHARES_t / TOTAL_SHARES_{t-20 trading days} - 1)",
+        "label": "20 日总股本稀释（低好）",
+        "null_rule": "both PIT values non-null; split/bonus windows nulled",
+        "winsorize": "cross-sectional 1%/99% by date"
+      },
+      "sc613_ffr_low": {
+        "direction": "low",
+        "formula": "float_shares / total_shares; float_shares = UNLIMITED_SHARES, else LISTED_A_SHARES+B_FREE_SHARE+H_FREE_SHARE+OTHER_FREE_SHARES; FREE_SHARES is never used; 0 < ratio <= 1",
+        "label": "流通比例水平（低流通盘溢价，低好）",
+        "null_rule": "total_shares > 0 and 0 < float_shares <= total_shares",
+        "winsorize": "cross-sectional 1%/99% by date"
+      },
+      "sc613_ffr_yoy_low": {
+        "direction": "low",
+        "formula": "ffr_t - ffr_{t-252 trading days}; both values are PIT as-of",
+        "label": "流通比例一年变化（低好）",
+        "null_rule": "both PIT values non-null; 252 panel trading days required",
+        "winsorize": "cross-sectional 1%/99% by date"
+      },
+      "sc613_unlock_excess_20d_low": {
+        "direction": "low",
+        "formula": "max(0, FLOAT_GROWTH_20d - max(0, TOTAL_GROWTH_20d)); FLOAT_GROWTH_20d = FLOAT_t / FLOAT_{t-20} - 1; TOTAL_GROWTH_20d = TOTAL_t / TOTAL_{t-20} - 1",
+        "label": "20 日解禁超额供给（低好）",
+        "null_rule": "both PIT values non-null; split/bonus windows nulled",
+        "winsorize": "cross-sectional 1%/99% by date"
+      }
+    },
+    "candidates": [
+      "sc613_ffr_low",
+      "sc613_ffr_yoy_low",
+      "sc613_dilution_20d_low",
+      "sc613_unlock_excess_20d_low"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "forward_return": "add_forward_return_label(horizon=5, price_column='close')",
+      "forward_return_label": "forward_return_5d",
+      "horizon": 5,
+      "leverage": "none",
+      "matching": "signal_close_to_t5_close_return",
+      "max_exposure_pct": 1.0
+    },
+    "gates": {
+      "coverage_min": 0.75,
+      "fdr_q_max": 0.2,
+      "incremental_nw_p_max": 0.2,
+      "incremental_train_positive": true,
+      "median_cross_section_min": 30,
+      "pit_violations": 0,
+      "source_symbol_coverage_min": 0.95,
+      "stable7_corr_max": 0.85,
+      "train_ic_min_notes": 0.005,
+      "train_ic_positive": true,
+      "valid_dates_min": 500,
+      "validation_ic_positive": true
+    },
+    "hypothesis": "At least one of free-float ratio level, one-year free-float ratio change, 20-day total-share dilution, and 20-day float-unlock excess clears the frozen coverage, IC, validation, incremental, BH and stable7-correlation gates. This is a statistical screen only; no portfolio path is produced.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pit_rules": {
+      "change_date": "END_DATE",
+      "dedupe": "same (symbol, pit_date) keeps latest change_date with deterministic tie-break",
+      "listing_date": "LISTING_DATE; missing => change_date",
+      "missing_notice": "record excluded from PIT factors; never substitute change_date",
+      "notice_date": "NOTICE_DATE; missing or 1900-01-01 => null",
+      "pit_date": "max(change_date, notice_date, listing_date_fallback_change_date)",
+      "split_events": "event factors null when a split/bonus event becomes PIT-visible inside the 20d window",
+      "usable_date": "pit_date + 1 natural day; panel requires trade_date > pit_date"
+    },
+    "question": "Do share-capital structure factors built from Eastmoney's raw RPT_F10_EH_EQUITY history carry stable, incremental cross-sectional information on the R526 PIT HS300 panel over 2022-05-05..2026-11-05?",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Candidate formulas and directions are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistical_method": {
+      "bh_family": [
+        "sc613_ffr_low",
+        "sc613_ffr_yoy_low",
+        "sc613_dilution_20d_low",
+        "sc613_unlock_excess_20d_low"
+      ],
+      "bh_p_value": "train incremental NW5 p",
+      "bh_tests": 4,
+      "ic": "daily cross-sectional Spearman rank IC, direction already applied",
+      "ic_nw_lag": 20,
+      "ic_p_value": "one-sided upper-tail p for directional IC > 0",
+      "incremental_nw_lag": 5,
+      "incremental_p_value": "two-sided normal p from R575/R581-style daily incremental IC series",
+      "winsorize": "cross-sectional 1%/99% by date"
+    },
+    "windows": {
+      "end": "2026-11-05",
+      "recent_start": "2025-10-14",
+      "start": "2022-05-05",
+      "train_end": "2024-12-31",
+      "validation_end": "2025-10-13",
+      "validation_start": "2025-01-01"
+    }
+  },
+  "question": "Do share-capital structure factors built from Eastmoney's raw RPT_F10_EH_EQUITY history carry stable, incremental cross-sectional information on the R526 PIT HS300 panel over 2022-05-05..2026-11-05?",
+  "research_id": "R613",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r613_share_capital_screen.py",
+  "runner_sha256": "8fc2a82399166026b157470db70a884b32dc063e0c7a353a532b346d14be850f",
+  "sample": {
+    "end": "2026-11-05",
+    "recent_start": "2025-10-14",
+    "start": "2022-05-05",
+    "train_end": "2024-12-31",
+    "validation_end": "2025-10-13",
+    "validation_start": "2025-01-01"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

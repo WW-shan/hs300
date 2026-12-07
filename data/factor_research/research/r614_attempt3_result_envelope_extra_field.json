@@ -1,0 +1,34 @@
+{
+  "attempt": 3,
+  "attempted_preregistration": "data/factor_research/research/r614_minute_5m_collector_v3_preregistration.json",
+  "attempted_preregistration_sha256": "b291920b705b59dec0821d33ee0fd7febe326f8b7de559396449ab3df10ddf4a",
+  "attempted_research_id": "R614",
+  "attempted_runner_sha256": "b2bea08ca8016eb5a64ace042e5fb11d5529f9243b130403f1804af61ee9e503",
+  "correction": {
+    "regression_gate": "ResearchResultEnvelope.model_validate must pass before publish and preflight",
+    "rule": "Move collection_run metadata under metrics.collection and prevalidate the complete result envelope before freezing the next runner."
+  },
+  "created_at": "2026-12-07T14:12:24+08:00",
+  "failed_stage": "result_envelope_validation_before_publication",
+  "failure_class": "research_result_envelope_extra_top_level_field",
+  "failure_reason": "ResearchResultEnvelope rejected the v3 payload because collection_run is not an allowed top-level field.",
+  "impact": {
+    "collection_log_written": true,
+    "data_partitions_written": true,
+    "ledger_appended": false,
+    "markdown_published": false,
+    "membership_snapshots_written": true,
+    "result_published": false
+  },
+  "original_preregistration_remains_immutable": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "research_id": "R614",
+  "root_cause": "The result builder duplicated run metadata at the top level instead of placing it inside the existing free-form metrics.collection object.",
+  "schema_version": 1,
+  "status": "attempt_3_failed_before_result_publication"
+}

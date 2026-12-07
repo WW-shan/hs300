@@ -1,0 +1,34 @@
+{
+  "attempt": 1,
+  "attempted_preregistration": "data/factor_research/research/r614_minute_5m_collector_preregistration.json",
+  "attempted_preregistration_sha256": "3b682ed59aa529b69050c06e2a30681dcbead3b291dc2895279bcc7ff774d8ed",
+  "attempted_research_id": "R614",
+  "attempted_runner_sha256": "db82c55fc94521c411c3ae86394be1a1b466a5c77be70ee52e86df72ffd1c636",
+  "correction": {
+    "regression_gate": "preflight must report PIT snapshot count and non-PIT proxy count separately",
+    "rule": "Use a verified 300-row r387 snapshot when present; on an isolated r387 source gap, emit the current-member snapshot as an explicit non-PIT proxy with its effective as-of date and never relabel it as PIT."
+  },
+  "created_at": "2026-12-07T14:05:21+08:00",
+  "failed_stage": "membership_snapshot_r387_pit_source_gap",
+  "failure_class": "pit_source_gap_without_explicit_proxy_fallback",
+  "failure_reason": "The source produced 42 trading-day partitions and a valid collection log, but the frozen runner raised because r387 has zero PIT snapshot rows on 2026-10-15 instead of emitting an explicit non-PIT proxy snapshot.",
+  "impact": {
+    "collection_log_written": true,
+    "data_partitions_written": true,
+    "markdown_published": false,
+    "membership_snapshots_written": false,
+    "quality_reports_written": true,
+    "result_published": false
+  },
+  "original_preregistration_remains_immutable": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "research_id": "R614",
+  "root_cause": "r387_membership has 1,425 daily snapshots with 300 members each through 2026-11-20, but an isolated stock-market date 2026-10-15 is absent; the runner treated any non-300 row count as a hard membership failure rather than a source gap.",
+  "schema_version": 1,
+  "status": "attempt_1_failed_before_result_publication"
+}
