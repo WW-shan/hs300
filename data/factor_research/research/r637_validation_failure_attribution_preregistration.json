@@ -1,0 +1,268 @@
+{
+  "created_at": "2026-12-08T07:07:31+08:00",
+  "data_source": "project_historical_frozen_r630_r635",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "任一源 result/prereg/runner/manifest/curve hash 不一致，则 fail-closed，不进入归因。",
+    "9 条曲线重建后任一 sha256 不等于冻结 curve_sha256，则 fail-closed。",
+    "validation 月度不足 10 个月或任一月观测少于 10，则 fail-closed。",
+    "上涨日或下跌日任一组少于 30 个观测，则 fail-closed。",
+    "beta 回归可配对观测少于 100，则 fail-closed。",
+    "逐日敞口分解的恒等式残差（窗口累计）绝对值超过 2%，则 fail-closed 并改口径重做。",
+    "行业映射覆盖率低于 95%，则 fail-closed。"
+  ],
+  "gates": {
+    "all_curve_hashes_match": true,
+    "analysis_windows": [
+      "train",
+      "validation",
+      "recent"
+    ],
+    "beta_regression_observations_min": 100,
+    "bh_admission": false,
+    "curve_reconstruction_required": true,
+    "decomposition_identity_residual_max": 0.02,
+    "diagnostic_only": true,
+    "down_day_observations_min": 30,
+    "industry_coverage_min": 0.95,
+    "monthly_months": 10,
+    "monthly_observations_min": 10,
+    "output_policy_safe": true,
+    "partial_month_min_observations": 1,
+    "source_hashes_verified": true,
+    "up_day_observations_min": 30
+  },
+  "hypothesis": "若 validation 日超额对 HS300 的 NW20 beta 显著为负，而截距 alpha 不显著为负，则主要机制是防御型低 beta 的风格拖累；若 beta 调整后 alpha 显著为负，则选股失效。",
+  "input_hashes": {
+    "conditional_equal_recent_curve_sha256": "45c3904ff4babf5945b82fd00f8138fed9a20faddc49cbfcf6199e4e3f7298ec",
+    "conditional_equal_recent_manifest_sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11",
+    "conditional_equal_train_curve_sha256": "6201dffe559586431fd26deddb7bbd2b4fc26453813066f27f23b3cb2729ae14",
+    "conditional_equal_train_manifest_sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab",
+    "conditional_equal_validation_curve_sha256": "674cdf2ed65a513eac32bafa2c4032ee55fdaaa897c24bb9ced24fa2a650c94c",
+    "conditional_equal_validation_manifest_sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8",
+    "current_members_sha256": "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139",
+    "hs300_index_daily_full": "7f441931721c0c23c0f0cb0262fa298d468c1c42b38061e105c1d71e6de7902c",
+    "hs300_index_enriched_full": "19c2432932abf3d7ed08985ff1e65a62032c70fbf9379963acdfb4c78a2513d1",
+    "industry_history_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "membership_daily_snapshots_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "r635_preregistration_sha256": "90798c1682f8db2c99087a2d8db24045b7c05891ad5f160b6261908fa47502f7",
+    "r635_result_sha256": "043fed25967b5e75f2eb235f295a91716fb9b993bb16ae2306df0be8b0e9a93c",
+    "r635_runner_sha256": "23e532e3c980995f568bac70b5b973a4d4e22fdc88604ac72ea71c4b6fd8215f",
+    "static13_plus_ep_roe_pb_recent_curve_sha256": "898e7d85ed121aab10f790a832bd8a0ffd0891e8a30ec5e83aa1ac1e30f613d9",
+    "static13_plus_ep_roe_pb_recent_manifest_sha256": "fc0578a66559a4706976700da7066f8f007e2ef45b1dee7ece6089e601e64781",
+    "static13_plus_ep_roe_pb_train_curve_sha256": "642aaf0e0401b4ec851905424e9e57b6ae28783943784b475ecae2eaeb59ba65",
+    "static13_plus_ep_roe_pb_train_manifest_sha256": "bb49fa6a10f2e84bdcb0e82d7460fda6ab44c00efe41dc9e60b74357818936af",
+    "static13_plus_ep_roe_pb_validation_curve_sha256": "114cef327d1a208c9bd3fecc1104d26a6a48cd01b1d6ffde17c12250d6597f56",
+    "static13_plus_ep_roe_pb_validation_manifest_sha256": "af746a1c6f6771d998d567a062182e19a5e3e1a9bbfca7e89b7c34b37effced1",
+    "static_equal_recent_curve_sha256": "98a42f78925d748d5c45a4f10160db7d6a1f7517a7d1914aac7ae86f16531907",
+    "static_equal_recent_manifest_sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a",
+    "static_equal_train_curve_sha256": "36fce8e534c286e9b846218f2de373d15b6cee0184a918f6947f2bc261ae5fac",
+    "static_equal_train_manifest_sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976",
+    "static_equal_validation_curve_sha256": "4fcd5bcf92037bb6769c51b9d8ecb3c18693ccb5724ae6600f3488159d752da4",
+    "static_equal_validation_manifest_sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "analysis_methods": {
+      "average_exposure_decomposition": "任务示例口径：exposure_effect = (mean_exposure - 1) * R_index；selection_effect = R_strategy - R_index - exposure_effect。其中 R_strategy、R_index 为窗口复合收益，mean_exposure 为分析日终 exposure 均值。",
+      "beta_alpha_decomposition": "由 NW20 OLS 有 mean(y) = alpha + beta_excess * mean(x)，故窗口累计（算术）分解：beta_cum = beta_excess * Σx_t，alpha_cum = alpha * N；两者相加等于日超额算术加总。beta_share = |beta_cum| / (|beta_cum| + |alpha_cum|)。",
+      "beta_regression": "对日超额 y_t = r_p,t - r_i,t 与 HS300 日收益 x_t 做带截距 OLS：y_t = alpha + beta_excess * x_t + eps_t；标准误为 Bartlett Newey-West HAC，lag=20。alpha_annualized_252 = alpha * 252；beta_strategy = beta_excess + 1。同时报告双侧 p 值与 R²。",
+      "daily_alignment": "对每个窗口，令 start/end 为预注册边界；只使用 start < date <= end 的交易日。若窗口首日 > start（如 validation 2025-01-02），该日按初始现金计策略日收益 0，并与指数当日收益配对；若首日 == start（如 train/recent），首日无前值，跳过。该规则可精确复现 R630 的 strategy_return / hs300_return / excess_hs300。",
+      "daily_exposure_decomposition": "主口径：对每个分析日 t，w_t = 前一交易日收盘 exposure（首日取初始 0）；r_p,t 为策略日收益，r_i,t 为指数日收益，r_s,t = r_p,t / w_t (w_t>0 否则 0)；excess_t = (w_t - 1) * r_i,t + w_t * (r_s,t - r_i,t) + residual_t。residual_t 捕捉手续费、换仓时点与日内成交；窗口内三项加总应约等于日超额加总。",
+      "industry": "行业映射来自 r526_unified_pit_bundle_window/industry_history.parquet（sha256 绑定），以 symbol + effective_date 向后 as-of 匹配。HS300 行业权重使用 daily_snapshots.parquet 每日 300 成员的等权权重（本地可复现代理，不是官方自由流通市值权重）。组合行业权重使用每个交易日 open trade 的 entry_value × close_t/close_entry 市值占比；行业 PnL 贡献 = Σ trade.pnl_amount / initial_capital。行业差分 = portfolio_contribution - hs300_weight * hs300_industry_return；并报告 allocation=(w_p-w_b)*r_b 与 selection=portfolio_contribution-w_p*r_b。",
+      "monthly": "月度策略收益 = Π(1+r_p,t)-1；月度指数收益 = Π(1+r_i,t)-1，均只使用该月内对齐日；月度超额 = 策略月度收益 - 指数月度收益（算术差）；平均敞口 = 该月曲线日终 exposure 均值，同时披露剔除窗口最后清算日的均值。",
+      "up_down": "HS300 上涨日定义为 r_i,t > 0，下跌日 r_i,t < 0，flat 日不计。报告策略日均收益、指数日均收益、日均超额、策略正收益占比与 capture = 策略日均 / 指数日均。"
+    },
+    "conclusion_rules": {
+      "alpha_not_significant_p": 0.1,
+      "beta_dominant_threshold": 0.6,
+      "defensive_intact_threshold": 0.8,
+      "labels": [
+        "defensive_style_drag_selection_intact",
+        "mixed_defensive_beta_dominant",
+        "stock_selection_failure",
+        "mixed"
+      ],
+      "selection_failure_alpha_cum": -0.03,
+      "selection_failure_p": 0.05
+    },
+    "curve_recovery": {
+      "new_backtest_manifests_created": 0,
+      "new_run_ids_created": 0,
+      "policy": "manifest_only_binding_then_deterministic_in_memory_curve_recovery",
+      "reason": "data/backtest_runs/<run_id>.json 是 schema_version=1 的 EvidenceRecorder manifest，outputs 为空，未持久化 equity_curve；R637 不重新选样或重跑研究，而是在内存中按冻结 manifest 的 config 与 R635 冻结 prepared matrix 重建曲线，并先与 result JSON 的 metrics.comparison.curve_sha256 逐字节核对。",
+      "required_match": "9/9 curves exactly equal frozen curve_sha256"
+    },
+    "design_version": "r637_validation_failure_attribution_v1",
+    "falsification_checks": [
+      "任一源 result/prereg/runner/manifest/curve hash 不一致，则 fail-closed，不进入归因。",
+      "9 条曲线重建后任一 sha256 不等于冻结 curve_sha256，则 fail-closed。",
+      "validation 月度不足 10 个月或任一月观测少于 10，则 fail-closed。",
+      "上涨日或下跌日任一组少于 30 个观测，则 fail-closed。",
+      "beta 回归可配对观测少于 100，则 fail-closed。",
+      "逐日敞口分解的恒等式残差（窗口累计）绝对值超过 2%，则 fail-closed 并改口径重做。",
+      "行业映射覆盖率低于 95%，则 fail-closed。"
+    ],
+    "gates": {
+      "all_curve_hashes_match": true,
+      "analysis_windows": [
+        "train",
+        "validation",
+        "recent"
+      ],
+      "beta_regression_observations_min": 100,
+      "bh_admission": false,
+      "curve_reconstruction_required": true,
+      "decomposition_identity_residual_max": 0.02,
+      "diagnostic_only": true,
+      "down_day_observations_min": 30,
+      "industry_coverage_min": 0.95,
+      "monthly_months": 10,
+      "monthly_observations_min": 10,
+      "output_policy_safe": true,
+      "partial_month_min_observations": 1,
+      "source_hashes_verified": true,
+      "up_day_observations_min": 30
+    },
+    "hypothesis": "若 validation 日超额对 HS300 的 NW20 beta 显著为负，而截距 alpha 不显著为负，则主要机制是防御型低 beta 的风格拖累；若 beta 调整后 alpha 显著为负，则选股失效。",
+    "known_limits": [
+      "R637 是 attribution / derived_analysis_only 的纯历史归因，不是 project_formal、策略准入或前向 OOS。",
+      "固定 283 只当前 HS300 成分池存在幸存者偏差；历史 PIT 成分不是交易所 vintage，result 中 historical_pit_claim=false。",
+      "manifest 不持久化逐日 equity_curve；R637 用冻结 config 与冻结 prepared matrix 在内存中确定性重建曲线，并以冻结 curve_sha256 逐字节校验，9/9 必须匹配后才分析。重建不写新的 backtest manifest、不增 run_id、不改冻结结果。",
+      "指数收益使用本地 kline_index_enriched 的 000300.SH 日线；tree hash 已绑定。缺失或不一致的日期不填补、不外推。",
+      "HS300 行业权重的本地可复现代理使用每日 HS300 成员等权（daily_snapshots × industry_history as-of）；不是官方自由流通市值权重，结论仅作行业结构诊断。",
+      "行业 PnL 贡献按 trade.pnl_amount / initial_capital 加总；它是交易实现金额归因，不是逐日复利归因，但与窗口总 PnL 精确闭合。",
+      "beta/alpha 为日超额对 HS300 日收益的单因子 NW20 HAC OLS；不能证明因果，也不能排除遗漏变量、行业与风格共同暴露。",
+      "平均敞口、逐日起始敞口和 beta 分解口径已同时披露；不同口径的占比不可混用。",
+      "validation 2025-10 只到 2025-10-13，是部分月份；所有月度表中已标注观测数。",
+      "R635 static13_plus_ep_roe_pb 只作对照，不重新评估其 gate；R630/R635 原结论均保持原样。",
+      "不生成 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或任何网络请求。"
+    ],
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "固定 283 只当前 HS300 成分池上，R630 static_equal 的 2025-01-01..2025-10-13 validation 年化负超额，究竟来自防御型低 beta 在指数大涨期的机械拖累，还是选股本身失效？",
+    "research_scope": "pure_historical_attribution_no_new_backtest",
+    "source_results": {
+      "r630": {
+        "preregistration": "data/factor_research/research/r630_fixed_current_universe_evaluation_preregistration.json",
+        "result": "data/factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+        "role": "static_equal 主对象；conditional_equal 对照",
+        "runner": "scripts/research_r630_fixed_current_universe_evaluation.py"
+      },
+      "r635": {
+        "preregistration": "data/factor_research/research/r635_core_extension_portfolio_preregistration.json",
+        "result": "data/factor_research/research/r635_core_extension_portfolio_result.json",
+        "role": "static13_plus_ep_roe_pb 扩展对照",
+        "runner": "scripts/research_r635_core_extension_portfolio.py"
+      }
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "attribution 只读取冻结曲线与本地指数日线，不生成新的收益路径或合成压力结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "无参数搜索、无选参、无重采样；窗口、变体与归因公式全部预注册冻结。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": {
+      "conditional_equal": {
+        "display": "R630 conditional_equal（73-pair 宏观门控）",
+        "role": "mirror",
+        "score_field": "score",
+        "source": "r630"
+      },
+      "static13_plus_ep_roe_pb": {
+        "display": "R635 static13_plus_ep_roe_pb（13 核心 + EP/ROE/PB）",
+        "role": "extension_control",
+        "score_field": "r635_static13_plus_ep_roe_pb_score",
+        "source": "r635"
+      },
+      "static_equal": {
+        "display": "R630 static_equal（13 因子 rank percentile 等权）",
+        "role": "primary",
+        "score_field": "core_score",
+        "source": "r630"
+      }
+    },
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "role": "机制对照（仅披露）",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "role": "机制对照",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "role": "主分析窗口",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "固定 283 只当前 HS300 成分池上，R630 static_equal 的 2025-01-01..2025-10-13 validation 年化负超额，究竟来自防御型低 beta 在指数大涨期的机械拖累，还是选股本身失效？",
+  "research_id": "R637",
+  "research_type": "attribution",
+  "runner": "scripts/research_r637_validation_failure_attribution.py",
+  "runner_sha256": "bad1ad368fd834c20ce34c650d4050582872b9dfcff0bfac27cc09e9a8a3b847",
+  "sample": {
+    "benchmark": "000300.SH",
+    "data_cutoff": "2026-11-05",
+    "industry_source": "data/factor_research/research/r526_unified_pit_bundle_window/industry_history.parquet",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "r635_result": "data/factor_research/research/r635_core_extension_portfolio_result.json",
+    "source_preregistration": "data/factor_research/research/r630_fixed_current_universe_evaluation_preregistration.json",
+    "source_result": "data/factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "role": "机制对照（仅披露）",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "role": "机制对照",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "role": "主分析窗口",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
