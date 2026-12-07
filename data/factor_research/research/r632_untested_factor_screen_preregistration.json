@@ -1,0 +1,2352 @@
+{
+  "created_at": "2026-12-08T05:56:22+08:00",
+  "data_source": "project_local_data:kline_daily_enriched_sha256_5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b+ext_v3_sha256_735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f+fixed_current_constituents_283",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "signal_close_to_t5_close_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "candidate_definitions_frozen_before_ic_evaluation",
+    "orientations_from_declared_direction_or_train_sign_only",
+    "validation_and_recent_never_used_for_orientation",
+    "recent_is_diagnostic_only",
+    "bh_family_is_all_computable_candidates",
+    "non_trading_day_partition_dropped_before_labels",
+    "full_market_snapshots_universe_normalised_by_fixed_symbol_filter",
+    "lookahead_prefix_invariance_checked_on_two_cutoffs",
+    "no_portfolio_return_claim",
+    "no_active_version_or_orders"
+  ],
+  "gates": {
+    "max_core_rank_correlation": 0.85,
+    "max_fdr_q": 0.2,
+    "minimum_coverage": 0.75,
+    "minimum_daily_cross_section": 30,
+    "minimum_valid_dates": 500,
+    "minimum_yearly_sign_consistency": 0.75,
+    "minimum_yearly_years": 4,
+    "train_directional_ic_positive": true,
+    "train_one_sided_p_max": 0.05,
+    "validation_directional_ic_positive": true
+  },
+  "hypothesis": "至多只有少数未评估因子能同时通过覆盖率、train IC 显著性、validation 同号确认、BH-FDR q<=0.20、与核心因子 |rank 相关|<=0.85 和年度符号稳定六类门槛；通过者仅进入 R633 组合验证候选，不构成绩效结论。",
+  "input_hashes": {
+    "catalog_snapshot": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+    "current_members": "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139",
+    "ext_v3_tree": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "ext_v3_tree_partitions": "2163",
+    "factor_definitions": "593f26e922b93eaee7b5a22e5c7544134e23520cde3cfa2f38e6b9a01059d535",
+    "fixed_universe_coverage_table": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+    "fixed_universe_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "kline_tree": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_tree_partitions": "2166",
+    "library_manifest": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+    "runtime.backend.app.backtest.fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+    "runtime.backend.app.backtest.stats_v2.py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+    "runtime.backend.app.data_quality.kline_partitions.py": "eaa2ca0885af3d5bba39bd208bb6a7dbe3fdd2cec7bda9ebe3d747dbe3be721e",
+    "runtime.backend.app.factor_research.extended_parameter_data.py": "c4dad01fa0be23e13947bf46c5d91f775b1f991f5518f4122519167df0dfb819",
+    "runtime.backend.app.factor_research.incremental.py": "71c629f8cb6b1199c56d11ce3b8f9eee1d3e2d4e8c063f6936512e16747c76eb",
+    "runtime.backend.app.factor_research.parameter_mc.py": "9ce2acdedcadbf49db5fb577beb74af5175eed704e72e8fa5ccd83700e08add6",
+    "runtime.backend.app.factor_research.signal_scan.py": "fd1a7f2624f2e2a53792608b142db4e10d645793079714001b5d2a6080268925",
+    "runtime.backend.app.factors.dsl.py": "44698df11dd28c421a27ad9685b74587e30018ddb07821481cb136819b53b57b",
+    "runtime.backend.app.factors.materialize_cache.py": "568899acc33b5fd70c0f53d65363d3763ae538946a5033042925198f26144a94",
+    "runtime.backend.app.factors.py_expr.py": "6edc3409b634543d2310ab68d687d67726243609bbe06d4c484ec919324156ba",
+    "runtime.backend.app.factors.registry.py": "5c4e6d871b4835547a2ccfebe690246c4e520d095c0c9e7c6b53c0c518ee3195",
+    "runtime.backend.app.factors.store.py": "f8949ba101418912d76263a33a9bb17582f66bb1373ab572cfc6de5ccdb253e8",
+    "runtime.backend.app.indicators.pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+    "runtime.backend.app.strategy.scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96",
+    "runtime.scripts.research_r578_macro_gated_portfolio.py": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "runtime.scripts.research_r606_factor_transform_screen.py": "0feea968f398480f2257054faf752718a4e853175db5611ca14dad0581cd2b4e",
+    "runtime.scripts.research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "source.r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "source.r580_la2_result": "04749fbee465c62c977cee86e5b86b72f70338fc46fe0d889efc88e4a786e10f",
+    "source.r630_result": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b"
+  },
+  "output_policy": {
+    "active_version": null,
+    "no_portfolio_claim": true,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false,
+    "research_only": true
+  },
+  "parameters": {
+    "candidate_specs": {
+      "cf_fundamental_growth_quality": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_fundamental_growth_quality.json",
+        "custom_file_sha256": "6df8e8980dd4dfdcfec2b79a5c2ce79e93705fe532049720254c69d06296dc5e",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:5c138610796a38f4e20456146c74df70dc51dfd77ca2ac5645ad92e8d33582aa",
+        "dependencies": [
+          "accrual",
+          "debt_ratio_latest",
+          "gross_margin_latest",
+          "net_income_yoy_latest",
+          "net_margin_latest",
+          "ocf_ni",
+          "revenue_yoy_latest",
+          "roe_latest"
+        ],
+        "formula_text": "0.15*zscore(roe_latest) + 0.1*zscore(gross_margin_latest) + 0.1*zscore(net_margin_latest) + 0.15*zscore(revenue_yoy_latest) + 0.15*zscore(net_income_yoy_latest) + -0.1*zscore(debt_ratio_latest) + 0.15*zscore(ocf_ni) + -0.1*zscore(accrual)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "财报增长质量复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "accrual": -0.1,
+          "debt_ratio_latest": -0.1,
+          "gross_margin_latest": 0.1,
+          "net_income_yoy_latest": 0.15,
+          "net_margin_latest": 0.1,
+          "ocf_ni": 0.15,
+          "revenue_yoy_latest": 0.15,
+          "roe_latest": 0.15
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "cf_fundamental_safety_cash": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_fundamental_safety_cash.json",
+        "custom_file_sha256": "98be0789534f83bf36144b67846eba4c51e0871a8582a225bec54f8b507ca378",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:ddea0bf1257302b6b60a06f8f74cab37046265cf14971db502f966303ed96c2f",
+        "dependencies": [
+          "accrual",
+          "debt_ratio_latest",
+          "gross_margin_latest",
+          "ocf_debt",
+          "ocf_ni"
+        ],
+        "formula_text": "-0.25*zscore(debt_ratio_latest) + 0.25*zscore(ocf_debt) + 0.2*zscore(ocf_ni) + -0.15*zscore(accrual) + 0.15*zscore(gross_margin_latest)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "财报安全现金复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "accrual": -0.15,
+          "debt_ratio_latest": -0.25,
+          "gross_margin_latest": 0.15,
+          "ocf_debt": 0.25,
+          "ocf_ni": 0.2
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "cf_industry_cash_quality": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_industry_cash_quality.json",
+        "custom_file_sha256": "dbd1bcbe744afc3334d19752360797ffcacba193b315ac501d25e2b75a090ba0",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:3b7817f2202f37f12bc71986a212fbeccdbce4dc04db5acc88b5a793d7c088b7",
+        "dependencies": [
+          "accrual",
+          "debt_ratio_latest",
+          "ext_alt_hs300_stock_rel_industry_20d",
+          "ocf_ni",
+          "pb_latest",
+          "raw_close",
+          "roe_latest"
+        ],
+        "formula_text": "0.4*zscore(ext_alt_hs300_stock_rel_industry_20d) + 0.3*zscore(uf_quality_value_defensive) + 0.3*zscore(uf_cash_quality)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "行业内强弱+质量+现金质量",
+        "loader": "composite_registered_members",
+        "members": {
+          "ext_alt_hs300_stock_rel_industry_20d": 0.4,
+          "uf_cash_quality": 0.3,
+          "uf_quality_value_defensive": 0.3
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "cf_industry_fund_reduction": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_industry_fund_reduction.json",
+        "custom_file_sha256": "0cca0f46330427633551898c947929875ddd81061ccb9800583a068ad8c3f2a5",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:0873ac745da57c5e39e4f3be3491d851668c91b3d13e3b8d995e9ec811510f98",
+        "dependencies": [
+          "accrual",
+          "debt_ratio_latest",
+          "ext_alt_hs300_fund_count_chg_qoq_low",
+          "ext_alt_hs300_fund_holding_ratio_chg_qoq_low",
+          "ext_alt_hs300_stock_rel_industry_20d",
+          "ocf_ni",
+          "pb_latest",
+          "raw_close",
+          "roe_latest"
+        ],
+        "formula_text": "0.35*zscore(ext_alt_hs300_stock_rel_industry_20d) + 0.2*zscore(ext_alt_hs300_fund_count_chg_qoq_low) + 0.2*zscore(ext_alt_hs300_fund_holding_ratio_chg_qoq_low) + 0.15*zscore(uf_cash_quality) + 0.1*zscore(uf_quality_value_defensive)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "行业内强弱+基金减仓+现金质量",
+        "loader": "composite_registered_members",
+        "members": {
+          "ext_alt_hs300_fund_count_chg_qoq_low": 0.2,
+          "ext_alt_hs300_fund_holding_ratio_chg_qoq_low": 0.2,
+          "ext_alt_hs300_stock_rel_industry_20d": 0.35,
+          "uf_cash_quality": 0.15,
+          "uf_quality_value_defensive": 0.1
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "cf_industry_lowrisk_quality": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_industry_lowrisk_quality.json",
+        "custom_file_sha256": "2b5c90e84cdd9c0e1f09bb3cd2360e4e224c554f58592107758012bc47727cfe",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:792fb2df9fe6ea151d72a8c6770b0afaf3aecc30622bde30bb58a163ea21ae2c",
+        "dependencies": [
+          "annual_vol_20d",
+          "debt_ratio_latest",
+          "ext_alt_hs300_stock_rel_industry_20d",
+          "pb_latest",
+          "raw_close",
+          "roe_latest"
+        ],
+        "formula_text": "0.45*zscore(ext_alt_hs300_stock_rel_industry_20d) + 0.25*zscore(uf_low_vol) + 0.3*zscore(uf_quality_value_defensive)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "行业内强弱+低波+质量价值",
+        "loader": "composite_registered_members",
+        "members": {
+          "ext_alt_hs300_stock_rel_industry_20d": 0.45,
+          "uf_low_vol": 0.25,
+          "uf_quality_value_defensive": 0.3
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "cf_liquidity_structure": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_liquidity_structure.json",
+        "custom_file_sha256": "44710a60c39c2334a401e4eba298176000a1084aca85d8f14d26cf4e189cd8fa",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:4f8277ea779f01e37ebcf755014dae04a7af70108c65d93ad817a154bda1eedc",
+        "dependencies": [
+          "amount",
+          "close",
+          "turnover_rate"
+        ],
+        "formula_text": "-0.25*zscore(amount_mean_20d) + -0.2*zscore(turnover_mean_20d) + -0.2*zscore(turnover_std_20d) + 0.2*zscore(amihud_20d) + -0.15*zscore(log_amount)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "流动性结构复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "amihud_20d": 0.2,
+          "amount_mean_20d": -0.25,
+          "log_amount": -0.15,
+          "turnover_mean_20d": -0.2,
+          "turnover_std_20d": -0.2
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "cf_medium_term_trend": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_medium_term_trend.json",
+        "custom_file_sha256": "b7f4e9600826a01c2d618b0e02fd7e5ccafc731acd98c2e1f3cfc9512e9cd84d",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:734826245439d9d15b30c6805cd1fc73e45c32e7d8abb971dc59531c83e86b5a",
+        "dependencies": [
+          "close",
+          "ema20",
+          "ema30",
+          "ema60",
+          "ma30",
+          "ma5",
+          "macd_dif",
+          "momentum_30d"
+        ],
+        "formula_text": "0.2*zscore(momentum_30d) + 0.1*zscore(ma5_bias) + 0.2*zscore(ma30_bias) + 0.15*zscore(ema20_bias) + 0.1*zscore(ema30_bias) + 0.1*zscore(ema60_bias) + 0.15*zscore(macd_dif_pct)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "中期趋势复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "ema20_bias": 0.15,
+          "ema30_bias": 0.1,
+          "ema60_bias": 0.1,
+          "ma30_bias": 0.2,
+          "ma5_bias": 0.1,
+          "macd_dif_pct": 0.15,
+          "momentum_30d": 0.2
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 60
+      },
+      "cf_price_position": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_price_position.json",
+        "custom_file_sha256": "9e87b0b275d6f67e82b1f5b696550345e35b09942c44eacc55cbe678e51744fc",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:36c2a20033b5841f46b4738791543e632aaaee51961376bdde14bf6da0bf0d35",
+        "dependencies": [
+          "amount",
+          "boll_lower",
+          "boll_upper",
+          "close",
+          "low_60d",
+          "raw_close",
+          "volume"
+        ],
+        "formula_text": "0.25*zscore(position_240d) + 0.25*zscore(distance_to_high_240d) + 0.15*zscore(distance_from_low_60d) + 0.2*zscore(boll_position) + 0.15*zscore(vwap_bias)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "价格位置复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "boll_position": 0.2,
+          "distance_from_low_60d": 0.15,
+          "distance_to_high_240d": 0.25,
+          "position_240d": 0.25,
+          "vwap_bias": 0.15
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 241
+      },
+      "cf_reversal_sentiment": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_reversal_sentiment.json",
+        "custom_file_sha256": "0b82d3c0bd0d1c61f78a974b8cf46f12693ac5ffc37f98ffb4d65678b06f7e1f",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:6b696a47ca049a2e9c78919c94a940c6d86b4160a1ea575119c09e506a6eb17e",
+        "dependencies": [
+          "close",
+          "high",
+          "low",
+          "momentum_10d",
+          "momentum_5d",
+          "rsi_14",
+          "turnover_rate"
+        ],
+        "formula_text": "-0.3*zscore(momentum_5d) + -0.15*zscore(momentum_10d) + -0.15*zscore(rsi_14_delta_5d) + 0.2*zscore(close_position) + -0.1*zscore(turnover_z_60d) + -0.1*zscore(max_ret_20d)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "反转情绪复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "close_position": 0.2,
+          "max_ret_20d": -0.1,
+          "momentum_10d": -0.15,
+          "momentum_5d": -0.3,
+          "rsi_14_delta_5d": -0.15,
+          "turnover_z_60d": -0.1
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 61
+      },
+      "cf_short_term_risk_reversal": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_short_term_risk_reversal.json",
+        "custom_file_sha256": "7cce50be532201a70a3e766aa606d7bfcd4ed0e435c8e98ec3323b58c0f06f2e",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:85feb068ad1544923045f5a7e23dd2591344ac5e6779b1deca7c3a03cffeb622",
+        "dependencies": [
+          "atr_14",
+          "close",
+          "ema5",
+          "kdj_d",
+          "macd_dea",
+          "rsi_24",
+          "rsi_6"
+        ],
+        "formula_text": "-0.15*zscore(rsi_6) + -0.15*zscore(rsi_24) + -0.15*zscore(kdj_d) + -0.15*zscore(ema5_bias) + -0.1*zscore(atr_14) + -0.1*zscore(atr_pct) + -0.2*zscore(macd_dea_pct)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "短期风险反转复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "atr_14": -0.1,
+          "atr_pct": -0.1,
+          "ema5_bias": -0.15,
+          "kdj_d": -0.15,
+          "macd_dea_pct": -0.2,
+          "rsi_24": -0.15,
+          "rsi_6": -0.15
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 35
+      },
+      "cf_tail_risk_low": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_tail_risk_low.json",
+        "custom_file_sha256": "d72fb041d9f31c6fcada846ee309ad12cb552888725819cac6c30c5436142279",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:7926220ce8b23d3767221b390ac7ba2bb31f249550c2cd14f3cdd0aceacb7153",
+        "dependencies": [
+          "annual_vol_20d",
+          "close"
+        ],
+        "formula_text": "-0.3*zscore(downside_vol_20d) + -0.25*zscore(annual_vol_20d) + 0.2*zscore(ret_skew_20d) + -0.15*zscore(max_ret_20d) + -0.1*zscore(vol_regime_5_60)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "低尾部风险复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "annual_vol_20d": -0.25,
+          "downside_vol_20d": -0.3,
+          "max_ret_20d": -0.15,
+          "ret_skew_20d": 0.2,
+          "vol_regime_5_60": -0.1
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 61
+      },
+      "cf_trend_confirmation": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_trend_confirmation.json",
+        "custom_file_sha256": "051913b6d5b53bd7a0378e0875862a3f9592ee1a03cc4c1f572b66c4bdcc2712",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:aa4ceaa8239d9d8496c77335f51f3ad4265f6b65a18da6c52891d91adba3028f",
+        "dependencies": [
+          "close",
+          "high_60d",
+          "kdj_d",
+          "kdj_k",
+          "ma20",
+          "ma60",
+          "macd_hist",
+          "volume"
+        ],
+        "formula_text": "0.2*zscore(ma20_bias) + 0.2*zscore(ma60_bias) + 0.2*zscore(macd_hist_pct) + 0.15*zscore(kdj_kd_diff) + 0.15*zscore(distance_to_high_60d) + 0.1*zscore(vol_trend_5_60)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "趋势确认复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "distance_to_high_60d": 0.15,
+          "kdj_kd_diff": 0.15,
+          "ma20_bias": 0.2,
+          "ma60_bias": 0.2,
+          "macd_hist_pct": 0.2,
+          "vol_trend_5_60": 0.1
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 60
+      },
+      "cf_volume_price_structure": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_volume_price_structure.json",
+        "custom_file_sha256": "253ebd1c7965db85d71efc012a1dc7154725b47019bc8e5b05433a66b5474168",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:257cb41fd7b47445fce2ce6480461414486929316bee71b290dbd2091d9c6f41",
+        "dependencies": [
+          "amount",
+          "close",
+          "high",
+          "low",
+          "vol_ma10",
+          "vol_ma5",
+          "volume"
+        ],
+        "formula_text": "0.25*zscore(vol_price_corr_20d) + 0.25*zscore(obv_trend_20d) + 0.15*zscore(amount_ratio_5d) + 0.15*zscore(vol_trend_5_10) + 0.2*zscore(close_position)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "量价结构复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "amount_ratio_5d": 0.15,
+          "close_position": 0.2,
+          "obv_trend_20d": 0.25,
+          "vol_price_corr_20d": 0.25,
+          "vol_trend_5_10": 0.15
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "cf_weak_reversal_blend": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/cf_weak_reversal_blend.json",
+        "custom_file_sha256": "f25a56dc4571354cfbe1895d62ac1f14fc5de1c24946d483f8b7ee7f310e5d80",
+        "declared_direction": "none",
+        "definition_fingerprint": "sha256:73abd00161b49d8d8c7bbf20d1a4ab941525a5b566493af28711d9c119f3b08b",
+        "dependencies": [
+          "close",
+          "high",
+          "low",
+          "open"
+        ],
+        "formula_text": "0.5*zscore(uf_intraday_reversal) + 0.5*zscore(uf_close_position_reversal)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "composite",
+        "label": "弱市双情绪反转复合",
+        "loader": "composite_registered_members",
+        "members": {
+          "uf_close_position_reversal": 0.5,
+          "uf_intraday_reversal": 0.5
+        },
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_cash_quality": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_cash_quality.json",
+        "custom_file_sha256": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+        "dependencies": [
+          "accrual",
+          "ocf_ni"
+        ],
+        "formula_text": "ocf_ni - accrual",
+        "future_data_status": "unknown",
+        "group": "财务",
+        "kind": "custom",
+        "label": "现金质量",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "declared",
+        "warmup_bars": 1
+      },
+      "uf_close_position_reversal": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_close_position_reversal.json",
+        "custom_file_sha256": "c832bcfe34c5c6784b65dd5bca66ed98031a11d7d4eb0bd56b2538508cfc22f5",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:170864ea9d7e88be0fc5db71283660cba8b4c174a0cc25c32dad0d1e34f943ea",
+        "dependencies": [
+          "close",
+          "high",
+          "low"
+        ],
+        "formula_text": "1 - ((close - low) / (high - low))",
+        "future_data_status": "unknown",
+        "group": "情绪与反转",
+        "kind": "custom",
+        "label": "收盘位置反转",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_core_earnings_quality": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_core_earnings_quality.json",
+        "custom_file_sha256": "5e0ce085d0a6d9150c151bfea45566e7ed9d8dfe8cf0dac545a234a2bb68ffd0",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:f59362963cc4b0e22959c55ec5ee3fd950d31737fb4b3ec0831f91e97d7506e7",
+        "dependencies": [
+          "core_earnings_ratio"
+        ],
+        "formula_text": "core_earnings_ratio",
+        "future_data_status": "unknown",
+        "group": "财务",
+        "kind": "custom",
+        "label": "核心利润占比",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_ep_roe_pb": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_ep_roe_pb.json",
+        "custom_file_sha256": "bc2b5cea6773c6eb336a2ae0a47725fdb38a7cc570c945f3597afaef3cfd5d19",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:93f5f75cd3abc3edff7570b4c6187f2622093570b10b1e28252a3a0ae65a1f5e",
+        "dependencies": [
+          "pb_latest",
+          "raw_close",
+          "roe_latest"
+        ],
+        "formula_text": "roe_latest / (100 * pb_latest)",
+        "future_data_status": "unknown",
+        "group": "财务",
+        "kind": "custom",
+        "label": "E/P(ROE/PB合成)",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_factor_agreement": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_factor_agreement.json",
+        "custom_file_sha256": "58f2fe6aeb56909c33b91b54470fa7e5602dfd0de8510320a738ca6b930b309f",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:faf507b2c144f90141b82784b4f1f6653f86ba447cc8dd482a8bf503018b9ff9",
+        "dependencies": [
+          "accrual",
+          "annual_vol_20d",
+          "debt_ratio_latest",
+          "momentum_60d",
+          "ocf_ni",
+          "pb_latest",
+          "raw_close",
+          "roe_latest"
+        ],
+        "formula_text": "if_else(rank(momentum_60d) > 0.6, 1, 0) + if_else(rank(roe_latest / (100.0 * pb_latest) - debt_ratio_latest / 100.0) > 0.6, 1, 0) + if_else(rank(ocf_ni - accrual) > 0.6, 1, 0) + if_else(rank(0.0 - annual_vol_20d) > 0.6, 1, 0)",
+        "future_data_status": "unknown",
+        "group": "组合",
+        "kind": "custom",
+        "label": "四因子一致数",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 61
+      },
+      "uf_industry_relative_strength_change_5d": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_industry_relative_strength_change_5d.json",
+        "custom_file_sha256": "053af895362413c63c23e595085396d6e3e8871c96d8ef99df0822212491c895",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:35eddd348d76defa674e779b6b641ccdb87ba565b4ccfcf6cc9665328906e9ae",
+        "dependencies": [
+          "ext_alt_hs300_stock_rel_industry_20d"
+        ],
+        "formula_text": "ts_delta(ext_alt_hs300_stock_rel_industry_20d, 5)",
+        "future_data_status": "unknown",
+        "group": "行业动量",
+        "kind": "custom",
+        "label": "行业相对强弱五日变化",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 6
+      },
+      "uf_intraday_reversal": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_intraday_reversal.json",
+        "custom_file_sha256": "7d3a61f143af33d9ca294ffd89f40c73cae2e8b2f24137dc5d082af89680d6cc",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:9036f08244084dadb9e426cf4e43d303d978afdbaa7e2331833945285e7f6476",
+        "dependencies": [
+          "close",
+          "open"
+        ],
+        "formula_text": "0 - (close / open - 1)",
+        "future_data_status": "unknown",
+        "group": "情绪与反转",
+        "kind": "custom",
+        "label": "日内反转",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_intraday_risk_share": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_intraday_risk_share.json",
+        "custom_file_sha256": "8a54f442da8ce10b09596d8b17a0aec2938ae42c893de70e8fdd1e26eac716d1",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:8cf8412d837f248bf461118ab09051c16b1dc7866ce2b154f88c0761754d4c0f",
+        "dependencies": [
+          "close",
+          "open",
+          "prev_close"
+        ],
+        "formula_text": "ts_std(close / open - 1, 20) / (ts_std(open / prev_close - 1, 20) + ts_std(close / open - 1, 20) + 0.00000001)",
+        "future_data_status": "unknown",
+        "group": "波动结构",
+        "kind": "custom",
+        "label": "日内风险占比",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "uf_low_amount": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_low_amount.json",
+        "custom_file_sha256": "b6bd302d7047b744ef255d987e5f2d7afae690ba165602247ac272e45b200df6",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:73f02a33fa3f572d18c9646f6fa653fd56101face917141d302696755069d9b9",
+        "dependencies": [
+          "amount"
+        ],
+        "formula_text": "0 - log(amount + 1)",
+        "future_data_status": "unknown",
+        "group": "流动性",
+        "kind": "custom",
+        "label": "低成交额(流动性折价)",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_low_amount_20": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_low_amount_20.json",
+        "custom_file_sha256": "0be1a9dac6b4d041fd5e542a6e8ebb2fb32893d2b7e32df48a060e20fd64a6f3",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:4fbaad742c05d99c4d5aef742beb5b3136386f070774ac3ad97874f7b1ddbc0c",
+        "dependencies": [
+          "amount"
+        ],
+        "formula_text": "0 - log(ts_mean(amount, 20) + 1)",
+        "future_data_status": "unknown",
+        "group": "流动性",
+        "kind": "custom",
+        "label": "低成交额(20日均值)",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "uf_low_turnover": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_low_turnover.json",
+        "custom_file_sha256": "45ed6a15bc3ed7aa229bc2d025157e4d80d4d1cc3fdc16c27e58cb4c2dc41082",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:bcaf90d84963653c401278385303c7a765a8d253b36a16dabb09d10dda9904a4",
+        "dependencies": [
+          "turnover_rate"
+        ],
+        "formula_text": "0 - turnover_rate",
+        "future_data_status": "unknown",
+        "group": "流动性",
+        "kind": "custom",
+        "label": "低换手",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_low_vol": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_low_vol.json",
+        "custom_file_sha256": "98bd91eee57bcbe3146f0dfcbe60ec3993c514e1c7c0ce4c9bb5bffbea176fe0",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:bfe466de7304de180aff274e227b1135de46301f3bc149ff799e6f9f8bdba94c",
+        "dependencies": [
+          "annual_vol_20d"
+        ],
+        "formula_text": "0 - annual_vol_20d",
+        "future_data_status": "unknown",
+        "group": "波动率",
+        "kind": "custom",
+        "label": "低波动",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "uf_low_vol_60": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_low_vol_60.json",
+        "custom_file_sha256": "4d6d4e989450ce3e5815a14fe8bd6c4b531ae8ffdf53cbab1371f0d560dbb2d5",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:5533bd26c8487ba95e886723b5881bbbbe14440d7880089b9c0f76308cfe00c9",
+        "dependencies": [
+          "close",
+          "prev_close"
+        ],
+        "formula_text": "0 - ts_std(close / prev_close - 1, 60) * sqrt(252)",
+        "future_data_status": "unknown",
+        "group": "波动率",
+        "kind": "custom",
+        "label": "低波动(60日)",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 61
+      },
+      "uf_merton_dd": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_merton_dd.json",
+        "custom_file_sha256": "c11f7cc08b5cc76bf4f7120c360e3234bb59d8d7989ba5728f21d64f7f663e0a",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:005671f9fc712f1be3d45b1784d7e46a292d0bab87017862413f8c464c4873d0",
+        "dependencies": [
+          "annual_vol_20d",
+          "debt_ratio_latest",
+          "pb_latest",
+          "raw_close"
+        ],
+        "formula_text": "log(1.0 + pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0)) * (1.0 + pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0)) / (annual_vol_20d * pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0)) - 0.5 * annual_vol_20d * pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0) / (1.0 + pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0))",
+        "future_data_status": "unknown",
+        "group": "风险",
+        "kind": "custom",
+        "label": "Merton结构化违约距离代理",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      },
+      "uf_quality_value_defensive": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_quality_value_defensive.json",
+        "custom_file_sha256": "bd41d7e1d7cdc1790bd9059f8e5b4125b8522fe0f04ae37cd3f54488f64be18c",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:6a6e6c739dcaf4a04cfe96aaded120f4bf1b4799a7bbb4a8ceb7c2f6e397d5f7",
+        "dependencies": [
+          "debt_ratio_latest",
+          "pb_latest",
+          "raw_close",
+          "roe_latest"
+        ],
+        "formula_text": "roe_latest / (100 * pb_latest) - debt_ratio_latest / 100",
+        "future_data_status": "unknown",
+        "group": "财务",
+        "kind": "custom",
+        "label": "质量价值防守",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "declared",
+        "warmup_bars": 1
+      },
+      "uf_rev_10d": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_rev_10d.json",
+        "custom_file_sha256": "70b13fdc35db0986616e3712cf647cb8cd534eede5b88bc250d9221d43e9e231",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:e6cfc2f1880f867a61564dd4f41592ed22a2d6b53afb361fc141a7d353368218",
+        "dependencies": [
+          "momentum_10d"
+        ],
+        "formula_text": "0 - momentum_10d",
+        "future_data_status": "unknown",
+        "group": "反转",
+        "kind": "custom",
+        "label": "10日反转",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 11
+      },
+      "uf_rev_5d": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_rev_5d.json",
+        "custom_file_sha256": "6f77304e579cb7bdb60b5c5cf48d88546612ca99e961795ed6a7d7e1132220a3",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:c0d8607388095eb282687c1b7ab10bcd47d1408fc947e932f23038297d5588ac",
+        "dependencies": [
+          "momentum_5d"
+        ],
+        "formula_text": "0 - momentum_5d",
+        "future_data_status": "unknown",
+        "group": "反转",
+        "kind": "custom",
+        "label": "5日反转",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 6
+      },
+      "uf_small_mv": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_small_mv.json",
+        "custom_file_sha256": "7f42daa2deb184e271d7a1f09c4ed75caa98f03bb268817e177802b51006ae74",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:325c16248d2e1734dafd47c676c88918982dc5d9c721caa5e11f6c0fbd61c9b3",
+        "dependencies": [
+          "close",
+          "turnover_rate",
+          "volume"
+        ],
+        "formula_text": "0 - log(close * volume / turnover_rate)",
+        "future_data_status": "unknown",
+        "group": "规模",
+        "kind": "custom",
+        "label": "小市值(指数内)",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 1
+      },
+      "uf_solvency_buffer": {
+        "catalog_research_state": "catalog_only",
+        "computable": true,
+        "custom_file": "data/user_data/custom_factors/uf_solvency_buffer.json",
+        "custom_file_sha256": "8ba98b09ecf7f4e60ad2e4ea7208d12dc7815f7b596d943a4f0422eb6d14a089",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:42efceaf2bdb0638c4b8703f6397f1c6c2ae07b62b2d88298cbe0f6c27cbb00f",
+        "dependencies": [
+          "annual_vol_20d",
+          "debt_ratio_latest"
+        ],
+        "formula_text": "log((1.0 - debt_ratio_latest / 100.0) / annual_vol_20d)",
+        "future_data_status": "unknown",
+        "group": "财务",
+        "kind": "custom",
+        "label": "账面偿债缓冲/波动",
+        "loader": "custom_dsl",
+        "members": null,
+        "not_computable_reason": null,
+        "pit_status": "unknown",
+        "warmup_bars": 21
+      }
+    },
+    "candidates": [
+      "uf_cash_quality",
+      "uf_core_earnings_quality",
+      "uf_ep_roe_pb",
+      "uf_quality_value_defensive",
+      "uf_solvency_buffer",
+      "uf_industry_relative_strength_change_5d",
+      "cf_fundamental_growth_quality",
+      "cf_fundamental_safety_cash",
+      "cf_industry_cash_quality",
+      "cf_industry_fund_reduction",
+      "cf_industry_lowrisk_quality",
+      "cf_liquidity_structure",
+      "cf_medium_term_trend",
+      "cf_price_position",
+      "cf_reversal_sentiment",
+      "cf_short_term_risk_reversal",
+      "cf_tail_risk_low",
+      "cf_trend_confirmation",
+      "cf_volume_price_structure",
+      "cf_weak_reversal_blend",
+      "uf_close_position_reversal",
+      "uf_factor_agreement",
+      "uf_intraday_reversal",
+      "uf_intraday_risk_share",
+      "uf_low_amount",
+      "uf_low_amount_20",
+      "uf_low_turnover",
+      "uf_low_vol",
+      "uf_low_vol_60",
+      "uf_merton_dd",
+      "uf_rev_10d",
+      "uf_rev_5d",
+      "uf_small_mv"
+    ],
+    "catalog": {
+      "catalog_only": 140,
+      "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+      "catalog_snapshot_path": "data/factor_research/catalog/snapshots/dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83.json",
+      "catalog_snapshot_sha256": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+      "manifest_path": "data/factor_research/catalog/library_manifest_2026-12-03_v2.json",
+      "manifest_sha256": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+      "total_factors": 258,
+      "with_research_evidence": 118
+    },
+    "data_integrity": {
+      "dropped_non_trading_partitions": [
+        "2026-10-15"
+      ],
+      "ext_v3_tree_partitions": 2163,
+      "ext_v3_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "full_market_snapshot_dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "full_market_snapshot_handling": "retained as real trading days; fixed-universe symbol filter normalises each full-market snapshot to the 283-symbol cross-section",
+      "kline_tree_partitions": 2166,
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b"
+    },
+    "dependency_availability": {
+      "all_resolvable": true,
+      "missing_by_factor": {}
+    },
+    "execution": {
+      "forward_return": "close.shift(-5).over(symbol) / close - 1",
+      "horizon": 5,
+      "newey_west_lag": 20,
+      "orientation_rule": "declared high=>+1, declared low=>-1; direction none=>train-window mean raw rank IC sign; validation/recent never used for orientation",
+      "rank_ic": "daily Spearman rank IC; minimum cross-section = 30"
+    },
+    "factor_definition_bundle": {
+      "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+      "catalog_snapshot_path": "data/factor_research/catalog/snapshots/dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83.json",
+      "catalog_snapshot_sha256": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+      "factors": [
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_cash_quality.json",
+          "custom_file_sha256": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+          "definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+          "dependencies": [
+            "accrual",
+            "ocf_ni"
+          ],
+          "direction": "high",
+          "factor_id": "uf_cash_quality",
+          "factor_version": 1,
+          "formula_text": "ocf_ni - accrual",
+          "future_data_status": "unknown",
+          "group": "财务",
+          "kind": "custom",
+          "label": "现金质量",
+          "members": null,
+          "pit_status": "declared",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_core_earnings_quality.json",
+          "custom_file_sha256": "5e0ce085d0a6d9150c151bfea45566e7ed9d8dfe8cf0dac545a234a2bb68ffd0",
+          "definition_fingerprint": "sha256:f59362963cc4b0e22959c55ec5ee3fd950d31737fb4b3ec0831f91e97d7506e7",
+          "dependencies": [
+            "core_earnings_ratio"
+          ],
+          "direction": "high",
+          "factor_id": "uf_core_earnings_quality",
+          "factor_version": 1,
+          "formula_text": "core_earnings_ratio",
+          "future_data_status": "unknown",
+          "group": "财务",
+          "kind": "custom",
+          "label": "核心利润占比",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_ep_roe_pb.json",
+          "custom_file_sha256": "bc2b5cea6773c6eb336a2ae0a47725fdb38a7cc570c945f3597afaef3cfd5d19",
+          "definition_fingerprint": "sha256:93f5f75cd3abc3edff7570b4c6187f2622093570b10b1e28252a3a0ae65a1f5e",
+          "dependencies": [
+            "pb_latest",
+            "raw_close",
+            "roe_latest"
+          ],
+          "direction": "high",
+          "factor_id": "uf_ep_roe_pb",
+          "factor_version": 1,
+          "formula_text": "roe_latest / (100 * pb_latest)",
+          "future_data_status": "unknown",
+          "group": "财务",
+          "kind": "custom",
+          "label": "E/P(ROE/PB合成)",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_quality_value_defensive.json",
+          "custom_file_sha256": "bd41d7e1d7cdc1790bd9059f8e5b4125b8522fe0f04ae37cd3f54488f64be18c",
+          "definition_fingerprint": "sha256:6a6e6c739dcaf4a04cfe96aaded120f4bf1b4799a7bbb4a8ceb7c2f6e397d5f7",
+          "dependencies": [
+            "debt_ratio_latest",
+            "pb_latest",
+            "raw_close",
+            "roe_latest"
+          ],
+          "direction": "high",
+          "factor_id": "uf_quality_value_defensive",
+          "factor_version": 1,
+          "formula_text": "roe_latest / (100 * pb_latest) - debt_ratio_latest / 100",
+          "future_data_status": "unknown",
+          "group": "财务",
+          "kind": "custom",
+          "label": "质量价值防守",
+          "members": null,
+          "pit_status": "declared",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_solvency_buffer.json",
+          "custom_file_sha256": "8ba98b09ecf7f4e60ad2e4ea7208d12dc7815f7b596d943a4f0422eb6d14a089",
+          "definition_fingerprint": "sha256:42efceaf2bdb0638c4b8703f6397f1c6c2ae07b62b2d88298cbe0f6c27cbb00f",
+          "dependencies": [
+            "annual_vol_20d",
+            "debt_ratio_latest"
+          ],
+          "direction": "high",
+          "factor_id": "uf_solvency_buffer",
+          "factor_version": 1,
+          "formula_text": "log((1.0 - debt_ratio_latest / 100.0) / annual_vol_20d)",
+          "future_data_status": "unknown",
+          "group": "财务",
+          "kind": "custom",
+          "label": "账面偿债缓冲/波动",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_industry_relative_strength_change_5d.json",
+          "custom_file_sha256": "053af895362413c63c23e595085396d6e3e8871c96d8ef99df0822212491c895",
+          "definition_fingerprint": "sha256:35eddd348d76defa674e779b6b641ccdb87ba565b4ccfcf6cc9665328906e9ae",
+          "dependencies": [
+            "ext_alt_hs300_stock_rel_industry_20d"
+          ],
+          "direction": "high",
+          "factor_id": "uf_industry_relative_strength_change_5d",
+          "factor_version": 1,
+          "formula_text": "ts_delta(ext_alt_hs300_stock_rel_industry_20d, 5)",
+          "future_data_status": "unknown",
+          "group": "行业动量",
+          "kind": "custom",
+          "label": "行业相对强弱五日变化",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 6
+        },
+        {
+          "components": [
+            {
+              "factor_id": "roe_latest",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "gross_margin_latest",
+              "weight": 0.1
+            },
+            {
+              "factor_id": "net_margin_latest",
+              "weight": 0.1
+            },
+            {
+              "factor_id": "revenue_yoy_latest",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "net_income_yoy_latest",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "debt_ratio_latest",
+              "weight": -0.1
+            },
+            {
+              "factor_id": "ocf_ni",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "accrual",
+              "weight": -0.1
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_fundamental_growth_quality.json",
+          "custom_file_sha256": "6df8e8980dd4dfdcfec2b79a5c2ce79e93705fe532049720254c69d06296dc5e",
+          "definition_fingerprint": "sha256:5c138610796a38f4e20456146c74df70dc51dfd77ca2ac5645ad92e8d33582aa",
+          "dependencies": [
+            "accrual",
+            "debt_ratio_latest",
+            "gross_margin_latest",
+            "net_income_yoy_latest",
+            "net_margin_latest",
+            "ocf_ni",
+            "revenue_yoy_latest",
+            "roe_latest"
+          ],
+          "direction": "none",
+          "factor_id": "cf_fundamental_growth_quality",
+          "factor_version": 1,
+          "formula_text": "0.15*zscore(roe_latest) + 0.1*zscore(gross_margin_latest) + 0.1*zscore(net_margin_latest) + 0.15*zscore(revenue_yoy_latest) + 0.15*zscore(net_income_yoy_latest) + -0.1*zscore(debt_ratio_latest) + 0.15*zscore(ocf_ni) + -0.1*zscore(accrual)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "财报增长质量复合",
+          "members": {
+            "accrual": -0.1,
+            "debt_ratio_latest": -0.1,
+            "gross_margin_latest": 0.1,
+            "net_income_yoy_latest": 0.15,
+            "net_margin_latest": 0.1,
+            "ocf_ni": 0.15,
+            "revenue_yoy_latest": 0.15,
+            "roe_latest": 0.15
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [
+            {
+              "factor_id": "debt_ratio_latest",
+              "weight": -0.25
+            },
+            {
+              "factor_id": "ocf_debt",
+              "weight": 0.25
+            },
+            {
+              "factor_id": "ocf_ni",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "accrual",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "gross_margin_latest",
+              "weight": 0.15
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_fundamental_safety_cash.json",
+          "custom_file_sha256": "98be0789534f83bf36144b67846eba4c51e0871a8582a225bec54f8b507ca378",
+          "definition_fingerprint": "sha256:ddea0bf1257302b6b60a06f8f74cab37046265cf14971db502f966303ed96c2f",
+          "dependencies": [
+            "accrual",
+            "debt_ratio_latest",
+            "gross_margin_latest",
+            "ocf_debt",
+            "ocf_ni"
+          ],
+          "direction": "none",
+          "factor_id": "cf_fundamental_safety_cash",
+          "factor_version": 1,
+          "formula_text": "-0.25*zscore(debt_ratio_latest) + 0.25*zscore(ocf_debt) + 0.2*zscore(ocf_ni) + -0.15*zscore(accrual) + 0.15*zscore(gross_margin_latest)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "财报安全现金复合",
+          "members": {
+            "accrual": -0.15,
+            "debt_ratio_latest": -0.25,
+            "gross_margin_latest": 0.15,
+            "ocf_debt": 0.25,
+            "ocf_ni": 0.2
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [
+            {
+              "factor_id": "ext_alt_hs300_stock_rel_industry_20d",
+              "weight": 0.4
+            },
+            {
+              "factor_id": "uf_quality_value_defensive",
+              "weight": 0.3
+            },
+            {
+              "factor_id": "uf_cash_quality",
+              "weight": 0.3
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_industry_cash_quality.json",
+          "custom_file_sha256": "dbd1bcbe744afc3334d19752360797ffcacba193b315ac501d25e2b75a090ba0",
+          "definition_fingerprint": "sha256:3b7817f2202f37f12bc71986a212fbeccdbce4dc04db5acc88b5a793d7c088b7",
+          "dependencies": [
+            "accrual",
+            "debt_ratio_latest",
+            "ext_alt_hs300_stock_rel_industry_20d",
+            "ocf_ni",
+            "pb_latest",
+            "raw_close",
+            "roe_latest"
+          ],
+          "direction": "none",
+          "factor_id": "cf_industry_cash_quality",
+          "factor_version": 1,
+          "formula_text": "0.4*zscore(ext_alt_hs300_stock_rel_industry_20d) + 0.3*zscore(uf_quality_value_defensive) + 0.3*zscore(uf_cash_quality)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "行业内强弱+质量+现金质量",
+          "members": {
+            "ext_alt_hs300_stock_rel_industry_20d": 0.4,
+            "uf_cash_quality": 0.3,
+            "uf_quality_value_defensive": 0.3
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [
+            {
+              "factor_id": "ext_alt_hs300_stock_rel_industry_20d",
+              "weight": 0.35
+            },
+            {
+              "factor_id": "ext_alt_hs300_fund_count_chg_qoq_low",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "ext_alt_hs300_fund_holding_ratio_chg_qoq_low",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "uf_cash_quality",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "uf_quality_value_defensive",
+              "weight": 0.1
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_industry_fund_reduction.json",
+          "custom_file_sha256": "0cca0f46330427633551898c947929875ddd81061ccb9800583a068ad8c3f2a5",
+          "definition_fingerprint": "sha256:0873ac745da57c5e39e4f3be3491d851668c91b3d13e3b8d995e9ec811510f98",
+          "dependencies": [
+            "accrual",
+            "debt_ratio_latest",
+            "ext_alt_hs300_fund_count_chg_qoq_low",
+            "ext_alt_hs300_fund_holding_ratio_chg_qoq_low",
+            "ext_alt_hs300_stock_rel_industry_20d",
+            "ocf_ni",
+            "pb_latest",
+            "raw_close",
+            "roe_latest"
+          ],
+          "direction": "none",
+          "factor_id": "cf_industry_fund_reduction",
+          "factor_version": 1,
+          "formula_text": "0.35*zscore(ext_alt_hs300_stock_rel_industry_20d) + 0.2*zscore(ext_alt_hs300_fund_count_chg_qoq_low) + 0.2*zscore(ext_alt_hs300_fund_holding_ratio_chg_qoq_low) + 0.15*zscore(uf_cash_quality) + 0.1*zscore(uf_quality_value_defensive)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "行业内强弱+基金减仓+现金质量",
+          "members": {
+            "ext_alt_hs300_fund_count_chg_qoq_low": 0.2,
+            "ext_alt_hs300_fund_holding_ratio_chg_qoq_low": 0.2,
+            "ext_alt_hs300_stock_rel_industry_20d": 0.35,
+            "uf_cash_quality": 0.15,
+            "uf_quality_value_defensive": 0.1
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [
+            {
+              "factor_id": "ext_alt_hs300_stock_rel_industry_20d",
+              "weight": 0.45
+            },
+            {
+              "factor_id": "uf_low_vol",
+              "weight": 0.25
+            },
+            {
+              "factor_id": "uf_quality_value_defensive",
+              "weight": 0.3
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_industry_lowrisk_quality.json",
+          "custom_file_sha256": "2b5c90e84cdd9c0e1f09bb3cd2360e4e224c554f58592107758012bc47727cfe",
+          "definition_fingerprint": "sha256:792fb2df9fe6ea151d72a8c6770b0afaf3aecc30622bde30bb58a163ea21ae2c",
+          "dependencies": [
+            "annual_vol_20d",
+            "debt_ratio_latest",
+            "ext_alt_hs300_stock_rel_industry_20d",
+            "pb_latest",
+            "raw_close",
+            "roe_latest"
+          ],
+          "direction": "none",
+          "factor_id": "cf_industry_lowrisk_quality",
+          "factor_version": 1,
+          "formula_text": "0.45*zscore(ext_alt_hs300_stock_rel_industry_20d) + 0.25*zscore(uf_low_vol) + 0.3*zscore(uf_quality_value_defensive)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "行业内强弱+低波+质量价值",
+          "members": {
+            "ext_alt_hs300_stock_rel_industry_20d": 0.45,
+            "uf_low_vol": 0.25,
+            "uf_quality_value_defensive": 0.3
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [
+            {
+              "factor_id": "amount_mean_20d",
+              "weight": -0.25
+            },
+            {
+              "factor_id": "turnover_mean_20d",
+              "weight": -0.2
+            },
+            {
+              "factor_id": "turnover_std_20d",
+              "weight": -0.2
+            },
+            {
+              "factor_id": "amihud_20d",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "log_amount",
+              "weight": -0.15
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_liquidity_structure.json",
+          "custom_file_sha256": "44710a60c39c2334a401e4eba298176000a1084aca85d8f14d26cf4e189cd8fa",
+          "definition_fingerprint": "sha256:4f8277ea779f01e37ebcf755014dae04a7af70108c65d93ad817a154bda1eedc",
+          "dependencies": [
+            "amount",
+            "close",
+            "turnover_rate"
+          ],
+          "direction": "none",
+          "factor_id": "cf_liquidity_structure",
+          "factor_version": 1,
+          "formula_text": "-0.25*zscore(amount_mean_20d) + -0.2*zscore(turnover_mean_20d) + -0.2*zscore(turnover_std_20d) + 0.2*zscore(amihud_20d) + -0.15*zscore(log_amount)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "流动性结构复合",
+          "members": {
+            "amihud_20d": 0.2,
+            "amount_mean_20d": -0.25,
+            "log_amount": -0.15,
+            "turnover_mean_20d": -0.2,
+            "turnover_std_20d": -0.2
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [
+            {
+              "factor_id": "momentum_30d",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "ma5_bias",
+              "weight": 0.1
+            },
+            {
+              "factor_id": "ma30_bias",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "ema20_bias",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "ema30_bias",
+              "weight": 0.1
+            },
+            {
+              "factor_id": "ema60_bias",
+              "weight": 0.1
+            },
+            {
+              "factor_id": "macd_dif_pct",
+              "weight": 0.15
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_medium_term_trend.json",
+          "custom_file_sha256": "b7f4e9600826a01c2d618b0e02fd7e5ccafc731acd98c2e1f3cfc9512e9cd84d",
+          "definition_fingerprint": "sha256:734826245439d9d15b30c6805cd1fc73e45c32e7d8abb971dc59531c83e86b5a",
+          "dependencies": [
+            "close",
+            "ema20",
+            "ema30",
+            "ema60",
+            "ma30",
+            "ma5",
+            "macd_dif",
+            "momentum_30d"
+          ],
+          "direction": "none",
+          "factor_id": "cf_medium_term_trend",
+          "factor_version": 1,
+          "formula_text": "0.2*zscore(momentum_30d) + 0.1*zscore(ma5_bias) + 0.2*zscore(ma30_bias) + 0.15*zscore(ema20_bias) + 0.1*zscore(ema30_bias) + 0.1*zscore(ema60_bias) + 0.15*zscore(macd_dif_pct)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "中期趋势复合",
+          "members": {
+            "ema20_bias": 0.15,
+            "ema30_bias": 0.1,
+            "ema60_bias": 0.1,
+            "ma30_bias": 0.2,
+            "ma5_bias": 0.1,
+            "macd_dif_pct": 0.15,
+            "momentum_30d": 0.2
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 60
+        },
+        {
+          "components": [
+            {
+              "factor_id": "position_240d",
+              "weight": 0.25
+            },
+            {
+              "factor_id": "distance_to_high_240d",
+              "weight": 0.25
+            },
+            {
+              "factor_id": "distance_from_low_60d",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "boll_position",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "vwap_bias",
+              "weight": 0.15
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_price_position.json",
+          "custom_file_sha256": "9e87b0b275d6f67e82b1f5b696550345e35b09942c44eacc55cbe678e51744fc",
+          "definition_fingerprint": "sha256:36c2a20033b5841f46b4738791543e632aaaee51961376bdde14bf6da0bf0d35",
+          "dependencies": [
+            "amount",
+            "boll_lower",
+            "boll_upper",
+            "close",
+            "low_60d",
+            "raw_close",
+            "volume"
+          ],
+          "direction": "none",
+          "factor_id": "cf_price_position",
+          "factor_version": 1,
+          "formula_text": "0.25*zscore(position_240d) + 0.25*zscore(distance_to_high_240d) + 0.15*zscore(distance_from_low_60d) + 0.2*zscore(boll_position) + 0.15*zscore(vwap_bias)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "价格位置复合",
+          "members": {
+            "boll_position": 0.2,
+            "distance_from_low_60d": 0.15,
+            "distance_to_high_240d": 0.25,
+            "position_240d": 0.25,
+            "vwap_bias": 0.15
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 241
+        },
+        {
+          "components": [
+            {
+              "factor_id": "momentum_5d",
+              "weight": -0.3
+            },
+            {
+              "factor_id": "momentum_10d",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "rsi_14_delta_5d",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "close_position",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "turnover_z_60d",
+              "weight": -0.1
+            },
+            {
+              "factor_id": "max_ret_20d",
+              "weight": -0.1
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_reversal_sentiment.json",
+          "custom_file_sha256": "0b82d3c0bd0d1c61f78a974b8cf46f12693ac5ffc37f98ffb4d65678b06f7e1f",
+          "definition_fingerprint": "sha256:6b696a47ca049a2e9c78919c94a940c6d86b4160a1ea575119c09e506a6eb17e",
+          "dependencies": [
+            "close",
+            "high",
+            "low",
+            "momentum_10d",
+            "momentum_5d",
+            "rsi_14",
+            "turnover_rate"
+          ],
+          "direction": "none",
+          "factor_id": "cf_reversal_sentiment",
+          "factor_version": 1,
+          "formula_text": "-0.3*zscore(momentum_5d) + -0.15*zscore(momentum_10d) + -0.15*zscore(rsi_14_delta_5d) + 0.2*zscore(close_position) + -0.1*zscore(turnover_z_60d) + -0.1*zscore(max_ret_20d)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "反转情绪复合",
+          "members": {
+            "close_position": 0.2,
+            "max_ret_20d": -0.1,
+            "momentum_10d": -0.15,
+            "momentum_5d": -0.3,
+            "rsi_14_delta_5d": -0.15,
+            "turnover_z_60d": -0.1
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 61
+        },
+        {
+          "components": [
+            {
+              "factor_id": "rsi_6",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "rsi_24",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "kdj_d",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "ema5_bias",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "atr_14",
+              "weight": -0.1
+            },
+            {
+              "factor_id": "atr_pct",
+              "weight": -0.1
+            },
+            {
+              "factor_id": "macd_dea_pct",
+              "weight": -0.2
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_short_term_risk_reversal.json",
+          "custom_file_sha256": "7cce50be532201a70a3e766aa606d7bfcd4ed0e435c8e98ec3323b58c0f06f2e",
+          "definition_fingerprint": "sha256:85feb068ad1544923045f5a7e23dd2591344ac5e6779b1deca7c3a03cffeb622",
+          "dependencies": [
+            "atr_14",
+            "close",
+            "ema5",
+            "kdj_d",
+            "macd_dea",
+            "rsi_24",
+            "rsi_6"
+          ],
+          "direction": "none",
+          "factor_id": "cf_short_term_risk_reversal",
+          "factor_version": 1,
+          "formula_text": "-0.15*zscore(rsi_6) + -0.15*zscore(rsi_24) + -0.15*zscore(kdj_d) + -0.15*zscore(ema5_bias) + -0.1*zscore(atr_14) + -0.1*zscore(atr_pct) + -0.2*zscore(macd_dea_pct)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "短期风险反转复合",
+          "members": {
+            "atr_14": -0.1,
+            "atr_pct": -0.1,
+            "ema5_bias": -0.15,
+            "kdj_d": -0.15,
+            "macd_dea_pct": -0.2,
+            "rsi_24": -0.15,
+            "rsi_6": -0.15
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 35
+        },
+        {
+          "components": [
+            {
+              "factor_id": "downside_vol_20d",
+              "weight": -0.3
+            },
+            {
+              "factor_id": "annual_vol_20d",
+              "weight": -0.25
+            },
+            {
+              "factor_id": "ret_skew_20d",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "max_ret_20d",
+              "weight": -0.15
+            },
+            {
+              "factor_id": "vol_regime_5_60",
+              "weight": -0.1
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_tail_risk_low.json",
+          "custom_file_sha256": "d72fb041d9f31c6fcada846ee309ad12cb552888725819cac6c30c5436142279",
+          "definition_fingerprint": "sha256:7926220ce8b23d3767221b390ac7ba2bb31f249550c2cd14f3cdd0aceacb7153",
+          "dependencies": [
+            "annual_vol_20d",
+            "close"
+          ],
+          "direction": "none",
+          "factor_id": "cf_tail_risk_low",
+          "factor_version": 1,
+          "formula_text": "-0.3*zscore(downside_vol_20d) + -0.25*zscore(annual_vol_20d) + 0.2*zscore(ret_skew_20d) + -0.15*zscore(max_ret_20d) + -0.1*zscore(vol_regime_5_60)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "低尾部风险复合",
+          "members": {
+            "annual_vol_20d": -0.25,
+            "downside_vol_20d": -0.3,
+            "max_ret_20d": -0.15,
+            "ret_skew_20d": 0.2,
+            "vol_regime_5_60": -0.1
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 61
+        },
+        {
+          "components": [
+            {
+              "factor_id": "ma20_bias",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "ma60_bias",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "macd_hist_pct",
+              "weight": 0.2
+            },
+            {
+              "factor_id": "kdj_kd_diff",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "distance_to_high_60d",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "vol_trend_5_60",
+              "weight": 0.1
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_trend_confirmation.json",
+          "custom_file_sha256": "051913b6d5b53bd7a0378e0875862a3f9592ee1a03cc4c1f572b66c4bdcc2712",
+          "definition_fingerprint": "sha256:aa4ceaa8239d9d8496c77335f51f3ad4265f6b65a18da6c52891d91adba3028f",
+          "dependencies": [
+            "close",
+            "high_60d",
+            "kdj_d",
+            "kdj_k",
+            "ma20",
+            "ma60",
+            "macd_hist",
+            "volume"
+          ],
+          "direction": "none",
+          "factor_id": "cf_trend_confirmation",
+          "factor_version": 1,
+          "formula_text": "0.2*zscore(ma20_bias) + 0.2*zscore(ma60_bias) + 0.2*zscore(macd_hist_pct) + 0.15*zscore(kdj_kd_diff) + 0.15*zscore(distance_to_high_60d) + 0.1*zscore(vol_trend_5_60)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "趋势确认复合",
+          "members": {
+            "distance_to_high_60d": 0.15,
+            "kdj_kd_diff": 0.15,
+            "ma20_bias": 0.2,
+            "ma60_bias": 0.2,
+            "macd_hist_pct": 0.2,
+            "vol_trend_5_60": 0.1
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 60
+        },
+        {
+          "components": [
+            {
+              "factor_id": "vol_price_corr_20d",
+              "weight": 0.25
+            },
+            {
+              "factor_id": "obv_trend_20d",
+              "weight": 0.25
+            },
+            {
+              "factor_id": "amount_ratio_5d",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "vol_trend_5_10",
+              "weight": 0.15
+            },
+            {
+              "factor_id": "close_position",
+              "weight": 0.2
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_volume_price_structure.json",
+          "custom_file_sha256": "253ebd1c7965db85d71efc012a1dc7154725b47019bc8e5b05433a66b5474168",
+          "definition_fingerprint": "sha256:257cb41fd7b47445fce2ce6480461414486929316bee71b290dbd2091d9c6f41",
+          "dependencies": [
+            "amount",
+            "close",
+            "high",
+            "low",
+            "vol_ma10",
+            "vol_ma5",
+            "volume"
+          ],
+          "direction": "none",
+          "factor_id": "cf_volume_price_structure",
+          "factor_version": 1,
+          "formula_text": "0.25*zscore(vol_price_corr_20d) + 0.25*zscore(obv_trend_20d) + 0.15*zscore(amount_ratio_5d) + 0.15*zscore(vol_trend_5_10) + 0.2*zscore(close_position)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "量价结构复合",
+          "members": {
+            "amount_ratio_5d": 0.15,
+            "close_position": 0.2,
+            "obv_trend_20d": 0.25,
+            "vol_price_corr_20d": 0.25,
+            "vol_trend_5_10": 0.15
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [
+            {
+              "factor_id": "uf_intraday_reversal",
+              "weight": 0.5
+            },
+            {
+              "factor_id": "uf_close_position_reversal",
+              "weight": 0.5
+            }
+          ],
+          "custom_file": "data/user_data/custom_factors/cf_weak_reversal_blend.json",
+          "custom_file_sha256": "f25a56dc4571354cfbe1895d62ac1f14fc5de1c24946d483f8b7ee7f310e5d80",
+          "definition_fingerprint": "sha256:73abd00161b49d8d8c7bbf20d1a4ab941525a5b566493af28711d9c119f3b08b",
+          "dependencies": [
+            "close",
+            "high",
+            "low",
+            "open"
+          ],
+          "direction": "none",
+          "factor_id": "cf_weak_reversal_blend",
+          "factor_version": 1,
+          "formula_text": "0.5*zscore(uf_intraday_reversal) + 0.5*zscore(uf_close_position_reversal)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "composite",
+          "label": "弱市双情绪反转复合",
+          "members": {
+            "uf_close_position_reversal": 0.5,
+            "uf_intraday_reversal": 0.5
+          },
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_close_position_reversal.json",
+          "custom_file_sha256": "c832bcfe34c5c6784b65dd5bca66ed98031a11d7d4eb0bd56b2538508cfc22f5",
+          "definition_fingerprint": "sha256:170864ea9d7e88be0fc5db71283660cba8b4c174a0cc25c32dad0d1e34f943ea",
+          "dependencies": [
+            "close",
+            "high",
+            "low"
+          ],
+          "direction": "high",
+          "factor_id": "uf_close_position_reversal",
+          "factor_version": 1,
+          "formula_text": "1 - ((close - low) / (high - low))",
+          "future_data_status": "unknown",
+          "group": "情绪与反转",
+          "kind": "custom",
+          "label": "收盘位置反转",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_factor_agreement.json",
+          "custom_file_sha256": "58f2fe6aeb56909c33b91b54470fa7e5602dfd0de8510320a738ca6b930b309f",
+          "definition_fingerprint": "sha256:faf507b2c144f90141b82784b4f1f6653f86ba447cc8dd482a8bf503018b9ff9",
+          "dependencies": [
+            "accrual",
+            "annual_vol_20d",
+            "debt_ratio_latest",
+            "momentum_60d",
+            "ocf_ni",
+            "pb_latest",
+            "raw_close",
+            "roe_latest"
+          ],
+          "direction": "high",
+          "factor_id": "uf_factor_agreement",
+          "factor_version": 1,
+          "formula_text": "if_else(rank(momentum_60d) > 0.6, 1, 0) + if_else(rank(roe_latest / (100.0 * pb_latest) - debt_ratio_latest / 100.0) > 0.6, 1, 0) + if_else(rank(ocf_ni - accrual) > 0.6, 1, 0) + if_else(rank(0.0 - annual_vol_20d) > 0.6, 1, 0)",
+          "future_data_status": "unknown",
+          "group": "组合",
+          "kind": "custom",
+          "label": "四因子一致数",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 61
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_intraday_reversal.json",
+          "custom_file_sha256": "7d3a61f143af33d9ca294ffd89f40c73cae2e8b2f24137dc5d082af89680d6cc",
+          "definition_fingerprint": "sha256:9036f08244084dadb9e426cf4e43d303d978afdbaa7e2331833945285e7f6476",
+          "dependencies": [
+            "close",
+            "open"
+          ],
+          "direction": "high",
+          "factor_id": "uf_intraday_reversal",
+          "factor_version": 1,
+          "formula_text": "0 - (close / open - 1)",
+          "future_data_status": "unknown",
+          "group": "情绪与反转",
+          "kind": "custom",
+          "label": "日内反转",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_intraday_risk_share.json",
+          "custom_file_sha256": "8a54f442da8ce10b09596d8b17a0aec2938ae42c893de70e8fdd1e26eac716d1",
+          "definition_fingerprint": "sha256:8cf8412d837f248bf461118ab09051c16b1dc7866ce2b154f88c0761754d4c0f",
+          "dependencies": [
+            "close",
+            "open",
+            "prev_close"
+          ],
+          "direction": "high",
+          "factor_id": "uf_intraday_risk_share",
+          "factor_version": 1,
+          "formula_text": "ts_std(close / open - 1, 20) / (ts_std(open / prev_close - 1, 20) + ts_std(close / open - 1, 20) + 0.00000001)",
+          "future_data_status": "unknown",
+          "group": "波动结构",
+          "kind": "custom",
+          "label": "日内风险占比",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_low_amount.json",
+          "custom_file_sha256": "b6bd302d7047b744ef255d987e5f2d7afae690ba165602247ac272e45b200df6",
+          "definition_fingerprint": "sha256:73f02a33fa3f572d18c9646f6fa653fd56101face917141d302696755069d9b9",
+          "dependencies": [
+            "amount"
+          ],
+          "direction": "high",
+          "factor_id": "uf_low_amount",
+          "factor_version": 2,
+          "formula_text": "0 - log(amount + 1)",
+          "future_data_status": "unknown",
+          "group": "流动性",
+          "kind": "custom",
+          "label": "低成交额(流动性折价)",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_low_amount_20.json",
+          "custom_file_sha256": "0be1a9dac6b4d041fd5e542a6e8ebb2fb32893d2b7e32df48a060e20fd64a6f3",
+          "definition_fingerprint": "sha256:4fbaad742c05d99c4d5aef742beb5b3136386f070774ac3ad97874f7b1ddbc0c",
+          "dependencies": [
+            "amount"
+          ],
+          "direction": "high",
+          "factor_id": "uf_low_amount_20",
+          "factor_version": 1,
+          "formula_text": "0 - log(ts_mean(amount, 20) + 1)",
+          "future_data_status": "unknown",
+          "group": "流动性",
+          "kind": "custom",
+          "label": "低成交额(20日均值)",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_low_turnover.json",
+          "custom_file_sha256": "45ed6a15bc3ed7aa229bc2d025157e4d80d4d1cc3fdc16c27e58cb4c2dc41082",
+          "definition_fingerprint": "sha256:bcaf90d84963653c401278385303c7a765a8d253b36a16dabb09d10dda9904a4",
+          "dependencies": [
+            "turnover_rate"
+          ],
+          "direction": "high",
+          "factor_id": "uf_low_turnover",
+          "factor_version": 1,
+          "formula_text": "0 - turnover_rate",
+          "future_data_status": "unknown",
+          "group": "流动性",
+          "kind": "custom",
+          "label": "低换手",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_low_vol.json",
+          "custom_file_sha256": "98bd91eee57bcbe3146f0dfcbe60ec3993c514e1c7c0ce4c9bb5bffbea176fe0",
+          "definition_fingerprint": "sha256:bfe466de7304de180aff274e227b1135de46301f3bc149ff799e6f9f8bdba94c",
+          "dependencies": [
+            "annual_vol_20d"
+          ],
+          "direction": "high",
+          "factor_id": "uf_low_vol",
+          "factor_version": 1,
+          "formula_text": "0 - annual_vol_20d",
+          "future_data_status": "unknown",
+          "group": "波动率",
+          "kind": "custom",
+          "label": "低波动",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_low_vol_60.json",
+          "custom_file_sha256": "4d6d4e989450ce3e5815a14fe8bd6c4b531ae8ffdf53cbab1371f0d560dbb2d5",
+          "definition_fingerprint": "sha256:5533bd26c8487ba95e886723b5881bbbbe14440d7880089b9c0f76308cfe00c9",
+          "dependencies": [
+            "close",
+            "prev_close"
+          ],
+          "direction": "high",
+          "factor_id": "uf_low_vol_60",
+          "factor_version": 1,
+          "formula_text": "0 - ts_std(close / prev_close - 1, 60) * sqrt(252)",
+          "future_data_status": "unknown",
+          "group": "波动率",
+          "kind": "custom",
+          "label": "低波动(60日)",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 61
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_merton_dd.json",
+          "custom_file_sha256": "c11f7cc08b5cc76bf4f7120c360e3234bb59d8d7989ba5728f21d64f7f663e0a",
+          "definition_fingerprint": "sha256:005671f9fc712f1be3d45b1784d7e46a292d0bab87017862413f8c464c4873d0",
+          "dependencies": [
+            "annual_vol_20d",
+            "debt_ratio_latest",
+            "pb_latest",
+            "raw_close"
+          ],
+          "direction": "high",
+          "factor_id": "uf_merton_dd",
+          "factor_version": 1,
+          "formula_text": "log(1.0 + pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0)) * (1.0 + pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0)) / (annual_vol_20d * pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0)) - 0.5 * annual_vol_20d * pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0) / (1.0 + pb_latest * (1.0 - debt_ratio_latest / 100.0) / (debt_ratio_latest / 100.0))",
+          "future_data_status": "unknown",
+          "group": "风险",
+          "kind": "custom",
+          "label": "Merton结构化违约距离代理",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 21
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_rev_10d.json",
+          "custom_file_sha256": "70b13fdc35db0986616e3712cf647cb8cd534eede5b88bc250d9221d43e9e231",
+          "definition_fingerprint": "sha256:e6cfc2f1880f867a61564dd4f41592ed22a2d6b53afb361fc141a7d353368218",
+          "dependencies": [
+            "momentum_10d"
+          ],
+          "direction": "high",
+          "factor_id": "uf_rev_10d",
+          "factor_version": 1,
+          "formula_text": "0 - momentum_10d",
+          "future_data_status": "unknown",
+          "group": "反转",
+          "kind": "custom",
+          "label": "10日反转",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 11
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_rev_5d.json",
+          "custom_file_sha256": "6f77304e579cb7bdb60b5c5cf48d88546612ca99e961795ed6a7d7e1132220a3",
+          "definition_fingerprint": "sha256:c0d8607388095eb282687c1b7ab10bcd47d1408fc947e932f23038297d5588ac",
+          "dependencies": [
+            "momentum_5d"
+          ],
+          "direction": "high",
+          "factor_id": "uf_rev_5d",
+          "factor_version": 1,
+          "formula_text": "0 - momentum_5d",
+          "future_data_status": "unknown",
+          "group": "反转",
+          "kind": "custom",
+          "label": "5日反转",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 6
+        },
+        {
+          "components": [],
+          "custom_file": "data/user_data/custom_factors/uf_small_mv.json",
+          "custom_file_sha256": "7f42daa2deb184e271d7a1f09c4ed75caa98f03bb268817e177802b51006ae74",
+          "definition_fingerprint": "sha256:325c16248d2e1734dafd47c676c88918982dc5d9c721caa5e11f6c0fbd61c9b3",
+          "dependencies": [
+            "close",
+            "turnover_rate",
+            "volume"
+          ],
+          "direction": "high",
+          "factor_id": "uf_small_mv",
+          "factor_version": 2,
+          "formula_text": "0 - log(close * volume / turnover_rate)",
+          "future_data_status": "unknown",
+          "group": "规模",
+          "kind": "custom",
+          "label": "小市值(指数内)",
+          "members": null,
+          "pit_status": "unknown",
+          "warmup_bars": 1
+        }
+      ],
+      "manifest_path": "data/factor_research/catalog/library_manifest_2026-12-03_v2.json",
+      "manifest_sha256": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+      "schema_version": 1
+    },
+    "factor_definitions_sha256": "593f26e922b93eaee7b5a22e5c7544134e23520cde3cfa2f38e6b9a01059d535",
+    "gates": {
+      "max_core_rank_correlation": 0.85,
+      "max_fdr_q": 0.2,
+      "minimum_coverage": 0.75,
+      "minimum_daily_cross_section": 30,
+      "minimum_valid_dates": 500,
+      "minimum_yearly_sign_consistency": 0.75,
+      "minimum_yearly_years": 4,
+      "train_directional_ic_positive": true,
+      "train_one_sided_p_max": 0.05,
+      "validation_directional_ic_positive": true
+    },
+    "hypothesis": "至多只有少数未评估因子能同时通过覆盖率、train IC 显著性、validation 同号确认、BH-FDR q<=0.20、与核心因子 |rank 相关|<=0.85 和年度符号稳定六类门槛；通过者仅进入 R633 组合验证候选，不构成绩效结论。",
+    "lookahead_policy": {
+      "empirical_rule": "prefix invariance at 2024-06-28 and 2025-10-13: rebuild with data only through the cutoff and require identical factor values on that date",
+      "r580_la2_result": "data/factor_research/research/r580_lookahead_audit_ext_fields_2026-12-04_v2_result.json",
+      "r580_la2_result_sha256": "04749fbee465c62c977cee86e5b86b72f70338fc46fe0d889efc88e4a786e10f",
+      "static_rule": "DSL ts_* operators are backward-only (negative shifts rejected); composites use same-day cross-sectional z-scores; financial factors use financial_pit_date/join_asof backward with T+1 gating",
+      "upstream_extension_evidence": "R580-LA2 audited all 109 v3 extension fields; only m1_m2_scissors_chg_1m was found to embed a forward difference, and it is not a dependency of any R632 factor"
+    },
+    "output_policy": {
+      "active_version": null,
+      "no_portfolio_claim": true,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false,
+      "research_only": true
+    },
+    "question": "因子库中从未被任何已发布研究实际评估的 33 个因子，在固定当前 HS300 成分池上是否具有可复现的 5 日横截面 rank IC、稳定年度符号，且与 R578 的 13 个核心因子不过度冗余？",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Statistical factor screen produces no portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Factor definitions, directions and windows are frozen before evaluation",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistical_method": {
+      "bh_fdr_family": "all computable candidates",
+      "bh_fdr_pvalue": "train direction-adjusted one-sided Newey-West(20) p",
+      "confirmation_window": "validation",
+      "core_correlation": "daily cross-sectional Pearson correlation of direction-adjusted percentile ranks; mean over full-window dates with >=30 symbols; gate uses abs(mean signed correlation)",
+      "core_factors": {
+        "cs_spread_60d": "low",
+        "dividend_yield": "high",
+        "fund_holding_ratio_low": "high",
+        "holder_top10_share_chg_qoq": "high",
+        "holder_top10_share_chg_yoy": "high",
+        "idio_vol_20d_low": "high",
+        "idio_vol_40d_low": "high",
+        "idio_vol_60d_low": "high",
+        "lhb_event_count_20d_low": "high",
+        "lhb_inst_net_buy_ratio_20d": "high",
+        "short_ratio_low": "high",
+        "vol_of_vol_20d_low": "high",
+        "vol_of_vol_60d_low": "high"
+      },
+      "primary_window": "train",
+      "recent_usage": "diagnostic_only",
+      "yearly_sign_rule": "fraction of calendar years in full window with direction-adjusted yearly mean rank IC > 0"
+    },
+    "survivorship_disclosure": {
+      "current_members_path": "data/hs300/current_members.json",
+      "current_members_sha256": "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139",
+      "fixed_universe_selected_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+      "fixed_universe_summary": {
+        "any_kline_count": 297,
+        "coverage_threshold": 0.95,
+        "current_member_count": 300,
+        "excluded_count": 17,
+        "excluded_zero_kline_count": 3,
+        "selected_count": 283,
+        "selected_full_725_count": 256,
+        "selected_mean_coverage": 0.999039844,
+        "selected_median_coverage": 1.0,
+        "selected_min_coverage": 0.9751724138,
+        "sessions": 725,
+        "zero_kline_symbols": [
+          "001280.SZ",
+          "002294.SZ",
+          "600930.SH"
+        ]
+      },
+      "historical_pit_claim": false,
+      "survivorship_bias": "acknowledged",
+      "universe_policy": "fixed_current_constituents"
+    },
+    "tier_rules": {
+      "candidate_for_portfolio": "computable + coverage>=0.75 + valid_dates>=500 + minimum daily cross-section>=30 + train directional IC>0 with one-sided p<=0.05 + validation directional IC>0 + BH q<=0.20 + max core |rank corr|<=0.85 + yearly sign consistency>=0.75 over >=4 years",
+      "candidate_meaning": "candidate_for_portfolio only means eligible for the next R633 portfolio validation; it is not a return, execution or production claim",
+      "not_computable": "no registered definition, missing required inputs, materialization failure, all-null values, or lookahead-prefix failure",
+      "reject": "computable but neither candidate_for_portfolio nor weak",
+      "weak": "computable + coverage gates pass + not candidate + train directional IC>0 with one-sided p<=0.2"
+    },
+    "untested_verification": {
+      "all_unmentioned_before_r632": true,
+      "candidate_count": 33,
+      "candidates_with_pre_r632_mentions": {},
+      "excluded_name_tokens": [
+        "asset_ledger",
+        "conformance",
+        "contract_audit",
+        "ledger_evidence"
+      ],
+      "excluded_r632_prefix": "r632_",
+      "files_scanned": 952
+    },
+    "window_date_counts": {
+      "full": 1093,
+      "recent": 258,
+      "train": 649,
+      "validation": 186
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "因子库中从未被任何已发布研究实际评估的 33 个因子，在固定当前 HS300 成分池上是否具有可复现的 5 日横截面 rank IC、稳定年度符号，且与 R578 的 13 个核心因子不过度冗余？",
+  "research_id": "R632",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r632_untested_factor_screen.py",
+  "runner_sha256": "bb0b6e28406ae4470f0e5124de113da80fec04dd0ec24a570b2b12de5628da4e",
+  "sample": {
+    "full": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    },
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
