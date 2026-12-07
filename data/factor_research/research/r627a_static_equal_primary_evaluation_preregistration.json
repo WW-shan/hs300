@@ -1,0 +1,534 @@
+{
+  "created_at": "2026-12-08T03:32:56+08:00",
+  "data_source": "project_historical_pit_current_snapshot",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R578 原始 14 条 admission gate 阈值逐条照搬，仅 control 角色互换为 conditional_equal",
+    "primary=static_equal(core_score) 与 control=conditional_equal(score) 角色固定",
+    "两 variant × full/train/validation/recent × 2x/3x/5x 共 24 run",
+    "prepared matrix 在收益回测前按窗口绑定 symbols/dates/rows/close_sha256",
+    "runtime code 在收益回测前绑定 engine/strategy/matrix/scoring 五个文件",
+    "kline_daily_enriched 完整树与逐窗口 load_start..end 树哈希均绑定",
+    "v3 extension tree、membership、industry、73 pair hash 与 R578/R625/R626D 三件套 hash 均绑定",
+    "纯历史 PIT 到 2026-11-05；无前向采集、同步、定时或网络",
+    "R578 原字节与 admitted_for_research 状态不改",
+    "output_policy 全 false/null"
+  ],
+  "gates": {
+    "downside_capture_max": 1.0,
+    "excess_sharpe_min": 0.4,
+    "formal_evidence_required": true,
+    "full_beats_conditional_control": true,
+    "full_excess_annual_min": 0.08,
+    "gate_table_row_count": 14,
+    "known_limits": [
+      "R627 attempt1 在结果发布前因 negative_knowledge 字段类型违反 ResearchResultEnvelope 约束而失败（未发布 result/markdown）；R627A 仅修复该发布层字段类型，数据、窗口、gate、run 矩阵与全部阈值不变。",
+      "R627A 是 diagnostic_simulation：复用 R578 的纯历史回测链，但不是对 R578 旧价格快照的逐字节复现；不构成 project_formal 准入、策略激活、交易建议或前向 OOS 证据。",
+      "R626D 已公开观察到 static_equal validation 年化超额 -17.36%、excess Sharpe -1.65，远差于 conditional_equal 的 -6.09%；R627A 以此为已知风险，不放宽任何 validation 阈值或窗口。",
+      "R578 原始 preregistration/result/markdown 字节与其 admitted_for_research 状态保持不变；R627A 只新增证据。",
+      "R627A 逐条照搬 R578 原始 14 条 admission gate 阈值，仅将 control 角色由 static_equal 换成 conditional_equal；不放宽、不新增、不替换阈值。",
+      "当前快照的 HS300 成员与行业历史是当前名单回溯投影的重建代理，存在幸存者偏差；R627A 的绝对水平只对当前快照成立。",
+      "prepared matrix 已在任何收益回测前绑定每窗口 symbols/dates/rows/close_sha256；runtime code 已绑定五个关键文件逐文件 sha256 与完整 code bundle。",
+      "static_equal 与 conditional_equal 共享同一 13 因子 rank percentile 输入，差异仅为宏观门控与 support/fallback；两者差异直接对应门控增量。",
+      "R627A 只读本地历史数据；纯历史 PIT 到 2026-11-05，无前向采集、同步、定时或网络，无订单或 active version。",
+      "若当前结果未通过 R578 原 gate，说明该 gate 在当前快照上被证伪；不得用参数搜索或阈值调整挽救。"
+    ],
+    "max_exposure_pct": 1.0,
+    "no_leverage": true,
+    "prereg_gate_key_count": 15,
+    "primary_core_excess": true,
+    "primary_symmetric_capture_diagnostic": true,
+    "recent_beats_conditional_control": true,
+    "recent_excess_annual_positive": true,
+    "stress_3x_excess_annual_min": 0.06,
+    "upside_capture_min_defensive": 0.0,
+    "validation_beats_conditional_control": true,
+    "validation_excess_noise_floor": -0.02
+  },
+  "hypothesis": "R626D 显示 conditional_equal 在 full/recent 跑输 static_equal，但 static_equal 的 validation 年化超额约 -17.36%，预计无法通过 validation_beats_conditional_control 与 validation_excess_noise_floor；R627A 以原始阈值如实检验，不因结果调整窗口或阈值。",
+  "input_hashes": {
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_markdown_sha256": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+    "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r625_markdown_sha256": "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+    "r625_preregistration_sha256": "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+    "r625_result_sha256": "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+    "r625_runner_sha256": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600",
+    "r626d_markdown_sha256": "d2ae471ff1a5e17fbdc63c232c39873eb82c66973bd303d96302f42bd6c96eda",
+    "r626d_preregistration_sha256": "b489e31677d1b283ffc7767209d86a107de7237db14bc46d54970b5c08b2261f",
+    "r626d_result_sha256": "57147e8feb76630248791ade0ddc330dc7d480fabaaae2467fa4a53eb10bc4b2",
+    "r626d_runner_sha256": "a5ab35fad77b6bc3ef9af68e3f6690d0d77d74f8d5a64aaac02409984d0b0599",
+    "r627_attempt_sha256": "cdbacf82e665dada37da050e1a1fd13841baf82e89209c72fb2078365beb50bb",
+    "r627_preregistration_sha256": "d3bacaa141105970f4f960f56c93667e5cfe3dbdaf74fce0eb7410ae964212f7",
+    "r627_runner_sha256": "4a09dd54b0dfc0b4beb4ab7b0b772f8cc17306eb815feeabbe114fb1af4a1532",
+    "runtime_backtest_engine_py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+    "runtime_backtest_matrix_py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+    "runtime_backtest_strategy_py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+    "runtime_code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+    "runtime_strategy_engine_py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+    "runtime_strategy_scoring_py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amendment": {
+      "data_or_gate_changed": false,
+      "predecessor": "R627",
+      "predecessor_attempt": "R627 attempt1 failed before result publication (ResearchResultEnvelope negative_knowledge item type: dict instead of str)",
+      "preserve_predecessor_artifacts": true,
+      "reason": "R627 已完成全部 24 个历史回测 run，但在发布前被 ResearchResultEnvelope 的 negative_knowledge: list[str] 类型校验拒绝，未发布 result/markdown。R627A 只修复该发布层字段类型，不改变数据、窗口、gate、run 矩阵或任何阈值；R627 prereg/runner/attempt 字节全部保留。"
+    },
+    "control_variant": "conditional_equal",
+    "costs": [
+      "2x",
+      "3x",
+      "5x"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "entry_score": 70,
+      "exit_score": 40,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "position_sizing": "equal",
+      "stop_loss": -0.12,
+      "top_rank": 20,
+      "trailing_stop": null
+    },
+    "expected_run_count": 24,
+    "gate_definitions": {
+      "downside_capture_max": 1.0,
+      "excess_sharpe_min": 0.4,
+      "formal_evidence_required": true,
+      "full_beats_conditional_control": true,
+      "full_excess_annual_min": 0.08,
+      "max_exposure_pct": 1.0,
+      "no_leverage": true,
+      "primary_core_excess": true,
+      "primary_symmetric_capture_diagnostic": true,
+      "recent_beats_conditional_control": true,
+      "recent_excess_annual_positive": true,
+      "stress_3x_excess_annual_min": 0.06,
+      "upside_capture_min_defensive": 0.0,
+      "validation_beats_conditional_control": true,
+      "validation_excess_noise_floor": -0.02
+    },
+    "gate_evaluation_policy": {
+      "all_pass_conclusion": "diagnostic_only",
+      "all_pass_research_gate_conclusion": "static_equal_admitted_on_current_snapshot",
+      "any_fail_conclusion": "rejected",
+      "any_fail_research_gate_conclusion": "rejected_on_current_snapshot",
+      "copy_original_r578_thresholds_verbatim": true,
+      "fail_closed": true,
+      "five_x_policy": "R578 的 five_x_hard_rejection=false 表示 5x 仅作警告、不进入 admission；R627A 同样不把 5x 作为硬否决。",
+      "gate_table_row_count": 14,
+      "gate_table_row_count_note": "max_exposure_pct 与 no_leverage 合并为一条 no_leverage_max_exposure 检查，因此 15 个 gate 字段由 14 条 admission check 承载。",
+      "prereg_gate_key_count": 15,
+      "primary_core_excess_semantics": "读 R578 `_gate()` 实现确认：该条不是 score-vs-core_score 的直接比较，而是 evaluate_gate_policy_excess(primary.relative_metrics, capture_profile='defensive').hard_gates_pass。R627A 的 primary 就是 static_equal(core_score)，因此该条直接评估 static 自身指标，适用。",
+      "primary_symmetric_capture_diagnostic_semantics": "同上，实际为 evaluate_gate_policy_excess(primary.relative_metrics, capture_profile='symmetric').hard_gates_pass（要求 upside_capture > 1.0）；R627A 直接评估 static 自身指标，适用。",
+      "role_swap": "primary=static_equal(core_score), control=conditional_equal(score); beats_*_control checks use primary minus control",
+      "threshold_changes": []
+    },
+    "gate_table_row_count": 14,
+    "hypothesis": "R626D 显示 conditional_equal 在 full/recent 跑输 static_equal，但 static_equal 的 validation 年化超额约 -17.36%，预计无法通过 validation_beats_conditional_control 与 validation_excess_noise_floor；R627A 以原始阈值如实检验，不因结果调整窗口或阈值。",
+    "known_limits": [
+      "R627 attempt1 在结果发布前因 negative_knowledge 字段类型违反 ResearchResultEnvelope 约束而失败（未发布 result/markdown）；R627A 仅修复该发布层字段类型，数据、窗口、gate、run 矩阵与全部阈值不变。",
+      "R627A 是 diagnostic_simulation：复用 R578 的纯历史回测链，但不是对 R578 旧价格快照的逐字节复现；不构成 project_formal 准入、策略激活、交易建议或前向 OOS 证据。",
+      "R626D 已公开观察到 static_equal validation 年化超额 -17.36%、excess Sharpe -1.65，远差于 conditional_equal 的 -6.09%；R627A 以此为已知风险，不放宽任何 validation 阈值或窗口。",
+      "R578 原始 preregistration/result/markdown 字节与其 admitted_for_research 状态保持不变；R627A 只新增证据。",
+      "R627A 逐条照搬 R578 原始 14 条 admission gate 阈值，仅将 control 角色由 static_equal 换成 conditional_equal；不放宽、不新增、不替换阈值。",
+      "当前快照的 HS300 成员与行业历史是当前名单回溯投影的重建代理，存在幸存者偏差；R627A 的绝对水平只对当前快照成立。",
+      "prepared matrix 已在任何收益回测前绑定每窗口 symbols/dates/rows/close_sha256；runtime code 已绑定五个关键文件逐文件 sha256 与完整 code bundle。",
+      "static_equal 与 conditional_equal 共享同一 13 因子 rank percentile 输入，差异仅为宏观门控与 support/fallback；两者差异直接对应门控增量。",
+      "R627A 只读本地历史数据；纯历史 PIT 到 2026-11-05，无前向采集、同步、定时或网络，无订单或 active version。",
+      "若当前结果未通过 R578 原 gate，说明该 gate 在当前快照上被证伪；不得用参数搜索或阈值调整挽救。"
+    ],
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "windows": {
+        "full": {
+          "close_sha256": "3849133ac18edc99cc7ac22e8feff498cc31e8a4998758d1f73e6ec9b1f7c741",
+          "dates": 1170,
+          "dates_sha256": "92d5b9f70c088fd7174df1a648c43228e4ee53b6e413bd1073968c6bbf562e20",
+          "end": "2026-11-05",
+          "rows": 527670,
+          "start": "2022-01-05",
+          "symbols": 451,
+          "symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541"
+        },
+        "recent": {
+          "close_sha256": "231a915d7495771150fe85c7b4c62d25e5c3bf5c0c5d96ff158ec5b919d22d0d",
+          "dates": 339,
+          "dates_sha256": "bd68b1b80e11cfe586f4c33c23b482b12683ada9a4237db276dd443091d63a1c",
+          "end": "2026-11-05",
+          "rows": 152889,
+          "start": "2025-06-16",
+          "symbols": 451,
+          "symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541"
+        },
+        "train": {
+          "close_sha256": "30f6415afb3df0f449e78840de9d3fe669b40f326e6246b3b1b0b1a0cb49b519",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 216050,
+          "start": "2022-01-05",
+          "symbols": 298,
+          "symbols_sha256": "dd2599fcfdf88937aec21cb74739de4a73e302e91ddc691511b6094fbd0c0f79"
+        },
+        "validation": {
+          "close_sha256": "0d070dac4bb5af3b75192d2f9abae2bbfcdc6e127747380b4918c3beb537cb32",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 79235,
+          "start": "2024-09-03",
+          "symbols": 299,
+          "symbols_sha256": "b437e368b9754329d24b81d6cfbc97e0e1142e39d3b5272dd669b10f193dc1d5"
+        }
+      }
+    },
+    "prereg_gate_key_count": 15,
+    "primary_variant": "static_equal",
+    "question": "static_equal（13 因子 rank percentile 等权均值 core_score，无宏观门控、无 support、无 fallback）作为独立 primary，是否能在当前快照上通过 R578 原始 14 条 admission gate（control 角色互换为 conditional_equal）？",
+    "research_id": "R627A",
+    "research_type": "diagnostic_simulation",
+    "run_matrix": [
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "variant": "static_equal",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "variant": "static_equal",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "variant": "static_equal",
+        "window": "train"
+      },
+      {
+        "cost": "5x",
+        "variant": "static_equal",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "variant": "static_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "5x",
+        "variant": "static_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "variant": "static_equal",
+        "window": "recent"
+      },
+      {
+        "cost": "5x",
+        "variant": "static_equal",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "variant": "conditional_equal",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "variant": "conditional_equal",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "variant": "conditional_equal",
+        "window": "train"
+      },
+      {
+        "cost": "5x",
+        "variant": "conditional_equal",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "variant": "conditional_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "5x",
+        "variant": "conditional_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "variant": "conditional_equal",
+        "window": "recent"
+      },
+      {
+        "cost": "5x",
+        "variant": "conditional_equal",
+        "window": "recent"
+      }
+    ],
+    "runtime_code_binding": {
+      "application": "0.4.3",
+      "code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+        "indicators/pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96"
+      },
+      "measured_before_any_return_run": true,
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ]
+    },
+    "snapshot_binding": {
+      "confirmed_pair_count": 73,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "kline_daily_enriched_full": {
+        "end": null,
+        "partition_count": 2166,
+        "sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+        "start": null
+      },
+      "kline_daily_enriched_windows": {
+        "full": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2022-01-05",
+          "partition_count": 1170,
+          "sha256": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+          "start": "2022-01-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2025-06-16",
+          "partition_count": 339,
+          "sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+          "start": "2025-06-16"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "load_end": "2024-12-31",
+          "load_start": "2022-01-05",
+          "partition_count": 725,
+          "sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+          "start": "2022-01-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "load_end": "2025-10-13",
+          "load_start": "2024-09-03",
+          "partition_count": 265,
+          "sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+          "start": "2024-09-03"
+        }
+      },
+      "matrix_generation": {
+        "base_generation": "d17a5fe85f4840eb89802c8333559814",
+        "file_sha256": "efbc1ff6a23dc5ab797851b956add3d6a8e13165166159ebd3ba0bac5723e879",
+        "generation": "aea2b77d48994a9cb96498a4c453bc7a",
+        "range_generations": [
+          [
+            "2018-01-02",
+            "cd23fdc817db4231b8642b6044c6b143"
+          ],
+          [
+            "2020-01-16",
+            "aea2b77d48994a9cb96498a4c453bc7a"
+          ]
+        ],
+        "state": "ready",
+        "updated_at_ns": 1796618702299329000
+      },
+      "membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "pit_end": "2026-11-05",
+      "v3_timeseries": {
+        "end": null,
+        "partition_count": 2163,
+        "sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+        "start": null
+      }
+    },
+    "source_artifact_binding": {
+      "r578": {
+        "markdown_sha256": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+        "preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+        "result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+        "runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3"
+      },
+      "r625": {
+        "markdown_sha256": "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+        "preregistration_sha256": "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+        "result_sha256": "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+        "runner_sha256": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600"
+      },
+      "r626d": {
+        "markdown_sha256": "d2ae471ff1a5e17fbdc63c232c39873eb82c66973bd303d96302f42bd6c96eda",
+        "preregistration_sha256": "b489e31677d1b283ffc7767209d86a107de7237db14bc46d54970b5c08b2261f",
+        "result_sha256": "57147e8feb76630248791ade0ddc330dc7d480fabaaae2467fa4a53eb10bc4b2",
+        "runner_sha256": "a5ab35fad77b6bc3ef9af68e3f6690d0d77d74f8d5a64aaac02409984d0b0599"
+      },
+      "r627": {
+        "attempt_sha256": "cdbacf82e665dada37da050e1a1fd13841baf82e89209c72fb2078365beb50bb",
+        "preregistration_sha256": "d3bacaa141105970f4f960f56c93667e5cfe3dbdaf74fce0eb7410ae964212f7",
+        "runner_sha256": "4a09dd54b0dfc0b4beb4ab7b0b772f8cc17306eb815feeabbe114fb1af4a1532"
+      }
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "R627A 是纯历史诊断重验，不产生新的策略声明或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "无参数搜索；R578 的 73 pair、权重、宏观阈值与 gate 全部冻结。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": {
+      "conditional_equal": "R578 majority-gated score，equal sizing（control）",
+      "static_equal": "13 因子 rank percentile 等权均值 core_score，equal sizing（primary）"
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "static_equal（13 因子 rank percentile 等权均值 core_score，无宏观门控、无 support、无 fallback）作为独立 primary，是否能在当前快照上通过 R578 原始 14 条 admission gate（control 角色互换为 conditional_equal）？",
+  "research_id": "R627A",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r627a_static_equal_primary_evaluation.py",
+  "runner_sha256": "ec81cab56bf78ad4b89742843012e3106e5f6aff5e542c86cecda72ddcc466d0",
+  "sample": {
+    "full": {
+      "end": "2026-11-05",
+      "load_start": "2022-01-05",
+      "start": "2022-05-05"
+    },
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "load_start": "2025-06-16",
+      "start": "2025-10-14"
+    },
+    "train": {
+      "end": "2024-12-31",
+      "load_start": "2022-01-05",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "load_start": "2024-09-03",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
