@@ -39,6 +39,277 @@ _RETURN_METRIC_KEYS = frozenset(
 _ADMITTED_CONCLUSIONS = frozenset({"admitted_for_research", "watch_only"})
 STANDARD_VALIDATION_EFFECTIVE_AT = datetime(2026, 11, 28, tzinfo=UTC)
 FORMAL_EVIDENCE_HASH_EFFECTIVE_AT = datetime(2026, 11, 30, tzinfo=UTC)
+# R631：组合回测预注册从该绝对时间起必须绑定价格树、矩阵指纹和运行时代码。
+REPRODUCIBILITY_BINDING_EFFECTIVE_AT = datetime(2026, 12, 8, tzinfo=UTC)
+_REPRODUCIBILITY_RESEARCH_TYPES = frozenset({"project_formal", "diagnostic_simulation"})
+_REPRODUCIBILITY_RUNTIME_FILES = (
+    "backtest/engine.py",
+    "backtest/strategy.py",
+    "backtest/matrix.py",
+    "strategy/engine.py",
+    "strategy/scoring.py",
+)
+_SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+
+
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and _SHA256_PATTERN.fullmatch(value) is not None
+
+
+def _is_positive_count(value: Any) -> bool:
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value > 0
+    if isinstance(value, str) and value.isdigit():
+        return int(value) > 0
+    return False
+
+
+def _is_portfolio_backtest_preregistration(
+    research_type: str,
+    parameters: dict[str, Any],
+    gates: dict[str, Any],
+) -> bool:
+    """判断新预注册是否声明了组合回测语义。"""
+    if research_type not in _REPRODUCIBILITY_RESEARCH_TYPES:
+        return False
+    if parameters.get("portfolio_binding_required") is True:
+        return True
+    return any(
+        isinstance(key, str) and ("excess" in key.casefold() or "beat" in key.casefold())
+        for key in gates
+    )
+
+
+def _window_from_kline_key(key: str) -> str | None:
+    """从 R630 风格的 kline 树键名中提取窗口名。"""
+    normalized = key.casefold()
+    if normalized.endswith("_sha256"):
+        normalized = normalized.removesuffix("_sha256")
+    if normalized in {"kline_daily_enriched_full", "kline_tree_full"}:
+        return "full"
+    for prefix in (
+        "kline_daily_enriched_window_",
+        "kline_tree_hash_",
+        "kline_tree_",
+    ):
+        if normalized.startswith(prefix):
+            window = normalized.removeprefix(prefix)
+            if window:
+                return window
+    return None
+
+
+def _declared_binding_windows(
+    parameters: dict[str, Any], input_hashes: dict[str, str]
+) -> list[str]:
+    """汇总预注册声明的窗口名，供逐窗口绑定校验使用。"""
+    windows: list[str] = []
+
+    def add(mapping: Any) -> None:
+        if not isinstance(mapping, dict):
+            return
+        for key, value in mapping.items():
+            # 只有窗口到区间声明的映射才算窗口；R578 的 parameters.windows
+            # 是日期边界名到日期的映射，不能误当作窗口名。
+            if isinstance(key, str) and isinstance(value, dict) and key not in windows:
+                windows.append(key)
+
+    add(parameters.get("windows"))
+    for container_key in ("prepared_matrix_binding", "prepared_matrix"):
+        prepared = parameters.get(container_key)
+        if isinstance(prepared, dict):
+            add(prepared.get("windows"))
+    snapshot = parameters.get("snapshot_binding")
+    if isinstance(snapshot, dict):
+        add(snapshot.get("kline_daily_enriched_windows"))
+
+    if not windows:
+        # 没有显式窗口声明时，从窗口树键名反推，避免单窗口预注册绕过校验。
+        for key in input_hashes:
+            window = _window_from_kline_key(key)
+            if window and window != "full":
+                windows.append(window)
+    return windows
+
+
+def _kline_tree_binding_errors(
+    input_hashes: dict[str, str], windows: list[str]
+) -> list[str]:
+    full_hash: Any = None
+    window_hashes: dict[str, Any] = {}
+    for key, value in input_hashes.items():
+        normalized = key.casefold()
+        if normalized.endswith("_sha256"):
+            normalized = normalized.removesuffix("_sha256")
+        if normalized in {
+            "kline_daily_enriched_full",
+            "kline_tree_full",
+            "kline_tree_hash_full",
+        }:
+            if full_hash is None or _is_sha256(value):
+                full_hash = value
+            continue
+        for prefix in (
+            "kline_daily_enriched_window_",
+            "kline_tree_window_",
+            "kline_tree_",
+        ):
+            if normalized.startswith(prefix):
+                window = normalized.removeprefix(prefix)
+                if window and (
+                    window not in window_hashes or _is_sha256(value)
+                ):
+                    window_hashes[window] = value
+                break
+    errors: list[str] = []
+    if not _is_sha256(full_hash):
+        errors.append("input_hashes.kline_tree_full (or kline_daily_enriched_full)")
+    for window in windows:
+        if window == "full":
+            # kline_tree_full 同时承担完整树与 full 窗口树；R630 额外提供的
+            # kline_daily_enriched_window_full 也会被接受，但不强制重复。
+            continue
+        if not _is_sha256(window_hashes.get(window)):
+            errors.append(
+                f"input_hashes.kline_tree_{window} "
+                f"(or kline_daily_enriched_window_{window})"
+            )
+    return errors
+
+
+def _prepared_matrix_windows(parameters: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    for container_key in ("prepared_matrix_binding", "prepared_matrix"):
+        container = parameters.get(container_key)
+        if not isinstance(container, dict):
+            continue
+        windows = container.get("windows")
+        if isinstance(windows, dict):
+            return windows, f"parameters.{container_key}.windows"
+        window_rows = {
+            key: value for key, value in container.items() if isinstance(value, dict)
+        }
+        if window_rows:
+            return window_rows, f"parameters.{container_key}"
+    return {}, "parameters.prepared_matrix_binding.windows"
+
+
+def _prepared_matrix_input_bindings(
+    input_hashes: dict[str, str],
+) -> dict[str, dict[str, Any]]:
+    fields = (
+        "symbols_sha256",
+        "dates_sha256",
+        "rows_sha256",
+        "close_sha256",
+        "symbols",
+        "dates",
+        "rows",
+        "close",
+    )
+    bindings: dict[str, dict[str, Any]] = {}
+    for key, value in input_hashes.items():
+        if not key.startswith("prepared_matrix_"):
+            continue
+        remainder = key.removeprefix("prepared_matrix_")
+        for field in fields:
+            suffix = f"_{field}"
+            if remainder.endswith(suffix):
+                window = remainder.removesuffix(suffix)
+                if window:
+                    bindings.setdefault(window, {})[field] = value
+                break
+    return bindings
+
+
+def _prepared_matrix_binding_errors(
+    parameters: dict[str, Any],
+    input_hashes: dict[str, str],
+    windows: list[str],
+) -> list[str]:
+    structural, path = _prepared_matrix_windows(parameters)
+    flat = _prepared_matrix_input_bindings(input_hashes)
+    checked = windows or list(structural) or list(flat) or ["full"]
+    errors: list[str] = []
+    for window in checked:
+        record = structural.get(window)
+        record = record if isinstance(record, dict) else None
+        flat_record = flat.get(window, {})
+        for field in ("symbols", "dates", "rows"):
+            structural_value = record.get(field) if record is not None else None
+            flat_value = flat_record.get(field)
+            if flat_value is None:
+                flat_value = flat_record.get(f"{field}_sha256")
+            if not (
+                _is_positive_count(structural_value)
+                or _is_positive_count(flat_value)
+                or _is_sha256(flat_value)
+            ):
+                if record is not None:
+                    errors.append(f"{path}.{window}.{field}")
+                else:
+                    errors.append(f"input_hashes.prepared_matrix_{window}_{field}")
+        structural_close = record.get("close_sha256") if record is not None else None
+        flat_close = flat_record.get("close_sha256") or flat_record.get("close")
+        if not (_is_sha256(structural_close) or _is_sha256(flat_close)):
+            if record is not None:
+                errors.append(f"{path}.{window}.close_sha256")
+            else:
+                errors.append(f"input_hashes.prepared_matrix_{window}_close_sha256")
+    return errors
+
+
+def _normalized_runtime_path(path: str) -> str:
+    normalized = path.replace("\\", "/").removeprefix("./")
+    if normalized.startswith("backend/"):
+        normalized = normalized.removeprefix("backend/")
+    return normalized
+
+
+def _runtime_input_key(path: str) -> str:
+    return "runtime_" + path.removesuffix(".py").replace("/", "_") + "_py"
+
+
+def _runtime_code_binding_errors(
+    parameters: dict[str, Any], input_hashes: dict[str, str]
+) -> list[str]:
+    binding = parameters.get("runtime_code_binding")
+    overall: Any = None
+    files: dict[str, Any] = {}
+    if isinstance(binding, dict):
+        overall = binding.get("code_sha256")
+        raw_files = binding.get("files")
+        if isinstance(raw_files, dict):
+            files = {
+                _normalized_runtime_path(key): value
+                for key, value in raw_files.items()
+                if isinstance(key, str)
+            }
+        else:
+            files = {
+                _normalized_runtime_path(key): value
+                for key, value in binding.items()
+                if isinstance(key, str) and key.endswith(".py")
+            }
+    if overall is None:
+        overall = parameters.get("runtime_code_sha256")
+    if overall is None:
+        overall = input_hashes.get("runtime_code_sha256")
+    for path in _REPRODUCIBILITY_RUNTIME_FILES:
+        if path not in files:
+            files[path] = input_hashes.get(_runtime_input_key(path))
+
+    errors: list[str] = []
+    if not _is_sha256(overall):
+        errors.append(
+            "parameters.runtime_code_binding.code_sha256 "
+            "(or input_hashes.runtime_code_sha256)"
+        )
+    for path in _REPRODUCIBILITY_RUNTIME_FILES:
+        if not _is_sha256(files.get(path)):
+            errors.append(f"parameters.runtime_code_binding.files.{path}")
+    return errors
 
 
 class ResearchOutputPolicy(FactorResearchModel):
@@ -155,6 +426,35 @@ class ResearchPreregistration(FactorResearchModel):
             )
         if self.research_type == "diagnostic_simulation" and not self.gates.get("known_limits"):
             raise ValueError("diagnostic_simulation requires known_limits")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_reproducibility_binding(self):
+        """新组合回测预注册必须冻结价格树、矩阵几何与运行时代码。"""
+        if not _is_portfolio_backtest_preregistration(
+            self.research_type, self.parameters, self.gates
+        ):
+            return self
+        created_at = self.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        if created_at < REPRODUCIBILITY_BINDING_EFFECTIVE_AT:
+            return self
+        windows = _declared_binding_windows(self.parameters, self.input_hashes)
+        problems: list[str] = []
+        kline_errors = _kline_tree_binding_errors(self.input_hashes, windows)
+        if kline_errors:
+            problems.append("kline tree binding: " + ", ".join(kline_errors))
+        matrix_errors = _prepared_matrix_binding_errors(
+            self.parameters, self.input_hashes, windows
+        )
+        if matrix_errors:
+            problems.append("prepared matrix binding: " + ", ".join(matrix_errors))
+        runtime_errors = _runtime_code_binding_errors(self.parameters, self.input_hashes)
+        if runtime_errors:
+            problems.append("runtime code binding: " + ", ".join(runtime_errors))
+        if problems:
+            raise ValueError("reproducibility_binding missing " + "; ".join(problems))
         return self
 
 

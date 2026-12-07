@@ -81,6 +81,16 @@ result = evaluate_gate_policy_excess({
 - 研究台账必须记录 runner、状态、标准类型、处置和文件哈希；审计器不得用未版本化的 LEDGER 覆盖已有台账。
 - 删除只适用于可证明无用的临时目录、缓存、重复中间台账；被删除项必须可从审计记录或 Git 历史追溯，不得删除已冻结的正式证据。
 
+### 4.1 组合回测预注册的可复现性绑定
+
+自 `2026-12-08T00:00:00Z` 起创建的 `project_formal` / `diagnostic_simulation` 预注册，只要 `parameters.portfolio_binding_required=true` 或 `gates` 含 `excess` / `beat` 类键，即视为组合回测类，必须在冻结前同时绑定：
+
+- `input_hashes` 中每个窗口的 kline tree hash（R630 风格 `kline_daily_enriched_window_<window>` 或 `kline_tree_<window>`）与完整树 hash（`kline_daily_enriched_full` / `kline_tree_full`）。
+- `parameters.prepared_matrix_binding.windows.<window>`（或等价 input_hashes 指纹）中的 `symbols`、`dates`、`rows`、`close_sha256`。
+- `parameters.runtime_code_binding.code_sha256` 及 `files` 中 `backtest/engine.py`、`backtest/strategy.py`、`backtest/matrix.py`、`strategy/engine.py`、`strategy/scoring.py` 五个文件的逐文件哈希。
+
+缺少任一类或任一键时 `ResearchPreregistration` 必须 fail-closed；生效时间前创建的预注册按 grandfather 原样解析，不受该门禁影响。
+
 ## 5. 入口与分类规则
 
 - 新增 `scripts/research_*.py` 前先确定五类研究之一，并在结果中写入 `research_type` 或登记到审计映射。
