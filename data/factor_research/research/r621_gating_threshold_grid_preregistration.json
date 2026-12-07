@@ -1,0 +1,596 @@
+{
+  "created_at": "2026-12-08T00:40:59+08:00",
+  "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "默认点 (support=0.5, min_active=2) 的 score/core_score/active_factor_count 与 R578.build_score_panel 逐值一致，max abs diff < 1e-10",
+    "默认点的 train/validation/recent annual excess 与同快照 R618 full_baseline 重跑一致（容差 1e-8）",
+    "12 个主网格点各自完成 train/validation/recent 三个 2x 窗口（36 run）",
+    "baseline 与 train 表现最好的 2 个非默认点完成 2025 与 2025Q3 两个窗口（8 run），总计 44 run",
+    "所有 44 个 run 的 formal evidence persistence/lookahead/execution_timing 全部通过",
+    "BH family 精确为 11 个非默认点，baseline 不进入 BH 家族",
+    "primary 选择使用 train、验证护栏、BH q 与负 beta；recent 不参与选择",
+    "若不存在合格点，结论必须为 rejected 并保留负知识，不得将默认点包装为优胜",
+    "无 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取"
+  ],
+  "gates": {
+    "baseline_r618_tolerance": 1e-08,
+    "baseline_score_tolerance": 1e-10,
+    "beta_significant_negative_required": true,
+    "bh_family_size": 11,
+    "bh_q_max": 0.2,
+    "diagnostic_only": true,
+    "expected_grid_size": 12,
+    "expected_main_runs": 36,
+    "expected_subperiod_runs": 8,
+    "expected_total_runs": 44,
+    "known_limits": [
+      "R621 是 diagnostic_simulation，不是 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+      "12 点网格是预注册固定的阈值稳健性诊断，不是参数搜索；parameter_mc 明确为 not_applicable，gbm 不适用。",
+      "即使 primary 通过全部预注册门槛，它只是同一段历史样本上的 12 点网格最优，不是独立 OOS；不得据此升级 active、生成订单或声称可交易。",
+      "train/validation/recent 是同一历史价格路径的三个窗口；validation 只作预注册护栏，recent 只作披露，均不是独立样本外验证。",
+      "2025 与 2025Q3 为独立重跑的单独窗口，起始持仓和预热状态与连续全窗口切片不同，不能与 R620E 的连续切片收益混用或直接相减。",
+      "防御性 beta 的主口径是把 train/validation/recent 三个独立窗口的日超额与 HS300 日收益拼接后做 NW20 HAC OLS；该拼接不是一条连续回测权益曲线，仅作 R620 方法的近似复核。",
+      "73 对来自 R577A 在同一历史因子与宏观样本上的确认结果，不是独立 OOS；BH q 只用于研究筛选，不构成 active 准入。",
+      "HS300 成分与行业历史为重建代理，不是严格交易所 vintage PIT；存在幸存者偏差与重建偏差。",
+      "仅运行 2x 成本；没有 3x/5x 成本压力、容量、冲击成本或流动性结论。",
+      "R578 的 null-as-zero 投票、全 factor-pair 分母、fallback 全开和 score/core_score 公式在本轮逐字段保留；本报告不评价 73 对本身的统计显著性。",
+      "2026-11-05 为冻结 PIT 终点；不进行前向采集、同步、定时任务、网络抓取或生产输出。"
+    ],
+    "train_p_max": 0.2,
+    "validation_floor_margin": 0.005
+  },
+  "hypothesis": "若降低 support_threshold 或提高 min_active_factors 只在训练期提高超额、但 validation 不劣化且日超额对 HS300 的 NW20 beta 仍显著为负，则存在比默认 0.5/2 更宽的、可保留防御性的门控设置；若所有非默认点均不能同时满足训练增量、BH q、validation 护栏与负 beta，则默认阈值在历史网格上未被超越。",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_markdown": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r618_runner": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r619_runner": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+    "r620_t53b_preregistration": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+    "r620_t53b_result": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+    "r620_t53b_runner": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+    "r620a_preregistration": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+    "r620a_result": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+    "r620e_markdown": "02c183ac00ddac6d2444671d8db3dbf1d5aa4f8e6c19b99ba290ee7b085ce6ce",
+    "r620e_preregistration": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+    "r620e_result": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5",
+    "r620e_runner": "0cb7bb5d37872d7c529498cb4a46df1c4101b31e465aa39d247ccf604b283cd3",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": {
+      "min_active_factors": 2,
+      "reference": "R578.build_score_panel",
+      "score_tolerance": 1e-10,
+      "support_threshold": 0.5,
+      "variant_id": "support_0.5_min_2"
+    },
+    "costs": [
+      "2x"
+    ],
+    "gates": {
+      "baseline_r618_tolerance": 1e-08,
+      "baseline_score_tolerance": 1e-10,
+      "beta_significant_negative_required": true,
+      "bh_family_size": 11,
+      "bh_q_max": 0.2,
+      "diagnostic_only": true,
+      "expected_grid_size": 12,
+      "expected_main_runs": 36,
+      "expected_subperiod_runs": 8,
+      "expected_total_runs": 44,
+      "known_limits": [
+        "R621 是 diagnostic_simulation，不是 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+        "12 点网格是预注册固定的阈值稳健性诊断，不是参数搜索；parameter_mc 明确为 not_applicable，gbm 不适用。",
+        "即使 primary 通过全部预注册门槛，它只是同一段历史样本上的 12 点网格最优，不是独立 OOS；不得据此升级 active、生成订单或声称可交易。",
+        "train/validation/recent 是同一历史价格路径的三个窗口；validation 只作预注册护栏，recent 只作披露，均不是独立样本外验证。",
+        "2025 与 2025Q3 为独立重跑的单独窗口，起始持仓和预热状态与连续全窗口切片不同，不能与 R620E 的连续切片收益混用或直接相减。",
+        "防御性 beta 的主口径是把 train/validation/recent 三个独立窗口的日超额与 HS300 日收益拼接后做 NW20 HAC OLS；该拼接不是一条连续回测权益曲线，仅作 R620 方法的近似复核。",
+        "73 对来自 R577A 在同一历史因子与宏观样本上的确认结果，不是独立 OOS；BH q 只用于研究筛选，不构成 active 准入。",
+        "HS300 成分与行业历史为重建代理，不是严格交易所 vintage PIT；存在幸存者偏差与重建偏差。",
+        "仅运行 2x 成本；没有 3x/5x 成本压力、容量、冲击成本或流动性结论。",
+        "R578 的 null-as-zero 投票、全 factor-pair 分母、fallback 全开和 score/core_score 公式在本轮逐字段保留；本报告不评价 73 对本身的统计显著性。",
+        "2026-11-05 为冻结 PIT 终点；不进行前向采集、同步、定时任务、网络抓取或生产输出。"
+      ],
+      "train_p_max": 0.2,
+      "validation_floor_margin": 0.005
+    },
+    "grid": [
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": true,
+        "min_active_factors": 2,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.5,
+        "variant_id": "support_0.5_min_2"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 2,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.3,
+        "variant_id": "support_0.3_min_2"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 3,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.3,
+        "variant_id": "support_0.3_min_3"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 4,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.3,
+        "variant_id": "support_0.3_min_4"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 2,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.4,
+        "variant_id": "support_0.4_min_2"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 3,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.4,
+        "variant_id": "support_0.4_min_3"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 4,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.4,
+        "variant_id": "support_0.4_min_4"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 3,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.5,
+        "variant_id": "support_0.5_min_3"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 4,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.5,
+        "variant_id": "support_0.5_min_4"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 2,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.6,
+        "variant_id": "support_0.6_min_2"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 3,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.6,
+        "variant_id": "support_0.6_min_3"
+      },
+      {
+        "factor_count": 13,
+        "factor_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8,
+          "ext_alt_hs300_dividend_yield": 5,
+          "ext_alt_hs300_fund_holding_ratio_low": 7,
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+          "ext_alt_hs300_idio_vol_20d_low": 7,
+          "ext_alt_hs300_idio_vol_40d_low": 7,
+          "ext_alt_hs300_idio_vol_60d_low": 6,
+          "ext_alt_hs300_lhb_event_count_20d_low": 3,
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+          "ext_alt_hs300_short_ratio_low": 7,
+          "ext_alt_hs300_vol_of_vol_20d_low": 8,
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "is_baseline": false,
+        "min_active_factors": 4,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "support_threshold": 0.6,
+        "variant_id": "support_0.6_min_4"
+      }
+    ],
+    "grid_family": "support_threshold in {0.3,0.4,0.5,0.6} x min_active_factors in {2,3,4}",
+    "grid_size": 12,
+    "hypothesis": "若降低 support_threshold 或提高 min_active_factors 只在训练期提高超额、但 validation 不劣化且日超额对 HS300 的 NW20 beta 仍显著为负，则存在比默认 0.5/2 更宽的、可保留防御性的门控设置；若所有非默认点均不能同时满足训练增量、BH q、validation 护栏与负 beta，则默认阈值在历史网格上未被超越。",
+    "method": "在 R621 runner 内复制 R578.build_score_panel 的 gating 段落并参数化：只把 (support >= 0.5) 改为 (support >= support_threshold)，把 (_n_active < MIN_ACTIVE_FACTORS) 改为 (_n_active < min_active)；rank percentile、FACTOR_DIRECTIONS、null-as-zero 投票、完整 pair 分母、fallback 全 13 因子等权、score/core_score 公式全部逐字段对齐 R578。默认点 (0.5, 2) 必须与 R578.build_score_panel 逐值一致。",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pit_end": "2026-11-05",
+    "question": "在 R620 已确认的防御型 alpha 与 2025 过度收缩背景下，R578 的 support 激活阈值 0.5 与 MIN_ACTIVE_FACTORS=2 是否在低 macro-high 环境下过度收缩？放宽阈值能否改善强上行参与度而不破坏防御性 beta？",
+    "run_policy": {
+      "industry_cap": 3,
+      "leverage": "none",
+      "main_grid_runs": 36,
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "sizing": "equal",
+      "stop_loss": -0.12,
+      "subperiod_runs": 8,
+      "total_runs": 44
+    },
+    "selection_rule": {
+      "criteria": [
+        "train excess_hs300_annual delta vs baseline > 0",
+        "train daily difference vs baseline NW20 two-sided p <= 0.20",
+        "BH q over the 11 non-default points <= 0.20",
+        "validation excess_hs300_annual >= baseline validation excess - 0.005",
+        "pooled beta < 0 and two-sided p < 0.05 (defensive beta preserved)"
+      ],
+      "family": "11 个非默认点（12 点网格去除 baseline support_0.5_min_2）",
+      "primary_rule": "Among all qualifying non-default points, choose the highest train excess_hs300_annual; tie-break by lower train p, then lower support_threshold, then lower min_active_factors.",
+      "recent_role": "仅披露，不参与选择。",
+      "rejection_rule": "若没有任何点同时满足全部条件，结论为 rejected，并报告 \"阈值 0.5/2 在历史网格上未被超越\"。",
+      "validation_role": "预注册护栏，不用于重新挑选 primary。"
+    },
+    "snapshot_comparability": {
+      "confirmed_pairs_match": true,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "expected_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "kline_tree_match": true,
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "pass": true,
+      "r618_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r618_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "r619_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r619_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r619_preregistration_sha256": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "v3_timeseries_tree_match": true,
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_hashes": {
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "kline_daily_enriched_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r578_markdown_sha256": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+      "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+      "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_result_sha256": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+      "r618_runner_sha256": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+      "r619_preregistration_sha256": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_result_sha256": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+      "r619_runner_sha256": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+      "r620_t53b_preregistration_sha256": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+      "r620_t53b_result_sha256": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+      "r620_t53b_runner_sha256": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+      "r620a_preregistration_sha256": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+      "r620a_result_sha256": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+      "r620e_markdown_sha256": "02c183ac00ddac6d2444671d8db3dbf1d5aa4f8e6c19b99ba290ee7b085ce6ce",
+      "r620e_preregistration_sha256": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+      "r620e_result_sha256": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5",
+      "r620e_runner_sha256": "0cb7bb5d37872d7c529498cb4a46df1c4101b31e465aa39d247ccf604b283cd3",
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_research_ids": [
+      "R578",
+      "R618",
+      "R619",
+      "R620E",
+      "R620-T53B",
+      "R620A"
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R621 是纯历史 PIT 的阈值敏感性诊断，不生成合成行情压力或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "本轮是预注册冻结的 12 点固定网格稳健性诊断，不是参数搜索或参数选择；不运行参数 Monte Carlo，也不把近期/验证结果用于选参。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "active_factor_count": "panel statistics over R578.build_score_panel universe; row mean and daily mean both disclosed; fallback = active_factor_count < point's min_active",
+      "beta": "R620-style OLS: daily excess = alpha + beta * HS300 daily return + error; Bartlett-kernel Newey-West HAC covariance lag 20; primary beta pools train+validation+recent independent-window daily pairs; per-window betas and a defense_status flag are also disclosed",
+      "beta_near_zero_threshold": -0.05,
+      "beta_significant_rule": "beta < 0 and two-sided normal p < 0.05",
+      "daily_difference": "candidate daily strategy return - baseline daily strategy return on aligned dates; NW20 two-sided normal p; Pearson correlation",
+      "excess_metric": "R554._period_comparison arithmetic excess = strategy total return - HS300 total return; annualize with R578._annualize",
+      "newey_west_lag": 20
+    },
+    "subperiod_disclosure": {
+      "purpose": "检验 2025 单独窗口与 2025Q3 强上行段的参与度改善；不参与主网格选择。",
+      "run_count": 8,
+      "selection": "baseline + train excess_hs300_annual 最高的 2 个非默认点；若 primary 不在其中则加入 primary；仍不足 4 个 variant 时按 train 表现顺延补足（并列按 train p、support_threshold、min_active 排序）。该规则同时满足 4 variant x 2 窗口 = 8 run 与 primary Q3 改善检查。",
+      "variant_count": 4,
+      "windows": [
+        "2025",
+        "2025Q3"
+      ]
+    },
+    "subperiod_windows": {
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2025Q3": {
+        "end": "2025-09-30",
+        "start": "2025-07-01"
+      }
+    },
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "在 R620 已确认的防御型 alpha 与 2025 过度收缩背景下，R578 的 support 激活阈值 0.5 与 MIN_ACTIVE_FACTORS=2 是否在低 macro-high 环境下过度收缩？放宽阈值能否改善强上行参与度而不破坏防御性 beta？",
+  "research_id": "R621",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r621_gating_threshold_grid.py",
+  "runner_sha256": "c278400bd0796dd0aae684077e36fd2474999f118383e8df41333fc390ed6514",
+  "sample": {
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "kline_source": "data/kline_daily_enriched",
+    "macro_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "subperiod_windows": {
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2025Q3": {
+        "end": "2025-09-30",
+        "start": "2025-07-01"
+      }
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
