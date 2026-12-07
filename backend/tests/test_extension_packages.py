@@ -298,6 +298,7 @@ with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 12345)) a
     assert client.get("/api/extensions/demo.research/status").json() == {"version": "1.0.0"}
 """
     env = {**os.environ, "DATA_DIR": str(tmp_path), "STATIC_DIR": str(static_dir), "TICKFLOW_API_KEY": "", "AI_API_KEY": "",
-           "AUTH_PASSWORD": "", "WATCHDOG_ENABLED": "false", "BACKTEST_MATRIX_CACHE_PREWARM": "false"}
+           "AUTH_PASSWORD": "", "WATCHDOG_ENABLED": "false", "BACKTEST_MATRIX_CACHE_PREWARM": "false",
+           "RESEARCH_ONLY_MODE": "0"}
     result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr[-3000:]

@@ -102,6 +102,12 @@ async def _application_lifespan(app: FastAPI):
         "Tick Stock Panel v%s starting (mode=%s)",
         __version__, tf_client.current_mode(),
     )
+    research_only = settings.research_only_mode
+    if research_only:
+        logger.info(
+            "research_only_mode: scheduler/depth polling/minute refresh/integrity boot check/"
+            "ext pull/wecom long connection/watchdog/realtime quotes disabled"
+        )
 
     # 同步路由线程池容量: Starlette 默认 40, 本地多标签页/自动刷新与长计算
     # 路由并存时容易排队。调大只影响空闲线程上限 (按需创建), 无常驻代价。
@@ -239,7 +245,8 @@ async def _application_lifespan(app: FastAPI):
     qs = QuoteService()
     app.state.quote_service = qs
     qs.set_repo(repo)
-    qs.boot_check()
+    if not research_only:
+        qs.boot_check()
 
     # QuoteService 需要访问 strategy_monitor 等单例
     # 先创建 strategy_monitor，再注入 app.state
@@ -249,50 +256,60 @@ async def _application_lifespan(app: FastAPI):
     qs.set_app_state(app.state)
 
     # 五档盘口 sealed 服务(真假涨停/跌停, 独立旁路线)
-    from app.services.depth_service import DepthService
-    depth_service = DepthService()
-    depth_service.set_repo(repo)
-    depth_service.set_app_state(app.state)
+    depth_service = None
+    if not research_only:
+        from app.services.depth_service import DepthService
+        depth_service = DepthService()
+        depth_service.set_repo(repo)
+        depth_service.set_app_state(app.state)
     app.state.depth_service = depth_service
 
     # 启动调度器(若 enriched 数据为空,首次启动可手动 POST /api/pipeline/run)
-    try:
-        daily_pipeline.set_app_state(app.state)  # 供 depth_finalize job 访问 depth_service
-        scheduler = daily_pipeline.start_scheduler(repo, capset)
-        app.state.scheduler = scheduler
-    except Exception as e:  # noqa: BLE001
-        logger.warning("scheduler not started: %s", e)
+    daily_pipeline.set_app_state(app.state)  # 供 depth_finalize job 访问 depth_service
+    if research_only:
         app.state.scheduler = None
+    else:
+        try:
+            scheduler = daily_pipeline.start_scheduler(repo, capset)
+            app.state.scheduler = scheduler
+        except Exception as e:  # noqa: BLE001
+            logger.warning("scheduler not started: %s", e)
+            app.state.scheduler = None
 
     # depth sealed: 启动补跑(当天文件不存在) + 盘中轮询(有能力时)
-    try:
-        depth_service.boot_check()
-        depth_service.start_polling()
-    except Exception as e:  # noqa: BLE001
-        logger.warning("depth_service init failed: %s", e)
+    if depth_service is not None:
+        try:
+            depth_service.boot_check()
+            depth_service.start_polling()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("depth_service init failed: %s", e)
 
     # 盘中分钟增量刷新 (Expert 专有): 线程常驻, 开关/时段/能力门控在循环内每轮判断
-    try:
-        from app.services.minute_refresh import MinuteRefreshService
-        minute_refresh = MinuteRefreshService(repo)
-        minute_refresh.set_app_state(app.state)
-        app.state.minute_refresh = minute_refresh
-        minute_refresh.start()
-    except Exception as e:
-        logger.warning("minute_refresh init failed: %s", e)
+    if research_only:
+        app.state.minute_refresh = None
+    else:
+        try:
+            from app.services.minute_refresh import MinuteRefreshService
+            minute_refresh = MinuteRefreshService(repo)
+            minute_refresh.set_app_state(app.state)
+            app.state.minute_refresh = minute_refresh
+            minute_refresh.start()
+        except Exception as e:
+            logger.warning("minute_refresh init failed: %s", e)
 
     # 停机缺口自检: 延迟后台扫描, 发现最近交易日的盘中快照/缺口时自动创建
     # 修复任务 (盘中停机→次日开实时场景, 不修则坏数据被"只刷今天"分支永久留存)
-    try:
-        import threading
+    if not research_only:
+        try:
+            import threading
 
-        from app.services.data_integrity import boot_integrity_check
+            from app.services.data_integrity import boot_integrity_check
 
-        timer = threading.Timer(30.0, boot_integrity_check, args=(app.state,))
-        timer.daemon = True  # 不阻塞进程退出
-        timer.start()
-    except Exception as e:  # noqa: BLE001
-        logger.warning("integrity boot check scheduling failed: %s", e)
+            timer = threading.Timer(30.0, boot_integrity_check, args=(app.state,))
+            timer.daemon = True  # 不阻塞进程退出
+            timer.start()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("integrity boot check scheduling failed: %s", e)
 
     # 启动自愈: 上次进程异常退出可能残留 enriched 发布标记 (state=publishing),
     # 会让所有读写持续报"数据正在发布", 且停止实时行情后没有写入方来接管。
@@ -310,14 +327,17 @@ async def _application_lifespan(app: FastAPI):
         logger.warning("enriched 发布标记自愈失败 (不影响启动): %s", e)
 
     # 企业微信智能机器人长连接(可选通道, 失败不阻断启动)
-    try:
-        from app.services.wecom_bot_service import WecomBotService
-        wecom_bot_service = WecomBotService()
-        wecom_bot_service.set_app_state(app.state)
-        app.state.wecom_bot_service = wecom_bot_service
-        wecom_bot_service.boot_check()
-    except Exception as e:  # noqa: BLE001
-        logger.warning("wecom_bot_service init failed: %s", e)
+    if research_only:
+        app.state.wecom_bot_service = None
+    else:
+        try:
+            from app.services.wecom_bot_service import WecomBotService
+            wecom_bot_service = WecomBotService()
+            wecom_bot_service.set_app_state(app.state)
+            app.state.wecom_bot_service = wecom_bot_service
+            wecom_bot_service.boot_check()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("wecom_bot_service init failed: %s", e)
 
     # 内置扩展表 (概念/行业): 先创建 config (含拉取配置), 默认开启定时拉取。
     # 必须在 pull_scheduler.refresh() 之前执行, 否则全新部署时 scheduler 读不到
@@ -329,11 +349,14 @@ async def _application_lifespan(app: FastAPI):
         logger.warning("内置扩展表初始化失败 (不影响启动): %s", e)
 
     # 扩展数据定时拉取: 在预设配置就绪后启动, 自动调度 enabled 的预设。
-    from app.services.ext_pull import pull_scheduler
-    pull_scheduler.set_app_state(app.state)
-    pull_scheduler.start(store.data_dir)
-    pull_scheduler.refresh(store.data_dir)
-    app.state.pull_scheduler = pull_scheduler
+    if research_only:
+        app.state.pull_scheduler = None
+    else:
+        from app.services.ext_pull import pull_scheduler
+        pull_scheduler.set_app_state(app.state)
+        pull_scheduler.start(store.data_dir)
+        pull_scheduler.refresh(store.data_dir)
+        app.state.pull_scheduler = pull_scheduler
 
     # 财务数据 (需 Expert 套餐): 仅初始化调度器供 /api/financials/sync/* 手动同步,
     # 不启动自动调度——用户在「财务分析」页点「同步」手动拉取。
@@ -342,8 +365,11 @@ async def _application_lifespan(app: FastAPI):
     app.state.financial_scheduler = financial_scheduler
 
     # 自愈看门狗: 探测 polars 闸与写锁, 僵死时退出交由 supervisor 拉起 (兜底层)。
-    from app.watchdog import start_watchdog
-    app.state.watchdog = start_watchdog(app.state, repo)
+    if research_only:
+        app.state.watchdog = None
+    else:
+        from app.watchdog import start_watchdog
+        app.state.watchdog = start_watchdog(app.state, repo)
 
     # 策略引擎
     from app.services.screener import ScreenerService
@@ -501,11 +527,20 @@ async def _application_lifespan(app: FastAPI):
         current_extension_context(data_dir=store.data_dir, repository=repo),
         extension_registry,
     )
-    pull_scheduler.refresh(store.data_dir)
+    _pull_scheduler = getattr(app.state, "pull_scheduler", None)
+    if _pull_scheduler is not None:
+        _pull_scheduler.refresh(store.data_dir)
     from app.services.engine_jobs.manager import EngineJobManager
 
     try:
-        app.state.engine_job_manager = EngineJobManager(store.data_dir)
+        if research_only:
+            logger.info(
+                "research_only_mode: EngineJobManager autostart disabled "
+                "(no engine schedule dispatch thread)"
+            )
+        app.state.engine_job_manager = EngineJobManager(
+            store.data_dir, autostart=not research_only,
+        )
     except Exception:  # noqa: BLE001 — optional engine service failure must not disable the host
         app.state.engine_job_manager = None
         logger.error("独立引擎任务服务启动失败，已有功能继续运行", exc_info=False)

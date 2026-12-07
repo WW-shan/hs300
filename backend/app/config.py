@@ -256,6 +256,12 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 3018
     log_level: str = "INFO"
+    # 仅历史研究: True 时关闭全部定时/轮询/长连接/看门狗; 显式设置
+    # RESEARCH_ONLY_MODE=0 才恢复完整应用行为。
+    research_only_mode: bool = Field(
+        default=True,
+        description="仅历史研究：关闭全部定时/轮询/长连接/看门狗",
+    )
     backtest_range_guard: bool = False
     backtest_matrix_disk_cache_enabled: bool = True
     backtest_matrix_cache_max_mb: int = 512

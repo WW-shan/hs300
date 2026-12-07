@@ -1251,8 +1251,10 @@ def configure_pull(request: Request, config_id: str, body: PullConfigReq):
     )
     store.upsert(config)
 
-    # 刷新调度器
-    pull_scheduler.refresh(_data_dir(request))
+    # 刷新调度器(研究模式未启动调度器时不做任何事)
+    scheduler = getattr(request.app.state, "pull_scheduler", None)
+    if scheduler is not None:
+        scheduler.refresh(_data_dir(request))
 
     # 关闭定时拉取时清理残留的 next_run, 避免前端展示一个永不执行的"下次"
     if not config.pull.enabled:
