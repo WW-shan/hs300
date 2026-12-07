@@ -1,0 +1,225 @@
+{
+  "created_at": "2026-12-08T02:42:42+08:00",
+  "data_source": "project_historical_frozen_artifacts_and_local_snapshot",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "all 9 audited preregistrations and results match their sidecars and pinned hashes",
+    "R578 and R601 preregistrations contain no KLINE/price tree key",
+    "R618/R619/R621/R622/R623/R624A preregistrations all bind kline_daily_enriched = 5416f...",
+    "current kline_daily_enriched tree re-hashes to 5416f...",
+    "legacy matrix cache arrays match the R578/R601 published run manifests",
+    "exactly six control runs (train/validation/recent x 2x/3x) are executed",
+    "same-snapshot control values match R618/R624A reference values",
+    "no forward collection, synchronization, scheduler, network fetch, orders, or production output"
+  ],
+  "gates": {
+    "binding_inventory_round_count": 9,
+    "control_run_count": 6,
+    "expected_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "expected_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "impact_list_round_count": 9,
+    "known_limits": [
+      "R625 is attribution only; it creates no portfolio return gate, strategy admission, or production claim.",
+      "R625 reads published research artifacts and local historical data only; it does not collect, synchronize, schedule, or fetch network data.",
+      "The old raw kline tree bytes are not tracked by git; only a derived legacy matrix cache may exist and it is not an authoritative raw-data archive.",
+      "The six control runs use the current 5416f snapshot and quantify the gap against published values; they do not reconstruct the old raw price tree.",
+      "R618+ absolute levels remain subject to the current-members projected historical universe and survivorship bias; only their same-snapshot relative comparisons are protected.",
+      "No previously published artifact byte is modified; R625 publishes only new R625 artifacts."
+    ],
+    "price_difference_quantified": true
+  },
+  "hypothesis": "R578/R601 未在 preregistration 中绑定 KLINE/价格树，因此其绝对回测水平不可跨快照复现；R618 起的轮次绑定同一个 KLINE tree 5416f，其消融/网格/精简判定是同快照相对比较，不受旧 R578/R601 绝对水平漂移影响；R578/R601 自身的绝对阈值结论需要按新快照重验。",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "legacy_matrix_cache_bin": "e9ab44c699cb0b9851c05181b26994ef5ad5f197daf15a2b97d12cd5ce86b7cf",
+    "legacy_matrix_cache_manifest": "2d41527c33ef84856de0ac296ca4efa44c7434f72c6de5aff0b73f3c6fb88158",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_published_curve_manifest": "0e4c94b6b0b4bdc58cc03473a871def7e6cf2862b8ff66bcb252ce64adfda7cc",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r579a_partition_inventory": "43bf3584e84b1ea9e9f8e5c763e7ed9fbebb1636f99be24b529592b20fd2649b",
+    "r601_preregistration": "b72e74e49088803e1ad884164fc3adc6b39528424ddcf957aba157763c0a1411",
+    "r601_result": "950b98a1a2f9bfdb3790de955cb0fd8cafdb1f4ea7647bddfb94c5f4813a81ed",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r620_preregistration": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+    "r620_result": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+    "r621_preregistration": "0ad5ef0b1e65b8422d0f7eedad840801e9efd79a0cd93244e8aa60544e0803c3",
+    "r621_result": "28218912f70c46f8b07d6a7924ba9a2480b207f3fd0d5e77a609a998baf8a8fb",
+    "r622_preregistration": "f260c2270843dad07d5eb530f6881783d23318c6b3548e6c184dc8bc826d4839",
+    "r622_result": "df1b4de9f428a36ec993e1c44ce8fde08a02a5e360145cb4fe2a8756500d8c73",
+    "r623_preregistration": "ad31a9f293e513911559734b7540eeafd6200099640310c90bb74617f3b75c93",
+    "r623_result": "1a3089260afc3a86398e16937eafa5bb58f1975f3f6f64af5863d8be0d0b6c0f",
+    "r624a_preregistration": "dc5a5a08657e3b02f2d0b50cbbb8a468bebd79295811f3ea1c62dbd374202b7b",
+    "r624a_result": "d8d9f4fd7f82621d8481485b81b4ce91d4665d00e44d898e5b66cda5134cde12",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "audited_rounds": [
+      "R578",
+      "R601",
+      "R618",
+      "R619",
+      "R620",
+      "R621",
+      "R622",
+      "R623",
+      "R624A"
+    ],
+    "costs": [
+      "2x",
+      "3x"
+    ],
+    "expected_control_runs": 6,
+    "expected_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "expected_r618_plus_kline_rounds": [
+      "R618",
+      "R619",
+      "R621",
+      "R622",
+      "R623",
+      "R624A"
+    ],
+    "expected_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "hypothesis": "R578/R601 未在 preregistration 中绑定 KLINE/价格树，因此其绝对回测水平不可跨快照复现；R618 起的轮次绑定同一个 KLINE tree 5416f，其消融/网格/精简判定是同快照相对比较，不受旧 R578/R601 绝对水平漂移影响；R578/R601 自身的绝对阈值结论需要按新快照重验。",
+    "impact_basis": "Absolute-level gates are thresholds on annual excess / Sharpe / validation level; relative gates compare a variant to its own same-snapshot baseline or use delta/NW/BH statistics.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "published_curve_manifest": [
+      {
+        "cost": "2x",
+        "curve_sha256": "aafb4d0b33f227a22ca7661c6ed9630b2a1e9a576262994ba33d922b558b5951",
+        "manifest_path": "backtest_runs/a3c29c0353.json",
+        "round": "R578",
+        "run_id": "a3c29c0353",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "curve_sha256": "aafb4d0b33f227a22ca7661c6ed9630b2a1e9a576262994ba33d922b558b5951",
+        "manifest_path": "backtest_runs/14c69869c9.json",
+        "round": "R578",
+        "run_id": "14c69869c9",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "curve_sha256": "aafb4d0b33f227a22ca7661c6ed9630b2a1e9a576262994ba33d922b558b5951",
+        "manifest_path": "backtest_runs/4066f84127.json",
+        "round": "R578",
+        "run_id": "4066f84127",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "curve_sha256": "f0241dd8ec5cbc48d1edb0eafa43b590e2ea1488955ad1fbf04c8b973f6f2b7b",
+        "manifest_path": "backtest_runs/cd4a278c02.json",
+        "round": "R578",
+        "run_id": "cd4a278c02",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "curve_sha256": "04a7384299ffb4654ad969f1da677a4ac500aa1ffc8d547c548748174d0984e6",
+        "manifest_path": "backtest_runs/0eebe3f56a.json",
+        "round": "R578",
+        "run_id": "0eebe3f56a",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "curve_sha256": "04a7384299ffb4654ad969f1da677a4ac500aa1ffc8d547c548748174d0984e6",
+        "manifest_path": "backtest_runs/2a30c4cba6.json",
+        "round": "R578",
+        "run_id": "2a30c4cba6",
+        "window": "recent"
+      },
+      {
+        "cost": "5x",
+        "curve_sha256": "04a7384299ffb4654ad969f1da677a4ac500aa1ffc8d547c548748174d0984e6",
+        "manifest_path": "backtest_runs/17e932e3c0.json",
+        "round": "R578",
+        "run_id": "17e932e3c0",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "curve_sha256": "6838bae454674cd84ea9ebc21f4dc6c0157e592b74e131fff4e08316a13275fd",
+        "manifest_path": "backtest_runs/c012b9a265.json",
+        "round": "R601",
+        "run_id": "c012b9a265",
+        "window": "train"
+      }
+    ],
+    "question": "R578 的回测可复现性缺口有多大：哪些已发布轮次绑定了 KLINE/价格树，旧价格快照与当前 5416f 快照差在哪里，及该差异是否会推翻 R618-R624A 的同快照相对结论？",
+    "standard_validation": {
+      "gbm": {
+        "reason": "Attribution audit; no new portfolio strategy claim or GBM requirement.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter search; R578 baseline configuration and historical references are frozen.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "R578 的回测可复现性缺口有多大：哪些已发布轮次绑定了 KLINE/价格树，旧价格快照与当前 5416f 快照差在哪里，及该差异是否会推翻 R618-R624A 的同快照相对结论？",
+  "research_id": "R625",
+  "research_type": "attribution",
+  "runner": "scripts/research_r625_backtest_reproducibility_audit.py",
+  "runner_sha256": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600",
+  "sample": {
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
