@@ -1,0 +1,394 @@
+{
+  "created_at": "2026-12-08T01:15:25+08:00",
+  "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "full_baseline 的 score/core_score/active_factor_count 与 R578.build_score_panel 逐值一致，max abs diff < 1e-10",
+    "full_baseline、drop_margin_safety_z、drop_cpi_yoy 的 2x 三窗口年化超额与 R618 发布值一致（容差 1e-8）",
+    "full_baseline 的五个子时段年化超额与 R619 发布值一致（容差 1e-8）",
+    "每个 variant 恰好只移除其声明的 macro pair，且不丢失任何 factor",
+    "4 variant × 3 window × 2 cost = 24 个主 run，4 variant × 5 subperiod × 2x = 20 个子时段 run，总计 44 run",
+    "所有 44 个 run 的 formal evidence persistence/lookahead/execution_timing 全部通过",
+    "7 条非劣性 gate 全部独立计算并逐条披露，任一失败则结论为 rejected",
+    "BH family_size=1，仅 drop_both 是主假设；两个单 macro 对照不进入准入",
+    "无 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取"
+  ],
+  "gates": {
+    "baseline_score_tolerance": 1e-10,
+    "bh_family_size": 1,
+    "diagnostic_only": true,
+    "expected_main_runs": 24,
+    "expected_subperiod_runs": 20,
+    "expected_total_runs": 44,
+    "known_limits": [
+      "R622 是 diagnostic_simulation，仅验证历史冗余 macro 精简的非劣性，不是 project_formal，不是新 alpha 发现，不进入 admitted_for_research。",
+      "历史非劣性支持精简，但不得据此升级 active/生产，需独立 OOS。",
+      "R578/R618/R619/R620/R621 均来自同一段历史样本；R622 的三窗口与子时段不是独立样本外验证，存在数据窥探与幸存者偏差。",
+      "R622 保留 R578 的 null-as-zero 投票、完整 factor-pair 分母与 fallback 规则；不引入 R599 null-aware 修正，也不评价 73 对本身的统计显著性。",
+      "R622 的防御性 beta 是 R620 风格 NW20 HAC OLS 日超额~HS300 日收益，按 train/validation/recent 拼接计算；窗口为独立回测，不是一条连续权益曲线，仅作近似复核。",
+      "子时段为独立重跑的切片，起始持仓与预热状态与连续全窗口不同，不能与连续切片收益直接混用。",
+      "HS300 成分与行业历史是重建代理，不是严格交易所 vintage PIT；存在幸存者偏差与重建偏差。",
+      "仅报告 2x 主成本与 3x 压力；没有 5x、容量、冲击成本或流动性结论。",
+      "不执行 BH 多重比较准入：主假设只有 drop_both，family_size=1；两个单 macro 对照只用于 R618 复现。",
+      "无 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取；PIT 终点为 2026-11-05。"
+    ],
+    "non_inferiority_margin": 0.005,
+    "nw20_p_min": 0.2,
+    "r618_reproduction_tolerance": 1e-08,
+    "r619_subperiod_tolerance": 1e-08,
+    "subperiod_positive_retention": 0.8
+  },
+  "hypothesis": "若 drop_both 相对 full_baseline 在 train 点估计不劣、validation/recent 不超过 0.5pp 回撤、三窗口 NW20 日收益差异 p>0.20、防御性 beta 仍显著为负、3x train 不劣、且子时段正超额数保持 baseline 的至少 4/5，则支持精简冗余 macro；否则拒绝。",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r618_runner": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r619_runner": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+    "r620_t53b_preregistration": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+    "r620_t53b_result": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+    "r620_t53b_runner": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+    "r620a_preregistration": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+    "r620a_result": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+    "r620e_preregistration": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+    "r620e_result": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5",
+    "r620e_runner": "0cb7bb5d37872d7c529498cb4a46df1c4101b31e465aa39d247ccf604b283cd3",
+    "r621_preregistration": "0ad5ef0b1e65b8422d0f7eedad840801e9efd79a0cd93244e8aa60544e0803c3",
+    "r621_result": "28218912f70c46f8b07d6a7924ba9a2480b207f3fd0d5e77a609a998baf8a8fb",
+    "r621_runner": "c278400bd0796dd0aae684077e36fd2474999f118383e8df41333fc390ed6514",
+    "r621a_preregistration": "af24130362f7a2cf887c2ee1876fe0c16ab80237dc82fac61fa97468281e1ccb",
+    "r621a_result": "6124d9894009b47a02b8f125c78d9fc435fef03f8ae8bd8c281964fcb4b4e50c",
+    "r621a_runner": "f30baa913febbaab528eb34ffeb84bf22aa1736c4eeca2ac23676a1e46271e7c",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "costs": [
+      "2x"
+    ],
+    "family": {
+      "family_size": 1,
+      "hypothesis_id": "drop_both_vs_full_baseline",
+      "multiple_comparison_adjustment": "none",
+      "note": "唯一主假设是 drop_both 相对 full_baseline 的非劣性；drop_margin_safety_z 与 drop_cpi_yoy 仅为 R618 复现对照，不进入 BH 家族。"
+    },
+    "gates": {
+      "baseline_score_tolerance": 1e-10,
+      "bh_family_size": 1,
+      "diagnostic_only": true,
+      "expected_main_runs": 24,
+      "expected_subperiod_runs": 20,
+      "expected_total_runs": 44,
+      "known_limits": [
+        "R622 是 diagnostic_simulation，仅验证历史冗余 macro 精简的非劣性，不是 project_formal，不是新 alpha 发现，不进入 admitted_for_research。",
+        "历史非劣性支持精简，但不得据此升级 active/生产，需独立 OOS。",
+        "R578/R618/R619/R620/R621 均来自同一段历史样本；R622 的三窗口与子时段不是独立样本外验证，存在数据窥探与幸存者偏差。",
+        "R622 保留 R578 的 null-as-zero 投票、完整 factor-pair 分母与 fallback 规则；不引入 R599 null-aware 修正，也不评价 73 对本身的统计显著性。",
+        "R622 的防御性 beta 是 R620 风格 NW20 HAC OLS 日超额~HS300 日收益，按 train/validation/recent 拼接计算；窗口为独立回测，不是一条连续权益曲线，仅作近似复核。",
+        "子时段为独立重跑的切片，起始持仓与预热状态与连续全窗口不同，不能与连续切片收益直接混用。",
+        "HS300 成分与行业历史是重建代理，不是严格交易所 vintage PIT；存在幸存者偏差与重建偏差。",
+        "仅报告 2x 主成本与 3x 压力；没有 5x、容量、冲击成本或流动性结论。",
+        "不执行 BH 多重比较准入：主假设只有 drop_both，family_size=1；两个单 macro 对照只用于 R618 复现。",
+        "无 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取；PIT 终点为 2026-11-05。"
+      ],
+      "non_inferiority_margin": 0.005,
+      "nw20_p_min": 0.2,
+      "r618_reproduction_tolerance": 1e-08,
+      "r619_subperiod_tolerance": 1e-08,
+      "subperiod_positive_retention": 0.8
+    },
+    "hypothesis": "若 drop_both 相对 full_baseline 在 train 点估计不劣、validation/recent 不超过 0.5pp 回撤、三窗口 NW20 日收益差异 p>0.20、防御性 beta 仍显著为负、3x train 不劣、且子时段正超额数保持 baseline 的至少 4/5，则支持精简冗余 macro；否则拒绝。",
+    "non_inferiority": {
+      "baseline_variant_id": "full_baseline",
+      "candidate_variant_id": "drop_both",
+      "gates": [
+        {
+          "gate_id": "train_excess_delta_nonnegative",
+          "rule": "drop_both train excess_hs300_annual - full_baseline train excess_hs300_annual >= 0"
+        },
+        {
+          "gate_id": "validation_excess_non_inferior_0_5pp",
+          "rule": "drop_both validation excess_hs300_annual >= full_baseline validation excess_hs300_annual - 0.005"
+        },
+        {
+          "gate_id": "recent_excess_non_inferior_0_5pp",
+          "rule": "drop_both recent excess_hs300_annual >= full_baseline recent excess_hs300_annual - 0.005"
+        },
+        {
+          "gate_id": "three_window_nw20_p_all_gt_0_20",
+          "rule": "drop_both vs full_baseline NW20 two-sided p > 0.20 in train, validation, and recent"
+        },
+        {
+          "gate_id": "defensive_beta_significantly_negative",
+          "rule": "drop_both pooled NW20 HAC OLS beta < 0 and two-sided p < 0.05"
+        },
+        {
+          "gate_id": "stress_3x_train_excess_delta_nonnegative",
+          "rule": "drop_both 3x train excess_hs300_annual - full_baseline 3x train excess_hs300_annual >= 0"
+        },
+        {
+          "gate_id": "subperiod_positive_count_ge_80pct_baseline",
+          "rule": "drop_both positive subperiod count >= ceil(0.8 * full_baseline positive subperiod count) across 2022H2/2023/2024/2025/2026YTD"
+        }
+      ],
+      "margin": 0.005,
+      "nw20_p_min": 0.2,
+      "subperiod_positive_retention": 0.8
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_counts": {
+      "drop_both": 70,
+      "drop_cpi_yoy": 72,
+      "drop_margin_safety_z": 71,
+      "full_baseline": 73
+    },
+    "pit_end": "2026-11-05",
+    "question": "在 R618 leave-one-macro-out 已发现 margin_safety_z 与 cpi_yoy 三窗口均不恶化的基础上，同时去掉这两个 macro（73→70 pair）能否在预注册非劣性标准下支持 R578 宏观门控的精简？",
+    "run_policy": {
+      "industry_cap": 3,
+      "leverage": "none",
+      "main_runs": 24,
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "sizing": "equal",
+      "stop_loss": -0.12,
+      "subperiod_runs": 20,
+      "total_runs": 44
+    },
+    "snapshot_comparability": {
+      "confirmed_pairs_match": true,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "expected_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "kline_tree_match": true,
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "pass": true,
+      "r618_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r618_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r618_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "r619_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r619_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r619_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "v3_timeseries_tree_match": true,
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_hashes": {
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "kline_daily_enriched_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r577a_preregistration_sha256": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+      "r577a_result_sha256": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+      "r577a_runner_sha256": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+      "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+      "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_result_sha256": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+      "r618_runner_sha256": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+      "r619_preregistration_sha256": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_result_sha256": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+      "r619_runner_sha256": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+      "r620_t53b_preregistration_sha256": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+      "r620_t53b_result_sha256": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+      "r620_t53b_runner_sha256": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+      "r620a_preregistration_sha256": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+      "r620a_result_sha256": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+      "r620e_preregistration_sha256": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+      "r620e_result_sha256": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5",
+      "r620e_runner_sha256": "0cb7bb5d37872d7c529498cb4a46df1c4101b31e465aa39d247ccf604b283cd3",
+      "r621_preregistration_sha256": "0ad5ef0b1e65b8422d0f7eedad840801e9efd79a0cd93244e8aa60544e0803c3",
+      "r621_result_sha256": "28218912f70c46f8b07d6a7924ba9a2480b207f3fd0d5e77a609a998baf8a8fb",
+      "r621_runner_sha256": "c278400bd0796dd0aae684077e36fd2474999f118383e8df41333fc390ed6514",
+      "r621a_preregistration_sha256": "af24130362f7a2cf887c2ee1876fe0c16ab80237dc82fac61fa97468281e1ccb",
+      "r621a_result_sha256": "6124d9894009b47a02b8f125c78d9fc435fef03f8ae8bd8c281964fcb4b4e50c",
+      "r621a_runner_sha256": "f30baa913febbaab528eb34ffeb84bf22aa1736c4eeca2ac23676a1e46271e7c",
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_research_ids": [
+      "R578",
+      "R618",
+      "R619",
+      "R620",
+      "R621"
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R622 是纯历史 PIT 的冗余 macro 精简非劣性诊断，不生成合成行情压力或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "预注册固定 4 variant 精简验证，非参数搜索",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "beta_significant_rule": "beta < 0 and two-sided normal p < 0.05",
+      "daily_difference": "candidate daily strategy return - baseline daily strategy return on aligned dates；NW20 two-sided normal p；Pearson correlation",
+      "defensive_beta": "R620-style OLS: daily excess = alpha + beta * HS300 daily return + error；Bartlett-kernel Newey-West HAC covariance lag 20；primary beta pools train/validation/recent independent-window daily pairs；per-window betas disclosed",
+      "excess_metric": "R554._period_comparison 算术超额 = strategy total return - HS300 total return；用 R578._annualize 按 returns_observations 年化",
+      "newey_west_lag": 20,
+      "subperiod_positive_rule": "number of five subperiods with excess_hs300_annual > 0; non-inferiority requires drop_both count >= ceil(0.8 * baseline count)"
+    },
+    "stress_cost": "3x",
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "variant_count": 4,
+    "variants": [
+      {
+        "expected_pair_count": 73,
+        "kind": "full_baseline",
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "removed_macros": [],
+        "variant_id": "full_baseline"
+      },
+      {
+        "expected_pair_count": 71,
+        "kind": "leave_one_macro_out",
+        "pair_count": 71,
+        "pairs_sha256": "986b0553d986710be62ae96d34357c85778205cf632e8985a58548a2d915102e",
+        "removed_macros": [
+          "margin_safety_z"
+        ],
+        "variant_id": "drop_margin_safety_z"
+      },
+      {
+        "expected_pair_count": 72,
+        "kind": "leave_one_macro_out",
+        "pair_count": 72,
+        "pairs_sha256": "9960e3d1f8e35c54b33169d3477902b4e8a07ca8030c06810e53bb6a95b37643",
+        "removed_macros": [
+          "cpi_yoy"
+        ],
+        "variant_id": "drop_cpi_yoy"
+      },
+      {
+        "expected_pair_count": 70,
+        "kind": "joint_redundant_macro_removal",
+        "pair_count": 70,
+        "pairs_sha256": "57f7a7ff787d9e799a345f60cf294401e436a97776f647c602ae7a6e6bacd4c2",
+        "removed_macros": [
+          "margin_safety_z",
+          "cpi_yoy"
+        ],
+        "variant_id": "drop_both"
+      }
+    ],
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "在 R618 leave-one-macro-out 已发现 margin_safety_z 与 cpi_yoy 三窗口均不恶化的基础上，同时去掉这两个 macro（73→70 pair）能否在预注册非劣性标准下支持 R578 宏观门控的精简？",
+  "research_id": "R622",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r622_redundant_macro_pruning.py",
+  "runner_sha256": "ab320331469f0c785fc8cf307f51ad8f716a74e2ff75d99f36d80b46473d409a",
+  "sample": {
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "kline_source": "data/kline_daily_enriched",
+    "macro_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
