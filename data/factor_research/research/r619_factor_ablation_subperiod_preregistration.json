@@ -1,0 +1,650 @@
+{
+  "created_at": "2026-12-07T21:08:04+08:00",
+  "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "baseline score, core_score and active_factor_count match R578.build_score_panel with max absolute diff < 1e-10",
+    "baseline train/validation/recent annual excess matches the R618 full_baseline rerun within 1e-8 under the same KLINE tree hash",
+    "every leave-one variant removes exactly its declared factor's pairs and retains the other 12 factors",
+    "all 14 Part A variants complete train/validation/recent at 2x (42 runs)",
+    "full_baseline plus the top three absolute-train-delta variants complete all five subperiods at 2x (20 runs)",
+    "all 62 formal evidence receipts save persistence, lookahead and execution timing",
+    "the five subperiods are contiguous and exactly cover 2022-05-05..2026-11-05",
+    "no BH admission and no active version, orders, paper target or production output"
+  ],
+  "gates": {
+    "all_14_part_a_variants_complete": true,
+    "all_20_part_b_runs_2x_complete": true,
+    "all_42_part_a_runs_2x_complete": true,
+    "all_formal_evidence_pass": true,
+    "baseline_matches_r618_same_snapshot": true,
+    "baseline_published_coverage_match": true,
+    "baseline_score_values_match_r578": true,
+    "diagnostic_only": true,
+    "known_limits": [
+      "R619 is diagnostic attribution and robustness evidence, not project_formal evidence and not a strategy admission.",
+      "The 73 pairs were confirmed by R577A on the same historical factor and macro sample; this ablation is not independent out-of-sample evidence and does not use BH admission.",
+      "Removing a factor drops its score contribution and renormalizes the composite over the remaining 12 factors; the delta is not a clean causal effect and is confounded by factor correlations and overlapping macro pairs.",
+      "Factor pair multiplicity differs across factors; leaving out a high-pair-count factor can mechanically perturb more daily gate votes than leaving out a low-pair-count factor.",
+      "Part B uses annual slices of the same historical sample, not independent out-of-sample periods; 2022H2 is the 2022-05-05..2022-12-31 partial window and 2026YTD ends at the frozen PIT end.",
+      "Only the 2x cost is run for all 62 simulations; no 3x or 5x cost stress is claimed.",
+      "The baseline score/core_score/active_factor_count are required to match R578.build_score_panel on the current enriched snapshot exactly; absolute backtest levels need not equal R578's older published validation/recent run because enriched klines were rematerialized.",
+      "HS300 membership and industry history are reconstruction proxies rather than strict exchange-vintage PIT data.",
+      "Equal sizing, open_t+1 execution, no leverage and maximum exposure 100% are frozen from R578.",
+      "No active version, orders, paper target, synchronization, collection, scheduler, network fetch, or production enablement is produced."
+    ],
+    "subperiod_partition_complete": true,
+    "total_62_runs_complete": true
+  },
+  "hypothesis": "If removing a factor materially lowers train excess, the factor is a key contributor; if removal leaves all three windows nearly unchanged, it is redundant. A full baseline with positive excess in most annual subperiods is more robust than one whose excess is concentrated.",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r618_runner": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "confirmed_pair_count": 73,
+    "costs": [
+      "2x"
+    ],
+    "daily_difference_metric": {
+      "correlation": "Pearson correlation of aligned daily strategy returns",
+      "difference": "variant daily strategy return - baseline daily strategy return",
+      "newey_west_lag": 20,
+      "p_value": "two-sided normal p for H0 mean difference = 0",
+      "return_source": "R554._curve_returns on each window equity curve"
+    },
+    "factor_count": 13,
+    "factor_pair_counts": {
+      "ext_alt_hs300_cs_spread_60d": 8,
+      "ext_alt_hs300_dividend_yield": 5,
+      "ext_alt_hs300_fund_holding_ratio_low": 7,
+      "ext_alt_hs300_holder_top10_share_chg_qoq": 2,
+      "ext_alt_hs300_holder_top10_share_chg_yoy": 4,
+      "ext_alt_hs300_idio_vol_20d_low": 7,
+      "ext_alt_hs300_idio_vol_40d_low": 7,
+      "ext_alt_hs300_idio_vol_60d_low": 6,
+      "ext_alt_hs300_lhb_event_count_20d_low": 3,
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4,
+      "ext_alt_hs300_short_ratio_low": 7,
+      "ext_alt_hs300_vol_of_vol_20d_low": 8,
+      "ext_alt_hs300_vol_of_vol_60d_low": 5
+    },
+    "gates": {
+      "all_14_part_a_variants_complete": true,
+      "all_20_part_b_runs_2x_complete": true,
+      "all_42_part_a_runs_2x_complete": true,
+      "all_formal_evidence_pass": true,
+      "baseline_matches_r618_same_snapshot": true,
+      "baseline_published_coverage_match": true,
+      "baseline_score_values_match_r578": true,
+      "diagnostic_only": true,
+      "known_limits": [
+        "R619 is diagnostic attribution and robustness evidence, not project_formal evidence and not a strategy admission.",
+        "The 73 pairs were confirmed by R577A on the same historical factor and macro sample; this ablation is not independent out-of-sample evidence and does not use BH admission.",
+        "Removing a factor drops its score contribution and renormalizes the composite over the remaining 12 factors; the delta is not a clean causal effect and is confounded by factor correlations and overlapping macro pairs.",
+        "Factor pair multiplicity differs across factors; leaving out a high-pair-count factor can mechanically perturb more daily gate votes than leaving out a low-pair-count factor.",
+        "Part B uses annual slices of the same historical sample, not independent out-of-sample periods; 2022H2 is the 2022-05-05..2022-12-31 partial window and 2026YTD ends at the frozen PIT end.",
+        "Only the 2x cost is run for all 62 simulations; no 3x or 5x cost stress is claimed.",
+        "The baseline score/core_score/active_factor_count are required to match R578.build_score_panel on the current enriched snapshot exactly; absolute backtest levels need not equal R578's older published validation/recent run because enriched klines were rematerialized.",
+        "HS300 membership and industry history are reconstruction proxies rather than strict exchange-vintage PIT data.",
+        "Equal sizing, open_t+1 execution, no leverage and maximum exposure 100% are frozen from R578.",
+        "No active version, orders, paper target, synchronization, collection, scheduler, network fetch, or production enablement is produced."
+      ],
+      "subperiod_partition_complete": true,
+      "total_62_runs_complete": true
+    },
+    "hypothesis": "If removing a factor materially lowers train excess, the factor is a key contributor; if removal leaves all three windows nearly unchanged, it is redundant. A full baseline with positive excess in most annual subperiods is more robust than one whose excess is concentrated.",
+    "improving_factor_rule": "Removal improves train excess when train delta >= +0.005.",
+    "key_factor_rule": "Key factor = the leave-one variant with the most negative train excess delta (largest deterioration after removal). Material key factors require train delta <= -0.005.",
+    "method": "Leave-one-factor-out from the frozen R578 conditional_equal 73-pair composite. Each variant removes all pairs of one factor and reuses R578.build_score_panel unchanged over the remaining 12 factors, so _n_active, the <2-active-factor equal-weight fallback, null-as-zero votes, pair denominators and score/core_score formulas stay R578-native.",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "part_a_run_count": 42,
+    "part_a_variant_count": 14,
+    "part_b_run_count": 20,
+    "part_b_variant_count": 4,
+    "pit_end": "2026-11-05",
+    "question": "Which of R578's 13 conditional factors carry its train, validation and recent excess, and is the full-baseline excess broad across annual subperiods or concentrated in a single year?",
+    "redundant_factor_rule": "A factor is redundant when its removal changes train, validation and recent excess by less than 0.005 in absolute value. Exact-zero redundancy uses tolerance 1e-10.",
+    "snapshot_comparability": {
+      "confirmed_pairs_match": true,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "kline_tree_match": true,
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r618_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r618_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "v3_timeseries_tree_match": true,
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_hashes": {
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r577a_preregistration_sha256": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+      "r577a_result_sha256": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+      "r577a_runner_sha256": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+      "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+      "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_result_sha256": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+      "r618_runner_sha256": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a"
+    },
+    "source_research_id": "R578",
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "diagnostic factor attribution; no synthetic-market stress claim",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 construction and the 73-pair set are frozen; no parameter search",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "subperiod_partition": "2022H2 starts at the frozen full-window start 2022-05-05 and ends 2022-12-31; 2023/2024/2025 are calendar years; 2026YTD ends at the frozen PIT end 2026-11-05. The five periods are contiguous, non-overlapping and exactly cover 2022-05-05..2026-11-05.",
+    "subperiod_stability_rule": {
+      "concentrated": "positive_count <= 2 or max_positive_share >= 0.5",
+      "max_positive_share": "max(subperiod excess_hs300_total, 0) divided by the sum of all positive excess_hs300_total values",
+      "mixed": "all other cases",
+      "positive_count": "number of the five subperiods with excess_hs300_annual > 0",
+      "stable": "positive_count >= 4 and max_positive_share < 0.5"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "top3_selection_rule": "After Part A, rank the 13 leave-one-factor variants by descending absolute train excess_hs300_annual delta versus full_baseline; ties by variant_id. Part B runs full_baseline plus the top three.",
+    "total_run_count": 62,
+    "variant_count": 14,
+    "variants": [
+      {
+        "kind": "full_baseline",
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "remaining_factor_count": 13,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [],
+        "removed_pair_counts": {},
+        "variant_id": "full_baseline"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 65,
+        "pairs_sha256": "bc2c1cf8238ee62f8428f9fad0c3268094c1b04264c355d455f90254e7d498b6",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_cs_spread_60d"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_cs_spread_60d": 8
+        },
+        "variant_id": "leave_one__ext_alt_hs300_cs_spread_60d"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 68,
+        "pairs_sha256": "b4bb4054ae93b71fa9fc80a1c3c6a482147c1212b27ad604dd57e6d01c821aac",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_dividend_yield"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_dividend_yield": 5
+        },
+        "variant_id": "leave_one__ext_alt_hs300_dividend_yield"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 66,
+        "pairs_sha256": "1de40320a281975c2c8272fe2bc54b459079231ac976a77d7a2a4eb10547cc00",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_fund_holding_ratio_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_fund_holding_ratio_low": 7
+        },
+        "variant_id": "leave_one__ext_alt_hs300_fund_holding_ratio_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 71,
+        "pairs_sha256": "b07c043c1f5105e8a1f82c1487d1b8ae88c0434a2cbc69b2b044fccc6b7ef8e5",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_holder_top10_share_chg_qoq"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_holder_top10_share_chg_qoq": 2
+        },
+        "variant_id": "leave_one__ext_alt_hs300_holder_top10_share_chg_qoq"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 69,
+        "pairs_sha256": "5a9708c66af5e941ca684f4217c3429ccd1ce6dd6f030a1c3d850cd09df5fd96",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_holder_top10_share_chg_yoy"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_holder_top10_share_chg_yoy": 4
+        },
+        "variant_id": "leave_one__ext_alt_hs300_holder_top10_share_chg_yoy"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 66,
+        "pairs_sha256": "4f4bff852eee04b065953a61804502ed9e4512f6de539e012c49dacdcf694b99",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_idio_vol_20d_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_idio_vol_20d_low": 7
+        },
+        "variant_id": "leave_one__ext_alt_hs300_idio_vol_20d_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 66,
+        "pairs_sha256": "ba4f13ae8b6e24cd888356c3e7d1d667d8ab8469414cdb095dfbc495ee804104",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_idio_vol_40d_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_idio_vol_40d_low": 7
+        },
+        "variant_id": "leave_one__ext_alt_hs300_idio_vol_40d_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 67,
+        "pairs_sha256": "f3ce349fe36989f2e683622965874f432648314cf79b40ff1215c1f2f899807a",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_idio_vol_60d_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_idio_vol_60d_low": 6
+        },
+        "variant_id": "leave_one__ext_alt_hs300_idio_vol_60d_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 70,
+        "pairs_sha256": "cd78b6e743fe171527bad7c7aeb6e69b8968a6cede4a1bd29483c0390ebe653c",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_lhb_event_count_20d_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_lhb_event_count_20d_low": 3
+        },
+        "variant_id": "leave_one__ext_alt_hs300_lhb_event_count_20d_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 69,
+        "pairs_sha256": "ffd12e1757e2c5b236cbb0b0bb1f3f69ff8905f689316dab0aabdf4f4827f699",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": 4
+        },
+        "variant_id": "leave_one__ext_alt_hs300_lhb_inst_net_buy_ratio_20d"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 66,
+        "pairs_sha256": "0205d54a808ce94c729c09f02dd10abb388afb9c85127bce5b69e65595545325",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_vol_of_vol_20d_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_short_ratio_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_short_ratio_low": 7
+        },
+        "variant_id": "leave_one__ext_alt_hs300_short_ratio_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 65,
+        "pairs_sha256": "4e4c1fe31bad58133771eadf697f13cac5ef37dd353d294c67dcf0c0aab69fa0",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_vol_of_vol_20d_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_vol_of_vol_20d_low": 8
+        },
+        "variant_id": "leave_one__ext_alt_hs300_vol_of_vol_20d_low"
+      },
+      {
+        "kind": "leave_one_factor_out",
+        "pair_count": 68,
+        "pairs_sha256": "363c1e3f308917081b530ddaaa15f300af5d2fcf263f62949c237bce2050fbd1",
+        "remaining_factor_count": 12,
+        "remaining_factors": [
+          "ext_alt_hs300_cs_spread_60d",
+          "ext_alt_hs300_dividend_yield",
+          "ext_alt_hs300_fund_holding_ratio_low",
+          "ext_alt_hs300_holder_top10_share_chg_qoq",
+          "ext_alt_hs300_holder_top10_share_chg_yoy",
+          "ext_alt_hs300_idio_vol_20d_low",
+          "ext_alt_hs300_idio_vol_40d_low",
+          "ext_alt_hs300_idio_vol_60d_low",
+          "ext_alt_hs300_lhb_event_count_20d_low",
+          "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+          "ext_alt_hs300_short_ratio_low",
+          "ext_alt_hs300_vol_of_vol_20d_low"
+        ],
+        "removed_factors": [
+          "ext_alt_hs300_vol_of_vol_60d_low"
+        ],
+        "removed_pair_counts": {
+          "ext_alt_hs300_vol_of_vol_60d_low": 5
+        },
+        "variant_id": "leave_one__ext_alt_hs300_vol_of_vol_60d_low"
+      }
+    ],
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "Which of R578's 13 conditional factors carry its train, validation and recent excess, and is the full-baseline excess broad across annual subperiods or concentrated in a single year?",
+  "research_id": "R619",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r619_factor_ablation_subperiod.py",
+  "runner_sha256": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+  "sample": {
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "kline_source": "data/kline_daily_enriched",
+    "macro_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
