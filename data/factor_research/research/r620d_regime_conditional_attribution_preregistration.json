@@ -1,0 +1,453 @@
+{
+  "created_at": "2026-12-07T22:17:43+08:00",
+  "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "若日超额对指数日收益的 HAC beta >= 0 或双侧 p >= 0.05，则防御型 alpha 不被支持。",
+    "若 2025 active_factor_count 均值、全激活率与宏观 high 占比不高于 2024，则门控全开失去选择性不被支持。",
+    "若 2024 与 2025 的指数波动率、最大回撤、net/path 比与季度路径没有实质差异，则路径分化解释不被支持。",
+    "若 2025 月度负超额不集中且正负月份混杂，则不能把年度负超额归因于少数月份事件。",
+    "若日度日期配对、18 宏观状态覆盖、active_factor_count 恒等式、R578 分数逐值一致或 KLINE/v3 快照任一失败，研究 fail-closed。"
+  ],
+  "gates": {
+    "active_count_identity_required": true,
+    "baseline_score_must_match_r578": true,
+    "bh_admission": false,
+    "daily_pairing_complete": true,
+    "daily_pairing_gap_policy": "index_observed_days_fully_paired_allow_one_disclosed_strategy_only_gap",
+    "diagnostic_only": true,
+    "family_backtest_run_max": 3,
+    "family_total_backtest_runs_including_current": 3,
+    "kline_v3_must_match_r618_r619": true,
+    "known_limits": [
+      "R620C 是 diagnostic_simulation，仅解释已冻结历史结果，不是 project_formal、策略准入或前向 OOS。",
+      "原 R620 round 在本轮数据运行前已被独立冻结并留有失败记录；R620C 以新的不可变路径发布，不改写任何既有预注册或 R620A 产物。",
+      "R620D 全窗口只运行一次 2x 回测；本 R620 家族此前已有 R620A 与 R620C 各一次回测，合计 3 次，未超过 3 次预算。",
+      "本地官方 HS300 日线缺 2026-10-15 分区；该策略日不伪造指数收益，明确排除于配对统计，1092 个官方指数收益日全部有策略配对。",
+      "2025 月度、年度、分组和回归结果均来自同一次连续全窗口日收益序列，不构成独立验证。",
+      "R619 子时段是独立回测；连续全窗口切片与 R619 独立子时段在期初持仓和跨期状态上不同，策略年收益不要求逐值一致。",
+      "指数状态分组是同期条件描述；beta、alpha 与分组差异不证明因果机制。",
+      "R576.state_frame 使用训练期至 2024-12-31 的中位数并做 T-1 可用性平移；状态阈值固定但不保证跨市场周期稳定。",
+      "active_factor_count 是 R578 的 13 因子门控结果；18 个宏观状态并不与 13 个因子一一对应。",
+      "HS300 成分与行业历史为重建代理，不是严格交易所 vintage PIT；组合结果保留幸存者偏差与重建偏差。",
+      "仅使用 2x 基线成本，不含 3x/5x 成本压力；研究类型不允许把诊断结论升级为正式证据。",
+      "不做 BH/FDR 准入，不生成 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取。"
+    ],
+    "macro_count": 18,
+    "minimum_group_observations": 30,
+    "minimum_macro_period_dates": 30,
+    "minimum_regression_observations": 1000,
+    "prior_r620_backtest_runs": 2,
+    "regression_nw_lag": 20,
+    "single_full_window_run_only": true
+  },
+  "hypothesis": "若 R578 是防御型 alpha，则日超额对指数日收益的 HAC beta 应显著小于 0；若 2025 门控全开，则 active_factor_count 与宏观 high 占比应高于弱市年份；2024 与 2025 的分化还应体现在指数路径、上下行捕获和因子激活结构上。",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_index_daily_to_2026_11_05": "a8dbc3db2b9e3c1d8c9e4a5eddceba1c0aaea8fa66c2e82ad991f1e57fb2a043",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r618_runner": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r619_runner": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+    "r620a_backtest_manifest": "f5c9ad30b89c85237b1162eda9fe7fb8f2a9d2e0534a6d1b2b21c5c0c0e86959",
+    "r620a_preregistration": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+    "r620a_result": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+    "r620c_backtest_manifest": "82887dee57d286600997ad3dbbefd2a4a348b69a29749eff7453f20ffc98a8e3",
+    "r620c_failure": "420a64a994f4c1800aa743d85c46d8b5847dd92716c2368ddd9856e3dbe7e6a8",
+    "r620c_preregistration": "1ec8f034ded55f4924e88e2b2472469be4cadbcac6a862f27d78fd822dd3fef2",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "active_factor_spec": {
+      "factor_count": 13,
+      "fallback_rule": "active_factor_count < 2",
+      "full_activation_rule": "active_factor_count == 13",
+      "period_metrics": [
+        "mean",
+        "median",
+        "fallback_rate",
+        "full_activation_rate",
+        "distribution"
+      ],
+      "reconstruction_identity_required": "max absolute difference versus R578.panel.active_factor_count == 0",
+      "source": "R578.build_score_panel active_factor_count plus reconstructed factor flags",
+      "unit": "unique trading dates; active_factor_count is date-level"
+    },
+    "daily_index_groups": {
+      "buckets": [
+        {
+          "definition": "r < -0.01",
+          "id": "index_lt_minus_1pct",
+          "label": "指数日收益 < -1%"
+        },
+        {
+          "definition": "-0.01 <= r < 0.0",
+          "id": "index_minus_1pct_to_zero",
+          "label": "指数日收益 [-1%, 0%)"
+        },
+        {
+          "definition": "0.0 <= r <= 0.01",
+          "id": "index_zero_to_plus_1pct",
+          "label": "指数日收益 [0%, 1%]"
+        },
+        {
+          "definition": "r > 0.01",
+          "id": "index_gt_plus_1pct",
+          "label": "指数日收益 > 1%"
+        }
+      ],
+      "metrics": [
+        "strategy_mean_daily",
+        "index_mean_daily",
+        "mean_daily_excess",
+        "strategy_positive_share",
+        "excess_positive_share",
+        "observations",
+        "newey_west_t_lag_20",
+        "newey_west_p"
+      ],
+      "minimum_observations_per_bucket": 30,
+      "policy": "fixed_thresholds_not_outcome_optimized"
+    },
+    "design_version": "r620_grid_v1",
+    "falsification_checks": [
+      "若日超额对指数日收益的 HAC beta >= 0 或双侧 p >= 0.05，则防御型 alpha 不被支持。",
+      "若 2025 active_factor_count 均值、全激活率与宏观 high 占比不高于 2024，则门控全开失去选择性不被支持。",
+      "若 2024 与 2025 的指数波动率、最大回撤、net/path 比与季度路径没有实质差异，则路径分化解释不被支持。",
+      "若 2025 月度负超额不集中且正负月份混杂，则不能把年度负超额归因于少数月份事件。",
+      "若日度日期配对、18 宏观状态覆盖、active_factor_count 恒等式、R578 分数逐值一致或 KLINE/v3 快照任一失败，研究 fail-closed。"
+    ],
+    "gates": {
+      "active_count_identity_required": true,
+      "baseline_score_must_match_r578": true,
+      "bh_admission": false,
+      "daily_pairing_complete": true,
+      "daily_pairing_gap_policy": "index_observed_days_fully_paired_allow_one_disclosed_strategy_only_gap",
+      "diagnostic_only": true,
+      "family_backtest_run_max": 3,
+      "family_total_backtest_runs_including_current": 3,
+      "kline_v3_must_match_r618_r619": true,
+      "known_limits": [
+        "R620C 是 diagnostic_simulation，仅解释已冻结历史结果，不是 project_formal、策略准入或前向 OOS。",
+        "原 R620 round 在本轮数据运行前已被独立冻结并留有失败记录；R620C 以新的不可变路径发布，不改写任何既有预注册或 R620A 产物。",
+        "R620D 全窗口只运行一次 2x 回测；本 R620 家族此前已有 R620A 与 R620C 各一次回测，合计 3 次，未超过 3 次预算。",
+        "本地官方 HS300 日线缺 2026-10-15 分区；该策略日不伪造指数收益，明确排除于配对统计，1092 个官方指数收益日全部有策略配对。",
+        "2025 月度、年度、分组和回归结果均来自同一次连续全窗口日收益序列，不构成独立验证。",
+        "R619 子时段是独立回测；连续全窗口切片与 R619 独立子时段在期初持仓和跨期状态上不同，策略年收益不要求逐值一致。",
+        "指数状态分组是同期条件描述；beta、alpha 与分组差异不证明因果机制。",
+        "R576.state_frame 使用训练期至 2024-12-31 的中位数并做 T-1 可用性平移；状态阈值固定但不保证跨市场周期稳定。",
+        "active_factor_count 是 R578 的 13 因子门控结果；18 个宏观状态并不与 13 个因子一一对应。",
+        "HS300 成分与行业历史为重建代理，不是严格交易所 vintage PIT；组合结果保留幸存者偏差与重建偏差。",
+        "仅使用 2x 基线成本，不含 3x/5x 成本压力；研究类型不允许把诊断结论升级为正式证据。",
+        "不做 BH/FDR 准入，不生成 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取。"
+      ],
+      "macro_count": 18,
+      "minimum_group_observations": 30,
+      "minimum_macro_period_dates": 30,
+      "minimum_regression_observations": 1000,
+      "prior_r620_backtest_runs": 2,
+      "regression_nw_lag": 20,
+      "single_full_window_run_only": true
+    },
+    "hypothesis": "若 R578 是防御型 alpha，则日超额对指数日收益的 HAC beta 应显著小于 0；若 2025 门控全开，则 active_factor_count 与宏观 high 占比应高于弱市年份；2024 与 2025 的分化还应体现在指数路径、上下行捕获和因子激活结构上。",
+    "macro_state_spec": {
+      "aggregate": "unweighted mean of the 18 macro high-state ratios",
+      "availability_shift": "T-1",
+      "high_definition": "_state_value > training_median",
+      "macro_count": 18,
+      "macro_ids": [
+        "ah_premium_chg_1m",
+        "ah_premium_z",
+        "cpi_yoy",
+        "hs300_turnover_z",
+        "hsciei_mom_20d",
+        "hsi_mom_20d",
+        "hsi_rel_hs300_20d",
+        "m1_m2_scissors",
+        "m2_yoy",
+        "margin_safety_z",
+        "market_breadth_above_ma20",
+        "market_trend_score",
+        "nh_nl_diff_20d",
+        "nh_nl_diff_z",
+        "pmi",
+        "qvix_z_252",
+        "shibor_3m",
+        "shibor_tightness_z"
+      ],
+      "minimum_non_null_dates_per_macro_period": 30,
+      "period_ratio": "high=1 dates divided by non-null state dates",
+      "source": "R576.state_frame",
+      "threshold_window": "2022-05-05..2024-12-31"
+    },
+    "method": "只运行一次 R578 full_baseline 2022-05-05..2026-11-05 的 2x 项目回测，从 equity curve 取日策略收益，与同日期官方 000300.SH 日收益逐日配对；所有 Part A/B/C 切片均来自该日序列，不增加子时段回测。官方指数缺失的 2026-10-15 策略日不伪造基准，明确排除；所有 1092 个官方指数收益日均完成配对。",
+    "monthly_spec": {
+      "excess": "strategy monthly compound return - HS300 monthly compound return",
+      "minimum_observations_per_month": 10,
+      "months": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "return": "compound aligned daily return within calendar month",
+      "spec_version": "r620_calendar_month_compound_v1",
+      "year": 2025
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "path_spec": {
+      "capture_definition": "mean strategy daily return on index-up/down days divided by mean index daily return on the same days",
+      "metrics": [
+        "annual_return",
+        "annualized_volatility_252",
+        "max_drawdown_from_daily_returns",
+        "positive_day_share",
+        "net_to_path_ratio",
+        "rolling_60d_min",
+        "rolling_60d_max",
+        "quarterly_returns",
+        "upside_capture",
+        "downside_capture",
+        "conditional_up_excess_mean",
+        "conditional_down_excess_mean",
+        "hac_ols"
+      ],
+      "trend_efficiency_definition": "annual_return / sum(abs(daily_return))"
+    },
+    "pit_end": "2026-11-05",
+    "question": "R578 的 2025 相对 HS300 负超额，来自防御型 alpha 在强势指数中天然落后，还是来自宏观门控与因子选择性、以及 2024/2025 指数路径差异？",
+    "regression": {
+      "alpha_annualization": "daily intercept * 252",
+      "defensive_alpha_rule": "beta < 0 and beta two-sided p < 0.05",
+      "estimator": "OLS with Newey-West Bartlett HAC covariance",
+      "intercept": true,
+      "minimum_observations": 1000,
+      "nw_lag": 20,
+      "p_value": "two-sided standard normal",
+      "regressor": "hs300_daily_return",
+      "response": "strategy_daily_return - hs300_daily_return",
+      "small_sample_correction": "none",
+      "spec_version": "r620_nw20_ols_v1"
+    },
+    "rolling_60d_index_groups": {
+      "buckets": [
+        {
+          "definition": "r60 < -0.10",
+          "id": "rolling60_lt_minus_10pct",
+          "label": "滚动60日 < -10%"
+        },
+        {
+          "definition": "-0.10 <= r60 < -0.03",
+          "id": "rolling60_minus_10pct_to_minus_3pct",
+          "label": "滚动60日 [-10%, -3%)"
+        },
+        {
+          "definition": "-0.03 <= r60 < 0.03",
+          "id": "rolling60_minus_3pct_to_plus_3pct",
+          "label": "滚动60日 [-3%, +3%)"
+        },
+        {
+          "definition": "0.03 <= r60 < 0.10",
+          "id": "rolling60_plus_3pct_to_plus_10pct",
+          "label": "滚动60日 [+3%, +10%)"
+        },
+        {
+          "definition": "r60 >= 0.10",
+          "id": "rolling60_ge_plus_10pct",
+          "label": "滚动60日 >= +10%"
+        }
+      ],
+      "definition": "当前日起最近 60 个指数日收益的复利累计收益，首个有效日为第 60 个收益日",
+      "metrics": [
+        "strategy_mean_daily",
+        "index_mean_daily",
+        "mean_daily_excess",
+        "strategy_positive_share",
+        "excess_positive_share",
+        "observations",
+        "newey_west_t_lag_20",
+        "newey_west_p"
+      ],
+      "minimum_observations_per_bucket": 30,
+      "policy": "fixed_thresholds_not_outcome_optimized"
+    },
+    "run_policy": {
+      "cost": "2x",
+      "family_run_budget_max": 3,
+      "family_total_runs_including_current": 3,
+      "full_window_only": true,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "prior_r620_backtest_runs": 2,
+      "run_count": 1
+    },
+    "snapshot_comparability": {
+      "confirmed_pairs_match": true,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "expected_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "kline_tree_match": true,
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "pass": true,
+      "r618_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r618_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "r619_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r619_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r619_preregistration_sha256": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "v3_timeseries_tree_match": true,
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_hashes": {
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "kline_index_tree_to_2026_11_05_sha256": "a8dbc3db2b9e3c1d8c9e4a5eddceba1c0aaea8fa66c2e82ad991f1e57fb2a043",
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r576_preregistration_sha256": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+      "r576_result_sha256": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+      "r576_runner_sha256": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+      "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+      "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_result_sha256": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+      "r618_runner_sha256": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+      "r619_preregistration_sha256": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_result_sha256": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+      "r619_runner_sha256": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+      "r620a_backtest_manifest_sha256": "f5c9ad30b89c85237b1162eda9fe7fb8f2a9d2e0534a6d1b2b21c5c0c0e86959",
+      "r620a_preregistration_sha256": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+      "r620a_result_sha256": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+      "r620c_backtest_manifest_sha256": "82887dee57d286600997ad3dbbefd2a4a348b69a29749eff7453f20ffc98a8e3",
+      "r620c_failure_sha256": "420a64a994f4c1800aa743d85c46d8b5847dd92716c2368ddd9856e3dbe7e6a8",
+      "r620c_preregistration_sha256": "1ec8f034ded55f4924e88e2b2472469be4cadbcac6a862f27d78fd822dd3fef2",
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_research_ids": [
+      "R578",
+      "R618",
+      "R619",
+      "R576"
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "纯历史条件归因；不产生合成市场压力或可晋升收益路径",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578 参数、73 对配置与 R619 子时段均冻结；本研究不搜索参数",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "window": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    }
+  },
+  "question": "R578 的 2025 相对 HS300 负超额，来自防御型 alpha 在强势指数中天然落后，还是来自宏观门控与因子选择性、以及 2024/2025 指数路径差异？",
+  "research_id": "R620D",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r620d_regime_conditional_attribution.py",
+  "runner_sha256": "fefe6ffe0b1d7e611a15116e56a19a460a9c8c2627e69badd447a03c4413555e",
+  "sample": {
+    "benchmark": "000300.SH",
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "kline_source": "data/kline_daily_enriched",
+    "macro_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "pit_end": "2026-11-05",
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "window": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

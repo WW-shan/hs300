@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import importlib.util
 from pathlib import Path
 from typing import ClassVar
@@ -302,7 +303,21 @@ def test_all_direct_formal_calls_are_guarded() -> None:
     ]
     for path in paths:
         text = path.read_text(encoding="utf-8")
-        if "run_with_evidence" in text and "require_formal_evidence" not in text and "formal_run" not in text:
+        # Only an actual call expression counts.  A published runner may
+        # describe the formal call it deliberately does not make (a
+        # derived-only wrapper reading another round's frozen result).
+        calls_formal = False
+        try:
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, ast.Call):
+                    func = node.func
+                    name = getattr(func, "attr", None) or getattr(func, "id", None)
+                    if name == "run_with_evidence":
+                        calls_formal = True
+                        break
+        except SyntaxError:
+            calls_formal = "run_with_evidence" in text
+        if calls_formal and "require_formal_evidence" not in text and "formal_run" not in text:
             offenders.append(path.as_posix())
     assert not offenders, offenders
 

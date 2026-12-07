@@ -1,0 +1,155 @@
+{
+  "created_at": "2026-12-07T23:10:29+08:00",
+  "data_source": "project_historical_frozen_r620e_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "若 R620E sidecar、预注册、结果合同或 Gate 任一失败，本封装 fail-closed。",
+    "若 R620E 结果不是 diagnostic_only，本封装不得发布。",
+    "若 R620E 新增回测字段非 0，或宏/分组/月度覆盖不足，本封装失败。",
+    "若输出策略非全 false/null 或出现前向/生产输出，本封装失败。"
+  ],
+  "gates": {
+    "bh_admission": false,
+    "diagnostic_only": true,
+    "known_limits": [
+      "R620-T53B 是 diagnostic_simulation，只读绑定 R620E，不是 project_formal、策略准入或前向 OOS。",
+      "本封装不新增任何回测；全部收益、分组、回归、月度、宏观与 active_factor_count 指标均继承 R620E 不可变结果。",
+      "R620E 本身保留上游 R620A 的 rejected 状态作为负知识；R620-T53B 不追溯改写任何失败或否决。",
+      "本地官方 HS300 日线缺 2026-10-15 分区；上游以 1092 个可配对官方指数日完成分析，本封装不插补该收益。",
+      "R619 独立子时段与连续全窗口切片口径不同：2025 分别为 +11.48% 与 +2.57%，禁止混用。",
+      "条件 beta、alpha、宏观状态与指数路径不证明因果；HS300 成分/行业为重建代理，含幸存者偏差。",
+      "不做 BH/FDR 准入，不生成 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取。"
+    ],
+    "new_backtest_runs": 0,
+    "output_policy_safe": true,
+    "source_e_contract_valid": true,
+    "source_e_gate_pass": true
+  },
+  "hypothesis": "若日超额对指数收益显著负 beta，且在指数上涨分组中系统性跑输，则支持防御型 alpha；若 2025 active_factor_count 或 macro high 占比高于其他年份，则支持门控全开；否则应检验门控收紧、因子选择性和指数路径差异。",
+  "input_hashes": {
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r620e_markdown": "02c183ac00ddac6d2444671d8db3dbf1d5aa4f8e6c19b99ba290ee7b085ce6ce",
+    "r620e_preregistration": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+    "r620e_result": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5",
+    "r620e_runner": "0cb7bb5d37872d7c529498cb4a46df1c4101b31e465aa39d247ccf604b283cd3"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "active_factor_policy": "inherited_R578_active_factor_count",
+    "daily_group_policy": "inherited_from_r620e_frozen_result",
+    "design_version": "r620_t53b_frozen_projection_v1",
+    "falsification_checks": [
+      "若 R620E sidecar、预注册、结果合同或 Gate 任一失败，本封装 fail-closed。",
+      "若 R620E 结果不是 diagnostic_only，本封装不得发布。",
+      "若 R620E 新增回测字段非 0，或宏/分组/月度覆盖不足，本封装失败。",
+      "若输出策略非全 false/null 或出现前向/生产输出，本封装失败。"
+    ],
+    "gates": {
+      "bh_admission": false,
+      "diagnostic_only": true,
+      "known_limits": [
+        "R620-T53B 是 diagnostic_simulation，只读绑定 R620E，不是 project_formal、策略准入或前向 OOS。",
+        "本封装不新增任何回测；全部收益、分组、回归、月度、宏观与 active_factor_count 指标均继承 R620E 不可变结果。",
+        "R620E 本身保留上游 R620A 的 rejected 状态作为负知识；R620-T53B 不追溯改写任何失败或否决。",
+        "本地官方 HS300 日线缺 2026-10-15 分区；上游以 1092 个可配对官方指数日完成分析，本封装不插补该收益。",
+        "R619 独立子时段与连续全窗口切片口径不同：2025 分别为 +11.48% 与 +2.57%，禁止混用。",
+        "条件 beta、alpha、宏观状态与指数路径不证明因果；HS300 成分/行业为重建代理，含幸存者偏差。",
+        "不做 BH/FDR 准入，不生成 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取。"
+      ],
+      "new_backtest_runs": 0,
+      "output_policy_safe": true,
+      "source_e_contract_valid": true,
+      "source_e_gate_pass": true
+    },
+    "hypothesis": "若日超额对指数收益显著负 beta，且在指数上涨分组中系统性跑输，则支持防御型 alpha；若 2025 active_factor_count 或 macro high 占比高于其他年份，则支持门控全开；否则应检验门控收紧、因子选择性和指数路径差异。",
+    "macro_policy": "inherited_18_macro_T_minus_1_training_median",
+    "method": "只读加载并验证 R620E 预注册、结果和 Markdown；不调用任何回测入口；把 R620E 的已冻结指标原样投影到最终不可变诊断结果。",
+    "monthly_policy": "inherited_2025_calendar_month_compound",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "question": "R578 的 2025 相对 HS300 负超额，是否与防御型日 beta、宏观门控选择性和 2024/2025 指数路径差异一致？",
+    "regression_policy": "inherited_nw20_ols_two_sided_p",
+    "rolling_60d_policy": "inherited_r620a_preregistered_empirical_quintiles",
+    "run_policy": {
+      "cost": "2x",
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "new_backtest_runs": 0,
+      "source_backtest_runs": 1
+    },
+    "source_hashes": {
+      "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+      "r620e_markdown": "02c183ac00ddac6d2444671d8db3dbf1d5aa4f8e6c19b99ba290ee7b085ce6ce",
+      "r620e_preregistration": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+      "r620e_result": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5",
+      "r620e_runner": "0cb7bb5d37872d7c529498cb4a46df1c4101b31e465aa39d247ccf604b283cd3"
+    },
+    "source_research_ids": [
+      "R620E",
+      "R620A",
+      "R620D",
+      "R619",
+      "R618",
+      "R578",
+      "R576"
+    ],
+    "source_result_hashes": {
+      "r620e_markdown_sha256": "02c183ac00ddac6d2444671d8db3dbf1d5aa4f8e6c19b99ba290ee7b085ce6ce",
+      "r620e_preregistration_sha256": "406c45951270765728439bd25e47aa038102ac031b28f0900bbb74591b3e113d",
+      "r620e_result_sha256": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "只读封装 R620E 冻结诊断；不生成新收益路径或合成压力结论",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "无参数搜索；上游参数冻结",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "window": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    }
+  },
+  "question": "R578 的 2025 相对 HS300 负超额，是否与防御型日 beta、宏观门控选择性和 2024/2025 指数路径差异一致？",
+  "research_id": "R620-T53B",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r620_t53b_final_diagnostic.py",
+  "runner_sha256": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+  "sample": {
+    "benchmark": "000300.SH",
+    "pit_end": "2026-11-05",
+    "source_markdown": "data/factor_research/research/r620e_regime_conditional_attribution_result.md",
+    "source_preregistration": "data/factor_research/research/r620e_regime_conditional_attribution_preregistration.json",
+    "source_result": "data/factor_research/research/r620e_regime_conditional_attribution_result.json",
+    "source_result_sha256": "73a349836ae2ab423ae13584573b73746948fdecae68c4f267713c3647d58cf5"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

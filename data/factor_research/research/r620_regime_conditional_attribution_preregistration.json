@@ -1,0 +1,268 @@
+{
+  "created_at": "2026-12-07T21:41:25+08:00",
+  "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R578/R619 result, preregistration and runner hashes remain frozen",
+    "KLINE and v3 timeseries tree hashes equal R618/R619 snapshots",
+    "full-window score/core_score/active_factor_count equal R578.build_score_panel",
+    "R619 full_baseline has all five subperiod rows and index returns remain unchanged",
+    "all daily strategy/index pairs align on one complete trading-date intersection",
+    "all four daily index buckets and all five rolling quintiles have at least 30 observations",
+    "OLS beta is inferred defensive only when beta < 0 and one-sided p < 0.05",
+    "all 18 confirmed macros have valid R576 state coverage >= 0.80",
+    "active_factor_count and trade industry concentration are derived without a second backtest",
+    "no active version, order, paper target, production enablement, network, or scheduler"
+  ],
+  "gates": {
+    "backtest_run_count_max": 1,
+    "baseline_coverage_must_match_r578": true,
+    "baseline_score_must_match_r578": true,
+    "beta_one_sided_alpha": 0.05,
+    "continuous_strategy_subperiod_sanity_tolerance": 0.1,
+    "daily_group_min_observations": 30,
+    "daily_pair_min_observations": 500,
+    "diagnostic_only": true,
+    "factor_count": 13,
+    "index_subperiod_returns_tolerance": 1e-08,
+    "known_limits": [
+      "R620 是 frozen-result attribution；全窗口重跑仅用于恢复 R578/R619 full_baseline 的日度曲线，不是新的策略准入。",
+      "日度分组和滚动 60 日分档存在重叠观测与序列相关；NW20 只能缓释，不能消除。",
+      "日度 OLS 的 alpha 是常数项，不等同于完整资产定价模型 alpha；R² 低时解释力有限。",
+      "macro high 状态按 R576 T-1 可用性和训练期 median 划分；多数 high 并不等于 73 个 pair gate 全开。",
+      "active_factor_count 来自当前 enriched/PIT panel 快照，反映评分广度，不是收益的因果变量。",
+      "行业集中度来自交易 entry_value 和行业历史代理；未匹配行业归入 UNKNOWN，且未用期末市值重估。",
+      "HS300 membership/industry 为 r526 重建代理，不是交易所 vintage PIT 原始档案。",
+      "2024/2025 差异解释是条件性描述，不做因果识别、不做参数优化、不做 BH 准入。",
+      "不产生 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取。"
+    ],
+    "macro_count": 18,
+    "macro_coverage_min": 0.8,
+    "newey_west_lag": 20,
+    "r619_subperiods_required": [
+      "2022H2",
+      "2023",
+      "2024",
+      "2025",
+      "2026YTD"
+    ],
+    "regression_min_observations": 500,
+    "rolling_bin_min_observations": 30,
+    "snapshot_must_match_r618_and_r619": true,
+    "source_hashes_required": true
+  },
+  "hypothesis": "R578 是防御型 alpha：指数大跌时超额更强、指数大涨时超额更弱；2025 年并非策略失效，而是强指数牛市中相对收益结构性承压，并可能伴随 18 个 macro 同时偏 high、停用因子触发或选择性下降。",
+  "input_hashes": {
+    "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_index_daily_to_2026_11_05": "a8dbc3db2b9e3c1d8c9e4a5eddceba1c0aaea8fa66c2e82ad991f1e57fb2a043",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r619_runner": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": {
+      "cost": "2x",
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "runs": 1,
+      "score_field": "score",
+      "sizing": "equal",
+      "source_research_id": "R578/R619",
+      "stop_loss": -0.12,
+      "variant_id": "full_baseline"
+    },
+    "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+    "hypothesis": "R578 是防御型 alpha：指数大跌时超额更强、指数大涨时超额更弱；2025 年并非策略失效，而是强指数牛市中相对收益结构性承压，并可能伴随 18 个 macro 同时偏 high、停用因子触发或选择性下降。",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "part_a": {
+      "daily_buckets": {
+        "big_down_lt_-1pct": {
+          "lower_inclusive": null,
+          "lower_is_inclusive": false,
+          "upper_inclusive": -0.01,
+          "upper_is_inclusive": false
+        },
+        "big_up_gt_1pct": {
+          "lower_inclusive": 0.01,
+          "lower_is_inclusive": false,
+          "upper_inclusive": null,
+          "upper_is_inclusive": false
+        },
+        "small_down_-1pct_to_0": {
+          "lower_inclusive": -0.01,
+          "lower_is_inclusive": true,
+          "upper_inclusive": 0.0,
+          "upper_is_inclusive": false
+        },
+        "small_up_0_to_1pct": {
+          "lower_inclusive": 0.0,
+          "lower_is_inclusive": true,
+          "upper_inclusive": 0.01,
+          "upper_is_inclusive": true
+        }
+      },
+      "daily_excess": "strategy daily return - HS300 daily return",
+      "defensive_confirmation_rule": "beta < 0 and one-sided p(beta<0) < 0.05; alpha/R² are disclosure",
+      "index_return": "official close-to-close daily return from local normalized index snapshot",
+      "index_symbol": "000300.SH",
+      "newey_west_lag": 20,
+      "regression": "daily_excess = alpha + beta * HS300_daily_return + error; OLS point estimates with Bartlett-kernel Newey-West HAC covariance, lag 20",
+      "rolling_regime": {
+        "bin_rule": "full-sample linear empirical quantiles",
+        "labels": [
+          "strong_bear",
+          "bear",
+          "neutral",
+          "bull",
+          "strong_bull"
+        ],
+        "quantiles": [
+          0.2,
+          0.4,
+          0.6,
+          0.8
+        ],
+        "statistic": "compound HS300 return over the trailing 60 sessions including current day",
+        "window_sessions": 60
+      },
+      "win_rate": "both strategy-positive-day rate and excess-positive-day rate"
+    },
+    "part_b": {
+      "2025_decomposition": "monthly and quarterly strategy, HS300, arithmetic excess, daily-excess sum, compound relative excess",
+      "active_factor_count": "R578.build_score_panel active_factor_count distribution by year; fallback is active_factor_count < 2 and all-active is 13",
+      "industry_concentration": "trade-entry-value weighted HHI and top-industry share for entries in each period, plus a year-end open-position proxy",
+      "macro_count": 18,
+      "macro_majority_high_rule": "at least 10 of 18 valid macro states are high",
+      "macro_pair_gate_rule": "confirmed pair vote active when its frozen favorable state is realized; 43 high-state-better and 30 low-state-better pairs",
+      "macro_state_rule": "R576.state_frame on date-level macro data only: T-1 availability shift, training-window 2022-05-05..2024-12-31 median split"
+    },
+    "part_c": {
+      "comparison": "2024 vs 2025 strong-index years, with macro/gating/active-factor/industry differences",
+      "scope": "diagnostic disclosure only; no optimization or promotion"
+    },
+    "question": "R578 的超额收益是否与 HS300 日收益状态负相关，且 2025 年强指数环境下的绝对正收益/负超额是否可由 macro 门控宽度、active_factor_count 与行业集中度解释？",
+    "research_type": "attribution",
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "attribution of a frozen historical result; no new portfolio claim or GBM",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no parameter search or parameter selection",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "subperiods": {
+        "2022H2": {
+          "end": "2022-12-31",
+          "start": "2022-05-05"
+        },
+        "2023": {
+          "end": "2023-12-31",
+          "start": "2023-01-01"
+        },
+        "2024": {
+          "end": "2024-12-31",
+          "start": "2024-01-01"
+        },
+        "2025": {
+          "end": "2025-12-31",
+          "start": "2025-01-01"
+        },
+        "2026YTD": {
+          "end": "2026-11-05",
+          "start": "2026-01-01"
+        }
+      },
+      "training_threshold": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      }
+    }
+  },
+  "question": "R578 的超额收益是否与 HS300 日收益状态负相关，且 2025 年强指数环境下的绝对正收益/负超额是否可由 macro 门控宽度、active_factor_count 与行业集中度解释？",
+  "research_id": "R620",
+  "research_type": "attribution",
+  "runner": "scripts/research_r620_regime_conditional_attribution.py",
+  "runner_sha256": "d152ec91c5871f47773633a6e98979bc3ac4bdf6d7d03cf3cd57690ca9852e99",
+  "sample": {
+    "full": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "training_threshold": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

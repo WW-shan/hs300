@@ -56,6 +56,24 @@ from app.factor_research.ledger import ResearchLedger  # noqa: E402
 # alone: the record id is the immutable identity, the sequence is only a hint.
 # --------------------------------------------------------------------------- #
 KNOWN_HISTORICAL_GAPS: dict[str, dict[str, Any]] = {
+    # seq 264 -- r620a_regime_conditional_attribution_published (R620A)
+    # R620A published a rejected result, then its runner was superseded by the
+    # R620B..R620E correction chain (see
+    # r620a_attempt1_failed_after_result_publication.json).  The abandoned
+    # R620A/B/C/D runner drafts were removed from scripts/ during workspace
+    # cleanup; the authoritative chain is R620E (seq 265) -> R620-T53B (seq 266).
+    # Every R620A evidence fingerprint still matches on disk; only the
+    # auxiliary runner link is broken, exactly like seq 133 and seq 219.
+    "lr_b26b502bea480b5e32af37fd": {
+        "sequence": 264,
+        "kind": "runner_drift",
+        "matches_statuses": {"auxiliary_drift"},
+        "reason": (
+            "R620A runner superseded by the R620E/T53B correction chain "
+            "(seq 265/266) and the abandoned draft was removed; R620A evidence "
+            "bytes still match every recorded fingerprint"
+        ),
+    },
     # seq 219 -- r583_financial_turnover_screen_published (R583)
     # The runner was evolved in place for the R583A windowed rerun (seq 220).
     # The R583 evidence bytes still match every recorded evidence fingerprint;

@@ -118,7 +118,21 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     )
     project_data = any(token in text for token in PROJECT_DATA_TOKENS)
     external_data = bool(imported & EXTERNAL_DATA_MODULES)
-    formal_evidence = "run_with_evidence" in text
+    # Detect an actual call expression, not a substring: a published runner may
+    # legitimately *describe* the formal call it does not make (e.g. a
+    # derived-only wrapper reading another round's frozen result).
+    calls_formal = False
+    try:
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Call):
+                f = node.func
+                name = getattr(f, "attr", None) or getattr(f, "id", None)
+                if name == "run_with_evidence":
+                    calls_formal = True
+                    break
+    except SyntaxError:
+        calls_formal = "run_with_evidence" in text
+    formal_evidence = calls_formal
     guarded_evidence = formal_evidence and "require_formal_evidence" in text
     if formal_evidence and not guarded_evidence:
         try:

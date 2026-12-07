@@ -1,0 +1,43 @@
+{
+  "amended_runner_sha256": "f5354ab73cc89591e812ec5c7381f74a46795c13458ddad588ddf33397a02c5a",
+  "attempt": 1,
+  "attempted_preregistration": "data/factor_research/research/r620a_regime_conditional_attribution_preregistration.json",
+  "attempted_preregistration_sha256": "3681ca402b852e436721f44cd3f903c6024cfda9baeb19f1c86a3ad79427649a",
+  "attempted_runner_sha256": "aa50c3fa1099b5f01f2c88f7ecc6c555f454c8d9853bf5c7848d2d294449170c",
+  "correction": {
+    "design_invariants": [
+      "daily bucket thresholds",
+      "rolling 60d five buckets",
+      "NW20 OLS",
+      "18 macro state rule",
+      "13-factor active-count rule",
+      "output policy"
+    ],
+    "round": "R620B",
+    "rule": "rerun the five R619 subperiod windows independently, verify each R619 return and daily_returns SHA-256, then stitch non-overlapping daily returns for attribution"
+  },
+  "failed_stage": "continuous_full_window_vs_r619_independent_subperiod_baseline",
+  "failure": "R620A full-window continuous replay was published as rejected because its subperiod equity resets did not reproduce R619 baseline slices",
+  "generated_at": "2026-12-07T22:13:07+08:00",
+  "impact": {
+    "new_strategy_or_parameters_searched": false,
+    "r619_baseline_identity_was_not_satisfied": true,
+    "r620a_result_immutable": true,
+    "r620a_result_was_rejected": true
+  },
+  "original_preregistration_remains_immutable": true,
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "published_markdown_sha256": "33cdb23676de15ae7e32c28d73590690461ea90d81282c500bd550a5df359a1f",
+  "published_result_sha256": "767d6a8857540d69ea4bc477070251caef4982d836c8cfc1142ead451dd546ee",
+  "research_id": "R620A",
+  "root_cause": "the permitted single continuous replay carries positions and state across calendar boundaries, whereas R619 full_baseline subperiods are independent runs with resets",
+  "round": "R620A",
+  "schema_version": 1,
+  "status": "attempt_1_failed_after_result_publication",
+  "superseded_by_research_id": "R620B"
+}
