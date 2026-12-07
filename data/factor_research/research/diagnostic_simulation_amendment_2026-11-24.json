@@ -211,6 +211,13 @@
       "research_type": "diagnostic_custom_simulation",
       "runner": "scripts/research_r638_gated_extension_weight_grid.py",
       "runner_sha256": "33d9d391bdf7ad0583fdf02ed060716d771e60a73ffa7e76c044b9911e58fa43"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R639 是固定当前成分池的 27-run 纯历史 diagnostic_simulation；复用 R578 正式回测链（R578._run_window -> service.run_with_evidence + require_formal_evidence），runner 声明 research_type=diagnostic_simulation；静态分类因 known_limits 提到 StrategyBacktestService 判为 project_chain_without_formal_evidence，按 R630/R636 模式显式归类 diagnostic_custom_simulation，保留两个行业中性 variant 全部 rejected 的负知识。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r639_industry_neutral_score.py",
+      "runner_sha256": "6fc65937f6d537801a62fc9be94cd2fab52cac006d9e2dcb2c129b70cbc399e9"
     }
   ],
   "schema_version": 1
