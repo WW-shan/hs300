@@ -1,0 +1,2446 @@
+{
+  "conclusion": "diagnostic_only",
+  "formal_evidence": {
+    "all_passed": true,
+    "manifests": [
+      {
+        "manifest_path": "backtest_runs/5e0547db78.json",
+        "manifest_sha256": "0e2d765511a5a898defce2ccc7230d6822503477c3dc4eddec986c93685d412e",
+        "run_id": "5e0547db78"
+      },
+      {
+        "manifest_path": "backtest_runs/6c51f2d977.json",
+        "manifest_sha256": "3de144dba10ace8ecb4759dd0b4ae3debb697061f0fe28b0fe149570787c9302",
+        "run_id": "6c51f2d977"
+      },
+      {
+        "manifest_path": "backtest_runs/4e9b0af183.json",
+        "manifest_sha256": "c36a9de48fdeb495afcecf259645550bf12977965596a7ba3e0af6655338601b",
+        "run_id": "4e9b0af183"
+      },
+      {
+        "manifest_path": "backtest_runs/40818b33a6.json",
+        "manifest_sha256": "15809a26d320a7bda162f6d544cc8f76e22d8301c1447fbdacf395ded73ba194",
+        "run_id": "40818b33a6"
+      },
+      {
+        "manifest_path": "backtest_runs/9c835e42f0.json",
+        "manifest_sha256": "892477c6e03aad776b68ad4ed93cd5ffc89f6cf2f44f1ef535ddb3e861a3cdc5",
+        "run_id": "9c835e42f0"
+      },
+      {
+        "manifest_path": "backtest_runs/261f445b02.json",
+        "manifest_sha256": "bd815be37d23ab294c8cce44bcf24fd2ad3b76c6dfd30ead6be55ccdcacb22ae",
+        "run_id": "261f445b02"
+      }
+    ],
+    "run_count": 6
+  },
+  "gate_results": {
+    "checks": {
+      "compliance_determination_explicit": true,
+      "impact_assessment_control_runs_complete": true,
+      "mechanism_located_with_code_line_evidence": true,
+      "three_window_set_difference_quantified": true
+    },
+    "conclusion": "diagnostic_only",
+    "details": {
+      "audit_checks": {
+        "full_recent_same_symbol_set": true,
+        "matrix_only_score_all_null": true,
+        "pit_only_all_no_kline_in_window": true,
+        "recent_counts": true,
+        "recent_matrix_only_contaminated_only": true,
+        "strict_pit_controls_identical": true,
+        "three_windows": true,
+        "train_counts": true,
+        "validation_counts": true
+      },
+      "impact_identical": {
+        "all_curves_equal_to_r627a": true,
+        "all_stats_equal_to_r627a": true,
+        "max_abs_excess_hs300_annual_delta": 0.0
+      }
+    },
+    "failed": [],
+    "pass": true
+  },
+  "generated_at": "2026-12-08T04:11:08+08:00",
+  "known_limits": [
+    "R578 preregistration 没有 universe_policy 字段；本审计的 effective code policy 是从代码链复算得到，不是既有 prereg 条款。",
+    "prepared matrix 的列 universe 不是逐窗口 PIT 成员集：它是全历史 PIT membership union(460) ∩ 该窗口 kline 中至少一行价格的 symbols；train/validation 为 298/299，recent/full 为 451。",
+    "train/validation 的 PIT-only 138/54 全部是已退出指数的历史成分；R580 已记录 160 个历史成分中 159 个缺少 clean K-line（150 个只在污染分区出现），这是已知数据缺口与幸存者偏差，不是 matrix 构造新增的截断。",
+    "recent 451 中的 120 个 matrix-only symbols 全部为历史成分，且只在 2026-10-16..22 五个全市场污染分区有行；这些列 score/core_score 全 null，不能进入 factor_rank_research entry（阈值 70），未观察到前视交易；但矩阵列轴被污染分区扩张是结构性风险。",
+    "严格 PIT 成员并集重建后，6 个 2x 对照 run 的 stats、excess 与 equity curve 与 R627A 已发布值完全一致（最大绝对 excess 差 0）；因此 R627A static validation -17.36% 不是 prepared matrix symbols 截断/扩张造成。",
+    "严格 PIT 重建只能删除 score 全 null 的 matrix-only 列；它不能补回 138/54/1 个无价格的 PIT 历史成分，因此不能消除 current-snapshot 幸存者偏差对绝对水平的影响。",
+    "本审计为 diagnostic_only / attribution，不构成 project_formal 准入、策略激活、交易建议或前向 OOS 证据。",
+    "纯历史只读：无前向采集、同步、定时或网络；output_policy 全 false/null。",
+    "kline 完整树包含 2026-11-05 后分区（至 2026-12-07），但 prepared matrix 与所有回测的收益区间均截止 2026-11-05。"
+  ],
+  "metrics": {
+    "compliance": {
+      "compliance_determination": "R578 preregistration 没有 universe_policy 字段，因此不存在可被违反的逐窗口 PIT 条款。有效实现（全历史 membership union + 价格可得性）与 R626A 已披露的 current-snapshot projection/survivorship-bias 限制一致；但 prepared matrix 的 symbols 不能解释为严格逐窗口 PIT 成员集。",
+      "effective_code_universe_policy": "全历史 PIT membership union（460 unique）∩ matrix load range 内 kline 至少一行价格的 symbols；不是逐窗口 PIT membership union。",
+      "lookahead_assessment": {
+        "matrix_only_has_any_score": false,
+        "matrix_only_score_all_null": true,
+        "structural_lookahead_risk": "train/validation 的 matrix-only 24/28 列是尚未入指数的 current members 的 backfilled 价格；recent 的 120 列是只在 R580 污染分区出现的 historical constituents。这些列在 R578/R627A 的 factor_rank_research 中 score/core_score 全 null，entry_score=70 使其不可选；若未来策略直接对原始价格做全矩阵截面运算，仍会暴露结构性前视/污染风险。",
+        "trade_selection_lookahead_observed": false
+      },
+      "prereg_violation": false,
+      "r578_prereg_has_universe_policy": false,
+      "r578_prereg_universe_policy_value": null,
+      "r626a_declared_universe_policy": "current HS300 constituent projection over historical dates (survivorship bias disclosed)",
+      "r626d_r627a_disclosed_limitation": "当前快照的 HS300 成员与行业历史是当前名单回溯投影的重建代理，存在幸存者偏差",
+      "recent_expansion_explanation": {
+        "conclusion": "recent 451 是 full 2022-01-05..2026-11-05 同一 451 列矩阵的时间切片；多出的 120 个全部为历史成分，且只在 2026-10-16..22 五个全市场污染分区有行，score 全 null。因此 recent 的 451 不是合法 PIT 成员扩张，而是污染分区导致的矩阵列轴扩张；在当前策略中不可交易。",
+        "contaminated_partitions": [
+          "2026-10-15",
+          "2026-10-16",
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22"
+        ],
+        "extra_all_contaminated_only": 120,
+        "extra_matrix_only": 120,
+        "matrix_symbols": 451,
+        "pit_ever_symbols": 332,
+        "same_symbol_set_as_full": true
+      },
+      "strict_window_pit_universe": false,
+      "truncation_assessment": {
+        "conclusion": "train/validation 的 PIT-only 138/54 只全部是已退出指数的历史成分，没有 current member；R580 已记录 160 个历史成分中 159 个缺少 clean K-line（150 个只在污染分区出现）。这是数据层幸存者偏差/截断，strict matrix 无法修复；它可能影响绝对收益水平，但不解释 R627A validation 失败的 matrix symbols 差异。",
+        "pit_only_all_historical": true,
+        "pit_only_counts": {
+          "recent": 1,
+          "train": 138,
+          "validation": 54
+        },
+        "r580_historical_without_clean_kline": 159
+      }
+    },
+    "coverage": {
+      "active_factor_max": 13,
+      "active_factor_mean": 6.0297,
+      "active_factor_min": 1,
+      "core_non_null": 338003,
+      "date_max": "2026-11-05",
+      "date_min": "2020-12-31",
+      "rows": 338017,
+      "score_non_null": 338017
+    },
+    "design": {
+      "audit_windows": [
+        "train",
+        "validation",
+        "recent"
+      ],
+      "control_runs": [
+        {
+          "cost": "2x",
+          "variant": "static_equal",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_equal",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "static_equal",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "static_equal",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "conditional_equal",
+          "window": "recent"
+        }
+      ],
+      "control_windows": [
+        "validation",
+        "full",
+        "recent"
+      ],
+      "execution": {
+        "cost_multiplier": 2,
+        "cost_stress_multiplier": 3,
+        "cost_warning_multiplier": 5,
+        "entry_score": 70,
+        "exit_score": 40,
+        "industry_cap": 3,
+        "leverage": "none",
+        "matching": "open_t+1",
+        "max_exposure_pct": 1.0,
+        "max_hold_days": 60,
+        "max_positions": 10,
+        "position_sizing": "equal",
+        "stop_loss": -0.12,
+        "top_rank": 20,
+        "trailing_stop": null
+      },
+      "expected_run_count": 6,
+      "hypothesis": "差异来自 prepared matrix 的列 universe 不是逐窗口 PIT membership，而是全历史 PIT membership union（460）与窗口内 kline 至少一行价格的交集；matrix-only 列的 score/core_score 全 null，不能进入 factor_rank_research entry，因此严格 PIT 成员并集重建应不改变 R627A 的 2x validation/full/recent 指标。",
+      "matrix_symbol_definition": "R578._prepare 返回的 MarketDataMatrix.symbols：runtime['symbols']（整个 membership 文件 unique，460） 与 matrix load range 内 kline 出现过至少一行的 symbols 的交集",
+      "membership_definition": "query_date ∈ prepared matrix [start, end] 的 r526 daily_snapshots unique symbols",
+      "question": "R625/R626D/R627A prepared matrix 的 symbols 数（train 298、validation 299、recent 451）与 r526 PIT ever-symbols（412/325/332）不一致的机制是什么，是否构成回测股票池截断或前视偏差，是否影响 R626D/R627A 的 validation gate 结论？",
+      "research_id": "R628",
+      "research_type": "attribution",
+      "standard_validation": {
+        "gbm": {
+          "reason": "R628 是纯历史 attribution/差异审计，不产生新的策略声明或 GBM 结论。",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "无参数搜索；审计只复算既有 prepared matrix 和严格 PIT 成员并集对照。",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "strict_pit_policy": "对每个 control window，strict_symbols = r526 membership 在 prepared matrix [start,end] 的 unique symbols；以 seed.symbols=strict_symbols 重建 R578._prepare，其余 start/end/variant/cost 不变",
+      "windows": {
+        "full": {
+          "end": "2026-11-05",
+          "start": "2022-05-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "start": "2025-10-14"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "start": "2022-05-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "start": "2025-01-01"
+        }
+      }
+    },
+    "impact_assessment": {
+      "all_curves_equal_to_r627a": true,
+      "all_stats_equal_to_r627a": true,
+      "interpretation": "严格 PIT 成员并集重建后，6 个 2x 对照回测（static_equal / conditional_equal × validation/full/recent）的 stats、excess 与 equity curve 均与 R627A 已发布值完全一致（最大绝对 excess 差 0）。因此 matrix symbols 的截断/扩张不是 R627A validation gate 失败的原因；R626D/R627A 关于 validation 失败的结论对 matrix 列 universe 稳健。",
+      "max_abs_annual_return_delta": 0.0,
+      "max_abs_excess_hs300_annual_delta": 0.0,
+      "rows": [
+        {
+          "annual_return_delta": 0.0,
+          "baseline_annual_return": 0.0504,
+          "baseline_excess_hs300_annual": -0.17355795,
+          "baseline_excess_sharpe": -1.65293289,
+          "baseline_trade_count": 40,
+          "cost": "2x",
+          "curve_equal": true,
+          "excess_hs300_annual_delta": 0.0,
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/5e0547db78.json",
+            "manifest_sha256": "0e2d765511a5a898defce2ccc7230d6822503477c3dc4eddec986c93685d412e",
+            "persistence": "saved",
+            "run_id": "5e0547db78",
+            "schema_version": 2
+          },
+          "manifest_path": "backtest_runs/5e0547db78.json",
+          "manifest_sha256": "0e2d765511a5a898defce2ccc7230d6822503477c3dc4eddec986c93685d412e",
+          "metrics": {
+            "comparison": {
+              "curve_sha256": "ac16f6f0820c8008b84b74fe7b00323ba90857281cae7db0bf82609e239d75cd",
+              "equal_weight_hs300_return": 0.22914243,
+              "excess_equal_weight": -0.19224243,
+              "excess_hs300": -0.13059248,
+              "hs300_return": 0.16749248,
+              "returns_observations": 185,
+              "rolling_252d": {
+                "count": 0,
+                "window": 252
+              },
+              "strategy_return": 0.0369,
+              "yearly": [
+                {
+                  "excess_hs300": -0.13968551,
+                  "hs300_return": 0.17663144,
+                  "strategy_return": 0.03694593,
+                  "year": "2025"
+                }
+              ]
+            },
+            "downside_capture": null,
+            "excess_equal_weight_annual": -0.25234415,
+            "excess_hs300_annual": -0.17355795,
+            "excess_sharpe": -1.65293289,
+            "returns_observations": 185,
+            "strategy_vol_proxy": 0.105,
+            "upside_capture": 0.20916961
+          },
+          "run_id": "5e0547db78",
+          "stats": {
+            "annual_return": 0.0504,
+            "avg_exposure": 0.9702,
+            "max_drawdown": -0.0646,
+            "n_trades": 40.0,
+            "profit_factor": 0.94,
+            "sharpe": 0.48,
+            "sortino": 0.63,
+            "total_return": 0.0369,
+            "win_rate": 0.6,
+            "worst": -0.1229
+          },
+          "stats_equal": true,
+          "strict_annual_return": 0.0504,
+          "strict_excess_hs300_annual": -0.17355795,
+          "strict_excess_sharpe": -1.65293289,
+          "strict_matrix_fingerprint": {
+            "close_sha256": "3716c0bb90eac28bd6ec56415f158f643705e96d3c9cff0521fd2b097aeed744",
+            "dates": 265,
+            "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+            "end": "2025-10-13",
+            "field_sha256": {
+              "amount": "08febf357c303b14428dbfa9a5806b73f71f179305ef40f94cdcb4a469b27f7c",
+              "core_score": "7ec86e0aba9bfa0733fc3e2de9d19b1741983e9767be0ee0df8fd8d8392f2e88",
+              "raw_close": "0ab4f4520c967cd2b07aad02ca17f14a1e0504c8fa6dbffb4dc3f78328acf7ec",
+              "raw_high": "3dab98e081cd69fd101b82c13906fe59f40b22b438e69bef2d167ef6d5a80347",
+              "raw_low": "7e3cb581d551656c6324ebcd35c34fe5ae2a3bbea17470626016bf034159aae4",
+              "score": "8e4ce323b62da2553bc3bb00bd86b268abde9a622ebc20a9c6a7d98ed7db5aef",
+              "total_shares": "3817bc8fee20b44b62ce34da031b4618728d968e7373a0d8a56c8e0003055ce2",
+              "turnover_rate": "eb3d87884eca75a90c2e0c4cf08e6664a7831818e1a4273ddb2511806eb01f35"
+            },
+            "high_sha256": "671b04bce9989f1fc39b8ee760883f19603c7d1a8aa3b89f280f7485d67c9cd9",
+            "limit_down_locked_sha256": "835eda4a3b773091c06a98dfefa066f92ba94b5f360c203ba6e4d9db02d5b7ef",
+            "limit_up_locked_sha256": "847c35d22369c724577f107c5d8f128b3ea3c55b9d2ffcf1268f6f4f617a94ab",
+            "low_sha256": "5c42ff7c6321ecb6878473dda7154d2fcfcf04049e25f8076a4da236ed50c980",
+            "open_sha256": "92cb040fee50952d4c38bbab435d6fb6857238d3390822fc405b41e04f54c7c1",
+            "rows": 71815,
+            "start": "2024-09-03",
+            "symbols": 271,
+            "symbols_sha256": "9e3edca18a76e56c7413c9b6dd18d9d0ad64e0d16181847bfcb60a27ffdd9dc3",
+            "tradable_sha256": "4d647a4b6126e028074f23f5266fcee4098d77c8b3048e6e7dc9e048477ff0ce",
+            "volume_sha256": "d66b9688fa6b090dea27d3769ed8f3087ca897659496e734d21d43a5ecaba78e"
+          },
+          "strict_matrix_symbols": 271,
+          "strict_trade_count": 40,
+          "variant": "static_equal",
+          "window": "validation"
+        },
+        {
+          "annual_return_delta": 0.0,
+          "baseline_annual_return": 0.1693,
+          "baseline_excess_hs300_annual": -0.06091683,
+          "baseline_excess_sharpe": -0.51093852,
+          "baseline_trade_count": 41,
+          "cost": "2x",
+          "curve_equal": true,
+          "excess_hs300_annual_delta": 0.0,
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/6c51f2d977.json",
+            "manifest_sha256": "3de144dba10ace8ecb4759dd0b4ae3debb697061f0fe28b0fe149570787c9302",
+            "persistence": "saved",
+            "run_id": "6c51f2d977",
+            "schema_version": 2
+          },
+          "manifest_path": "backtest_runs/6c51f2d977.json",
+          "manifest_sha256": "3de144dba10ace8ecb4759dd0b4ae3debb697061f0fe28b0fe149570787c9302",
+          "metrics": {
+            "comparison": {
+              "curve_sha256": "62165860de62c4d8e0798aaa5735765230fbc6e8c7993cad7c31232126e3a2cb",
+              "equal_weight_hs300_return": 0.22914243,
+              "excess_equal_weight": -0.10674243,
+              "excess_hs300": -0.04509248,
+              "hs300_return": 0.16749248,
+              "returns_observations": 185,
+              "rolling_252d": {
+                "count": 0,
+                "window": 252
+              },
+              "strategy_return": 0.1224,
+              "yearly": [
+                {
+                  "excess_hs300": -0.05425394,
+                  "hs300_return": 0.17663144,
+                  "strategy_return": 0.1223775,
+                  "year": "2025"
+                }
+              ]
+            },
+            "downside_capture": null,
+            "excess_equal_weight_annual": -0.14252331,
+            "excess_hs300_annual": -0.06091683,
+            "excess_sharpe": -0.51093852,
+            "returns_observations": 185,
+            "strategy_vol_proxy": 0.11922535,
+            "upside_capture": 0.69284098
+          },
+          "run_id": "6c51f2d977",
+          "stats": {
+            "annual_return": 0.1693,
+            "avg_exposure": 0.9705,
+            "max_drawdown": -0.055,
+            "n_trades": 41.0,
+            "profit_factor": 2.61,
+            "sharpe": 1.42,
+            "sortino": 2.01,
+            "total_return": 0.1224,
+            "win_rate": 0.5854,
+            "worst": -0.0823
+          },
+          "stats_equal": true,
+          "strict_annual_return": 0.1693,
+          "strict_excess_hs300_annual": -0.06091683,
+          "strict_excess_sharpe": -0.51093852,
+          "strict_matrix_fingerprint": {
+            "close_sha256": "3716c0bb90eac28bd6ec56415f158f643705e96d3c9cff0521fd2b097aeed744",
+            "dates": 265,
+            "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+            "end": "2025-10-13",
+            "field_sha256": {
+              "amount": "08febf357c303b14428dbfa9a5806b73f71f179305ef40f94cdcb4a469b27f7c",
+              "core_score": "7ec86e0aba9bfa0733fc3e2de9d19b1741983e9767be0ee0df8fd8d8392f2e88",
+              "raw_close": "0ab4f4520c967cd2b07aad02ca17f14a1e0504c8fa6dbffb4dc3f78328acf7ec",
+              "raw_high": "3dab98e081cd69fd101b82c13906fe59f40b22b438e69bef2d167ef6d5a80347",
+              "raw_low": "7e3cb581d551656c6324ebcd35c34fe5ae2a3bbea17470626016bf034159aae4",
+              "score": "8e4ce323b62da2553bc3bb00bd86b268abde9a622ebc20a9c6a7d98ed7db5aef",
+              "total_shares": "3817bc8fee20b44b62ce34da031b4618728d968e7373a0d8a56c8e0003055ce2",
+              "turnover_rate": "eb3d87884eca75a90c2e0c4cf08e6664a7831818e1a4273ddb2511806eb01f35"
+            },
+            "high_sha256": "671b04bce9989f1fc39b8ee760883f19603c7d1a8aa3b89f280f7485d67c9cd9",
+            "limit_down_locked_sha256": "835eda4a3b773091c06a98dfefa066f92ba94b5f360c203ba6e4d9db02d5b7ef",
+            "limit_up_locked_sha256": "847c35d22369c724577f107c5d8f128b3ea3c55b9d2ffcf1268f6f4f617a94ab",
+            "low_sha256": "5c42ff7c6321ecb6878473dda7154d2fcfcf04049e25f8076a4da236ed50c980",
+            "open_sha256": "92cb040fee50952d4c38bbab435d6fb6857238d3390822fc405b41e04f54c7c1",
+            "rows": 71815,
+            "start": "2024-09-03",
+            "symbols": 271,
+            "symbols_sha256": "9e3edca18a76e56c7413c9b6dd18d9d0ad64e0d16181847bfcb60a27ffdd9dc3",
+            "tradable_sha256": "4d647a4b6126e028074f23f5266fcee4098d77c8b3048e6e7dc9e048477ff0ce",
+            "volume_sha256": "d66b9688fa6b090dea27d3769ed8f3087ca897659496e734d21d43a5ecaba78e"
+          },
+          "strict_matrix_symbols": 271,
+          "strict_trade_count": 41,
+          "variant": "conditional_equal",
+          "window": "validation"
+        },
+        {
+          "annual_return_delta": 0.0,
+          "baseline_annual_return": 0.139,
+          "baseline_excess_hs300_annual": 0.13529032,
+          "baseline_excess_sharpe": 0.9538454,
+          "baseline_trade_count": 202,
+          "cost": "2x",
+          "curve_equal": true,
+          "excess_hs300_annual_delta": 0.0,
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/4e9b0af183.json",
+            "manifest_sha256": "c36a9de48fdeb495afcecf259645550bf12977965596a7ba3e0af6655338601b",
+            "persistence": "saved",
+            "run_id": "4e9b0af183",
+            "schema_version": 2
+          },
+          "manifest_path": "backtest_runs/4e9b0af183.json",
+          "manifest_sha256": "c36a9de48fdeb495afcecf259645550bf12977965596a7ba3e0af6655338601b",
+          "metrics": {
+            "comparison": {
+              "curve_sha256": "96f8ec48edd6f935b3ee4cc5226bbb831a311e15bf8643aea752d72302acecc8",
+              "equal_weight_hs300_return": 0.56250952,
+              "excess_equal_weight": 0.19709048,
+              "excess_hs300": 0.73386544,
+              "hs300_return": 0.02573456,
+              "returns_observations": 1093,
+              "rolling_252d": {
+                "excess_hs300": {
+                  "mean": 0.09636596,
+                  "n": 841,
+                  "p05": -0.29926512,
+                  "p50": 0.17062006,
+                  "p95": 0.36888901,
+                  "positive_ratio": 0.667063
+                },
+                "strategy": {
+                  "mean": 0.15034859,
+                  "n": 841,
+                  "p05": -0.08517355,
+                  "p50": 0.16554265,
+                  "p95": 0.38716677,
+                  "positive_ratio": 0.75981
+                },
+                "window": 252
+              },
+              "strategy_return": 0.7596,
+              "yearly": [
+                {
+                  "excess_hs300": 0.14244007,
+                  "hs300_return": -0.0345558,
+                  "strategy_return": 0.10788427,
+                  "year": "2022"
+                },
+                {
+                  "excess_hs300": 0.28090535,
+                  "hs300_return": -0.11378245,
+                  "strategy_return": 0.1671229,
+                  "year": "2023"
+                },
+                {
+                  "excess_hs300": 0.23730947,
+                  "hs300_return": 0.14683324,
+                  "strategy_return": 0.38414271,
+                  "year": "2024"
+                },
+                {
+                  "excess_hs300": -0.19652948,
+                  "hs300_return": 0.17663144,
+                  "strategy_return": -0.01989804,
+                  "year": "2025"
+                },
+                {
+                  "excess_hs300": 0.11470146,
+                  "hs300_return": -0.11156278,
+                  "strategy_return": 0.00313868,
+                  "year": "2026"
+                }
+              ]
+            },
+            "downside_capture": -1.07019911,
+            "excess_equal_weight_annual": 0.04234817,
+            "excess_hs300_annual": 0.13529032,
+            "excess_sharpe": 0.9538454,
+            "returns_observations": 1093,
+            "strategy_vol_proxy": 0.14183673,
+            "upside_capture": 1.12607247
+          },
+          "run_id": "4e9b0af183",
+          "stats": {
+            "annual_return": 0.139,
+            "avg_exposure": 0.9859,
+            "max_drawdown": -0.1925,
+            "n_trades": 202.0,
+            "profit_factor": 1.65,
+            "sharpe": 0.98,
+            "sortino": 1.52,
+            "total_return": 0.7596,
+            "win_rate": 0.5693,
+            "worst": -0.1229
+          },
+          "stats_equal": true,
+          "strict_annual_return": 0.139,
+          "strict_excess_hs300_annual": 0.13529032,
+          "strict_excess_sharpe": 0.9538454,
+          "strict_matrix_fingerprint": {
+            "close_sha256": "e01602e18f9fa3af242cb05c338d0e6a795d82168afb23d8ae6601db018cfaac",
+            "dates": 1170,
+            "dates_sha256": "92d5b9f70c088fd7174df1a648c43228e4ee53b6e413bd1073968c6bbf562e20",
+            "end": "2026-11-05",
+            "field_sha256": {
+              "amount": "8bb99f1e59e7f3ceb98202cc107412dcb99b1657f6f64f414ac4f549c8930545",
+              "core_score": "26d378784b9d2d245e85d0a0377f9f8b03e3e460d352a87c1fb5e9d8715ad33e",
+              "raw_close": "a205fcd36c6167c2b4c085577a003aeb03e579595478466d59082ceba203b92d",
+              "raw_high": "5bfddec4be56d67b433f730acf0cb50b2ddfa121affb28bd4c32a519a98e553b",
+              "raw_low": "ef5e15bd5fd580a64778585487a40c3177c9ac0a2cc13a4c249654188cecb124",
+              "score": "a861c0ab2f657fff9e3e661f7a7b788752db547ae945f0338d08a9546250b7a5",
+              "total_shares": "10182e79b7f9ee0e9b2ef0821cea1741117b5ce4cf1a1c9f8868b32d63342ac7",
+              "turnover_rate": "7d0903a807bc11869fb8eb7fe22d9c64740ba313b6078a991dec69a68c9b5cf1"
+            },
+            "high_sha256": "c57f0a3a88d90c6cc49a45823d1b8f2b6f54f354275b083b8e0f7add079bbe79",
+            "limit_down_locked_sha256": "16c7666c837d1e069a5690328bc8c67d32c284362f50e3f0f4789de87b264e50",
+            "limit_up_locked_sha256": "edd7d8a70162fe9975e019a05218fccdc5a0d83f188c615719ac00bb21a15f86",
+            "low_sha256": "7c89a5b763aec13c7d6546da9ce536791b10ccb977f2ee1056a480459b8665a2",
+            "open_sha256": "09c139af8e3dd37db4fa80e54c1fa2fc37140824a642914b8226b846ec1f05ac",
+            "rows": 511290,
+            "start": "2022-01-05",
+            "symbols": 437,
+            "symbols_sha256": "4d87ea4fdce998d72b7fef764a4abdaee4401f2e3b3dfccd1d6c4d5caa4a1cee",
+            "tradable_sha256": "ecafc5357510c6d76d587620660685b4fed86a3ebf414116418098b54e68da4b",
+            "volume_sha256": "f81e29040fe8673ba7b72421a0f05166ba18f6aa12c6c54b44efddf211d41e80"
+          },
+          "strict_matrix_symbols": 437,
+          "strict_trade_count": 202,
+          "variant": "static_equal",
+          "window": "full"
+        },
+        {
+          "annual_return_delta": 0.0,
+          "baseline_annual_return": 0.1199,
+          "baseline_excess_hs300_annual": 0.11592103,
+          "baseline_excess_sharpe": 0.82179215,
+          "baseline_trade_count": 217,
+          "cost": "2x",
+          "curve_equal": true,
+          "excess_hs300_annual_delta": 0.0,
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/40818b33a6.json",
+            "manifest_sha256": "15809a26d320a7bda162f6d544cc8f76e22d8301c1447fbdacf395ded73ba194",
+            "persistence": "saved",
+            "run_id": "40818b33a6",
+            "schema_version": 2
+          },
+          "manifest_path": "backtest_runs/40818b33a6.json",
+          "manifest_sha256": "15809a26d320a7bda162f6d544cc8f76e22d8301c1447fbdacf395ded73ba194",
+          "metrics": {
+            "comparison": {
+              "curve_sha256": "40b66e2ca20b5d5154495ec0c065e354df3ea5f80079b20085ca32a4bca35465",
+              "equal_weight_hs300_return": 0.56250952,
+              "excess_equal_weight": 0.07239048,
+              "excess_hs300": 0.60916544,
+              "hs300_return": 0.02573456,
+              "returns_observations": 1093,
+              "rolling_252d": {
+                "excess_hs300": {
+                  "mean": 0.08014433,
+                  "n": 841,
+                  "p05": -0.27988477,
+                  "p50": 0.13804716,
+                  "p95": 0.32484126,
+                  "positive_ratio": 0.686088
+                },
+                "strategy": {
+                  "mean": 0.13412696,
+                  "n": 841,
+                  "p05": -0.07948635,
+                  "p50": 0.07556749,
+                  "p95": 0.37624135,
+                  "positive_ratio": 0.795482
+                },
+                "window": 252
+              },
+              "strategy_return": 0.6349,
+              "yearly": [
+                {
+                  "excess_hs300": 0.1301052,
+                  "hs300_return": -0.0345558,
+                  "strategy_return": 0.0955494,
+                  "year": "2022"
+                },
+                {
+                  "excess_hs300": 0.20563236,
+                  "hs300_return": -0.11378245,
+                  "strategy_return": 0.09184991,
+                  "year": "2023"
+                },
+                {
+                  "excess_hs300": 0.26009393,
+                  "hs300_return": 0.14683324,
+                  "strategy_return": 0.40692717,
+                  "year": "2024"
+                },
+                {
+                  "excess_hs300": -0.15092103,
+                  "hs300_return": 0.17663144,
+                  "strategy_return": 0.02571041,
+                  "year": "2025"
+                },
+                {
+                  "excess_hs300": 0.05867969,
+                  "hs300_return": -0.11156278,
+                  "strategy_return": -0.05288309,
+                  "year": "2026"
+                }
+              ]
+            },
+            "downside_capture": -0.51756709,
+            "excess_equal_weight_annual": 0.01624429,
+            "excess_hs300_annual": 0.11592103,
+            "excess_sharpe": 0.82179215,
+            "returns_observations": 1093,
+            "strategy_vol_proxy": 0.14105882,
+            "upside_capture": 1.33751104
+          },
+          "run_id": "40818b33a6",
+          "stats": {
+            "annual_return": 0.1199,
+            "avg_exposure": 0.9858,
+            "max_drawdown": -0.1811,
+            "n_trades": 217.0,
+            "profit_factor": 1.52,
+            "sharpe": 0.85,
+            "sortino": 1.31,
+            "total_return": 0.6349,
+            "win_rate": 0.5622,
+            "worst": -0.1246
+          },
+          "stats_equal": true,
+          "strict_annual_return": 0.1199,
+          "strict_excess_hs300_annual": 0.11592103,
+          "strict_excess_sharpe": 0.82179215,
+          "strict_matrix_fingerprint": {
+            "close_sha256": "e01602e18f9fa3af242cb05c338d0e6a795d82168afb23d8ae6601db018cfaac",
+            "dates": 1170,
+            "dates_sha256": "92d5b9f70c088fd7174df1a648c43228e4ee53b6e413bd1073968c6bbf562e20",
+            "end": "2026-11-05",
+            "field_sha256": {
+              "amount": "8bb99f1e59e7f3ceb98202cc107412dcb99b1657f6f64f414ac4f549c8930545",
+              "core_score": "26d378784b9d2d245e85d0a0377f9f8b03e3e460d352a87c1fb5e9d8715ad33e",
+              "raw_close": "a205fcd36c6167c2b4c085577a003aeb03e579595478466d59082ceba203b92d",
+              "raw_high": "5bfddec4be56d67b433f730acf0cb50b2ddfa121affb28bd4c32a519a98e553b",
+              "raw_low": "ef5e15bd5fd580a64778585487a40c3177c9ac0a2cc13a4c249654188cecb124",
+              "score": "a861c0ab2f657fff9e3e661f7a7b788752db547ae945f0338d08a9546250b7a5",
+              "total_shares": "10182e79b7f9ee0e9b2ef0821cea1741117b5ce4cf1a1c9f8868b32d63342ac7",
+              "turnover_rate": "7d0903a807bc11869fb8eb7fe22d9c64740ba313b6078a991dec69a68c9b5cf1"
+            },
+            "high_sha256": "c57f0a3a88d90c6cc49a45823d1b8f2b6f54f354275b083b8e0f7add079bbe79",
+            "limit_down_locked_sha256": "16c7666c837d1e069a5690328bc8c67d32c284362f50e3f0f4789de87b264e50",
+            "limit_up_locked_sha256": "edd7d8a70162fe9975e019a05218fccdc5a0d83f188c615719ac00bb21a15f86",
+            "low_sha256": "7c89a5b763aec13c7d6546da9ce536791b10ccb977f2ee1056a480459b8665a2",
+            "open_sha256": "09c139af8e3dd37db4fa80e54c1fa2fc37140824a642914b8226b846ec1f05ac",
+            "rows": 511290,
+            "start": "2022-01-05",
+            "symbols": 437,
+            "symbols_sha256": "4d87ea4fdce998d72b7fef764a4abdaee4401f2e3b3dfccd1d6c4d5caa4a1cee",
+            "tradable_sha256": "ecafc5357510c6d76d587620660685b4fed86a3ebf414116418098b54e68da4b",
+            "volume_sha256": "f81e29040fe8673ba7b72421a0f05166ba18f6aa12c6c54b44efddf211d41e80"
+          },
+          "strict_matrix_symbols": 437,
+          "strict_trade_count": 217,
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        {
+          "annual_return_delta": 0.0,
+          "baseline_annual_return": -0.0325,
+          "baseline_excess_hs300_annual": 0.05902839,
+          "baseline_excess_sharpe": null,
+          "baseline_trade_count": 52,
+          "cost": "2x",
+          "curve_equal": true,
+          "excess_hs300_annual_delta": 0.0,
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/9c835e42f0.json",
+            "manifest_sha256": "892477c6e03aad776b68ad4ed93cd5ffc89f6cf2f44f1ef535ddb3e861a3cdc5",
+            "persistence": "saved",
+            "run_id": "9c835e42f0",
+            "schema_version": 2
+          },
+          "manifest_path": "backtest_runs/9c835e42f0.json",
+          "manifest_sha256": "892477c6e03aad776b68ad4ed93cd5ffc89f6cf2f44f1ef535ddb3e861a3cdc5",
+          "metrics": {
+            "comparison": {
+              "curve_sha256": "a62e5ec45bdbd2fdef1c495e568be2d5016ab97e3ae61ae47662dbe3806a4cf9",
+              "equal_weight_hs300_return": -0.00605503,
+              "excess_equal_weight": -0.02724497,
+              "excess_hs300": 0.0604755,
+              "hs300_return": -0.0937755,
+              "returns_observations": 258,
+              "rolling_252d": {
+                "excess_hs300": {
+                  "mean": 0.08673979,
+                  "n": 6,
+                  "p05": 0.07498644,
+                  "p50": 0.08521136,
+                  "p95": 0.09827689,
+                  "positive_ratio": 1.0
+                },
+                "strategy": {
+                  "mean": -0.03003551,
+                  "n": 6,
+                  "p05": -0.03774827,
+                  "p50": -0.03014659,
+                  "p95": -0.02116918,
+                  "positive_ratio": 0.0
+                },
+                "window": 252
+              },
+              "strategy_return": -0.0333,
+              "yearly": [
+                {
+                  "excess_hs300": -0.21840805,
+                  "hs300_return": 0.17663144,
+                  "strategy_return": -0.04177661,
+                  "year": "2025"
+                },
+                {
+                  "excess_hs300": 0.12036603,
+                  "hs300_return": -0.11156278,
+                  "strategy_return": 0.00880325,
+                  "year": "2026"
+                }
+              ]
+            },
+            "downside_capture": -0.07890849,
+            "excess_equal_weight_annual": -0.02661988,
+            "excess_hs300_annual": 0.05902839,
+            "excess_sharpe": null,
+            "returns_observations": 258,
+            "strategy_vol_proxy": null,
+            "upside_capture": -0.23651854
+          },
+          "run_id": "9c835e42f0",
+          "stats": {
+            "annual_return": -0.0325,
+            "avg_exposure": 0.9818,
+            "max_drawdown": -0.1703,
+            "n_trades": 52.0,
+            "profit_factor": 0.92,
+            "sharpe": -0.2,
+            "sortino": -0.28,
+            "total_return": -0.0333,
+            "win_rate": 0.4808,
+            "worst": -0.1229
+          },
+          "stats_equal": true,
+          "strict_annual_return": -0.0325,
+          "strict_excess_hs300_annual": 0.05902839,
+          "strict_excess_sharpe": null,
+          "strict_matrix_fingerprint": {
+            "close_sha256": "54d3c7f5b37d488e8500430097217d7adb1ba65a65d1019c073b79a26cb5e6c9",
+            "dates": 339,
+            "dates_sha256": "bd68b1b80e11cfe586f4c33c23b482b12683ada9a4237db276dd443091d63a1c",
+            "end": "2026-11-05",
+            "field_sha256": {
+              "amount": "21d7f16c0e43995293cca531b1c71862e091117d06ca7cc7a6b3b75eaeb84a32",
+              "core_score": "5342860ac53d5192a656a15a83a2e1c32aa9e64306ec4dc3a7072f4ea53fee11",
+              "raw_close": "06facf1c42f9f6b53ac6da8614a66f6a9013ef699824f1dbe863a67d375d6f29",
+              "raw_high": "6e12c32f4ebf23e000fc11706c9de2550ecf9ef5fe32faade819c83e0294dae3",
+              "raw_low": "7cd13f14ac47bd3c71607755236c6536be0bbc73ee6623cd8a2ae674e955c06f",
+              "score": "e151ec50cfb64dc45e928357ca8f5337c71658d0a35463dbdfc16ea0a7a0a24a",
+              "total_shares": "aff19b673d16e7daed3d2571ea616727fbb86ce758e3d929dd60bba4e8485a0c",
+              "turnover_rate": "0b688341b95c02b8f30af2332afc8ee351dfd1531b326022e2f46e3800c4697b"
+            },
+            "high_sha256": "4bf4f387a06c0b1cf618c08429babc14f558ce2361adfa9ab2ef748de997298f",
+            "limit_down_locked_sha256": "a5c46c4de7af3c9450e24e4b4e9b3d4fe50133e409df101dedf57fc92e5077e2",
+            "limit_up_locked_sha256": "954267d825a066abf030261180946bc41d091d6b0994bbca052796194ea30db0",
+            "low_sha256": "61ffcb2ceeeec01764e5ac601f0d92ea229d757e5e588bb99a9e7ac5ab6024ca",
+            "open_sha256": "7ff91eb1478e26f0997afbb3bd7a1541eab9073c54ecf2b6ee06e8122d56b666",
+            "rows": 112209,
+            "start": "2025-06-16",
+            "symbols": 331,
+            "symbols_sha256": "e42f835e22bd6a5163295d0fe06907fe53568d7825a3737f7fa8e5a6e5cccfe3",
+            "tradable_sha256": "5477119bec8c22d035e8f51a31ee7cb8c67d31c053abebacdd7e74fb44e1fdf1",
+            "volume_sha256": "1abd5804256ca0379ce7b2ef21c7a3e6fc557219473f3991e8d60c8e9ae45601"
+          },
+          "strict_matrix_symbols": 331,
+          "strict_trade_count": 52,
+          "variant": "static_equal",
+          "window": "recent"
+        },
+        {
+          "annual_return_delta": 0.0,
+          "baseline_annual_return": -0.0655,
+          "baseline_excess_hs300_annual": 0.02594952,
+          "baseline_excess_sharpe": null,
+          "baseline_trade_count": 52,
+          "cost": "2x",
+          "curve_equal": true,
+          "excess_hs300_annual_delta": 0.0,
+          "formal_evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/261f445b02.json",
+            "manifest_sha256": "bd815be37d23ab294c8cce44bcf24fd2ad3b76c6dfd30ead6be55ccdcacb22ae",
+            "persistence": "saved",
+            "run_id": "261f445b02",
+            "schema_version": 2
+          },
+          "manifest_path": "backtest_runs/261f445b02.json",
+          "manifest_sha256": "bd815be37d23ab294c8cce44bcf24fd2ad3b76c6dfd30ead6be55ccdcacb22ae",
+          "metrics": {
+            "comparison": {
+              "curve_sha256": "ac454ba214e6e38aa7f524aeabc05e0b27ba4004e5b602c32394e51b026048ad",
+              "equal_weight_hs300_return": -0.00605503,
+              "excess_equal_weight": -0.06114497,
+              "excess_hs300": 0.0265755,
+              "hs300_return": -0.0937755,
+              "returns_observations": 258,
+              "rolling_252d": {
+                "excess_hs300": {
+                  "mean": 0.049378,
+                  "n": 6,
+                  "p05": 0.04031535,
+                  "p50": 0.04901266,
+                  "p95": 0.05798832,
+                  "positive_ratio": 1.0
+                },
+                "strategy": {
+                  "mean": -0.0673973,
+                  "n": 6,
+                  "p05": -0.0771325,
+                  "p50": -0.06555653,
+                  "p95": -0.06059938,
+                  "positive_ratio": 0.0
+                },
+                "window": 252
+              },
+              "strategy_return": -0.0672,
+              "yearly": [
+                {
+                  "excess_hs300": -0.21840805,
+                  "hs300_return": 0.17663144,
+                  "strategy_return": -0.04177661,
+                  "year": "2025"
+                },
+                {
+                  "excess_hs300": 0.08502305,
+                  "hs300_return": -0.11156278,
+                  "strategy_return": -0.02653973,
+                  "year": "2026"
+                }
+              ]
+            },
+            "downside_capture": 0.23789054,
+            "excess_equal_weight_annual": -0.05976637,
+            "excess_hs300_annual": 0.02594952,
+            "excess_sharpe": null,
+            "returns_observations": 258,
+            "strategy_vol_proxy": null,
+            "upside_capture": -0.23651854
+          },
+          "run_id": "261f445b02",
+          "stats": {
+            "annual_return": -0.0655,
+            "avg_exposure": 0.9754,
+            "max_drawdown": -0.185,
+            "n_trades": 52.0,
+            "profit_factor": 1.09,
+            "sharpe": -0.53,
+            "sortino": -0.73,
+            "total_return": -0.0672,
+            "win_rate": 0.4038,
+            "worst": -0.1295
+          },
+          "stats_equal": true,
+          "strict_annual_return": -0.0655,
+          "strict_excess_hs300_annual": 0.02594952,
+          "strict_excess_sharpe": null,
+          "strict_matrix_fingerprint": {
+            "close_sha256": "54d3c7f5b37d488e8500430097217d7adb1ba65a65d1019c073b79a26cb5e6c9",
+            "dates": 339,
+            "dates_sha256": "bd68b1b80e11cfe586f4c33c23b482b12683ada9a4237db276dd443091d63a1c",
+            "end": "2026-11-05",
+            "field_sha256": {
+              "amount": "21d7f16c0e43995293cca531b1c71862e091117d06ca7cc7a6b3b75eaeb84a32",
+              "core_score": "5342860ac53d5192a656a15a83a2e1c32aa9e64306ec4dc3a7072f4ea53fee11",
+              "raw_close": "06facf1c42f9f6b53ac6da8614a66f6a9013ef699824f1dbe863a67d375d6f29",
+              "raw_high": "6e12c32f4ebf23e000fc11706c9de2550ecf9ef5fe32faade819c83e0294dae3",
+              "raw_low": "7cd13f14ac47bd3c71607755236c6536be0bbc73ee6623cd8a2ae674e955c06f",
+              "score": "e151ec50cfb64dc45e928357ca8f5337c71658d0a35463dbdfc16ea0a7a0a24a",
+              "total_shares": "aff19b673d16e7daed3d2571ea616727fbb86ce758e3d929dd60bba4e8485a0c",
+              "turnover_rate": "0b688341b95c02b8f30af2332afc8ee351dfd1531b326022e2f46e3800c4697b"
+            },
+            "high_sha256": "4bf4f387a06c0b1cf618c08429babc14f558ce2361adfa9ab2ef748de997298f",
+            "limit_down_locked_sha256": "a5c46c4de7af3c9450e24e4b4e9b3d4fe50133e409df101dedf57fc92e5077e2",
+            "limit_up_locked_sha256": "954267d825a066abf030261180946bc41d091d6b0994bbca052796194ea30db0",
+            "low_sha256": "61ffcb2ceeeec01764e5ac601f0d92ea229d757e5e588bb99a9e7ac5ab6024ca",
+            "open_sha256": "7ff91eb1478e26f0997afbb3bd7a1541eab9073c54ecf2b6ee06e8122d56b666",
+            "rows": 112209,
+            "start": "2025-06-16",
+            "symbols": 331,
+            "symbols_sha256": "e42f835e22bd6a5163295d0fe06907fe53568d7825a3737f7fa8e5a6e5cccfe3",
+            "tradable_sha256": "5477119bec8c22d035e8f51a31ee7cb8c67d31c053abebacdd7e74fb44e1fdf1",
+            "volume_sha256": "1abd5804256ca0379ce7b2ef21c7a3e6fc557219473f3991e8d60c8e9ae45601"
+          },
+          "strict_matrix_symbols": 331,
+          "strict_trade_count": 52,
+          "variant": "conditional_equal",
+          "window": "recent"
+        }
+      ],
+      "run_count": 6
+    },
+    "prepared_matrix_binding": {
+      "full": {
+        "close_sha256": "3849133ac18edc99cc7ac22e8feff498cc31e8a4998758d1f73e6ec9b1f7c741",
+        "dates": 1170,
+        "dates_sha256": "92d5b9f70c088fd7174df1a648c43228e4ee53b6e413bd1073968c6bbf562e20",
+        "end": "2026-11-05",
+        "field_sha256": {
+          "amount": "c7bb40d67b48c250d6ee558c397fbc8944b3d6402d30cd2b1b56f321cf52bcb1",
+          "core_score": "d61d583c0903b3882578a188cbc2c9e4d9f359f26eab53b520442e1d82b3bf92",
+          "raw_close": "3a1b5a6c9d56607b86fa0748d66460f3be0550cda4d9f2cc15a968df67430069",
+          "raw_high": "f632af19a7889a21ad1d62718fdce03d01b5448aef52d7378224f5df24ccf655",
+          "raw_low": "9af7a645b876182567a4d1d395dba0a087f0e078de5515b5c8a420dff853abfd",
+          "score": "b166712320c696625da4a10244ce1b2305e5440c62177f0cc25563120cecf514",
+          "total_shares": "0f46ec86235a830c3276ee263bccb7fc42a650fc046fb9bd6905ebb005ea2a95",
+          "turnover_rate": "dc2ae089b41afbee7b5a49b0af47ed3d0f13d2fec20815e2bf781bd0c795c936"
+        },
+        "high_sha256": "696cea2ac841921a6f935bdad19d41fdc27499a2292ce1a3d394ba4593b5245d",
+        "limit_down_locked_sha256": "7cd16f27bba068040feb53eb1d0e1e316e80355af5a20131baef1737b3fe5ebe",
+        "limit_up_locked_sha256": "372b0d8688fefe64c3deeccf1f53881f77d2a2a3337c13cc6ed2e5abeaa6deb1",
+        "low_sha256": "4521cd1b3ece17a9357e89b8bd982ca1f1e36e5c8b9b11d960704126d229126a",
+        "open_sha256": "29e34715414a708c966b9cf22c38bccc3cd4506a1e004ce970c71109917a998a",
+        "rows": 527670,
+        "start": "2022-01-05",
+        "symbols": 451,
+        "symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541",
+        "tradable_sha256": "9d78bf044b8c999ef5fd3da203215d77ba5ab682d31dc921ccf5de548eb3255d",
+        "volume_sha256": "ef8abc30a21fe5454366de4ddd32b0099f65276380618ce88164a96a32da6667"
+      },
+      "recent": {
+        "close_sha256": "231a915d7495771150fe85c7b4c62d25e5c3bf5c0c5d96ff158ec5b919d22d0d",
+        "dates": 339,
+        "dates_sha256": "bd68b1b80e11cfe586f4c33c23b482b12683ada9a4237db276dd443091d63a1c",
+        "end": "2026-11-05",
+        "field_sha256": {
+          "amount": "186e027a787dae1e4b91b8e185998ab25efa3ceb9305cf69b60bac8c33911170",
+          "core_score": "a4b0179951bf611972ef573b25eaf2727d734e400efeb81b77cfaaadd16f573f",
+          "raw_close": "9a7d26fb1adfc6349c7d95e047976615d957bccc7cd841f493df98f7d9a10186",
+          "raw_high": "b22330923bc3d6b03db50e8c3536063f3693f528c75667aee7c25bdd82a4e2b9",
+          "raw_low": "ee63ab4d72da22908325fa1fdec5ca9f4738217ce695ad4bf6e090f5728a04b3",
+          "score": "f9cb66af327cfa1a3317177087f416cec8f5dc7fe1859b135889bf9e2fc534cf",
+          "total_shares": "d124c32858101808b731043a97999dffeeb4df3ce3edf7a0216035353196cba5",
+          "turnover_rate": "b90c47fa0622c58898c72bc66c53496a177e809bcd0a81e6e751e47e60e0aeb4"
+        },
+        "high_sha256": "fd15b535e69feaca11e942430ce1667ff1b690cb7e812db787a064150c9c88aa",
+        "limit_down_locked_sha256": "9d4f0736e2ec81178bbdcda0400e3b9007ff24b9166a7e2625f5ef634ee7c674",
+        "limit_up_locked_sha256": "1dea6dc8a0438c1cc07ff5f3384f3424917ec45314f490f18e011f27c9ef54db",
+        "low_sha256": "527b35607a36b10e7f85e00a66dce1a6fefefad4aeccc70111b20b56f5af66d2",
+        "open_sha256": "147400a0dc0c60cb4cfdc8002155d14af3a3a4cf818a3a78b3719de2279b5808",
+        "rows": 152889,
+        "start": "2025-06-16",
+        "symbols": 451,
+        "symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541",
+        "tradable_sha256": "aaf9f3f4ae0e212674b3497e2ee90929e9aadf85f3913d90d78b520a6f95a13b",
+        "volume_sha256": "630f3c8856011d5dda0063db5533e9bf7b48d78384c8a6d27fca019c83df914a"
+      },
+      "train": {
+        "close_sha256": "30f6415afb3df0f449e78840de9d3fe669b40f326e6246b3b1b0b1a0cb49b519",
+        "dates": 725,
+        "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+        "end": "2024-12-31",
+        "field_sha256": {
+          "amount": "8565ee0880974b95b2a660a073ad7967846ec4f1f5e907476d29c82a8fdeee61",
+          "core_score": "dc957a39e5d1c4c425008206ed19e7988406bb38a8e55957d2cab9bb096a68e8",
+          "raw_close": "684e0c4747f4b25c9989d03929738360cecc710cbe819c7bebf9b8b01c8e9697",
+          "raw_high": "68acb1166c4888556742c4ded263559173414d352d6486f685d24a2add7e65c5",
+          "raw_low": "39a47cb5be54fc6e7afd76abec3b830f4a0406a1f72d0167c9c8df75af8be9f7",
+          "score": "bfe76d67b5312c012616ccb6563fc04ec8e30a68abfa6d93713fb97011b0d47e",
+          "total_shares": "5575601ef1988d830e6c46c047ffbf023748047a44f4be35bcc30de617e71e62",
+          "turnover_rate": "e471381750456b083894acefa589a54049fcef27351abb8048f0c6fda6b769be"
+        },
+        "high_sha256": "9aca3f61d11f6485a02da4364937b2ef535cc6b894f10f344bac8fc0d8196ffc",
+        "limit_down_locked_sha256": "fb8d559ffb4dd2bbc371e04a9bdf86c0ca144e39122d6e498c4e8b8462466a4e",
+        "limit_up_locked_sha256": "279e67548faa50de2f3e67340fdb807a6048dd82dc03db1ed01007ebcdbd1aec",
+        "low_sha256": "c100abd0c6efdaa683bc1c0d7764572e02ff484643ed8122d759e54c37bce338",
+        "open_sha256": "a2f4148be1c925cd67adc27aa789f3ac321c887d68f4a60955b2834ce061cd72",
+        "rows": 216050,
+        "start": "2022-01-05",
+        "symbols": 298,
+        "symbols_sha256": "dd2599fcfdf88937aec21cb74739de4a73e302e91ddc691511b6094fbd0c0f79",
+        "tradable_sha256": "5a898b51082068562644b3afe453ccfd0f54e64678785648fecae18ac0d36d6c",
+        "volume_sha256": "d0e160bbf78b8ea190c808b039000e722ea933f1a39fbc6b029bec14783446e7"
+      },
+      "validation": {
+        "close_sha256": "0d070dac4bb5af3b75192d2f9abae2bbfcdc6e127747380b4918c3beb537cb32",
+        "dates": 265,
+        "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+        "end": "2025-10-13",
+        "field_sha256": {
+          "amount": "f96041ce2beaaecd25267d7100b71ec5718d2f80bf5d35af34aaddb97f85bd09",
+          "core_score": "337a51d8c68476c9c1df0f96ba57df072a3073163607b48a9a91ee6bc7f1a00a",
+          "raw_close": "eb174b3bcb7b2c6806bef0f300d6d215955e5a5662ecdf8b053e9cd840c07f15",
+          "raw_high": "f59ce53d25b7ea6383d29775876074f3b25124d9224d2c43520309618dbe6823",
+          "raw_low": "760b477462119dae078564c5cf2c25fa3b7b6e5ebe4ddf10b87fb5e9915b2847",
+          "score": "7c31bd7b7f4dfe2d63ad7bab0910b0be4c49ccc1cacdfa3045f369883ace5050",
+          "total_shares": "ea0bd1afca8d8b59711c67124f143afce5e4a46857bb85cd871f9524852bb646",
+          "turnover_rate": "4dbac6be0a906917ef014f3a32d214da19ba6e56340a7a6c4dcb35010fe666e3"
+        },
+        "high_sha256": "7ea11d3602f263867118784fc55f6c03c80409a9f63a364b9abc361d0492e746",
+        "limit_down_locked_sha256": "7b10305fdfac650b6bc5eb202a4ec290a56ee3a055f49529e2690e4cbf4b0f59",
+        "limit_up_locked_sha256": "20e320e85ee93b5bbeef8c00181c4170657c167dd56e23d81cf19e51bb6d6355",
+        "low_sha256": "db8ba6f7780e4baa5cc5f5fb6e3d939c617922ab0bc80f797781b817a9b3b4f0",
+        "open_sha256": "982e4aec6d77ed824ea2aaad89839cd640714994f5a9fe9138dc73ff6865ec0b",
+        "rows": 79235,
+        "start": "2024-09-03",
+        "symbols": 299,
+        "symbols_sha256": "b437e368b9754329d24b81d6cfbc97e0e1142e39d3b5272dd669b10f193dc1d5",
+        "tradable_sha256": "6c90897f487350e4f9f95ba26ee5db6fe510d71633bfb4c1c6ee8a4dc1fda71c",
+        "volume_sha256": "1ef46021ae5d8fc20ca717c338a12ef64c680166715a1cfc0c46b22602ff68df"
+      }
+    },
+    "run_count": 6,
+    "run_manifests": [
+      {
+        "cost": "2x",
+        "manifest_path": "backtest_runs/5e0547db78.json",
+        "manifest_sha256": "0e2d765511a5a898defce2ccc7230d6822503477c3dc4eddec986c93685d412e",
+        "run_id": "5e0547db78",
+        "variant": "static_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "manifest_path": "backtest_runs/6c51f2d977.json",
+        "manifest_sha256": "3de144dba10ace8ecb4759dd0b4ae3debb697061f0fe28b0fe149570787c9302",
+        "run_id": "6c51f2d977",
+        "variant": "conditional_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "manifest_path": "backtest_runs/4e9b0af183.json",
+        "manifest_sha256": "c36a9de48fdeb495afcecf259645550bf12977965596a7ba3e0af6655338601b",
+        "run_id": "4e9b0af183",
+        "variant": "static_equal",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "manifest_path": "backtest_runs/40818b33a6.json",
+        "manifest_sha256": "15809a26d320a7bda162f6d544cc8f76e22d8301c1447fbdacf395ded73ba194",
+        "run_id": "40818b33a6",
+        "variant": "conditional_equal",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "manifest_path": "backtest_runs/9c835e42f0.json",
+        "manifest_sha256": "892477c6e03aad776b68ad4ed93cd5ffc89f6cf2f44f1ef535ddb3e861a3cdc5",
+        "run_id": "9c835e42f0",
+        "variant": "static_equal",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "manifest_path": "backtest_runs/261f445b02.json",
+        "manifest_sha256": "bd815be37d23ab294c8cce44bcf24fd2ad3b76c6dfd30ead6be55ccdcacb22ae",
+        "run_id": "261f445b02",
+        "variant": "conditional_equal",
+        "window": "recent"
+      }
+    ],
+    "runtime_code_binding": {
+      "application": "0.4.3",
+      "code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+        "indicators/pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96"
+      },
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py",
+        "backtest/evidence.py",
+        "backtest/dynamic_daily.py",
+        "backtest/fundamentals.py",
+        "backtest/minute_replay.py",
+        "indicators/pipeline.py"
+      ]
+    },
+    "snapshot_binding": {
+      "confirmed_pair_count": 73,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "current_members_sha256": "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139",
+      "industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "kline_daily_enriched_full": {
+        "end": null,
+        "partition_count": 2166,
+        "sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+        "start": null
+      },
+      "kline_daily_enriched_windows": {
+        "full": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2022-01-05",
+          "partition_count": 1170,
+          "sha256": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+          "start": "2022-01-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2025-06-16",
+          "partition_count": 339,
+          "sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+          "start": "2025-06-16"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "load_end": "2024-12-31",
+          "load_start": "2022-01-05",
+          "partition_count": 725,
+          "sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+          "start": "2022-01-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "load_end": "2025-10-13",
+          "load_start": "2024-09-03",
+          "partition_count": 265,
+          "sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+          "start": "2024-09-03"
+        }
+      },
+      "matrix_generation": {
+        "file_sha256": "efbc1ff6a23dc5ab797851b956add3d6a8e13165166159ebd3ba0bac5723e879",
+        "payload": {
+          "base_generation": "d17a5fe85f4840eb89802c8333559814",
+          "generation": "aea2b77d48994a9cb96498a4c453bc7a",
+          "range_generations": [
+            [
+              "2018-01-02",
+              "cd23fdc817db4231b8642b6044c6b143"
+            ],
+            [
+              "2020-01-16",
+              "aea2b77d48994a9cb96498a4c453bc7a"
+            ]
+          ],
+          "state": "ready",
+          "updated_at_ns": 1796618702299329000
+        }
+      },
+      "membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "pit_end": "2026-11-05",
+      "r580_recovery": {
+        "conclusion": "data_gap",
+        "contaminated_only": 150,
+        "contaminated_partitions": [
+          "2026-10-15",
+          "2026-10-16",
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22"
+        ],
+        "historical_constituent_count": 160,
+        "preregistration_sha256": "78fbc668bd8dbf5ddb788061ca2d8199a933aee68f2c0ffbc7eeeacbc4e5f690",
+        "result_sha256": "e9da8eb64ac0b456dc6d522707729cc1a452465ed3532a8732d8d5ff5b153731",
+        "with_clean_kline": [
+          "601059.SH"
+        ],
+        "without_any_kline": [
+          "000627.SZ",
+          "000671.SZ",
+          "000961.SZ",
+          "600068.SH",
+          "600297.SH",
+          "600705.SH",
+          "600837.SH",
+          "601198.SH",
+          "601989.SH"
+        ],
+        "without_clean_kline": 159
+      },
+      "v3_timeseries": {
+        "end": null,
+        "partition_count": 2163,
+        "sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+        "start": null
+      }
+    },
+    "source_artifact_binding": {
+      "r578": {
+        "markdown_sha256": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+        "preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+        "result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+        "runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3"
+      },
+      "r580_recovery": {
+        "markdown_sha256": "fdc4505cb592d79f9e3ee63fba78744e97223977e17fb7ca1353f95b0981bc70",
+        "preregistration_sha256": "78fbc668bd8dbf5ddb788061ca2d8199a933aee68f2c0ffbc7eeeacbc4e5f690",
+        "result_sha256": "e9da8eb64ac0b456dc6d522707729cc1a452465ed3532a8732d8d5ff5b153731",
+        "runner_sha256": "15ee3d447b41c176f1fc68dd82db31e3a7cb142b5e98f9a21597ad754af74d7b"
+      },
+      "r625": {
+        "markdown_sha256": "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+        "preregistration_sha256": "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+        "result_sha256": "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+        "runner_sha256": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600"
+      },
+      "r626d": {
+        "markdown_sha256": "d2ae471ff1a5e17fbdc63c232c39873eb82c66973bd303d96302f42bd6c96eda",
+        "preregistration_sha256": "b489e31677d1b283ffc7767209d86a107de7237db14bc46d54970b5c08b2261f",
+        "result_sha256": "57147e8feb76630248791ade0ddc330dc7d480fabaaae2467fa4a53eb10bc4b2",
+        "runner_sha256": "a5ab35fad77b6bc3ef9af68e3f6690d0d77d74f8d5a64aaac02409984d0b0599"
+      },
+      "r627": {
+        "attempt_sha256": "cdbacf82e665dada37da050e1a1fd13841baf82e89209c72fb2078365beb50bb",
+        "preregistration_sha256": "d3bacaa141105970f4f960f56c93667e5cfe3dbdaf74fce0eb7410ae964212f7",
+        "runner_sha256": "4a09dd54b0dfc0b4beb4ab7b0b772f8cc17306eb815feeabbe114fb1af4a1532"
+      },
+      "r627a": {
+        "markdown_sha256": "70f78b06681812db455c8f9c9d5c4f66bd7f4bb2d25cecf2a02a067335a8e0fc",
+        "preregistration_sha256": "ea1cec7ad00465c4341dbbb0ace1356b5c317b272b3d1de2ee2c2912fb57b815",
+        "result_sha256": "4883ef0c0d05c1d71204d19be24755a1c01af3ea63266a4546e8a6ec0fbda1e2",
+        "runner_sha256": "ec81cab56bf78ad4b89742843012e3106e5f6aff5e542c86cecda72ddcc466d0"
+      }
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R628 是纯历史 attribution/差异审计，不产生新的策略声明或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "无参数搜索；审计只复算既有 prepared matrix 和严格 PIT 成员并集对照。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "strict_pit_control_matrix_binding": {
+      "full": {
+        "close_sha256": "e01602e18f9fa3af242cb05c338d0e6a795d82168afb23d8ae6601db018cfaac",
+        "dates": 1170,
+        "dates_sha256": "92d5b9f70c088fd7174df1a648c43228e4ee53b6e413bd1073968c6bbf562e20",
+        "end": "2026-11-05",
+        "field_sha256": {
+          "amount": "8bb99f1e59e7f3ceb98202cc107412dcb99b1657f6f64f414ac4f549c8930545",
+          "core_score": "26d378784b9d2d245e85d0a0377f9f8b03e3e460d352a87c1fb5e9d8715ad33e",
+          "raw_close": "a205fcd36c6167c2b4c085577a003aeb03e579595478466d59082ceba203b92d",
+          "raw_high": "5bfddec4be56d67b433f730acf0cb50b2ddfa121affb28bd4c32a519a98e553b",
+          "raw_low": "ef5e15bd5fd580a64778585487a40c3177c9ac0a2cc13a4c249654188cecb124",
+          "score": "a861c0ab2f657fff9e3e661f7a7b788752db547ae945f0338d08a9546250b7a5",
+          "total_shares": "10182e79b7f9ee0e9b2ef0821cea1741117b5ce4cf1a1c9f8868b32d63342ac7",
+          "turnover_rate": "7d0903a807bc11869fb8eb7fe22d9c64740ba313b6078a991dec69a68c9b5cf1"
+        },
+        "high_sha256": "c57f0a3a88d90c6cc49a45823d1b8f2b6f54f354275b083b8e0f7add079bbe79",
+        "limit_down_locked_sha256": "16c7666c837d1e069a5690328bc8c67d32c284362f50e3f0f4789de87b264e50",
+        "limit_up_locked_sha256": "edd7d8a70162fe9975e019a05218fccdc5a0d83f188c615719ac00bb21a15f86",
+        "low_sha256": "7c89a5b763aec13c7d6546da9ce536791b10ccb977f2ee1056a480459b8665a2",
+        "open_sha256": "09c139af8e3dd37db4fa80e54c1fa2fc37140824a642914b8226b846ec1f05ac",
+        "rows": 511290,
+        "start": "2022-01-05",
+        "symbols": 437,
+        "symbols_sha256": "4d87ea4fdce998d72b7fef764a4abdaee4401f2e3b3dfccd1d6c4d5caa4a1cee",
+        "tradable_sha256": "ecafc5357510c6d76d587620660685b4fed86a3ebf414116418098b54e68da4b",
+        "volume_sha256": "f81e29040fe8673ba7b72421a0f05166ba18f6aa12c6c54b44efddf211d41e80"
+      },
+      "recent": {
+        "close_sha256": "54d3c7f5b37d488e8500430097217d7adb1ba65a65d1019c073b79a26cb5e6c9",
+        "dates": 339,
+        "dates_sha256": "bd68b1b80e11cfe586f4c33c23b482b12683ada9a4237db276dd443091d63a1c",
+        "end": "2026-11-05",
+        "field_sha256": {
+          "amount": "21d7f16c0e43995293cca531b1c71862e091117d06ca7cc7a6b3b75eaeb84a32",
+          "core_score": "5342860ac53d5192a656a15a83a2e1c32aa9e64306ec4dc3a7072f4ea53fee11",
+          "raw_close": "06facf1c42f9f6b53ac6da8614a66f6a9013ef699824f1dbe863a67d375d6f29",
+          "raw_high": "6e12c32f4ebf23e000fc11706c9de2550ecf9ef5fe32faade819c83e0294dae3",
+          "raw_low": "7cd13f14ac47bd3c71607755236c6536be0bbc73ee6623cd8a2ae674e955c06f",
+          "score": "e151ec50cfb64dc45e928357ca8f5337c71658d0a35463dbdfc16ea0a7a0a24a",
+          "total_shares": "aff19b673d16e7daed3d2571ea616727fbb86ce758e3d929dd60bba4e8485a0c",
+          "turnover_rate": "0b688341b95c02b8f30af2332afc8ee351dfd1531b326022e2f46e3800c4697b"
+        },
+        "high_sha256": "4bf4f387a06c0b1cf618c08429babc14f558ce2361adfa9ab2ef748de997298f",
+        "limit_down_locked_sha256": "a5c46c4de7af3c9450e24e4b4e9b3d4fe50133e409df101dedf57fc92e5077e2",
+        "limit_up_locked_sha256": "954267d825a066abf030261180946bc41d091d6b0994bbca052796194ea30db0",
+        "low_sha256": "61ffcb2ceeeec01764e5ac601f0d92ea229d757e5e588bb99a9e7ac5ab6024ca",
+        "open_sha256": "7ff91eb1478e26f0997afbb3bd7a1541eab9073c54ecf2b6ee06e8122d56b666",
+        "rows": 112209,
+        "start": "2025-06-16",
+        "symbols": 331,
+        "symbols_sha256": "e42f835e22bd6a5163295d0fe06907fe53568d7825a3737f7fa8e5a6e5cccfe3",
+        "tradable_sha256": "5477119bec8c22d035e8f51a31ee7cb8c67d31c053abebacdd7e74fb44e1fdf1",
+        "volume_sha256": "1abd5804256ca0379ce7b2ef21c7a3e6fc557219473f3991e8d60c8e9ae45601"
+      },
+      "validation": {
+        "close_sha256": "3716c0bb90eac28bd6ec56415f158f643705e96d3c9cff0521fd2b097aeed744",
+        "dates": 265,
+        "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+        "end": "2025-10-13",
+        "field_sha256": {
+          "amount": "08febf357c303b14428dbfa9a5806b73f71f179305ef40f94cdcb4a469b27f7c",
+          "core_score": "7ec86e0aba9bfa0733fc3e2de9d19b1741983e9767be0ee0df8fd8d8392f2e88",
+          "raw_close": "0ab4f4520c967cd2b07aad02ca17f14a1e0504c8fa6dbffb4dc3f78328acf7ec",
+          "raw_high": "3dab98e081cd69fd101b82c13906fe59f40b22b438e69bef2d167ef6d5a80347",
+          "raw_low": "7e3cb581d551656c6324ebcd35c34fe5ae2a3bbea17470626016bf034159aae4",
+          "score": "8e4ce323b62da2553bc3bb00bd86b268abde9a622ebc20a9c6a7d98ed7db5aef",
+          "total_shares": "3817bc8fee20b44b62ce34da031b4618728d968e7373a0d8a56c8e0003055ce2",
+          "turnover_rate": "eb3d87884eca75a90c2e0c4cf08e6664a7831818e1a4273ddb2511806eb01f35"
+        },
+        "high_sha256": "671b04bce9989f1fc39b8ee760883f19603c7d1a8aa3b89f280f7485d67c9cd9",
+        "limit_down_locked_sha256": "835eda4a3b773091c06a98dfefa066f92ba94b5f360c203ba6e4d9db02d5b7ef",
+        "limit_up_locked_sha256": "847c35d22369c724577f107c5d8f128b3ea3c55b9d2ffcf1268f6f4f617a94ab",
+        "low_sha256": "5c42ff7c6321ecb6878473dda7154d2fcfcf04049e25f8076a4da236ed50c980",
+        "open_sha256": "92cb040fee50952d4c38bbab435d6fb6857238d3390822fc405b41e04f54c7c1",
+        "rows": 71815,
+        "start": "2024-09-03",
+        "symbols": 271,
+        "symbols_sha256": "9e3edca18a76e56c7413c9b6dd18d9d0ad64e0d16181847bfcb60a27ffdd9dc3",
+        "tradable_sha256": "4d647a4b6126e028074f23f5266fcee4098d77c8b3048e6e7dc9e048477ff0ce",
+        "volume_sha256": "d66b9688fa6b090dea27d3769ed8f3087ca897659496e734d21d43a5ecaba78e"
+      }
+    },
+    "universe_audit": {
+      "contaminated_partitions": [
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22"
+      ],
+      "full_recent_same_symbol_set": true,
+      "full_recent_symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541",
+      "membership": {
+        "current_member_count": 300,
+        "date_max": "2026-11-05",
+        "date_min": "2020-12-31",
+        "historical_constituent_count": 160,
+        "sessions": 1414,
+        "symbols_per_session": [
+          300
+        ],
+        "unique_symbols": 460
+      },
+      "windows": {
+        "full": {
+          "composition": {
+            "current_member_count": 300,
+            "historical_constituent_count": 160,
+            "matrix_current": 300,
+            "matrix_historical": 151,
+            "matrix_only_current": 0,
+            "matrix_only_historical": 14,
+            "pit_current": 300,
+            "pit_historical": 140,
+            "pit_only_current": 0,
+            "pit_only_historical": 3
+          },
+          "daily_score_coverage": {
+            "days": 1169,
+            "max_scored_symbols": 300,
+            "mean_fraction": 0.823256,
+            "mean_pit_symbols": 300.0,
+            "mean_scored_symbols": 246.976903,
+            "min_scored_symbols": 203
+          },
+          "first_price_after_formal_start_count": 165,
+          "first_price_after_formal_start_first20": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000661.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000860.SZ",
+            "000876.SZ",
+            "000877.SZ",
+            "000983.SZ",
+            "001280.SZ",
+            "001289.SZ",
+            "001391.SZ",
+            "002007.SZ",
+            "002008.SZ"
+          ],
+          "formal_end": "2026-11-05",
+          "formal_start": "2022-05-05",
+          "intersection_count": 437,
+          "matrix_dates": 1170,
+          "matrix_end": "2026-11-05",
+          "matrix_only_count": 14,
+          "matrix_only_first20": [
+            "002146.SZ",
+            "002958.SZ",
+            "600004.SH",
+            "600177.SH",
+            "600208.SH",
+            "600271.SH",
+            "600369.SH",
+            "600390.SH",
+            "600487.SH",
+            "600498.SH",
+            "600637.SH",
+            "600998.SH",
+            "601577.SH",
+            "603156.SH"
+          ],
+          "matrix_only_symbols": [
+            "002146.SZ",
+            "002958.SZ",
+            "600004.SH",
+            "600177.SH",
+            "600208.SH",
+            "600271.SH",
+            "600369.SH",
+            "600390.SH",
+            "600487.SH",
+            "600498.SH",
+            "600637.SH",
+            "600998.SH",
+            "601577.SH",
+            "603156.SH"
+          ],
+          "matrix_score_zero_count": 150,
+          "matrix_score_zero_first20": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000661.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000860.SZ",
+            "000876.SZ",
+            "000877.SZ",
+            "000983.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ",
+            "002032.SZ"
+          ],
+          "matrix_start": "2022-01-05",
+          "matrix_symbol_count": 451,
+          "matrix_symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541",
+          "naive_pit_minus_matrix": -11,
+          "net_count_gap": 11,
+          "pit_ever_count": 440,
+          "pit_ever_sha256": "95a5ead0adb163ece8645121f92e13999d0afe45d01ecb29647fb7d7d04a1bd9",
+          "pit_only_count": 3,
+          "pit_only_first20": [
+            "600705.SH",
+            "600837.SH",
+            "601989.SH"
+          ],
+          "pit_only_symbols": [
+            "600705.SH",
+            "600837.SH",
+            "601989.SH"
+          ],
+          "reason_counts": {
+            "intersection": {
+              "first_price_after_formal_start": 151,
+              "score_all_null": 136,
+              "score_usable": 301,
+              "total": 437
+            },
+            "matrix": {
+              "first_price_after_formal_start": 165,
+              "score_all_null": 150,
+              "score_usable": 301,
+              "total": 451
+            },
+            "matrix_only": {
+              "all_current_members": false,
+              "all_historical_constituents": true,
+              "contaminated_partition_only": 14,
+              "non_pit_member_in_window": 14,
+              "regular_price_history": 0,
+              "score_all_null": 14,
+              "total": 14
+            },
+            "other": {
+              "matrix_only_uncategorized": 0,
+              "pit_only_uncategorized": 0
+            },
+            "pit_only": {
+              "all_historical_constituents": true,
+              "has_kline_row_but_excluded_other": 0,
+              "kline_rows_only_after_matrix_end": 0,
+              "no_kline_row_anywhere": 3,
+              "no_kline_row_in_matrix_window": 3,
+              "score_all_null": 3,
+              "total": 3
+            },
+            "warmup": {
+              "excluded_by_warmup_gate": 0,
+              "note": "matrix axis scan only filters symbol set and [load_start, end]; warmup only shifts load_start, never drops a symbol with a price row"
+            }
+          },
+          "window": "full"
+        },
+        "recent": {
+          "composition": {
+            "current_member_count": 300,
+            "historical_constituent_count": 160,
+            "matrix_current": 300,
+            "matrix_historical": 151,
+            "matrix_only_current": 0,
+            "matrix_only_historical": 120,
+            "pit_current": 300,
+            "pit_historical": 32,
+            "pit_only_current": 0,
+            "pit_only_historical": 1
+          },
+          "daily_score_coverage": {
+            "days": 338,
+            "max_scored_symbols": 300,
+            "mean_fraction": 0.939744,
+            "mean_pit_symbols": 300.0,
+            "mean_scored_symbols": 281.923077,
+            "min_scored_symbols": 268
+          },
+          "first_price_after_formal_start_count": 152,
+          "first_price_after_formal_start_first20": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000661.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000860.SZ",
+            "000876.SZ",
+            "000877.SZ",
+            "000983.SZ",
+            "001280.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ"
+          ],
+          "formal_end": "2026-11-05",
+          "formal_start": "2025-10-14",
+          "intersection_count": 331,
+          "matrix_dates": 339,
+          "matrix_end": "2026-11-05",
+          "matrix_only_count": 120,
+          "matrix_only_first20": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000860.SZ",
+            "000877.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ",
+            "002032.SZ",
+            "002044.SZ",
+            "002064.SZ",
+            "002120.SZ",
+            "002146.SZ",
+            "002153.SZ",
+            "002157.SZ"
+          ],
+          "matrix_only_symbols": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000860.SZ",
+            "000877.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ",
+            "002032.SZ",
+            "002044.SZ",
+            "002064.SZ",
+            "002120.SZ",
+            "002146.SZ",
+            "002153.SZ",
+            "002157.SZ",
+            "002271.SZ",
+            "002410.SZ",
+            "002414.SZ",
+            "002456.SZ",
+            "002508.SZ",
+            "002555.SZ",
+            "002568.SZ",
+            "002603.SZ",
+            "002607.SZ",
+            "002624.SZ",
+            "002673.SZ",
+            "002739.SZ",
+            "002756.SZ",
+            "002773.SZ",
+            "002791.SZ",
+            "002812.SZ",
+            "002821.SZ",
+            "002841.SZ",
+            "002939.SZ",
+            "002945.SZ",
+            "002958.SZ",
+            "300003.SZ",
+            "300136.SZ",
+            "300142.SZ",
+            "300144.SZ",
+            "300207.SZ",
+            "300223.SZ",
+            "300454.SZ",
+            "300496.SZ",
+            "300529.SZ",
+            "300558.SZ",
+            "300595.SZ",
+            "300601.SZ",
+            "300676.SZ",
+            "300677.SZ",
+            "300751.SZ",
+            "300763.SZ",
+            "300769.SZ",
+            "300888.SZ",
+            "300919.SZ",
+            "300957.SZ",
+            "600004.SH",
+            "600079.SH",
+            "600109.SH",
+            "600132.SH",
+            "600143.SH",
+            "600177.SH",
+            "600208.SH",
+            "600271.SH",
+            "600299.SH",
+            "600340.SH",
+            "600352.SH",
+            "600369.SH",
+            "600383.SH",
+            "600390.SH",
+            "600487.SH",
+            "600498.SH",
+            "600521.SH",
+            "600606.SH",
+            "600637.SH",
+            "600655.SH",
+            "600703.SH",
+            "600732.SH",
+            "600745.SH",
+            "600754.SH",
+            "600763.SH",
+            "600848.SH",
+            "600872.SH",
+            "600884.SH",
+            "600998.SH",
+            "601108.SH",
+            "601155.SH",
+            "601162.SH",
+            "601216.SH",
+            "601231.SH",
+            "601555.SH",
+            "601577.SH",
+            "601615.SH",
+            "601696.SH",
+            "601933.SH",
+            "601966.SH",
+            "601990.SH",
+            "603087.SH",
+            "603156.SH",
+            "603160.SH",
+            "603185.SH",
+            "603233.SH",
+            "603290.SH",
+            "603338.SH",
+            "603486.SH",
+            "603517.SH",
+            "603658.SH",
+            "603659.SH",
+            "603882.SH",
+            "603899.SH",
+            "603939.SH",
+            "688005.SH",
+            "688065.SH",
+            "688363.SH",
+            "688561.SH"
+          ],
+          "matrix_score_zero_count": 150,
+          "matrix_score_zero_first20": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000661.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000860.SZ",
+            "000876.SZ",
+            "000877.SZ",
+            "000983.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ",
+            "002032.SZ"
+          ],
+          "matrix_start": "2025-06-16",
+          "matrix_symbol_count": 451,
+          "matrix_symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541",
+          "naive_pit_minus_matrix": -119,
+          "net_count_gap": 119,
+          "pit_ever_count": 332,
+          "pit_ever_sha256": "db2f7d25d01c930c99912a36f66acc4ca8849e4afc90a571cad22e498e4b86a0",
+          "pit_only_count": 1,
+          "pit_only_first20": [
+            "601989.SH"
+          ],
+          "pit_only_symbols": [
+            "601989.SH"
+          ],
+          "reason_counts": {
+            "intersection": {
+              "first_price_after_formal_start": 32,
+              "score_all_null": 30,
+              "score_usable": 301,
+              "total": 331
+            },
+            "matrix": {
+              "first_price_after_formal_start": 152,
+              "score_all_null": 150,
+              "score_usable": 301,
+              "total": 451
+            },
+            "matrix_only": {
+              "all_current_members": false,
+              "all_historical_constituents": true,
+              "contaminated_partition_only": 120,
+              "non_pit_member_in_window": 120,
+              "regular_price_history": 0,
+              "score_all_null": 120,
+              "total": 120
+            },
+            "other": {
+              "matrix_only_uncategorized": 0,
+              "pit_only_uncategorized": 0
+            },
+            "pit_only": {
+              "all_historical_constituents": true,
+              "has_kline_row_but_excluded_other": 0,
+              "kline_rows_only_after_matrix_end": 0,
+              "no_kline_row_anywhere": 1,
+              "no_kline_row_in_matrix_window": 1,
+              "score_all_null": 1,
+              "total": 1
+            },
+            "warmup": {
+              "excluded_by_warmup_gate": 0,
+              "note": "matrix axis scan only filters symbol set and [load_start, end]; warmup only shifts load_start, never drops a symbol with a price row"
+            }
+          },
+          "window": "recent"
+        },
+        "train": {
+          "composition": {
+            "current_member_count": 300,
+            "historical_constituent_count": 160,
+            "matrix_current": 297,
+            "matrix_historical": 1,
+            "matrix_only_current": 24,
+            "matrix_only_historical": 0,
+            "pit_current": 273,
+            "pit_historical": 139,
+            "pit_only_current": 0,
+            "pit_only_historical": 138
+          },
+          "daily_score_coverage": {
+            "days": 725,
+            "max_scored_symbols": 263,
+            "mean_fraction": 0.761085,
+            "mean_pit_symbols": 300.0,
+            "mean_scored_symbols": 228.325517,
+            "min_scored_symbols": 203
+          },
+          "first_price_after_formal_start_count": 12,
+          "first_price_after_formal_start_first20": [
+            "001391.SZ",
+            "301165.SZ",
+            "301269.SZ",
+            "301308.SZ",
+            "601059.SH",
+            "601136.SH",
+            "603296.SH",
+            "688041.SH",
+            "688047.SH",
+            "688271.SH",
+            "688472.SH",
+            "688506.SH"
+          ],
+          "formal_end": "2024-12-31",
+          "formal_start": "2022-05-05",
+          "intersection_count": 274,
+          "matrix_dates": 725,
+          "matrix_end": "2024-12-31",
+          "matrix_only_count": 24,
+          "matrix_only_first20": [
+            "000657.SZ",
+            "000988.SZ",
+            "001391.SZ",
+            "002353.SZ",
+            "002532.SZ",
+            "002625.SZ",
+            "002837.SZ",
+            "300251.SZ",
+            "300476.SZ",
+            "300803.SZ",
+            "301165.SZ",
+            "301236.SZ",
+            "301308.SZ",
+            "302132.SZ",
+            "600221.SH",
+            "600549.SH",
+            "601018.SH",
+            "601058.SH",
+            "601456.SH",
+            "603893.SH"
+          ],
+          "matrix_only_symbols": [
+            "000657.SZ",
+            "000988.SZ",
+            "001391.SZ",
+            "002353.SZ",
+            "002532.SZ",
+            "002625.SZ",
+            "002837.SZ",
+            "300251.SZ",
+            "300476.SZ",
+            "300803.SZ",
+            "301165.SZ",
+            "301236.SZ",
+            "301308.SZ",
+            "302132.SZ",
+            "600221.SH",
+            "600549.SH",
+            "601018.SH",
+            "601058.SH",
+            "601456.SH",
+            "603893.SH",
+            "688047.SH",
+            "688072.SH",
+            "688183.SH",
+            "688521.SH"
+          ],
+          "matrix_score_zero_count": 24,
+          "matrix_score_zero_first20": [
+            "000657.SZ",
+            "000988.SZ",
+            "001391.SZ",
+            "002353.SZ",
+            "002532.SZ",
+            "002625.SZ",
+            "002837.SZ",
+            "300251.SZ",
+            "300476.SZ",
+            "300803.SZ",
+            "301165.SZ",
+            "301236.SZ",
+            "301308.SZ",
+            "302132.SZ",
+            "600221.SH",
+            "600549.SH",
+            "601018.SH",
+            "601058.SH",
+            "601456.SH",
+            "603893.SH"
+          ],
+          "matrix_start": "2022-01-05",
+          "matrix_symbol_count": 298,
+          "matrix_symbols_sha256": "dd2599fcfdf88937aec21cb74739de4a73e302e91ddc691511b6094fbd0c0f79",
+          "naive_pit_minus_matrix": 114,
+          "net_count_gap": -114,
+          "pit_ever_count": 412,
+          "pit_ever_sha256": "fd72eaaa8a7891a15f7fc5bea18d45c61aefc9c08c521d8777642076fb236ec3",
+          "pit_only_count": 138,
+          "pit_only_first20": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000661.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000860.SZ",
+            "000876.SZ",
+            "000877.SZ",
+            "000983.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ",
+            "002032.SZ"
+          ],
+          "pit_only_symbols": [
+            "000066.SZ",
+            "000069.SZ",
+            "000656.SZ",
+            "000661.SZ",
+            "000703.SZ",
+            "000723.SZ",
+            "000728.SZ",
+            "000733.SZ",
+            "000783.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000860.SZ",
+            "000876.SZ",
+            "000877.SZ",
+            "000983.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002008.SZ",
+            "002024.SZ",
+            "002032.SZ",
+            "002044.SZ",
+            "002064.SZ",
+            "002120.SZ",
+            "002129.SZ",
+            "002153.SZ",
+            "002157.SZ",
+            "002180.SZ",
+            "002252.SZ",
+            "002271.SZ",
+            "002410.SZ",
+            "002414.SZ",
+            "002456.SZ",
+            "002459.SZ",
+            "002508.SZ",
+            "002555.SZ",
+            "002568.SZ",
+            "002601.SZ",
+            "002603.SZ",
+            "002607.SZ",
+            "002624.SZ",
+            "002673.SZ",
+            "002739.SZ",
+            "002756.SZ",
+            "002773.SZ",
+            "002791.SZ",
+            "002812.SZ",
+            "002821.SZ",
+            "002841.SZ",
+            "002939.SZ",
+            "002945.SZ",
+            "300003.SZ",
+            "300136.SZ",
+            "300142.SZ",
+            "300144.SZ",
+            "300207.SZ",
+            "300223.SZ",
+            "300347.SZ",
+            "300454.SZ",
+            "300496.SZ",
+            "300529.SZ",
+            "300558.SZ",
+            "300595.SZ",
+            "300601.SZ",
+            "300676.SZ",
+            "300677.SZ",
+            "300751.SZ",
+            "300759.SZ",
+            "300763.SZ",
+            "300769.SZ",
+            "300782.SZ",
+            "300888.SZ",
+            "300919.SZ",
+            "300957.SZ",
+            "300979.SZ",
+            "600079.SH",
+            "600109.SH",
+            "600132.SH",
+            "600143.SH",
+            "600161.SH",
+            "600299.SH",
+            "600332.SH",
+            "600340.SH",
+            "600352.SH",
+            "600377.SH",
+            "600383.SH",
+            "600521.SH",
+            "600606.SH",
+            "600655.SH",
+            "600703.SH",
+            "600705.SH",
+            "600732.SH",
+            "600745.SH",
+            "600754.SH",
+            "600763.SH",
+            "600837.SH",
+            "600848.SH",
+            "600872.SH",
+            "600884.SH",
+            "601108.SH",
+            "601155.SH",
+            "601162.SH",
+            "601216.SH",
+            "601231.SH",
+            "601236.SH",
+            "601555.SH",
+            "601615.SH",
+            "601696.SH",
+            "601699.SH",
+            "601799.SH",
+            "601808.SH",
+            "601865.SH",
+            "601933.SH",
+            "601966.SH",
+            "601989.SH",
+            "601990.SH",
+            "603087.SH",
+            "603160.SH",
+            "603185.SH",
+            "603195.SH",
+            "603233.SH",
+            "603290.SH",
+            "603338.SH",
+            "603486.SH",
+            "603517.SH",
+            "603658.SH",
+            "603659.SH",
+            "603806.SH",
+            "603833.SH",
+            "603882.SH",
+            "603899.SH",
+            "603939.SH",
+            "688005.SH",
+            "688065.SH",
+            "688169.SH",
+            "688187.SH",
+            "688363.SH",
+            "688561.SH",
+            "688599.SH"
+          ],
+          "reason_counts": {
+            "intersection": {
+              "first_price_after_formal_start": 8,
+              "score_all_null": 0,
+              "score_usable": 274,
+              "total": 274
+            },
+            "matrix": {
+              "first_price_after_formal_start": 12,
+              "score_all_null": 24,
+              "score_usable": 274,
+              "total": 298
+            },
+            "matrix_only": {
+              "all_current_members": true,
+              "all_historical_constituents": false,
+              "contaminated_partition_only": 0,
+              "non_pit_member_in_window": 24,
+              "regular_price_history": 24,
+              "score_all_null": 24,
+              "total": 24
+            },
+            "other": {
+              "matrix_only_uncategorized": 0,
+              "pit_only_uncategorized": 0
+            },
+            "pit_only": {
+              "all_historical_constituents": true,
+              "has_kline_row_but_excluded_other": 0,
+              "kline_rows_only_after_matrix_end": 135,
+              "no_kline_row_anywhere": 3,
+              "no_kline_row_in_matrix_window": 138,
+              "score_all_null": 138,
+              "total": 138
+            },
+            "warmup": {
+              "excluded_by_warmup_gate": 0,
+              "note": "matrix axis scan only filters symbol set and [load_start, end]; warmup only shifts load_start, never drops a symbol with a price row"
+            }
+          },
+          "window": "train"
+        },
+        "validation": {
+          "composition": {
+            "current_member_count": 300,
+            "historical_constituent_count": 160,
+            "matrix_current": 298,
+            "matrix_historical": 1,
+            "matrix_only_current": 28,
+            "matrix_only_historical": 0,
+            "pit_current": 270,
+            "pit_historical": 55,
+            "pit_only_current": 0,
+            "pit_only_historical": 54
+          },
+          "daily_score_coverage": {
+            "days": 265,
+            "max_scored_symbols": 270,
+            "mean_fraction": 0.871447,
+            "mean_pit_symbols": 300.0,
+            "mean_scored_symbols": 261.433962,
+            "min_scored_symbols": 247
+          },
+          "first_price_after_formal_start_count": 1,
+          "first_price_after_formal_start_first20": [
+            "600930.SH"
+          ],
+          "formal_end": "2025-10-13",
+          "formal_start": "2025-01-01",
+          "intersection_count": 271,
+          "matrix_dates": 265,
+          "matrix_end": "2025-10-13",
+          "matrix_only_count": 28,
+          "matrix_only_first20": [
+            "000657.SZ",
+            "000988.SZ",
+            "002202.SZ",
+            "002353.SZ",
+            "002384.SZ",
+            "002532.SZ",
+            "002558.SZ",
+            "002602.SZ",
+            "002625.SZ",
+            "002837.SZ",
+            "300251.SZ",
+            "300476.SZ",
+            "300803.SZ",
+            "300866.SZ",
+            "301165.SZ",
+            "301308.SZ",
+            "600118.SH",
+            "600221.SH",
+            "600522.SH",
+            "600549.SH"
+          ],
+          "matrix_only_symbols": [
+            "000657.SZ",
+            "000988.SZ",
+            "002202.SZ",
+            "002353.SZ",
+            "002384.SZ",
+            "002532.SZ",
+            "002558.SZ",
+            "002602.SZ",
+            "002625.SZ",
+            "002837.SZ",
+            "300251.SZ",
+            "300476.SZ",
+            "300803.SZ",
+            "300866.SZ",
+            "301165.SZ",
+            "301308.SZ",
+            "600118.SH",
+            "600221.SH",
+            "600522.SH",
+            "600549.SH",
+            "600930.SH",
+            "601018.SH",
+            "601456.SH",
+            "601727.SH",
+            "603893.SH",
+            "688072.SH",
+            "688183.SH",
+            "688521.SH"
+          ],
+          "matrix_score_zero_count": 28,
+          "matrix_score_zero_first20": [
+            "000657.SZ",
+            "000988.SZ",
+            "002202.SZ",
+            "002353.SZ",
+            "002384.SZ",
+            "002532.SZ",
+            "002558.SZ",
+            "002602.SZ",
+            "002625.SZ",
+            "002837.SZ",
+            "300251.SZ",
+            "300476.SZ",
+            "300803.SZ",
+            "300866.SZ",
+            "301165.SZ",
+            "301308.SZ",
+            "600118.SH",
+            "600221.SH",
+            "600522.SH",
+            "600549.SH"
+          ],
+          "matrix_start": "2024-09-03",
+          "matrix_symbol_count": 299,
+          "matrix_symbols_sha256": "b437e368b9754329d24b81d6cfbc97e0e1142e39d3b5272dd669b10f193dc1d5",
+          "naive_pit_minus_matrix": 26,
+          "net_count_gap": -26,
+          "pit_ever_count": 325,
+          "pit_ever_sha256": "27dfc6e929d442623983ecbfa4ab5f562657d5407e834d5eb21097969bdbe960",
+          "pit_only_count": 54,
+          "pit_only_first20": [
+            "000661.SZ",
+            "000733.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000876.SZ",
+            "000983.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002129.SZ",
+            "002180.SZ",
+            "002252.SZ",
+            "002271.SZ",
+            "002410.SZ",
+            "002459.SZ",
+            "002555.SZ",
+            "002601.SZ",
+            "002603.SZ",
+            "002812.SZ",
+            "002821.SZ",
+            "002841.SZ"
+          ],
+          "pit_only_symbols": [
+            "000661.SZ",
+            "000733.SZ",
+            "000786.SZ",
+            "000800.SZ",
+            "000876.SZ",
+            "000983.SZ",
+            "001289.SZ",
+            "002007.SZ",
+            "002129.SZ",
+            "002180.SZ",
+            "002252.SZ",
+            "002271.SZ",
+            "002410.SZ",
+            "002459.SZ",
+            "002555.SZ",
+            "002601.SZ",
+            "002603.SZ",
+            "002812.SZ",
+            "002821.SZ",
+            "002841.SZ",
+            "300142.SZ",
+            "300223.SZ",
+            "300347.SZ",
+            "300454.SZ",
+            "300496.SZ",
+            "300751.SZ",
+            "300759.SZ",
+            "300782.SZ",
+            "300919.SZ",
+            "300957.SZ",
+            "300979.SZ",
+            "600132.SH",
+            "600161.SH",
+            "600332.SH",
+            "600377.SH",
+            "600732.SH",
+            "600745.SH",
+            "600837.SH",
+            "601236.SH",
+            "601298.SH",
+            "601699.SH",
+            "601799.SH",
+            "601808.SH",
+            "601865.SH",
+            "601989.SH",
+            "603195.SH",
+            "603659.SH",
+            "603806.SH",
+            "603833.SH",
+            "603899.SH",
+            "688169.SH",
+            "688187.SH",
+            "688363.SH",
+            "688599.SH"
+          ],
+          "reason_counts": {
+            "intersection": {
+              "first_price_after_formal_start": 0,
+              "score_all_null": 0,
+              "score_usable": 271,
+              "total": 271
+            },
+            "matrix": {
+              "first_price_after_formal_start": 1,
+              "score_all_null": 28,
+              "score_usable": 271,
+              "total": 299
+            },
+            "matrix_only": {
+              "all_current_members": true,
+              "all_historical_constituents": false,
+              "contaminated_partition_only": 0,
+              "non_pit_member_in_window": 28,
+              "regular_price_history": 28,
+              "score_all_null": 28,
+              "total": 28
+            },
+            "other": {
+              "matrix_only_uncategorized": 0,
+              "pit_only_uncategorized": 0
+            },
+            "pit_only": {
+              "all_historical_constituents": true,
+              "has_kline_row_but_excluded_other": 0,
+              "kline_rows_only_after_matrix_end": 52,
+              "no_kline_row_anywhere": 2,
+              "no_kline_row_in_matrix_window": 54,
+              "score_all_null": 54,
+              "total": 54
+            },
+            "warmup": {
+              "excluded_by_warmup_gate": 0,
+              "note": "matrix axis scan only filters symbol set and [load_start, end]; warmup only shifts load_start, never drops a symbol with a price row"
+            }
+          },
+          "window": "validation"
+        }
+      }
+    }
+  },
+  "negative_knowledge": [
+    "R578 的 universe 不是逐窗口 PIT membership；r533.load_runtime_inputs 使用整个 membership 文件的 unique symbols 作为 runtime['symbols']，r545.prepare_panel 原样传给矩阵。",
+    "train/validation 的 headline gap -114/-26 并非净丢失：138/54 个 PIT 成员完全缺席，同时 24/28 个非 PIT（未来 current members）被纳入，净差正好 -114/-26。",
+    "recent 的 +119 headline gap 由 120 个非 PIT 历史成分贡献、1 个 PIT 成员（601989.SH）缺席抵消；120 个全部只出现在 2026-10-16..22 污染分区。",
+    "R627A static validation -17.36% 与 conditional -6.09% 在 strict PIT 重建下完全不变；matrix universe artifact 不是 validation gate 失败的解释。",
+    "R580 已记录 160 个历史成分中 159 个无 clean K-line；本次进一步把它映射到 per-window PIT 缺口（train 138、validation 54、recent 1）。",
+    "不能判定缺失历史成分的后续收益相关性（本地无其 clean K-line），因此 current-snapshot 幸存者偏差仍可能导致绝对水平偏差。"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "047dafc4c24482f862c2c60ace315f7a49c6bf2420fc1b4f516079c450073736",
+  "research_id": "R628",
+  "research_type": "attribution",
+  "runner": "scripts/research_r628_matrix_universe_consistency_audit.py",
+  "runner_sha256": "63b3294915bb7641b3702acdae1ca9ad8a2e52e75d1028a54559f9b24059aa04",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+    "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+    "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+    "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+    "b489e31677d1b283ffc7767209d86a107de7237db14bc46d54970b5c08b2261f",
+    "57147e8feb76630248791ade0ddc330dc7d480fabaaae2467fa4a53eb10bc4b2",
+    "d2ae471ff1a5e17fbdc63c232c39873eb82c66973bd303d96302f42bd6c96eda",
+    "ea1cec7ad00465c4341dbbb0ace1356b5c317b272b3d1de2ee2c2912fb57b815",
+    "4883ef0c0d05c1d71204d19be24755a1c01af3ea63266a4546e8a6ec0fbda1e2",
+    "70f78b06681812db455c8f9c9d5c4f66bd7f4bb2d25cecf2a02a067335a8e0fc",
+    "e9da8eb64ac0b456dc6d522707729cc1a452465ed3532a8732d8d5ff5b153731"
+  ]
+}
