@@ -1,0 +1,384 @@
+{
+  "created_at": "2026-12-08T01:34:24+08:00",
+  "data_source": "project_historical_v3_v5_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "binary_equal 的 score/core_score/active_factor_count 与 R578.build_score_panel 逐值一致，max abs diff < 1e-10",
+    "binary_equal 的 2x/3x 三窗口年化超额与 R622 full_baseline 同快照发布值一致（容差 1e-8）",
+    "binary_equal 的五个子时段年化超额与 R622 full_baseline 发布值一致（容差 1e-8）",
+    "5 个 variant 全部保留完整 73 pair，且每个 factor 均存在",
+    "5 variant × 3 window × 2 cost = 30 个主 run",
+    "5 variant × 5 subperiod × 2x = 25 个子时段 run；总计 55 run",
+    "所有 55 个 run 的 formal evidence persistence/lookahead/execution_timing 全部通过",
+    "8 条优越性 gate 对 4 个非 baseline variant 逐条独立计算并披露",
+    "BH family 精确为 4 个非 baseline variant；binary_equal 不进入 BH 家族",
+    "若无候选，结论必须为 rejected 并报告“二值等权未被 4 种连续加权超越”；若有候选，结果仍为 diagnostic_only",
+    "validation/recent 仅作非劣下界，不设置改善上限",
+    "无 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取"
+  ],
+  "gates": {
+    "baseline_score_tolerance": 1e-10,
+    "beta_alpha": 0.05,
+    "bh_family_size": 4,
+    "bh_q_max": 0.2,
+    "diagnostic_only": true,
+    "expected_main_runs": 30,
+    "expected_subperiod_runs": 25,
+    "expected_total_runs": 55,
+    "expected_variant_count": 5,
+    "known_limits": [
+      "R623 是 diagnostic_simulation，不是 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+      "本轮探索性网格用 BH family=4 控多重比较；validation/recent 仅作非劣下界，不设改善上限。",
+      "即使 primary 通过全部 8 条预注册 gate，它也只是同一段历史样本上的聚合形式网格最优，不是独立 OOS；不得据此升级 active/生产或生成执行输出。",
+      "R578/R618/R619/R620/R621/R622 与 R623 共用同一段历史价格路径；train/validation/recent 不是独立样本外验证。",
+      "5 个子时段为独立重跑窗口，起始持仓与预热状态和连续全窗口不同，不能与连续切片收益直接混用。",
+      "防御性 beta 是把 train/validation/recent 三个独立窗口的 2x 日超额与 HS300 日收益拼接后做 NW20 HAC OLS；拼接不是一条连续权益曲线，仅作近似复核。",
+      "73 对来自 R577A 在同一历史因子与宏观样本上的确认结果，不是独立 OOS；BH q 只用于研究筛选，不构成 active 准入。",
+      "HS300 成分与行业历史是重建代理，不是严格交易所 vintage PIT；存在幸存者偏差与重建偏差。",
+      "R623 保留 R578 的 null-as-zero 投票、完整 factor-pair 分母、rank percentile、FACTOR_DIRECTIONS 与 fallback 全 13 因子等权；唯一变化是 support 到 factor weight 的映射。",
+      "仅报告 2x 主成本与 3x 压力；没有 5x、容量、冲击成本或流动性结论。",
+      "2026-11-05 为冻结 PIT 终点；不进行前向采集、同步、定时任务、网络抓取或生产输出。"
+    ],
+    "non_inferiority_margin": 0.005,
+    "r622_reproduction_tolerance": 1e-08,
+    "subperiod_positive_min": 4,
+    "train_delta_min": 0.0,
+    "train_one_sided_p_max": 0.05
+  },
+  "hypothesis": "若任一连续 support 加权形式在 train 产生显著正向日收益差、validation/recent 不劣于 baseline 0.5pp、3x train 不劣、防御性 beta 仍显著为负，并在至少 4/5 子时段保持正 HS300 超额，则该聚合形式在冻结历史样本上优于二值等权；否则二值等权未被四种连续加权超越。",
+  "input_hashes": {
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r618_runner": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r619_runner": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+    "r620_t53b_preregistration": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+    "r620_t53b_result": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+    "r620_t53b_runner": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+    "r621_preregistration": "0ad5ef0b1e65b8422d0f7eedad840801e9efd79a0cd93244e8aa60544e0803c3",
+    "r621_result": "28218912f70c46f8b07d6a7924ba9a2480b207f3fd0d5e77a609a998baf8a8fb",
+    "r621_runner": "c278400bd0796dd0aae684077e36fd2474999f118383e8df41333fc390ed6514",
+    "r622_preregistration": "f260c2270843dad07d5eb530f6881783d23318c6b3548e6c184dc8bc826d4839",
+    "r622_result": "df1b4de9f428a36ec993e1c44ce8fde08a02a5e360145cb4fe2a8756500d8c73",
+    "r622_runner": "ab320331469f0c785fc8cf307f51ad8f716a74e2ff75d99f36d80b46473d409a",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "costs": [
+      "2x",
+      "3x"
+    ],
+    "factor_count": 13,
+    "gates": {
+      "baseline_score_tolerance": 1e-10,
+      "beta_alpha": 0.05,
+      "bh_family_size": 4,
+      "bh_q_max": 0.2,
+      "diagnostic_only": true,
+      "expected_main_runs": 30,
+      "expected_subperiod_runs": 25,
+      "expected_total_runs": 55,
+      "expected_variant_count": 5,
+      "known_limits": [
+        "R623 是 diagnostic_simulation，不是 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+        "本轮探索性网格用 BH family=4 控多重比较；validation/recent 仅作非劣下界，不设改善上限。",
+        "即使 primary 通过全部 8 条预注册 gate，它也只是同一段历史样本上的聚合形式网格最优，不是独立 OOS；不得据此升级 active/生产或生成执行输出。",
+        "R578/R618/R619/R620/R621/R622 与 R623 共用同一段历史价格路径；train/validation/recent 不是独立样本外验证。",
+        "5 个子时段为独立重跑窗口，起始持仓与预热状态和连续全窗口不同，不能与连续切片收益直接混用。",
+        "防御性 beta 是把 train/validation/recent 三个独立窗口的 2x 日超额与 HS300 日收益拼接后做 NW20 HAC OLS；拼接不是一条连续权益曲线，仅作近似复核。",
+        "73 对来自 R577A 在同一历史因子与宏观样本上的确认结果，不是独立 OOS；BH q 只用于研究筛选，不构成 active 准入。",
+        "HS300 成分与行业历史是重建代理，不是严格交易所 vintage PIT；存在幸存者偏差与重建偏差。",
+        "R623 保留 R578 的 null-as-zero 投票、完整 factor-pair 分母、rank percentile、FACTOR_DIRECTIONS 与 fallback 全 13 因子等权；唯一变化是 support 到 factor weight 的映射。",
+        "仅报告 2x 主成本与 3x 压力；没有 5x、容量、冲击成本或流动性结论。",
+        "2026-11-05 为冻结 PIT 终点；不进行前向采集、同步、定时任务、网络抓取或生产输出。"
+      ],
+      "non_inferiority_margin": 0.005,
+      "r622_reproduction_tolerance": 1e-08,
+      "subperiod_positive_min": 4,
+      "train_delta_min": 0.0,
+      "train_one_sided_p_max": 0.05
+    },
+    "hypothesis": "若任一连续 support 加权形式在 train 产生显著正向日收益差、validation/recent 不劣于 baseline 0.5pp、3x train 不劣、防御性 beta 仍显著为负，并在至少 4/5 子时段保持正 HS300 超额，则该聚合形式在冻结历史样本上优于二值等权；否则二值等权未被四种连续加权超越。",
+    "method": "复用 R578 load_confirmed_pairs/_prepare/_run_window 与 scoring universe；单独重建同一 rank percentile、null-as-zero votes、support 和 _n_active(支持度>=0.5)；base fallback 条件 _n_active<2 时全部 13 因子 weight=1，score=rank percentile 等权均值；非 fallback 时仅改变 support->factor weight 映射。所有 variant 保留完整 73 pair。连续形式在 rank 非空且 weight>0 的因子分母为零时 score=null；binary_equal 保留 R578 原始 0/0-to-NaN 边界语义以保证发布基线逐值一致。",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_count": 73,
+    "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "pit_end": "2026-11-05",
+    "question": "R578 的二值 support 门控加等权是否优于四种保留 support 梯度信息的连续加权形式？",
+    "run_policy": {
+      "industry_cap": 3,
+      "leverage": "none",
+      "main_grid": "5 variants x 3 windows x 2 costs",
+      "main_runs": 30,
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "sizing": "equal",
+      "stop_loss": -0.12,
+      "subperiod_grid": "5 variants x 5 subperiods x 2x only",
+      "subperiod_runs": 25,
+      "total_runs": 55
+    },
+    "selection_rule": {
+      "family": "4 non-baseline forms; binary_equal is excluded from BH",
+      "family_size": 4,
+      "gates": {
+        "gate_id_1": "train 2x excess_hs300_annual delta vs binary_equal > 0",
+        "gate_id_2": "train NW20 daily-return difference one-sided positive p <= 0.05",
+        "gate_id_3": "Benjamini-Hochberg q over four non-baseline forms <= 0.20",
+        "gate_id_4": "validation 2x excess >= binary_equal validation excess - 0.005 (no improvement cap)",
+        "gate_id_5": "recent 2x excess >= binary_equal recent excess - 0.005 (no improvement cap)",
+        "gate_id_6": "pooled 2x defensive beta < 0 with two-sided p < 0.05",
+        "gate_id_7": "3x train excess delta vs binary_equal >= 0",
+        "gate_id_8": "at least 4 of 5 independent subperiods with positive absolute HS300 excess"
+      },
+      "multiple_comparison": "Benjamini-Hochberg over four one-sided positive train p-values",
+      "primary_rule": "Among candidates passing all eight gates, select highest train 2x excess_hs300_annual; tie-break lower one-sided p, then frozen variant order.",
+      "recent_role": "Non-inferiority lower bound only: >= baseline - 0.005. No upper improvement cap; publication/recent is not used to add or remove gates.",
+      "rejection_rule": "If no non-baseline form passes all eight gates, conclusion=rejected and report exactly: 二值等权未被 4 种连续加权超越",
+      "validation_role": "Non-inferiority lower bound only: >= baseline - 0.005. No upper improvement cap; a materially better validation result remains eligible."
+    },
+    "snapshot_comparability": {
+      "confirmed_pairs_match": true,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "expected_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "expected_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "kline_tree_match": true,
+      "kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "pass": true,
+      "r621_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r621_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r621_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "r622_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "r622_kline_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r622_v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+      "v3_timeseries_tree_match": true,
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_hashes": {
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "kline_daily_enriched_tree_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "r577a_preregistration_sha256": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+      "r577a_result_sha256": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+      "r577a_runner_sha256": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+      "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+      "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+      "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+      "r618_preregistration_sha256": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+      "r618_result_sha256": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+      "r618_runner_sha256": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+      "r619_preregistration_sha256": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+      "r619_result_sha256": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+      "r619_runner_sha256": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+      "r620_t53b_preregistration_sha256": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+      "r620_t53b_result_sha256": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+      "r620_t53b_runner_sha256": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+      "r621_preregistration_sha256": "0ad5ef0b1e65b8422d0f7eedad840801e9efd79a0cd93244e8aa60544e0803c3",
+      "r621_result_sha256": "28218912f70c46f8b07d6a7924ba9a2480b207f3fd0d5e77a609a998baf8a8fb",
+      "r621_runner_sha256": "c278400bd0796dd0aae684077e36fd2474999f118383e8df41333fc390ed6514",
+      "r622_preregistration_sha256": "f260c2270843dad07d5eb530f6881783d23318c6b3548e6c184dc8bc826d4839",
+      "r622_result_sha256": "df1b4de9f428a36ec993e1c44ce8fde08a02a5e360145cb4fe2a8756500d8c73",
+      "r622_runner_sha256": "ab320331469f0c785fc8cf307f51ad8f716a74e2ff75d99f36d80b46473d409a",
+      "v3_timeseries_tree_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+    },
+    "source_research_ids": [
+      "R578",
+      "R618",
+      "R619",
+      "R620",
+      "R621",
+      "R622"
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R623 是纯历史 PIT 的聚合函数形式诊断，不生成合成行情压力或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "预注册固定 5 variant 聚合形式对比，非参数搜索",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "beta_near_zero_threshold": -0.05,
+      "beta_significant_rule": "beta < 0 and two-sided normal p < 0.05",
+      "daily_difference": "candidate 2x daily strategy return - binary_equal 2x daily strategy return on aligned dates; NW20 Bartlett HAC t statistic; one-sided positive p is P(T>=t), two-sided p is 2*P(T>=|t|), and Pearson correlation is reported",
+      "defensive_beta": "OLS daily 2x excess on HS300 daily return with NW20 Bartlett HAC covariance; pooled beta concatenates train/validation/recent independent-window daily pairs",
+      "excess_metric": "R554._period_comparison arithmetic excess = strategy total return - HS300 total return; annualize with R578._annualize",
+      "newey_west_lag": 20,
+      "subperiod_positive_rule": "count of five independent 2x subperiods with absolute excess_hs300_annual > 0; gate requires at least 4/5"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "variant_count": 5,
+    "variants": [
+      {
+        "description": "weight = 1 if support >= 0.5 else 0; equal-weight active rank percentile",
+        "factor_count": 13,
+        "formula": "binary_equal",
+        "is_baseline": true,
+        "order": 1,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "variant_id": "binary_equal"
+      },
+      {
+        "description": "weight = support; score = sum(support * rank) / sum(support)",
+        "factor_count": 13,
+        "formula": "weight_support",
+        "is_baseline": false,
+        "order": 2,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "variant_id": "continuous_support"
+      },
+      {
+        "description": "weight = support^2; score = weighted rank percentile",
+        "factor_count": 13,
+        "formula": "weight_support_squared",
+        "is_baseline": false,
+        "order": 3,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "variant_id": "support_squared"
+      },
+      {
+        "description": "weight = support if support >= 0.5 else 0",
+        "factor_count": 13,
+        "formula": "weight_gated_support",
+        "is_baseline": false,
+        "order": 4,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "variant_id": "support_gated_continuous"
+      },
+      {
+        "description": "weight = max(0, support - 0.5) * 2",
+        "factor_count": 13,
+        "formula": "weight_minus_half",
+        "is_baseline": false,
+        "order": 5,
+        "pair_count": 73,
+        "pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+        "variant_id": "support_minus_half"
+      }
+    ],
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "R578 的二值 support 门控加等权是否优于四种保留 support 梯度信息的连续加权形式？",
+  "research_id": "R623",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r623_factor_aggregation_form.py",
+  "runner_sha256": "26d660e0ecb0e8cacb09b63191e6b8fecbb48d3115ede16c308c3265b313ce7a",
+  "sample": {
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "kline_source": "data/kline_daily_enriched",
+    "macro_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "subperiods": {
+      "2022H2": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
