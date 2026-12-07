@@ -1,0 +1,4505 @@
+{
+  "created_at": "2026-12-08T04:22:29+08:00",
+  "data_source": "project_historical_pit_current_snapshot",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "train/validation/recent 的 matrix symbols 与 r526 PIT ever-symbols 双向差集精确复核（298/412/138/24、299/325/54/28、451/332/1/120）",
+    "train 窗口 725 个 membership session 与 725 个 kline 分区一一对应，缺分区 0；缺口为逐 symbol 行缺席而非整段分区缺失",
+    "train 缺失的 138 只全部非当前名单，135 只在 2026-10-16..22 五个全市场快照出现、3 只全历史无 kline",
+    "validation 缺失率 10.0%-17.7%，无 >20% 日期；validation 结论只能标注 299/325 coverage 与未知偏差",
+    "非 PIT matrix 成员 score 经逐日 PIT inner join 后为 null/0，低于 entry_score=70，不能进入 entry/top_rank",
+    "6 个 validation 2x 对照 run（全期/高缺失 Q1/低缺失 Q2-Q3 × static/conditional）全部在 freeze 后运行",
+    "prepared matrix 六个窗口全指纹、runtime code per-file sha256、kline full/window tree、membership/industry/v3/pair hash 全部绑定",
+    "R578/R625/R626D/R627A/R579 发布字节 hash 与 R578/PIT 披露审计绑定",
+    "纯历史 PIT 到 2026-11-05；无前向采集、同步、定时或网络；不修改任何已发布文件",
+    "output_policy 全 false/null"
+  ],
+  "gates": {
+    "baseline_must_match_r626d_r627a": true,
+    "bias_nature_nonrandom_required": true,
+    "coverage_counts_match": true,
+    "disclosure_assessed": true,
+    "impact_run_count": 6,
+    "known_limits": [
+      "R628 是纯历史只读 attribution：PIT end=2026-11-05，不采集、不同步、不定时、不联网、不生成订单或 active version。",
+      "R628 不修改 R578/R625/R626D/R627A/R579 任何已发布字节；只新增覆盖审计证据。",
+      "clean K-line universe 是当前 300 名单的回溯面板（+601059.SH）；159 个 R526 历史成分无 clean K-Line，只有 5 个全市场快照日能观测到其中 150 个。",
+      "train 的 138 只 PIT 缺失不是整段分区缺失：725 个 membership session 均有 kline 分区，但每日分区只有 281-298 只当前名单股票，导致 PIT 覆盖率仅 203-263/300。",
+      "validation 的 54 只 PIT 缺失在 265 个 session 中均匀存在（缺失率 10.0%-17.7%，无 >20% 日期），无法用剔除单个子区间隔离；validation 结论建立在 299/325 prepared coverage（271/325 score-bearing symbols，87.1% member-day coverage）上，存在未知偏差。",
+      "5 个全市场快照仅用于缺失组 vs 存在组的 5 日收益/波动 proxy；样本期极短，不能替代完整历史反事实。",
+      "R578 自身 prereg 没有 universe_policy/known_limits 字段，result known_limits 未披露 301/138/54；R579-SB/R584/R586 已在项目层面披露 301 clean symbols / 159 of 160 historical constituents missing clean K-line / median missing 52/300。",
+      "R628 的 6 个 2x 对照 run 只检验 validation 全期与缺失率高/低两段的描述性差异，不构成因果识别，也不改变 R626D/R627A 的 gate 判定。",
+      "prepared matrix 和 sensitivity prepared matrix 的全部 fingerprint 在任何收益 run 之前绑定；runtime code per-file sha256 绑定。",
+      "output_policy 全 false/null。"
+    ],
+    "non_pit_lookahead_must_be_false": true,
+    "partition_level_mechanism_required": true
+  },
+  "hypothesis": "prepared matrix 的 symbols 不是逐窗口 PIT 成员集，而是 r526 全历史 PIT union(460) 与窗口内 parquet 实际出现 symbols 的交集；kline 历史区间实际只覆盖当前 300 名单（+601059.SH），因此 train/validation 的 PIT 缺口全部是后来退出指数的历史成分，属于幸存者选择而非随机缺失。validation 的缺失率在全期均匀（10%-17.7%，无 >20% 日期），无法用剔除单一子区间隔离；6 个 2x 对照 run 预期全期与高/低缺失两段均为负超额，gate 失败方向稳健但幅度存在未知偏差。",
+  "input_hashes": {
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "kline_daily_enriched_window_validation_high_missing": "31c9bf677b6e5a5f2c38900bbe4e6eaaf5c4cd185f0d0daf4b18a08d3517c417",
+    "kline_daily_enriched_window_validation_low_missing": "f158a999ecf849fcd2300f1e81905b32656f2445c8c478221b810bd8457dc8f8",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r578_markdown_sha256": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+    "r578_preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r579_markdown_sha256": "aa7707764be825047c5479a249fac68b5de0622e2f4ad04ee88c7ceb59615916",
+    "r579_preregistration_sha256": "808f2b1f47a265dba553055f3a07cc1ec9b2cf93e03c07d999b16112e4943997",
+    "r579_result_sha256": "318db40457e341cbb2641abf7b7ebbed1b9b65cc0ca79cba48939299633b9509",
+    "r579_runner_sha256": "0ae398e7df7e0f5621b90cb5df83976284d7a5cedc981ec5c3e95e77812a7f60",
+    "r625_markdown_sha256": "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+    "r625_preregistration_sha256": "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+    "r625_result_sha256": "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+    "r625_runner_sha256": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600",
+    "r626d_markdown_sha256": "d2ae471ff1a5e17fbdc63c232c39873eb82c66973bd303d96302f42bd6c96eda",
+    "r626d_preregistration_sha256": "b489e31677d1b283ffc7767209d86a107de7237db14bc46d54970b5c08b2261f",
+    "r626d_result_sha256": "57147e8feb76630248791ade0ddc330dc7d480fabaaae2467fa4a53eb10bc4b2",
+    "r626d_runner_sha256": "a5ab35fad77b6bc3ef9af68e3f6690d0d77d74f8d5a64aaac02409984d0b0599",
+    "r627a_markdown_sha256": "70f78b06681812db455c8f9c9d5c4f66bd7f4bb2d25cecf2a02a067335a8e0fc",
+    "r627a_preregistration_sha256": "ea1cec7ad00465c4341dbbb0ace1356b5c317b272b3d1de2ee2c2912fb57b815",
+    "r627a_result_sha256": "4883ef0c0d05c1d71204d19be24755a1c01af3ea63266a4546e8a6ec0fbda1e2",
+    "r627a_runner_sha256": "ec81cab56bf78ad4b89742843012e3106e5f6aff5e542c86cecda72ddcc466d0",
+    "runtime_backtest_engine_py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+    "runtime_backtest_matrix_py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+    "runtime_backtest_strategy_py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+    "runtime_code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+    "runtime_strategy_engine_py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+    "runtime_strategy_scoring_py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "control_windows": {
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      },
+      "validation_high_missing": {
+        "end": "2025-03-31",
+        "start": "2025-01-01"
+      },
+      "validation_low_missing": {
+        "end": "2025-10-13",
+        "start": "2025-04-01"
+      }
+    },
+    "costs": [
+      "2x"
+    ],
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "entry_score": 70,
+      "exit_score": 40,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "position_sizing": "equal",
+      "stop_loss": -0.12,
+      "top_rank": 20,
+      "trailing_stop": null
+    },
+    "expected_coverage_counts": {
+      "full": {
+        "kline_non_pit": 14,
+        "matrix_symbols": 451,
+        "pit_missing": 3,
+        "pit_symbols": 440,
+        "score_symbols": 301
+      },
+      "recent": {
+        "kline_non_pit": 120,
+        "matrix_symbols": 451,
+        "pit_missing": 1,
+        "pit_symbols": 332,
+        "score_symbols": 301
+      },
+      "train": {
+        "kline_non_pit": 24,
+        "matrix_symbols": 298,
+        "pit_missing": 138,
+        "pit_symbols": 412,
+        "score_symbols": 274
+      },
+      "validation": {
+        "kline_non_pit": 28,
+        "matrix_symbols": 299,
+        "pit_missing": 54,
+        "pit_symbols": 325,
+        "score_symbols": 271
+      }
+    },
+    "expected_r626d_r627a_validation_excess": {
+      "conditional_equal": -0.06091683,
+      "static_equal": -0.17355795
+    },
+    "expected_run_count": 6,
+    "hypothesis": "prepared matrix 的 symbols 不是逐窗口 PIT 成员集，而是 r526 全历史 PIT union(460) 与窗口内 parquet 实际出现 symbols 的交集；kline 历史区间实际只覆盖当前 300 名单（+601059.SH），因此 train/validation 的 PIT 缺口全部是后来退出指数的历史成分，属于幸存者选择而非随机缺失。validation 的缺失率在全期均匀（10%-17.7%，无 >20% 日期），无法用剔除单一子区间隔离；6 个 2x 对照 run 预期全期与高/低缺失两段均为负超额，gate 失败方向稳健但幅度存在未知偏差。",
+    "known_limits": [
+      "R628 是纯历史只读 attribution：PIT end=2026-11-05，不采集、不同步、不定时、不联网、不生成订单或 active version。",
+      "R628 不修改 R578/R625/R626D/R627A/R579 任何已发布字节；只新增覆盖审计证据。",
+      "clean K-line universe 是当前 300 名单的回溯面板（+601059.SH）；159 个 R526 历史成分无 clean K-Line，只有 5 个全市场快照日能观测到其中 150 个。",
+      "train 的 138 只 PIT 缺失不是整段分区缺失：725 个 membership session 均有 kline 分区，但每日分区只有 281-298 只当前名单股票，导致 PIT 覆盖率仅 203-263/300。",
+      "validation 的 54 只 PIT 缺失在 265 个 session 中均匀存在（缺失率 10.0%-17.7%，无 >20% 日期），无法用剔除单个子区间隔离；validation 结论建立在 299/325 prepared coverage（271/325 score-bearing symbols，87.1% member-day coverage）上，存在未知偏差。",
+      "5 个全市场快照仅用于缺失组 vs 存在组的 5 日收益/波动 proxy；样本期极短，不能替代完整历史反事实。",
+      "R578 自身 prereg 没有 universe_policy/known_limits 字段，result known_limits 未披露 301/138/54；R579-SB/R584/R586 已在项目层面披露 301 clean symbols / 159 of 160 historical constituents missing clean K-line / median missing 52/300。",
+      "R628 的 6 个 2x 对照 run 只检验 validation 全期与缺失率高/低两段的描述性差异，不构成因果识别，也不改变 R626D/R627A 的 gate 判定。",
+      "prepared matrix 和 sensitivity prepared matrix 的全部 fingerprint 在任何收益 run 之前绑定；runtime code per-file sha256 绑定。",
+      "output_policy 全 false/null。"
+    ],
+    "missing_definition": "PIT 有但窗口内无 kline = 窗口 load_start..end 的 r526 membership unique symbols 减去同一区间 parquet 实际出现 symbols。",
+    "precomputed_coverage_audit": {
+      "contaminated_partition_2026_10_15": {
+        "rows": 1,
+        "symbols": [
+          "002294.SZ"
+        ]
+      },
+      "full_market_snapshots": [
+        {
+          "date": "2026-10-16",
+          "intersect_current": 300,
+          "intersect_pit": 299,
+          "pit_members": 300,
+          "rows": 5570
+        },
+        {
+          "date": "2026-10-19",
+          "intersect_current": 300,
+          "intersect_pit": 300,
+          "pit_members": 300,
+          "rows": 5563
+        },
+        {
+          "date": "2026-10-20",
+          "intersect_current": 300,
+          "intersect_pit": 300,
+          "pit_members": 300,
+          "rows": 5567
+        },
+        {
+          "date": "2026-10-21",
+          "intersect_current": 300,
+          "intersect_pit": 300,
+          "pit_members": 300,
+          "rows": 5566
+        },
+        {
+          "date": "2026-10-22",
+          "intersect_current": 300,
+          "intersect_pit": 300,
+          "pit_members": 300,
+          "rows": 5567
+        }
+      ],
+      "pre_full_universe": {
+        "current_members": 300,
+        "current_minus_pre_full": [],
+        "daily_rows": {
+          "count": 2128,
+          "max": 301.0,
+          "mean": 277.22697368,
+          "median": 286.0,
+          "min": 228.0
+        },
+        "definition": "2026-10-16 之前、排除 2026-10-15 非交易日残留的所有 kline 分区",
+        "distinct_symbols": 301,
+        "pre_full_minus_current": [
+          "601059.SH"
+        ]
+      },
+      "windows": {
+        "full": {
+          "control_period_missing_rates": null,
+          "daily": {
+            "days_missing_gt_20pct": 590,
+            "kline_rows": {
+              "count": 1169,
+              "max": 5570.0,
+              "mean": 317.88366125,
+              "median": 297.0,
+              "min": 281.0
+            },
+            "missing_count": {
+              "count": 1169,
+              "max": 97.0,
+              "mean": 53.02309666,
+              "median": 61.0,
+              "min": 0.0
+            },
+            "missing_rate": {
+              "count": 1169,
+              "max": 0.32333333,
+              "mean": 0.17674366,
+              "median": 0.20333333,
+              "min": 0.0
+            },
+            "runs_missing_gt_20pct": [
+              {
+                "end": "2024-06-14",
+                "max_missing": 97,
+                "max_rate": 0.32333333,
+                "min_missing": 61,
+                "min_rate": 0.20333333,
+                "sessions": 590,
+                "start": "2022-01-05"
+              }
+            ],
+            "score_symbols": {
+              "count": 1169,
+              "max": 300.0,
+              "mean": 246.97690334,
+              "median": 239.0,
+              "min": 203.0
+            },
+            "sessions": 1169,
+            "worst_10_days": [
+              {
+                "date": "2022-01-05",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-06",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-07",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-10",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-11",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-12",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-13",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-14",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-19",
+                "kline_rows": 281,
+                "miss_rate": 0.30666667,
+                "missing": 92,
+                "pit_n": 300,
+                "present": 208
+              },
+              {
+                "date": "2022-01-20",
+                "kline_rows": 281,
+                "miss_rate": 0.30666667,
+                "missing": 92,
+                "pit_n": 300,
+                "present": 208
+              }
+            ]
+          },
+          "extra_partition_dates": [
+            "2026-10-15"
+          ],
+          "formal_end": "2026-11-05",
+          "formal_period": {
+            "end": "2026-11-05",
+            "missing_count": {
+              "count": 1093,
+              "max": 92.0,
+              "mean": 50.32662397,
+              "median": 52.0,
+              "min": 0.0
+            },
+            "missing_rate": {
+              "count": 1093,
+              "max": 0.30666667,
+              "mean": 0.16775541,
+              "median": 0.17333333,
+              "min": 0.0
+            },
+            "sessions": 1093,
+            "start": "2022-05-05"
+          },
+          "formal_start": "2022-05-05",
+          "kline_non_pit": 14,
+          "kline_partitions": 1170,
+          "load_end": "2026-11-05",
+          "load_start": "2022-01-05",
+          "matrix_nonpit_composition": {
+            "current": 0,
+            "noncurrent": 14,
+            "score_all_null": 14,
+            "score_usable": 0,
+            "total": 14
+          },
+          "matrix_symbols": 451,
+          "member_day_coverage": 0.82325634,
+          "member_day_rows": 350700,
+          "membership_sessions": 1169,
+          "missing_composition": {
+            "current": 0,
+            "exit_histogram": {
+              "2022-01-14": 1,
+              "2025-03-07": 1,
+              "2025-09-05": 1
+            },
+            "has_kline_before_2026_10_16": 0,
+            "no_kline_anywhere": 3,
+            "noncurrent": 3,
+            "only_full_market_5d": 0,
+            "total": 3
+          },
+          "missing_detail": [
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "600705.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-03-07",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "600837.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-09-05",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "601989.SH"
+            }
+          ],
+          "missing_list_sha256": "cc2ef538d7743f5e20d71ba9b32fe60a1017b93dac3a8c274a8989d901526ad5",
+          "missing_partition_dates": [],
+          "monthly": {
+            "2022-01": {
+              "avg_miss_rate": 0.31333333,
+              "max_missing": 97,
+              "min_missing": 91,
+              "sessions": 18
+            },
+            "2022-02": {
+              "avg_miss_rate": 0.30333333,
+              "max_missing": 91,
+              "min_missing": 91,
+              "sessions": 16
+            },
+            "2022-03": {
+              "avg_miss_rate": 0.30333333,
+              "max_missing": 91,
+              "min_missing": 91,
+              "sessions": 23
+            },
+            "2022-04": {
+              "avg_miss_rate": 0.3045614,
+              "max_missing": 92,
+              "min_missing": 91,
+              "sessions": 19
+            },
+            "2022-05": {
+              "avg_miss_rate": 0.30350877,
+              "max_missing": 92,
+              "min_missing": 91,
+              "sessions": 19
+            },
+            "2022-06": {
+              "avg_miss_rate": 0.27888889,
+              "max_missing": 91,
+              "min_missing": 80,
+              "sessions": 21
+            },
+            "2022-07": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 21
+            },
+            "2022-08": {
+              "avg_miss_rate": 0.26927536,
+              "max_missing": 81,
+              "min_missing": 80,
+              "sessions": 23
+            },
+            "2022-09": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 21
+            },
+            "2022-10": {
+              "avg_miss_rate": 0.266875,
+              "max_missing": 81,
+              "min_missing": 80,
+              "sessions": 16
+            },
+            "2022-11": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 22
+            },
+            "2022-12": {
+              "avg_miss_rate": 0.26818182,
+              "max_missing": 81,
+              "min_missing": 80,
+              "sessions": 22
+            },
+            "2023-01": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 16
+            },
+            "2023-02": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 20
+            },
+            "2023-03": {
+              "avg_miss_rate": 0.26231884,
+              "max_missing": 80,
+              "min_missing": 77,
+              "sessions": 23
+            },
+            "2023-04": {
+              "avg_miss_rate": 0.25666667,
+              "max_missing": 77,
+              "min_missing": 77,
+              "sessions": 19
+            },
+            "2023-05": {
+              "avg_miss_rate": 0.25666667,
+              "max_missing": 77,
+              "min_missing": 77,
+              "sessions": 20
+            },
+            "2023-06": {
+              "avg_miss_rate": 0.25016667,
+              "max_missing": 77,
+              "min_missing": 74,
+              "sessions": 20
+            },
+            "2023-07": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 21
+            },
+            "2023-08": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 23
+            },
+            "2023-09": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 20
+            },
+            "2023-10": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 17
+            },
+            "2023-11": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 22
+            },
+            "2023-12": {
+              "avg_miss_rate": 0.21571428,
+              "max_missing": 74,
+              "min_missing": 61,
+              "sessions": 21
+            },
+            "2024-01": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 22
+            },
+            "2024-02": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 15
+            },
+            "2024-03": {
+              "avg_miss_rate": 0.20412698,
+              "max_missing": 62,
+              "min_missing": 61,
+              "sessions": 21
+            },
+            "2024-04": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 20
+            },
+            "2024-05": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 20
+            },
+            "2024-06": {
+              "avg_miss_rate": 0.18578947,
+              "max_missing": 61,
+              "min_missing": 51,
+              "sessions": 19
+            },
+            "2024-07": {
+              "avg_miss_rate": 0.17130435,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 23
+            },
+            "2024-08": {
+              "avg_miss_rate": 0.17121212,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 22
+            },
+            "2024-09": {
+              "avg_miss_rate": 0.17491228,
+              "max_missing": 53,
+              "min_missing": 52,
+              "sessions": 19
+            },
+            "2024-10": {
+              "avg_miss_rate": 0.17037037,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 18
+            },
+            "2024-11": {
+              "avg_miss_rate": 0.17,
+              "max_missing": 51,
+              "min_missing": 51,
+              "sessions": 21
+            },
+            "2024-12": {
+              "avg_miss_rate": 0.14454545,
+              "max_missing": 51,
+              "min_missing": 37,
+              "sessions": 22
+            },
+            "2025-01": {
+              "avg_miss_rate": 0.12425926,
+              "max_missing": 38,
+              "min_missing": 37,
+              "sessions": 18
+            },
+            "2025-02": {
+              "avg_miss_rate": 0.12462963,
+              "max_missing": 38,
+              "min_missing": 37,
+              "sessions": 18
+            },
+            "2025-03": {
+              "avg_miss_rate": 0.12412699,
+              "max_missing": 38,
+              "min_missing": 36,
+              "sessions": 21
+            },
+            "2025-04": {
+              "avg_miss_rate": 0.12,
+              "max_missing": 36,
+              "min_missing": 36,
+              "sessions": 21
+            },
+            "2025-05": {
+              "avg_miss_rate": 0.12175439,
+              "max_missing": 38,
+              "min_missing": 36,
+              "sessions": 19
+            },
+            "2025-06": {
+              "avg_miss_rate": 0.11066667,
+              "max_missing": 38,
+              "min_missing": 30,
+              "sessions": 20
+            },
+            "2025-07": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 23
+            },
+            "2025-08": {
+              "avg_miss_rate": 0.10222222,
+              "max_missing": 32,
+              "min_missing": 30,
+              "sessions": 21
+            },
+            "2025-09": {
+              "avg_miss_rate": 0.10090909,
+              "max_missing": 31,
+              "min_missing": 30,
+              "sessions": 22
+            },
+            "2025-10": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 17
+            },
+            "2025-11": {
+              "avg_miss_rate": 0.10233333,
+              "max_missing": 32,
+              "min_missing": 30,
+              "sessions": 20
+            },
+            "2025-12": {
+              "avg_miss_rate": 0.08463768,
+              "max_missing": 32,
+              "min_missing": 19,
+              "sessions": 23
+            },
+            "2026-01": {
+              "avg_miss_rate": 0.06466667,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 20
+            },
+            "2026-02": {
+              "avg_miss_rate": 0.06547619,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 14
+            },
+            "2026-03": {
+              "avg_miss_rate": 0.06439394,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 22
+            },
+            "2026-04": {
+              "avg_miss_rate": 0.0647619,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 21
+            },
+            "2026-05": {
+              "avg_miss_rate": 0.06351852,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 18
+            },
+            "2026-06": {
+              "avg_miss_rate": 0.03047619,
+              "max_missing": 19,
+              "min_missing": 0,
+              "sessions": 21
+            },
+            "2026-07": {
+              "avg_miss_rate": 0.00115942,
+              "max_missing": 1,
+              "min_missing": 0,
+              "sessions": 23
+            },
+            "2026-08": {
+              "avg_miss_rate": 0.0,
+              "max_missing": 0,
+              "min_missing": 0,
+              "sessions": 21
+            },
+            "2026-09": {
+              "avg_miss_rate": 0.00428571,
+              "max_missing": 3,
+              "min_missing": 0,
+              "sessions": 21
+            },
+            "2026-10": {
+              "avg_miss_rate": 0.00125,
+              "max_missing": 1,
+              "min_missing": 0,
+              "sessions": 16
+            },
+            "2026-11": {
+              "avg_miss_rate": 0.0,
+              "max_missing": 0,
+              "min_missing": 0,
+              "sessions": 4
+            }
+          },
+          "pit_composition": {
+            "current": 300,
+            "noncurrent": 140,
+            "score_usable": 301,
+            "total": 440
+          },
+          "pit_missing": 3,
+          "pit_symbols": 440,
+          "score_coverage": {
+            "max_daily_score_symbols": 300,
+            "mean_daily_score_symbols": 246.976903,
+            "member_day_coverage": 0.82325634,
+            "min_daily_score_symbols": 203,
+            "score_symbols": 301,
+            "score_symbols_sha256": "5f73c57be61fa2e65e5b09b1af42c55e5e6f7ced8a9999c3222dac74977a313e"
+          },
+          "score_rows": 288716,
+          "score_symbols": 301,
+          "window": "full",
+          "yearly": {
+            "2022": {
+              "avg_miss_rate": 0.28344398,
+              "max_missing": 97,
+              "min_missing": 80,
+              "sessions": 241
+            },
+            "2023": {
+              "avg_miss_rate": 0.25034436,
+              "max_missing": 80,
+              "min_missing": 61,
+              "sessions": 242
+            },
+            "2024": {
+              "avg_miss_rate": 0.18314049,
+              "max_missing": 62,
+              "min_missing": 37,
+              "sessions": 242
+            },
+            "2025": {
+              "avg_miss_rate": 0.10902606,
+              "max_missing": 38,
+              "min_missing": 19,
+              "sessions": 243
+            },
+            "2026": {
+              "avg_miss_rate": 0.03436152,
+              "max_missing": 20,
+              "min_missing": 0,
+              "sessions": 201
+            }
+          }
+        },
+        "recent": {
+          "control_period_missing_rates": null,
+          "daily": {
+            "days_missing_gt_20pct": 0,
+            "kline_rows": {
+              "count": 338,
+              "max": 5570.0,
+              "mean": 377.17159763,
+              "median": 299.0,
+              "min": 297.0
+            },
+            "missing_count": {
+              "count": 338,
+              "max": 32.0,
+              "mean": 18.07692308,
+              "median": 20.0,
+              "min": 0.0
+            },
+            "missing_rate": {
+              "count": 338,
+              "max": 0.10666667,
+              "mean": 0.06025641,
+              "median": 0.06666667,
+              "min": 0.0
+            },
+            "runs_missing_gt_20pct": [],
+            "score_symbols": {
+              "count": 338,
+              "max": 300.0,
+              "mean": 281.92307692,
+              "median": 280.0,
+              "min": 268.0
+            },
+            "sessions": 338,
+            "worst_10_days": [
+              {
+                "date": "2025-08-13",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-08-14",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-08-15",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-20",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-21",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-24",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-25",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-26",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-27",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              },
+              {
+                "date": "2025-11-28",
+                "kline_rows": 297,
+                "miss_rate": 0.10666667,
+                "missing": 32,
+                "pit_n": 300,
+                "present": 268
+              }
+            ]
+          },
+          "extra_partition_dates": [
+            "2026-10-15"
+          ],
+          "formal_end": "2026-11-05",
+          "formal_period": {
+            "end": "2026-11-05",
+            "missing_count": {
+              "count": 258,
+              "max": 32.0,
+              "mean": 14.30232558,
+              "median": 19.0,
+              "min": 0.0
+            },
+            "missing_rate": {
+              "count": 258,
+              "max": 0.10666667,
+              "mean": 0.04767442,
+              "median": 0.06333333,
+              "min": 0.0
+            },
+            "sessions": 258,
+            "start": "2025-10-14"
+          },
+          "formal_start": "2025-10-14",
+          "kline_non_pit": 120,
+          "kline_partitions": 339,
+          "load_end": "2026-11-05",
+          "load_start": "2025-06-16",
+          "matrix_nonpit_composition": {
+            "current": 0,
+            "noncurrent": 120,
+            "score_all_null": 120,
+            "score_usable": 0,
+            "total": 120
+          },
+          "matrix_symbols": 451,
+          "member_day_coverage": 0.93974359,
+          "member_day_rows": 101400,
+          "membership_sessions": 338,
+          "missing_composition": {
+            "current": 0,
+            "exit_histogram": {
+              "2025-09-05": 1
+            },
+            "has_kline_before_2026_10_16": 0,
+            "no_kline_anywhere": 1,
+            "noncurrent": 1,
+            "only_full_market_5d": 0,
+            "total": 1
+          },
+          "missing_detail": [
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-09-05",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "601989.SH"
+            }
+          ],
+          "missing_list_sha256": "3d32e68e9294a6029ad3137b04cd83cb074e9c9fafdcfa913b5481bf905d8cb9",
+          "missing_partition_dates": [],
+          "monthly": {
+            "2025-06": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 11
+            },
+            "2025-07": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 23
+            },
+            "2025-08": {
+              "avg_miss_rate": 0.10222222,
+              "max_missing": 32,
+              "min_missing": 30,
+              "sessions": 21
+            },
+            "2025-09": {
+              "avg_miss_rate": 0.10090909,
+              "max_missing": 31,
+              "min_missing": 30,
+              "sessions": 22
+            },
+            "2025-10": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 17
+            },
+            "2025-11": {
+              "avg_miss_rate": 0.10233333,
+              "max_missing": 32,
+              "min_missing": 30,
+              "sessions": 20
+            },
+            "2025-12": {
+              "avg_miss_rate": 0.08463768,
+              "max_missing": 32,
+              "min_missing": 19,
+              "sessions": 23
+            },
+            "2026-01": {
+              "avg_miss_rate": 0.06466667,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 20
+            },
+            "2026-02": {
+              "avg_miss_rate": 0.06547619,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 14
+            },
+            "2026-03": {
+              "avg_miss_rate": 0.06439394,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 22
+            },
+            "2026-04": {
+              "avg_miss_rate": 0.0647619,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 21
+            },
+            "2026-05": {
+              "avg_miss_rate": 0.06351852,
+              "max_missing": 20,
+              "min_missing": 19,
+              "sessions": 18
+            },
+            "2026-06": {
+              "avg_miss_rate": 0.03047619,
+              "max_missing": 19,
+              "min_missing": 0,
+              "sessions": 21
+            },
+            "2026-07": {
+              "avg_miss_rate": 0.00115942,
+              "max_missing": 1,
+              "min_missing": 0,
+              "sessions": 23
+            },
+            "2026-08": {
+              "avg_miss_rate": 0.0,
+              "max_missing": 0,
+              "min_missing": 0,
+              "sessions": 21
+            },
+            "2026-09": {
+              "avg_miss_rate": 0.00428571,
+              "max_missing": 3,
+              "min_missing": 0,
+              "sessions": 21
+            },
+            "2026-10": {
+              "avg_miss_rate": 0.00125,
+              "max_missing": 1,
+              "min_missing": 0,
+              "sessions": 16
+            },
+            "2026-11": {
+              "avg_miss_rate": 0.0,
+              "max_missing": 0,
+              "min_missing": 0,
+              "sessions": 4
+            }
+          },
+          "pit_composition": {
+            "current": 300,
+            "noncurrent": 32,
+            "score_usable": 301,
+            "total": 332
+          },
+          "pit_missing": 1,
+          "pit_symbols": 332,
+          "score_coverage": {
+            "max_daily_score_symbols": 300,
+            "mean_daily_score_symbols": 281.923077,
+            "member_day_coverage": 0.93974359,
+            "min_daily_score_symbols": 268,
+            "score_symbols": 301,
+            "score_symbols_sha256": "5f73c57be61fa2e65e5b09b1af42c55e5e6f7ced8a9999c3222dac74977a313e"
+          },
+          "score_rows": 95290,
+          "score_symbols": 301,
+          "window": "recent",
+          "yearly": {
+            "2025": {
+              "avg_miss_rate": 0.09824818,
+              "max_missing": 32,
+              "min_missing": 19,
+              "sessions": 137
+            },
+            "2026": {
+              "avg_miss_rate": 0.03436152,
+              "max_missing": 20,
+              "min_missing": 0,
+              "sessions": 201
+            }
+          }
+        },
+        "train": {
+          "control_period_missing_rates": null,
+          "daily": {
+            "days_missing_gt_20pct": 590,
+            "kline_rows": {
+              "count": 725,
+              "max": 298.0,
+              "mean": 293.22344828,
+              "median": 296.0,
+              "min": 281.0
+            },
+            "missing_count": {
+              "count": 725,
+              "max": 97.0,
+              "mean": 71.67448276,
+              "median": 74.0,
+              "min": 37.0
+            },
+            "missing_rate": {
+              "count": 725,
+              "max": 0.32333333,
+              "mean": 0.23891494,
+              "median": 0.24666667,
+              "min": 0.12333333
+            },
+            "runs_missing_gt_20pct": [
+              {
+                "end": "2024-06-14",
+                "max_missing": 97,
+                "max_rate": 0.32333333,
+                "min_missing": 61,
+                "min_rate": 0.20333333,
+                "sessions": 590,
+                "start": "2022-01-05"
+              }
+            ],
+            "score_symbols": {
+              "count": 725,
+              "max": 263.0,
+              "mean": 228.32551724,
+              "median": 226.0,
+              "min": 203.0
+            },
+            "sessions": 725,
+            "worst_10_days": [
+              {
+                "date": "2022-01-05",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-06",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-07",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-10",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-11",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-12",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-13",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-14",
+                "kline_rows": 282,
+                "miss_rate": 0.32333333,
+                "missing": 97,
+                "pit_n": 300,
+                "present": 203
+              },
+              {
+                "date": "2022-01-19",
+                "kline_rows": 281,
+                "miss_rate": 0.30666667,
+                "missing": 92,
+                "pit_n": 300,
+                "present": 208
+              },
+              {
+                "date": "2022-01-20",
+                "kline_rows": 281,
+                "miss_rate": 0.30666667,
+                "missing": 92,
+                "pit_n": 300,
+                "present": 208
+              }
+            ]
+          },
+          "extra_partition_dates": [],
+          "formal_end": "2024-12-31",
+          "formal_period": {
+            "end": "2024-12-31",
+            "missing_count": {
+              "count": 649,
+              "max": 92.0,
+              "mean": 69.3174114,
+              "median": 74.0,
+              "min": 37.0
+            },
+            "missing_rate": {
+              "count": 649,
+              "max": 0.30666667,
+              "mean": 0.23105804,
+              "median": 0.24666667,
+              "min": 0.12333333
+            },
+            "sessions": 649,
+            "start": "2022-05-05"
+          },
+          "formal_start": "2022-05-05",
+          "kline_non_pit": 24,
+          "kline_partitions": 725,
+          "load_end": "2024-12-31",
+          "load_start": "2022-01-05",
+          "matrix_nonpit_composition": {
+            "current": 24,
+            "noncurrent": 0,
+            "score_all_null": 24,
+            "score_usable": 0,
+            "total": 24
+          },
+          "matrix_symbols": 298,
+          "member_day_coverage": 0.76108506,
+          "member_day_rows": 217500,
+          "membership_sessions": 725,
+          "missing_composition": {
+            "current": 0,
+            "exit_histogram": {
+              "2022-01-14": 18,
+              "2022-06-10": 26,
+              "2023-03-17": 10,
+              "2023-06-09": 6,
+              "2023-12-08": 14,
+              "2024-06-14": 11,
+              "2024-12-13": 16,
+              "2025-03-07": 1,
+              "2025-06-13": 6,
+              "2025-09-05": 1,
+              "2025-12-12": 11,
+              "2026-06-12": 18
+            },
+            "has_kline_before_2026_10_16": 0,
+            "no_kline_anywhere": 3,
+            "noncurrent": 138,
+            "only_full_market_5d": 135,
+            "total": 138
+          },
+          "missing_detail": [
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000066.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000069.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000656.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000661.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000703.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000723.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000728.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000733.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000783.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000786.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000800.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000860.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000876.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000877.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000983.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "001289.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002007.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-06-09",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002008.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002024.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-06-09",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002032.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002044.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002064.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002120.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002129.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002153.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002157.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002180.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002252.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002271.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002410.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002414.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002456.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002459.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002508.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002555.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002568.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002601.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002603.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002607.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002624.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002673.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002739.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002756.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002773.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002791.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002812.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002821.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002841.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002939.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002945.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300003.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300136.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300142.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300144.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300207.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300223.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300347.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300454.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300496.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-06-09",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300529.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300558.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-06-09",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300595.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300601.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300676.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300677.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300751.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300759.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300763.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300769.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300782.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300888.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300919.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300957.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300979.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600079.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600109.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600132.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600143.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600161.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600299.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600332.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600340.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600352.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600377.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600383.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600521.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600606.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600655.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600703.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "600705.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600732.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600745.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600754.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600763.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-03-07",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "600837.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600848.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600872.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600884.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601108.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601155.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601162.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601216.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601231.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601236.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-01-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601555.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601615.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601696.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601699.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601799.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601808.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601865.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601933.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-06-09",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601966.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-09-05",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "601989.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601990.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603087.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-03-17",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603160.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603185.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603195.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603233.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603290.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603338.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603486.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 4,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603517.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603658.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603659.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603806.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603833.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-06-09",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603882.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603899.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2022-06-10",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603939.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2023-12-08",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688005.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688065.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688169.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688187.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688363.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-06-14",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688561.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688599.SH"
+            }
+          ],
+          "missing_list_sha256": "907120dd741eff464ad4265d6f18fd8926bd33623a636dc672cffcc2ee385fe3",
+          "missing_partition_dates": [],
+          "monthly": {
+            "2022-01": {
+              "avg_miss_rate": 0.31333333,
+              "max_missing": 97,
+              "min_missing": 91,
+              "sessions": 18
+            },
+            "2022-02": {
+              "avg_miss_rate": 0.30333333,
+              "max_missing": 91,
+              "min_missing": 91,
+              "sessions": 16
+            },
+            "2022-03": {
+              "avg_miss_rate": 0.30333333,
+              "max_missing": 91,
+              "min_missing": 91,
+              "sessions": 23
+            },
+            "2022-04": {
+              "avg_miss_rate": 0.3045614,
+              "max_missing": 92,
+              "min_missing": 91,
+              "sessions": 19
+            },
+            "2022-05": {
+              "avg_miss_rate": 0.30350877,
+              "max_missing": 92,
+              "min_missing": 91,
+              "sessions": 19
+            },
+            "2022-06": {
+              "avg_miss_rate": 0.27888889,
+              "max_missing": 91,
+              "min_missing": 80,
+              "sessions": 21
+            },
+            "2022-07": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 21
+            },
+            "2022-08": {
+              "avg_miss_rate": 0.26927536,
+              "max_missing": 81,
+              "min_missing": 80,
+              "sessions": 23
+            },
+            "2022-09": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 21
+            },
+            "2022-10": {
+              "avg_miss_rate": 0.266875,
+              "max_missing": 81,
+              "min_missing": 80,
+              "sessions": 16
+            },
+            "2022-11": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 22
+            },
+            "2022-12": {
+              "avg_miss_rate": 0.26818182,
+              "max_missing": 81,
+              "min_missing": 80,
+              "sessions": 22
+            },
+            "2023-01": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 16
+            },
+            "2023-02": {
+              "avg_miss_rate": 0.26666667,
+              "max_missing": 80,
+              "min_missing": 80,
+              "sessions": 20
+            },
+            "2023-03": {
+              "avg_miss_rate": 0.26231884,
+              "max_missing": 80,
+              "min_missing": 77,
+              "sessions": 23
+            },
+            "2023-04": {
+              "avg_miss_rate": 0.25666667,
+              "max_missing": 77,
+              "min_missing": 77,
+              "sessions": 19
+            },
+            "2023-05": {
+              "avg_miss_rate": 0.25666667,
+              "max_missing": 77,
+              "min_missing": 77,
+              "sessions": 20
+            },
+            "2023-06": {
+              "avg_miss_rate": 0.25016667,
+              "max_missing": 77,
+              "min_missing": 74,
+              "sessions": 20
+            },
+            "2023-07": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 21
+            },
+            "2023-08": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 23
+            },
+            "2023-09": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 20
+            },
+            "2023-10": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 17
+            },
+            "2023-11": {
+              "avg_miss_rate": 0.24666667,
+              "max_missing": 74,
+              "min_missing": 74,
+              "sessions": 22
+            },
+            "2023-12": {
+              "avg_miss_rate": 0.21571428,
+              "max_missing": 74,
+              "min_missing": 61,
+              "sessions": 21
+            },
+            "2024-01": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 22
+            },
+            "2024-02": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 15
+            },
+            "2024-03": {
+              "avg_miss_rate": 0.20412698,
+              "max_missing": 62,
+              "min_missing": 61,
+              "sessions": 21
+            },
+            "2024-04": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 20
+            },
+            "2024-05": {
+              "avg_miss_rate": 0.20333333,
+              "max_missing": 61,
+              "min_missing": 61,
+              "sessions": 20
+            },
+            "2024-06": {
+              "avg_miss_rate": 0.18578947,
+              "max_missing": 61,
+              "min_missing": 51,
+              "sessions": 19
+            },
+            "2024-07": {
+              "avg_miss_rate": 0.17130435,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 23
+            },
+            "2024-08": {
+              "avg_miss_rate": 0.17121212,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 22
+            },
+            "2024-09": {
+              "avg_miss_rate": 0.17491228,
+              "max_missing": 53,
+              "min_missing": 52,
+              "sessions": 19
+            },
+            "2024-10": {
+              "avg_miss_rate": 0.17037037,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 18
+            },
+            "2024-11": {
+              "avg_miss_rate": 0.17,
+              "max_missing": 51,
+              "min_missing": 51,
+              "sessions": 21
+            },
+            "2024-12": {
+              "avg_miss_rate": 0.14454545,
+              "max_missing": 51,
+              "min_missing": 37,
+              "sessions": 22
+            }
+          },
+          "pit_composition": {
+            "current": 273,
+            "noncurrent": 139,
+            "score_usable": 274,
+            "total": 412
+          },
+          "pit_missing": 138,
+          "pit_symbols": 412,
+          "score_coverage": {
+            "max_daily_score_symbols": 263,
+            "mean_daily_score_symbols": 228.325517,
+            "member_day_coverage": 0.76108506,
+            "min_daily_score_symbols": 203,
+            "score_symbols": 274,
+            "score_symbols_sha256": "3b05fef302daa41525b80742a746dc05f392bc77a7d2b39353ee74e7afb4f00b"
+          },
+          "score_rows": 165536,
+          "score_symbols": 274,
+          "window": "train",
+          "yearly": {
+            "2022": {
+              "avg_miss_rate": 0.28344398,
+              "max_missing": 97,
+              "min_missing": 80,
+              "sessions": 241
+            },
+            "2023": {
+              "avg_miss_rate": 0.25034436,
+              "max_missing": 80,
+              "min_missing": 61,
+              "sessions": 242
+            },
+            "2024": {
+              "avg_miss_rate": 0.18314049,
+              "max_missing": 62,
+              "min_missing": 37,
+              "sessions": 242
+            }
+          }
+        },
+        "validation": {
+          "control_period_missing_rates": {
+            "validation": {
+              "end": "2025-10-13",
+              "missing_count": {
+                "count": 186,
+                "max": 38.0,
+                "mean": 34.03225806,
+                "median": 36.0,
+                "min": 30.0
+              },
+              "missing_rate": {
+                "count": 186,
+                "max": 0.12666667,
+                "mean": 0.11344086,
+                "median": 0.12,
+                "min": 0.1
+              },
+              "sessions": 186,
+              "start": "2025-01-01"
+            },
+            "validation_high_missing": {
+              "end": "2025-03-31",
+              "missing_count": {
+                "count": 57,
+                "max": 38.0,
+                "mean": 37.29824561,
+                "median": 37.0,
+                "min": 36.0
+              },
+              "missing_rate": {
+                "count": 57,
+                "max": 0.12666667,
+                "mean": 0.12432749,
+                "median": 0.12333333,
+                "min": 0.12
+              },
+              "sessions": 57,
+              "start": "2025-01-01"
+            },
+            "validation_low_missing": {
+              "end": "2025-10-13",
+              "missing_count": {
+                "count": 129,
+                "max": 38.0,
+                "mean": 32.58914729,
+                "median": 31.0,
+                "min": 30.0
+              },
+              "missing_rate": {
+                "count": 129,
+                "max": 0.12666667,
+                "mean": 0.10863049,
+                "median": 0.10333333,
+                "min": 0.1
+              },
+              "sessions": 129,
+              "start": "2025-04-01"
+            }
+          },
+          "daily": {
+            "days_missing_gt_20pct": 0,
+            "kline_rows": {
+              "count": 265,
+              "max": 299.0,
+              "mean": 297.46415094,
+              "median": 298.0,
+              "min": 295.0
+            },
+            "missing_count": {
+              "count": 265,
+              "max": 53.0,
+              "mean": 38.56603774,
+              "median": 37.0,
+              "min": 30.0
+            },
+            "missing_rate": {
+              "count": 265,
+              "max": 0.17666667,
+              "mean": 0.12855346,
+              "median": 0.12333333,
+              "min": 0.1
+            },
+            "runs_missing_gt_20pct": [],
+            "score_symbols": {
+              "count": 265,
+              "max": 270.0,
+              "mean": 261.43396226,
+              "median": 263.0,
+              "min": 247.0
+            },
+            "sessions": 265,
+            "worst_10_days": [
+              {
+                "date": "2024-09-03",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-04",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-06",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-09",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-10",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-11",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-12",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-13",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-18",
+                "kline_rows": 295,
+                "miss_rate": 0.17666667,
+                "missing": 53,
+                "pit_n": 300,
+                "present": 247
+              },
+              {
+                "date": "2024-09-05",
+                "kline_rows": 296,
+                "miss_rate": 0.17333333,
+                "missing": 52,
+                "pit_n": 300,
+                "present": 248
+              }
+            ]
+          },
+          "extra_partition_dates": [],
+          "formal_end": "2025-10-13",
+          "formal_period": {
+            "end": "2025-10-13",
+            "missing_count": {
+              "count": 186,
+              "max": 38.0,
+              "mean": 34.03225806,
+              "median": 36.0,
+              "min": 30.0
+            },
+            "missing_rate": {
+              "count": 186,
+              "max": 0.12666667,
+              "mean": 0.11344086,
+              "median": 0.12,
+              "min": 0.1
+            },
+            "sessions": 186,
+            "start": "2025-01-01"
+          },
+          "formal_start": "2025-01-01",
+          "kline_non_pit": 28,
+          "kline_partitions": 265,
+          "load_end": "2025-10-13",
+          "load_start": "2024-09-03",
+          "matrix_nonpit_composition": {
+            "current": 28,
+            "noncurrent": 0,
+            "score_all_null": 28,
+            "score_usable": 0,
+            "total": 28
+          },
+          "matrix_symbols": 299,
+          "member_day_coverage": 0.87144654,
+          "member_day_rows": 79500,
+          "membership_sessions": 265,
+          "missing_composition": {
+            "current": 0,
+            "exit_histogram": {
+              "2024-12-13": 16,
+              "2025-03-07": 1,
+              "2025-06-13": 6,
+              "2025-09-05": 1,
+              "2025-12-12": 11,
+              "2026-06-12": 19
+            },
+            "has_kline_before_2026_10_16": 0,
+            "no_kline_anywhere": 2,
+            "noncurrent": 54,
+            "only_full_market_5d": 52,
+            "total": 54
+          },
+          "missing_detail": [
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000661.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000733.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000786.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000800.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000876.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "000983.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "001289.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002007.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002129.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002180.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002252.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002271.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002410.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002459.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002555.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002601.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002603.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002812.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002821.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "002841.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300142.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300223.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300347.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300454.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300496.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300751.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300759.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300782.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300919.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300957.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "300979.SZ"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600132.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600161.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600332.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600377.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600732.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "600745.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-03-07",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "600837.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601236.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601298.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601699.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601799.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601808.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "601865.SH"
+            },
+            {
+              "first_kline": null,
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 0,
+              "last_kline": null,
+              "membership_last": "2025-09-05",
+              "no_kline_anywhere": true,
+              "only_full_market_5d": false,
+              "symbol": "601989.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603195.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-06-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603659.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603806.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603833.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "603899.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688169.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2026-06-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688187.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2024-12-13",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688363.SH"
+            },
+            {
+              "first_kline": "2026-10-16",
+              "has_kline_before_2026_10_16": false,
+              "is_current_at_pit_end": false,
+              "kline_rows": 5,
+              "last_kline": "2026-10-22",
+              "membership_last": "2025-12-12",
+              "no_kline_anywhere": false,
+              "only_full_market_5d": true,
+              "symbol": "688599.SH"
+            }
+          ],
+          "missing_list_sha256": "1b8ac9d57e02e4f03a579ac9655e8825356745f5baa191d03add3e0b9eee5039",
+          "missing_partition_dates": [],
+          "monthly": {
+            "2024-09": {
+              "avg_miss_rate": 0.175,
+              "max_missing": 53,
+              "min_missing": 52,
+              "sessions": 18
+            },
+            "2024-10": {
+              "avg_miss_rate": 0.17037037,
+              "max_missing": 52,
+              "min_missing": 51,
+              "sessions": 18
+            },
+            "2024-11": {
+              "avg_miss_rate": 0.17,
+              "max_missing": 51,
+              "min_missing": 51,
+              "sessions": 21
+            },
+            "2024-12": {
+              "avg_miss_rate": 0.14454545,
+              "max_missing": 51,
+              "min_missing": 37,
+              "sessions": 22
+            },
+            "2025-01": {
+              "avg_miss_rate": 0.12425926,
+              "max_missing": 38,
+              "min_missing": 37,
+              "sessions": 18
+            },
+            "2025-02": {
+              "avg_miss_rate": 0.12462963,
+              "max_missing": 38,
+              "min_missing": 37,
+              "sessions": 18
+            },
+            "2025-03": {
+              "avg_miss_rate": 0.12412699,
+              "max_missing": 38,
+              "min_missing": 36,
+              "sessions": 21
+            },
+            "2025-04": {
+              "avg_miss_rate": 0.12,
+              "max_missing": 36,
+              "min_missing": 36,
+              "sessions": 21
+            },
+            "2025-05": {
+              "avg_miss_rate": 0.12175439,
+              "max_missing": 38,
+              "min_missing": 36,
+              "sessions": 19
+            },
+            "2025-06": {
+              "avg_miss_rate": 0.11066667,
+              "max_missing": 38,
+              "min_missing": 30,
+              "sessions": 20
+            },
+            "2025-07": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 23
+            },
+            "2025-08": {
+              "avg_miss_rate": 0.10222222,
+              "max_missing": 32,
+              "min_missing": 30,
+              "sessions": 21
+            },
+            "2025-09": {
+              "avg_miss_rate": 0.10090909,
+              "max_missing": 31,
+              "min_missing": 30,
+              "sessions": 22
+            },
+            "2025-10": {
+              "avg_miss_rate": 0.1,
+              "max_missing": 30,
+              "min_missing": 30,
+              "sessions": 3
+            }
+          },
+          "pit_composition": {
+            "current": 270,
+            "noncurrent": 55,
+            "score_usable": 271,
+            "total": 325
+          },
+          "pit_missing": 54,
+          "pit_symbols": 325,
+          "score_coverage": {
+            "max_daily_score_symbols": 270,
+            "mean_daily_score_symbols": 261.433962,
+            "member_day_coverage": 0.87144654,
+            "min_daily_score_symbols": 247,
+            "score_symbols": 271,
+            "score_symbols_sha256": "9e3edca18a76e56c7413c9b6dd18d9d0ad64e0d16181847bfcb60a27ffdd9dc3"
+          },
+          "score_rows": 69280,
+          "score_symbols": 271,
+          "window": "validation",
+          "yearly": {
+            "2024": {
+              "avg_miss_rate": 0.16413502,
+              "max_missing": 53,
+              "min_missing": 37,
+              "sessions": 79
+            },
+            "2025": {
+              "avg_miss_rate": 0.11344086,
+              "max_missing": 38,
+              "min_missing": 30,
+              "sessions": 186
+            }
+          }
+        }
+      }
+    },
+    "precomputed_disclosure_audit": {
+      "quote_provenance": {
+        "actual_locations": [
+          "data/factor_research/research/r584_financial_turnover_portfolio_preregistration.json",
+          "data/factor_research/research/r584_financial_turnover_portfolio_result.json",
+          "data/factor_research/research/r586_r585_six_factor_sleeve_preregistration.json",
+          "data/factor_research/research/r586_r585_six_factor_sleeve_result.json"
+        ],
+        "appears_in_r578": false,
+        "phrase": "Clean K-line coverage contains only 301 symbols"
+      },
+      "r578": {
+        "contains_301_in_prereg": false,
+        "has_known_limits": false,
+        "has_universe_policy": false,
+        "prereg_keys": [
+          "created_at",
+          "data_source",
+          "execution",
+          "falsification_checks",
+          "gates",
+          "hypothesis",
+          "input_hashes",
+          "output_policy",
+          "parameters",
+          "question",
+          "research_id",
+          "research_type",
+          "runner",
+          "runner_sha256",
+          "sample",
+          "schema_version",
+          "study_scope"
+        ],
+        "result_known_limits": [
+          "Pre-freeze engineering smoke tests observed aggregate full/validation/recent metrics for conditional vs static and equal vs vol-target sizing; no factor weights, pair set, thresholds, windows, or gates were changed afterward.",
+          "R577A confirmed the pairs on the same historical sample; this is not independent out-of-sample evidence.",
+          "Macro states are persistent by construction; the yearly capture proxy is not a daily tracking-error estimate.",
+          "GBM validates risk mechanics only and cannot prove financial alpha.",
+          "HS300 membership and industry history are reconstruction proxies, not strict PIT vintages.",
+          "Equal sizing is the primary relative-return variant; the 14% vol target is a risk-managed secondary variant.",
+          "No active version, orders, paper targets, or leverage are produced.",
+          "5x cost is warning-only; 2x is baseline and 3x is the stress gate."
+        ],
+        "result_known_limits_mention_301": false,
+        "result_known_limits_mention_clean_kline": false,
+        "result_text_contains_301": false
+      },
+      "r579": {
+        "clean_kline_symbols_count": 301,
+        "have_clean": {
+          "count": 1088,
+          "max": 300,
+          "median": 248.0,
+          "min": 208
+        },
+        "known_limits": [
+          "clean partitions exclude 6 known contaminated partitions (1 non-trading day + 5 full-market snapshots)",
+          "601059.SH covers only 2023-02-01..2026-09-14 in the clean K-line store",
+          "this amendment does not recompute any R578 return metric",
+          "ledger registration is deferred to the supervising agent"
+        ],
+        "missing_clean": {
+          "count": 1088,
+          "max": 92,
+          "median": 52.0,
+          "min": 0
+        },
+        "not_in_current_count": 160,
+        "r526_symbol_count": 460,
+        "without_any_kline_count": 9,
+        "without_clean_kline_count": 159
+      },
+      "verdict": {
+        "new_precision": "R628 新增的是 138/54/1 的 per-window PIT 缺口量级、分区级机制（分区全在、行级缺席）以及 prepared matrix eligibility 的直接证据；不是首次发现幸存者偏差类别。",
+        "prior_disclosure_source": "R579-SB survivorship disclosure / R584 / R586",
+        "project_level_prior_disclosure": true,
+        "project_level_prior_note": "R579-SB 已披露 clean K-line 301 symbols、159/160 历史成分缺 clean K-line、R578 窗口 median missing 52/300，并明确方向是 R578 收益被高估；R584/R586 prereg/result 也使用同一 'Clean K-line coverage contains only 301 symbols' 表述。",
+        "r578_self_disclosed": false,
+        "r578_self_disclosure_note": "R578 prereg 没有 universe_policy，也没有 parameters.known_limits；result.known_limits 只有泛泛的 reconstruction proxy 表述，没有 301/138/54 或覆盖数字。"
+      }
+    },
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "windows": {
+        "full": {
+          "close_sha256": "3849133ac18edc99cc7ac22e8feff498cc31e8a4998758d1f73e6ec9b1f7c741",
+          "dates": 1170,
+          "dates_sha256": "92d5b9f70c088fd7174df1a648c43228e4ee53b6e413bd1073968c6bbf562e20",
+          "end": "2026-11-05",
+          "rows": 527670,
+          "start": "2022-01-05",
+          "symbols": 451,
+          "symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541"
+        },
+        "recent": {
+          "close_sha256": "231a915d7495771150fe85c7b4c62d25e5c3bf5c0c5d96ff158ec5b919d22d0d",
+          "dates": 339,
+          "dates_sha256": "bd68b1b80e11cfe586f4c33c23b482b12683ada9a4237db276dd443091d63a1c",
+          "end": "2026-11-05",
+          "rows": 152889,
+          "start": "2025-06-16",
+          "symbols": 451,
+          "symbols_sha256": "02f3bd5f51bfacc11bbde1d04cfb24c658b95f0c5426c7084d70832281a92541"
+        },
+        "train": {
+          "close_sha256": "30f6415afb3df0f449e78840de9d3fe669b40f326e6246b3b1b0b1a0cb49b519",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 216050,
+          "start": "2022-01-05",
+          "symbols": 298,
+          "symbols_sha256": "dd2599fcfdf88937aec21cb74739de4a73e302e91ddc691511b6094fbd0c0f79"
+        },
+        "validation": {
+          "close_sha256": "0d070dac4bb5af3b75192d2f9abae2bbfcdc6e127747380b4918c3beb537cb32",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 79235,
+          "start": "2024-09-03",
+          "symbols": 299,
+          "symbols_sha256": "b437e368b9754329d24b81d6cfbc97e0e1142e39d3b5272dd669b10f193dc1d5"
+        },
+        "validation_high_missing": {
+          "close_sha256": "e623a41a148fb916fb056bb41060120fd50d2fdb5b4aceb5c87a9aad870dffdd",
+          "dates": 136,
+          "dates_sha256": "54919a2e744937d02b17894371073a9c257f95eafa34f56f8d8fe8ad9616d77a",
+          "end": "2025-03-31",
+          "rows": 40664,
+          "start": "2024-09-03",
+          "symbols": 299,
+          "symbols_sha256": "b437e368b9754329d24b81d6cfbc97e0e1142e39d3b5272dd669b10f193dc1d5"
+        },
+        "validation_low_missing": {
+          "close_sha256": "fb3e410d95493029fc9d1eb28e5d38aeafda8a2a87b08f6e20db3a990debc749",
+          "dates": 208,
+          "dates_sha256": "dff3045958fdc41eaafa75012b133b599ae4eeaa6772b583e4350c53aaab3967",
+          "end": "2025-10-13",
+          "rows": 62192,
+          "start": "2024-12-02",
+          "symbols": 299,
+          "symbols_sha256": "b437e368b9754329d24b81d6cfbc97e0e1142e39d3b5272dd669b10f193dc1d5"
+        }
+      }
+    },
+    "question": "R626D/R627A 的 train/validation/recent prepared matrix 为什么只有 298/299/451 个 symbols？train 的 138 只、validation 的 54 只 PIT 成员在窗口内为何没有任何 kline 行？该缺口是否非随机、是否影响 R626D/R627A 的 validation gate 结论？",
+    "research_id": "R628",
+    "research_type": "attribution",
+    "run_matrix": [
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "validation_high_missing"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "validation_high_missing"
+      },
+      {
+        "cost": "2x",
+        "variant": "static_equal",
+        "window": "validation_low_missing"
+      },
+      {
+        "cost": "2x",
+        "variant": "conditional_equal",
+        "window": "validation_low_missing"
+      }
+    ],
+    "runtime_code_binding": {
+      "application": "0.4.3",
+      "code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+        "indicators/pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96"
+      },
+      "measured_before_any_return_run": true,
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ]
+    },
+    "snapshot_binding": {
+      "confirmed_pair_count": 73,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "kline_daily_enriched_full": {
+        "end": null,
+        "partition_count": 2166,
+        "sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+        "start": null
+      },
+      "kline_daily_enriched_windows": {
+        "full": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2022-01-05",
+          "partition_count": 1170,
+          "sha256": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+          "start": "2022-01-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2025-06-16",
+          "partition_count": 339,
+          "sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+          "start": "2025-06-16"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "load_end": "2024-12-31",
+          "load_start": "2022-01-05",
+          "partition_count": 725,
+          "sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+          "start": "2022-01-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "load_end": "2025-10-13",
+          "load_start": "2024-09-03",
+          "partition_count": 265,
+          "sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+          "start": "2024-09-03"
+        },
+        "validation_high_missing": {
+          "end": "2025-03-31",
+          "load_end": "2025-03-31",
+          "load_start": "2024-09-03",
+          "partition_count": 136,
+          "sha256": "31c9bf677b6e5a5f2c38900bbe4e6eaaf5c4cd185f0d0daf4b18a08d3517c417",
+          "start": "2024-09-03"
+        },
+        "validation_low_missing": {
+          "end": "2025-10-13",
+          "load_end": "2025-10-13",
+          "load_start": "2024-12-02",
+          "partition_count": 208,
+          "sha256": "f158a999ecf849fcd2300f1e81905b32656f2445c8c478221b810bd8457dc8f8",
+          "start": "2024-12-02"
+        }
+      },
+      "matrix_generation": {
+        "base_generation": "d17a5fe85f4840eb89802c8333559814",
+        "file_sha256": "efbc1ff6a23dc5ab797851b956add3d6a8e13165166159ebd3ba0bac5723e879",
+        "generation": "aea2b77d48994a9cb96498a4c453bc7a",
+        "range_generations": [
+          [
+            "2018-01-02",
+            "cd23fdc817db4231b8642b6044c6b143"
+          ],
+          [
+            "2020-01-16",
+            "aea2b77d48994a9cb96498a4c453bc7a"
+          ]
+        ],
+        "state": "ready",
+        "updated_at_ns": 1796618702299329000
+      },
+      "membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "pit_end": "2026-11-05",
+      "v3_timeseries": {
+        "end": null,
+        "partition_count": 2163,
+        "sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+        "start": null
+      }
+    },
+    "source_artifact_binding": {
+      "r578": {
+        "markdown_sha256": "02413c4853358e5e66725d625eed63ddec16ad515d0010c2cb67790db039e52a",
+        "preregistration_sha256": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+        "result_sha256": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+        "runner_sha256": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3"
+      },
+      "r579": {
+        "markdown_sha256": "aa7707764be825047c5479a249fac68b5de0622e2f4ad04ee88c7ceb59615916",
+        "preregistration_sha256": "808f2b1f47a265dba553055f3a07cc1ec9b2cf93e03c07d999b16112e4943997",
+        "result_sha256": "318db40457e341cbb2641abf7b7ebbed1b9b65cc0ca79cba48939299633b9509",
+        "runner_sha256": "0ae398e7df7e0f5621b90cb5df83976284d7a5cedc981ec5c3e95e77812a7f60"
+      },
+      "r625": {
+        "markdown_sha256": "c81f0b0f46ae194246203c03a6ecd02a8234c0ce2bc3e2eca30f66821d9608cc",
+        "preregistration_sha256": "8b113c9f96a549762603c309aaea56f4f529abb4d0e590c6e4a3ef394aa35813",
+        "result_sha256": "9615bfdf4628400261aefd288525de7009edf0a52b4fa49a4c69bea28b8c5871",
+        "runner_sha256": "0ef9e883d3d33729323ef73bcd11c076c34b80715ec9f7b4fe8bbe3cef80f600"
+      },
+      "r626d": {
+        "markdown_sha256": "d2ae471ff1a5e17fbdc63c232c39873eb82c66973bd303d96302f42bd6c96eda",
+        "preregistration_sha256": "b489e31677d1b283ffc7767209d86a107de7237db14bc46d54970b5c08b2261f",
+        "result_sha256": "57147e8feb76630248791ade0ddc330dc7d480fabaaae2467fa4a53eb10bc4b2",
+        "runner_sha256": "a5ab35fad77b6bc3ef9af68e3f6690d0d77d74f8d5a64aaac02409984d0b0599"
+      },
+      "r627a": {
+        "markdown_sha256": "70f78b06681812db455c8f9c9d5c4f66bd7f4bb2d25cecf2a02a067335a8e0fc",
+        "preregistration_sha256": "ea1cec7ad00465c4341dbbb0ace1356b5c317b272b3d1de2ee2c2912fb57b815",
+        "result_sha256": "4883ef0c0d05c1d71204d19be24755a1c01af3ea63266a4546e8a6ec0fbda1e2",
+        "runner_sha256": "ec81cab56bf78ad4b89742843012e3106e5f6aff5e542c86cecda72ddcc466d0"
+      }
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "R628 是纯历史 attribution/覆盖审计，不产生新的策略声明或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "无参数搜索；只做覆盖统计和既有 validation 2x 的 6-run 稳健性对照。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "universe_policy": "prepared matrix symbols = runtime['symbols']（r526 全历史 PIT union, 460） ∩ [load_start, load_end] 内 kline parquet 实际出现过的 symbols；score 另行按逐日 r526 PIT membership inner join，非 PIT 日期 score 为 null/0。",
+    "variants": {
+      "conditional_equal": "R578 majority-gated score，equal sizing",
+      "static_equal": "13 因子 rank percentile 等权均值 core_score，equal sizing"
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "R626D/R627A 的 train/validation/recent prepared matrix 为什么只有 298/299/451 个 symbols？train 的 138 只、validation 的 54 只 PIT 成员在窗口内为何没有任何 kline 行？该缺口是否非随机、是否影响 R626D/R627A 的 validation gate 结论？",
+  "research_id": "R628",
+  "research_type": "attribution",
+  "runner": "scripts/research_r628_kline_coverage_gap_audit.py",
+  "runner_sha256": "02ccb377b53c4f9ab777146efa45f49d88a2e95a230437f5f2afb3f6743b3549",
+  "sample": {
+    "full": {
+      "end": "2026-11-05",
+      "load_start": "2022-01-05",
+      "start": "2022-05-05"
+    },
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "load_start": "2025-06-16",
+      "start": "2025-10-14"
+    },
+    "train": {
+      "end": "2024-12-31",
+      "load_start": "2022-01-05",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "load_start": "2024-09-03",
+      "start": "2025-01-01"
+    },
+    "validation_high_missing": {
+      "end": "2025-03-31",
+      "load_start": "2024-09-03",
+      "start": "2025-01-01"
+    },
+    "validation_low_missing": {
+      "end": "2025-10-13",
+      "load_start": "2024-12-02",
+      "start": "2025-04-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
