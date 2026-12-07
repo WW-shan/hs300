@@ -1,0 +1,1392 @@
+{
+  "conclusion": "watch_only",
+  "formal_evidence": null,
+  "gate_results": {
+    "availability_pass": true,
+    "blocked": false,
+    "blocked_reasons": [],
+    "checks": {
+      "daily_bar_availability_recorded": true,
+      "daily_build_manifest_bound": true,
+      "daily_k_build_valid": true,
+      "independent_oos_judgment_correct": true,
+      "ledger_hash_chain_valid": true,
+      "no_execution_outputs": true,
+      "paper_path_unchanged": true,
+      "quote_artifacts_valid": true,
+      "quote_provisional_flagged": true,
+      "record_fields_complete": true,
+      "revision_history_preserved": true,
+      "standard_validation_explicit_not_applicable": true,
+      "stop_conditions_evaluated": true,
+      "target_count_10_if_observed": true,
+      "v7_gate_recorded": true,
+      "v7_tree_bound": true
+    },
+    "counts_toward_forward_oos": true,
+    "daily_k_pass": true,
+    "observation_status": "observed_provisional",
+    "pass": true,
+    "process_pass": true,
+    "v7_pass": true
+  },
+  "generated_at": "2026-12-07T18:46:06+08:00",
+  "known_limits": [
+    "2026-12-07 日K由新浪实时收盘 quote 构建，暂为 provisional_quote；必须由 R618 历史接口复核。",
+    "AH premium 仍 blocked，沿用最后有效 scan 后不再捏造或前向填充。",
+    "2026-12-07 成分使用当前官方 300 名单的非严格 PIT 当前快照代理。",
+    "行业分类是冻结的当前映射，不是历史 PIT 行业版本。",
+    "ETF 份额变化和北向日度因子在无 v7 源时可为 null。",
+    "R617 是独立 OOS 第 1 日；单日记录不能确认收益、Sharpe 或可上线性。",
+    "不生成订单、纸面目标、active version 或生产配置。"
+  ],
+  "metrics": {
+    "daily_bar_availability": {
+      "available": true,
+      "checked_at": "2026-12-07T18:45:47+08:00",
+      "close_at": "2026-12-07T15:00:00+08:00",
+      "observation_date": "2026-12-07",
+      "reason": "A-share continuous trading has closed",
+      "status": "market_closed"
+    },
+    "daily_evidence_attachment": {
+      "name": "r617_shadow_oos_day1_quote_daily_build.json",
+      "sha256": "b966de0f48e906c79ede6e6f063fab93d1b201bfb1f72a3b3b190f0a0a32e5d9"
+    },
+    "daily_k": {
+      "benchmark": {
+        "close": 3994.1096,
+        "daily_return": -0.002916177958,
+        "prev_close": 4005.7912,
+        "symbol": "000300.SH"
+      },
+      "build": {
+        "history_end": "2026-12-04",
+        "history_rows": 601077,
+        "history_source": "data/kline_daily",
+        "history_start": "2018-01-02",
+        "index_history_rows": 2164,
+        "index_volume_unit": "shares",
+        "method": "compute_enriched_full_history_select_2026-12-07",
+        "stock_volume_unit": "hands_floor_quote_shares_div_100"
+      },
+      "current_members": {
+        "as_of": "2026-12-04",
+        "count": 300,
+        "covered": 300,
+        "missing": []
+      },
+      "gates": {
+        "close_nonnull": true,
+        "current_members_complete": true,
+        "index_present": true,
+        "kline_daily_enriched_rows_match": true,
+        "kline_daily_rows_match_quote": true,
+        "quote_verified": true
+      },
+      "observation_date": "2026-12-07",
+      "partitions": {
+        "kline_daily": {
+          "columns": 8,
+          "path": "data/kline_daily/date=2026-12-07/part.parquet",
+          "rows": 450,
+          "schema": [
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount"
+          ],
+          "sha256": "d5ec96881b78ec8b35e57bf5edfcd7fd75e349d3e5e7bd9db68a264ed6a4a459"
+        },
+        "kline_daily_enriched": {
+          "columns": 15,
+          "path": "data/kline_daily_enriched/date=2026-12-07/part.parquet",
+          "rows": 450,
+          "schema": [
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount",
+            "raw_close",
+            "raw_high",
+            "raw_low",
+            "turnover_rate",
+            "consecutive_limit_ups",
+            "consecutive_limit_downs",
+            "quote_ts"
+          ],
+          "sha256": "ee229cdfa54e06d6336571c214534115a6c1728f24b9b13a86592ccbc073b5da"
+        },
+        "kline_index_daily": {
+          "columns": 8,
+          "path": "data/kline_index_daily/date=2026-12-07/part.parquet",
+          "rows": 1,
+          "schema": [
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount"
+          ],
+          "sha256": "b8505db2dd84ab3e7b78cab8cac89d1033ce557dbcec1f7b9c03c97fc8a4b25b"
+        },
+        "kline_index_enriched": {
+          "columns": 11,
+          "path": "data/kline_index_enriched/date=2026-12-07/part.parquet",
+          "rows": 1,
+          "schema": [
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount",
+            "raw_close",
+            "raw_high",
+            "raw_low"
+          ],
+          "sha256": "10c8d24c7b7499989a1099d4187ec103ff2b02626636c4dd6012d53b983db714"
+        }
+      },
+      "provisional_quote": true,
+      "quote_failure": 10,
+      "quote_failures_sha256": "d2374bbbc50eeb0e799c61596e02da1d36fbc0a1d50bb560c3a42f1d68b38d3f",
+      "quote_index_sha256": "a100b79b216ac5f8c4021416d8f416055f3878a9774b29e27e77df43a1d8ae3f",
+      "quote_manifest_sha256": "0ef7c1d855baf93ad57bd50ad54e438248ac003b3492db345f7faad1d634fdd2",
+      "quote_stock_sha256": "b19bbf9a872f011de5a0b3b22d6b72a8d1e73b3147325848056b507d32c5eadc",
+      "quote_success": 450,
+      "requires_history_crosscheck": "R618",
+      "research_id": "R617",
+      "schema_version": 1,
+      "source": "sina_realtime_close_quote_provisional",
+      "v7_universe": {
+        "count": 459,
+        "missing_quote_symbols": [
+          "000627.SZ",
+          "000671.SZ",
+          "000961.SZ",
+          "600068.SH",
+          "600297.SH",
+          "600705.SH",
+          "600837.SH",
+          "601059.SH",
+          "601198.SH",
+          "601989.SH"
+        ]
+      }
+    },
+    "daily_probe": {
+      "current_members_covered": 300,
+      "quote_failure": 10,
+      "quote_success": 450,
+      "source": "sina_realtime_close_quote_provisional",
+      "status": "quote_close_build",
+      "summary": {
+        "close_nonnull": 450,
+        "current_date_seen": true,
+        "expected_symbol_count": 300,
+        "missing_symbols": [],
+        "present_symbol_count": 300,
+        "row_count": 450,
+        "symbols_complete": true,
+        "unique_symbols": 450
+      }
+    },
+    "freeze": {
+      "preregistration_sha256": "56ff8a98ecb93b88bb0b6d8435333dfac86123db29129d49b71513c251d42776",
+      "r608_preregistration_sha256": "eeab3fb9a65fb6a0500b526a8dd94b0eed96a45e4300c1288d7291e27e478d67",
+      "r608_result_sha256": "851bb1ec2e8da4c0129b74c9c18cb6e923699e2fe5db70072b66665cc2e7d163",
+      "r608_runner_sha256": "716e57e7421fbb7cd364b05ca4fef65bc2be09e9feeb645cf9b3cfab829e1e9b",
+      "r608_spec_sha256": "20a485fdb5a27c155527011108b2c030ac86c84dcb3fc3de28e774bae6270a50",
+      "r611_preregistration_sha256": "63ae562de48588bf01078906c8574c7775ed8d1c3dc5f54257208e29f0652012",
+      "r611_result_sha256": "4927ff7c43079b5302aea2b9bb88e9255e04becd6bd51d70e32d611f6bc0cce9",
+      "r611_runner_sha256": "1602be3b04752812edb495a64703a9a427db5d866e745b7fe1dfff9c50c50017",
+      "r615_preregistration_sha256": "1a814cdd81cc70a6e3733eef08f5273b75844b28378a0f0669e36948e949f602",
+      "r615_result_sha256": "80e8ac05ec39df2ab76b8ad046ff9456f7feab97e1fe2ccc9487a59e792f491b",
+      "r615_runner_sha256": "7572a09a660486b6700688168c70c05f5e73158f1c55b7c631606e02444e294a",
+      "r616_preregistration_sha256": "ae53f41ee47ee5bc04fd5147121e7c13cf849d7cffbe49bf51fb2beeeb04ae0f",
+      "r616_result_sha256": "9380af99a30f9cbec5f3cd96df261d960c5029e12a88a93e895ac8136db777e2",
+      "r616_runner_sha256": "5269fa5c0374a50d969512eeab01db3b78d786f920a51d710a4de5c8738c13bf",
+      "stop_rules_sha256": "a53f1ca46a26fa9ebaac9852ab74529da5fd50d4bff8f8b4083040cc3c37e999",
+      "v7_config_sha256": "cfb9b88b1ca7fea1ec72986431b8b164cea5483c82ae2507ed5000a93a5d2bc9",
+      "v7_tree_after_append": "6b4b469f9c5835fad2d16dc3fe4e753c17d0f700678790b1d1ea50cfa9dd0316",
+      "v7_tree_before_append": "4a398d28ef4819f988ebc5bca01568b4bdd9e949414bead4c96ea3036ee7c408"
+    },
+    "independent_oos": {
+      "cumulative_excess_2x": 0.0024094478,
+      "cumulative_excess_3x": 0.0017214239,
+      "effective_sessions": 1,
+      "rolling_60d_excess_2x": null,
+      "rolling_60d_excess_3x": null,
+      "start": "2026-12-07"
+    },
+    "ledger": {
+      "append_only": true,
+      "head_path": "data/factor_research/research/r608_shadow_head.json",
+      "head_sha256": "82198267ed60737acf6a5f4cacdb77e541689ddd63e2262c4ce00d323379c363",
+      "last_record_hash": "c2fc2b17731b4173268db317e7ec55285b052891009bfbe449734a44c9e8451e",
+      "ledger_sha256": "b9d5286de309c7cfd77b3e67b55d5a82fc4797bac0a38014144a57cf74c6d0da",
+      "path": "data/factor_research/research/r608_shadow_observations.jsonl",
+      "record_count": 7
+    },
+    "observation": {
+      "2x": {
+        "cumulative_excess": 0.0024094478,
+        "daily_excess": 0.0024094478,
+        "daily_return": -0.0005066804,
+        "effective_forward_oos_sessions": 1,
+        "rolling_60d_excess": null,
+        "rolling_60d_status": "insufficient_forward_history"
+      },
+      "3x": {
+        "cumulative_excess": 0.0017214239,
+        "daily_excess": 0.0017214239,
+        "daily_return": -0.0011947043,
+        "effective_forward_oos_sessions": 1,
+        "rolling_60d_excess": null,
+        "rolling_60d_status": "insufficient_forward_history"
+      },
+      "benchmark": {
+        "anchor_window_coverage": {
+          "checked_sessions": 281,
+          "complete": false,
+          "first_checked": "2025-10-14",
+          "last_checked": "2026-12-07",
+          "missing_sessions": [
+            "2026-10-15"
+          ],
+          "symbol": "000300.SH"
+        },
+        "baseline_close": 4005.791,
+        "baseline_date": "2026-12-04",
+        "close": 3994.1096,
+        "daily_return": -0.0029161282,
+        "date": "2026-12-07",
+        "partition_path": "data/kline_index_daily/date=2026-12-07/part.parquet",
+        "partition_sha256": "b8505db2dd84ab3e7b78cab8cac89d1033ce557dbcec1f7b9c03c97fc8a4b25b",
+        "source": "kline_index_daily",
+        "status": "ok",
+        "symbol": "000300.SH",
+        "symbol_exists": true
+      },
+      "counts_toward_forward_oos": true,
+      "daily_k_build": {
+        "benchmark": {
+          "close": 3994.1096,
+          "daily_return": -0.002916177958,
+          "prev_close": 4005.7912,
+          "symbol": "000300.SH"
+        },
+        "current_members_covered": 300,
+        "daily_rows": 450,
+        "manifest_path": "data/research/r617_close_quote/2026-12-07_daily_k_manifest.json",
+        "manifest_sha256": "43f4114abd2a11b16fe46157e3a9fd0981fa0749403324a4f0503e152809f7d7",
+        "partitions": {
+          "kline_daily": {
+            "columns": 8,
+            "path": "data/kline_daily/date=2026-12-07/part.parquet",
+            "rows": 450,
+            "schema": [
+              "symbol",
+              "date",
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "amount"
+            ],
+            "sha256": "d5ec96881b78ec8b35e57bf5edfcd7fd75e349d3e5e7bd9db68a264ed6a4a459"
+          },
+          "kline_daily_enriched": {
+            "columns": 15,
+            "path": "data/kline_daily_enriched/date=2026-12-07/part.parquet",
+            "rows": 450,
+            "schema": [
+              "symbol",
+              "date",
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "amount",
+              "raw_close",
+              "raw_high",
+              "raw_low",
+              "turnover_rate",
+              "consecutive_limit_ups",
+              "consecutive_limit_downs",
+              "quote_ts"
+            ],
+            "sha256": "ee229cdfa54e06d6336571c214534115a6c1728f24b9b13a86592ccbc073b5da"
+          },
+          "kline_index_daily": {
+            "columns": 8,
+            "path": "data/kline_index_daily/date=2026-12-07/part.parquet",
+            "rows": 1,
+            "schema": [
+              "symbol",
+              "date",
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "amount"
+            ],
+            "sha256": "b8505db2dd84ab3e7b78cab8cac89d1033ce557dbcec1f7b9c03c97fc8a4b25b"
+          },
+          "kline_index_enriched": {
+            "columns": 11,
+            "path": "data/kline_index_enriched/date=2026-12-07/part.parquet",
+            "rows": 1,
+            "schema": [
+              "symbol",
+              "date",
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "amount",
+              "raw_close",
+              "raw_high",
+              "raw_low"
+            ],
+            "sha256": "10c8d24c7b7499989a1099d4187ec103ff2b02626636c4dd6012d53b983db714"
+          }
+        },
+        "provisional_quote": true,
+        "quote_failure": 10,
+        "quote_manifest_sha256": "0ef7c1d855baf93ad57bd50ad54e438248ac003b3492db345f7faad1d634fdd2",
+        "quote_success": 450,
+        "requires_history_crosscheck": "R618",
+        "status": "quote_provisional_observed"
+      },
+      "date": "2026-12-07",
+      "execution_constraints": {
+        "matching": "open_t+1",
+        "shadow_fills": [],
+        "signal_date": "2026-12-07",
+        "status": "computed",
+        "target_constraints": {
+          "000157.SZ": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "000166.SZ": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "002236.SZ": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "002352.SZ": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "600690.SH": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "601456.SH": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "601607.SH": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "601727.SH": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "601877.SH": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          },
+          "601985.SH": {
+            "buy_blocked": false,
+            "in_matrix": true,
+            "limit_down_locked": false,
+            "limit_up_locked": false,
+            "reason": null,
+            "sell_blocked": false,
+            "suspended": false,
+            "tradable": true
+          }
+        }
+      },
+      "failed_checks": [],
+      "membership_as_of": "2026-12-04",
+      "membership_count": 300,
+      "membership_is_pit": false,
+      "membership_proxy_used": true,
+      "portfolios": {
+        "2x": {
+          "accounting_basis": "historical_anchor_replay",
+          "baseline_date": "2026-12-04",
+          "cash": 918180.76,
+          "curve_date": "2026-12-07",
+          "daily_return": -0.0005066804,
+          "evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/bcbd8aa5e3.json",
+            "manifest_sha256": "3a79e4136abba3204877b1f9b975777d6571ff620e691d0e7c2d23322f450812",
+            "persistence": "saved",
+            "run_id": "bcbd8aa5e3",
+            "schema_version": 2
+          },
+          "exposure": 0.0,
+          "nav": 0.9994933196,
+          "positions": 0
+        },
+        "3x": {
+          "accounting_basis": "historical_anchor_replay",
+          "baseline_date": "2026-12-04",
+          "cash": 911879.98,
+          "curve_date": "2026-12-07",
+          "daily_return": -0.0011947043,
+          "evidence": {
+            "execution_timing": "passed",
+            "lookahead": "passed",
+            "manifest_path": "backtest_runs/19657ed457.json",
+            "manifest_sha256": "193085832c57631ffe55d0fce2202ed19a18d300859c3fce8b840f143ff40373",
+            "persistence": "saved",
+            "run_id": "19657ed457",
+            "schema_version": 2
+          },
+          "exposure": 0.0,
+          "nav": 0.9988052957,
+          "positions": 0
+        }
+      },
+      "prior_revision": 2,
+      "prior_revision_status": "data_gap",
+      "record_path": "data/factor_research/research/r608_forward_oos_shadow_v3/daily/2026-12-07.r3.json",
+      "record_sha256": "c2fc2b17731b4173268db317e7ec55285b052891009bfbe449734a44c9e8451e",
+      "revision": 3,
+      "status": "observed_provisional",
+      "target_count": 10,
+      "targets": [
+        {
+          "industry": "计算机",
+          "industry_count": 1,
+          "rank": 1,
+          "score": 79.58612975,
+          "symbol": "002236.SZ"
+        },
+        {
+          "industry": "机械设备",
+          "industry_count": 1,
+          "rank": 2,
+          "score": 77.98944427,
+          "symbol": "000157.SZ"
+        },
+        {
+          "industry": "电力设备",
+          "industry_count": 1,
+          "rank": 3,
+          "score": 77.01988386,
+          "symbol": "601727.SH"
+        },
+        {
+          "industry": "非银金融",
+          "industry_count": 1,
+          "rank": 4,
+          "score": 76.35722304,
+          "symbol": "601456.SH"
+        },
+        {
+          "industry": "电力设备",
+          "industry_count": 2,
+          "rank": 5,
+          "score": 75.67598672,
+          "symbol": "601877.SH"
+        },
+        {
+          "industry": "家用电器",
+          "industry_count": 1,
+          "rank": 6,
+          "score": 75.03876626,
+          "symbol": "600690.SH"
+        },
+        {
+          "industry": "公用事业",
+          "industry_count": 1,
+          "rank": 7,
+          "score": 74.96607952,
+          "symbol": "601985.SH"
+        },
+        {
+          "industry": "交通运输",
+          "industry_count": 1,
+          "rank": 8,
+          "score": 74.85906848,
+          "symbol": "002352.SZ"
+        },
+        {
+          "industry": "医药生物",
+          "industry_count": 1,
+          "rank": 9,
+          "score": 74.85583796,
+          "symbol": "601607.SH"
+        },
+        {
+          "industry": "非银金融",
+          "industry_count": 2,
+          "rank": 10,
+          "score": 74.61152973,
+          "symbol": "000166.SZ"
+        }
+      ]
+    },
+    "paper": {
+      "after_sha256": "b611b2754177e6f9668b5d081a19e591cbbd086ad3ff3991f916d548d8dad286",
+      "before_sha256": "b611b2754177e6f9668b5d081a19e591cbbd086ad3ff3991f916d548d8dad286",
+      "unchanged": true
+    },
+    "quote": {
+      "failures_sha256": "d2374bbbc50eeb0e799c61596e02da1d36fbc0a1d50bb560c3a42f1d68b38d3f",
+      "index_sha256": "a100b79b216ac5f8c4021416d8f416055f3878a9774b29e27e77df43a1d8ae3f",
+      "index_success": 1,
+      "manifest_sha256": "0ef7c1d855baf93ad57bd50ad54e438248ac003b3492db345f7faad1d634fdd2",
+      "provisional": true,
+      "requires_history_crosscheck": "R618",
+      "source": "sina_realtime_close_quote_provisional",
+      "stock_failure": 10,
+      "stock_requested": 460,
+      "stock_sha256": "b19bbf9a872f011de5a0b3b22d6b72a8d1e73b3147325848056b507d32c5eadc",
+      "stock_success": 450
+    },
+    "revision_history": {
+      "latest_revision": 3,
+      "revision_1": {
+        "counts_toward_forward_oos": false,
+        "record_sha256": "100c7ca00a16124385d46ca7e63f79d2e58ac17ec5222b97ee3904b53fbed508",
+        "research_id": "R615",
+        "status": "data_gap"
+      },
+      "revision_2": {
+        "counts_toward_forward_oos": false,
+        "record_sha256": "4d86ffbba4ef8ddb92e953ca73e65c1198f69221d8e82e68c9b37babc82bf728",
+        "research_id": "R616",
+        "status": "data_gap"
+      },
+      "revision_3": {
+        "counts_toward_forward_oos": true,
+        "record_sha256": "c2fc2b17731b4173268db317e7ec55285b052891009bfbe449734a44c9e8451e",
+        "research_id": "R617",
+        "status": "observed_provisional"
+      }
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Non-return independent shadow observation; no GBM return claim.",
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "R578/R577A rules, cost axes and v7 field definitions are frozen.",
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "stop_conditions": {
+      "consecutive_data_gap_sessions": 0,
+      "effective_forward_oos_sessions": 1,
+      "evaluations": {
+        "benchmark_missing": {
+          "consecutive_missing_sessions": 0,
+          "terminate_threshold": 2,
+          "triggered": false
+        },
+        "cumulative_excess": {
+          "costs": {
+            "2x": {
+              "threshold": -0.3,
+              "triggered": false,
+              "value": 0.0024094478
+            },
+            "3x": {
+              "threshold": -0.35,
+              "triggered": false,
+              "value": 0.0017214239
+            }
+          },
+          "triggered": false
+        },
+        "data_gap": {
+          "consecutive_sessions": 0,
+          "suspended": false,
+          "suspended_threshold": 5,
+          "terminated_threshold": 20,
+          "triggered": false
+        },
+        "final_test": {
+          "confirmatory_min_sessions": 1900,
+          "effective_sessions": 1,
+          "minimum_operational_sessions": 250,
+          "status": "not_reached",
+          "triggered": false
+        },
+        "integrity_chain": {
+          "chain_break_terminal": true,
+          "triggered": false
+        },
+        "negative_60d_blocks": {
+          "costs": {
+            "2x": {
+              "block_sums": [],
+              "observed_blocks": 0,
+              "required_blocks": 4,
+              "triggered": false
+            },
+            "3x": {
+              "block_sums": [],
+              "observed_blocks": 0,
+              "required_blocks": 4,
+              "triggered": false
+            }
+          },
+          "triggered": false
+        },
+        "rolling_60d_excess": {
+          "costs": {
+            "2x": {
+              "consecutive_days": 10,
+              "observed_days": 0,
+              "threshold": -0.2,
+              "triggered": false
+            },
+            "3x": {
+              "consecutive_days": 10,
+              "observed_days": 0,
+              "threshold": -0.25,
+              "triggered": false
+            }
+          },
+          "triggered": false
+        }
+      },
+      "rules_sha256": "a53f1ca46a26fa9ebaac9852ab74529da5fd50d4bff8f8b4083040cc3c37e999",
+      "state": "observing",
+      "trigger": null,
+      "triggered": false
+    },
+    "v7": {
+      "after": {
+        "config_sha256": "cfb9b88b1ca7fea1ec72986431b8b164cea5483c82ae2507ed5000a93a5d2bc9",
+        "dataset_id": "alt_hs300_v7_daily_2026_12_07",
+        "first_date": "2018-01-02",
+        "last_date": "2026-12-07",
+        "new_partition_dates": [
+          "2026-12-04",
+          "2026-12-07"
+        ],
+        "partition_count": 2165,
+        "root": "data/ext_data/alt_hs300_v7_daily_2026_12_07",
+        "tree_sha256": "6b4b469f9c5835fad2d16dc3fe4e753c17d0f700678790b1d1ea50cfa9dd0316"
+      },
+      "attachment": "r617_shadow_oos_day1_quote_v7_verification.json",
+      "attachment_sha256": "6fc1158366279feca613be562617df21b36bbf8c08be0664b0d10500bb2defb3",
+      "before": {
+        "config_sha256": "cfb9b88b1ca7fea1ec72986431b8b164cea5483c82ae2507ed5000a93a5d2bc9",
+        "dataset_id": "alt_hs300_v7_daily_2026_12_07",
+        "first_date": "2018-01-02",
+        "last_date": "2026-12-04",
+        "new_partition_dates": [
+          "2026-12-03",
+          "2026-12-04"
+        ],
+        "partition_count": 2164,
+        "root": "data/ext_data/alt_hs300_v7_daily_2026_12_07",
+        "tree_sha256": "4a398d28ef4819f988ebc5bca01568b4bdd9e949414bead4c96ea3036ee7c408"
+      },
+      "daily_nonnull": {
+        "daily_field_count": 96,
+        "nonnull_cells": 37767,
+        "nonnull_counts": {
+          "analyst_rating_change_20d": 455,
+          "analyst_rating_score_20d": 418,
+          "beta_asymmetry_120d": 299,
+          "block_premium_20d": 459,
+          "block_trade_ratio_20d_low": 459,
+          "bond_mom_20d": 459,
+          "bond_tf_mom_20d": 459,
+          "capex_intensity_low": 452,
+          "cash_flow_stability_4q_low": 451,
+          "cash_to_assets": 451,
+          "cpi_yoy": 459,
+          "credit_spread_5y_low": 459,
+          "cs_spread_60d": 299,
+          "dividend_growth_ttm": 393,
+          "dividend_initiation_flag": 405,
+          "dividend_ttm_cash": 405,
+          "dividend_yield": 402,
+          "equity_risk_premium": 459,
+          "equity_risk_premium_chg3m": 459,
+          "equity_supply_ratio_180d_low": 459,
+          "etf_share_chg_1m": 0,
+          "etf_share_chg_3m": 0,
+          "express_surprise_60d": 459,
+          "forecast_surprise_60d": 459,
+          "fund_count_chg_qoq_low": 459,
+          "fund_count_low": 459,
+          "fund_holding_ratio_chg_qoq_low": 458,
+          "fund_holding_ratio_low": 458,
+          "fund_holding_value_chg_qoq_low": 459,
+          "goodwill_ratio_low": 318,
+          "gross_margin_stability_4q_low": 387,
+          "gross_margin_yoy_improvement_q": 387,
+          "holder_net_buy_count_90d": 459,
+          "holder_net_buy_ratio_90d": 459,
+          "holder_top10_free_float_share": 459,
+          "holder_top10_share_chg_qoq": 423,
+          "holder_top10_share_chg_yoy": 456,
+          "hs300_stock_rel_industry_top3_flag": 449,
+          "hsciei_mom_20d": 459,
+          "hsi_mom_20d": 459,
+          "hsi_rel_hs300_20d": 459,
+          "idio_vol_20d_low": 299,
+          "idio_vol_40d_low": 299,
+          "idio_vol_60d_low": 299,
+          "industry_breadth_20d": 440,
+          "industry_mom_20d": 440,
+          "industry_mom_60d": 440,
+          "industry_rps_20d": 440,
+          "insider_buy_20d": 11,
+          "insider_net_buy_20d": 11,
+          "insider_sell_20d_low": 11,
+          "intangible_ratio_low": 450,
+          "inventory_turnover_ttm": 381,
+          "lhb_event_count_20d_low": 459,
+          "lhb_inst_net_buy_ratio_20d": 459,
+          "lhb_net_buy_ratio_20d": 459,
+          "m1_m2_scissors": 459,
+          "m1_m2_scissors_chg_1m": 459,
+          "m2_yoy": 459,
+          "mainline_leader_flag": 459,
+          "mainline_strength": 459,
+          "mainline_top1_flag": 459,
+          "management_expense_ratio_4q_low": 446,
+          "margin_chg_1m_low": 459,
+          "market_breadth_above_ma20": 459,
+          "market_down_beta_60d_low": 299,
+          "market_emotion_score": 459,
+          "market_profit_score": 459,
+          "market_skew_60d_low": 459,
+          "market_speculation_score": 459,
+          "market_trend_score": 459,
+          "net_financing_4q_low": 451,
+          "northbound_net_buy_20d": 0,
+          "ocf_margin_4q": 451,
+          "pledge_ratio_chg_1m_low": 271,
+          "pledge_ratio_low": 285,
+          "pmi": 459,
+          "ppi_yoy": 459,
+          "price_delay_60d": 299,
+          "qvix_z_252": 459,
+          "rd_intensity": 379,
+          "receivable_turnover_ttm": 420,
+          "repurchase_event_60d": 459,
+          "risk_adjusted_momentum_60d": 299,
+          "sga_ratio_4q_industry_neutral": 362,
+          "sga_ratio_4q_low": 381,
+          "sga_ratio_4q_qoq_improvement": 381,
+          "sga_ratio_stability_4q_low": 381,
+          "shibor_3m": 459,
+          "shibor_3m_chg_20d": 459,
+          "short_ratio_low": 442,
+          "stock_rel_industry_20d": 299,
+          "term_spread_10y_2y": 459,
+          "trend_efficiency_60d": 299,
+          "vol_of_vol_20d_low": 299,
+          "vol_of_vol_60d_low": 299
+        },
+        "nonnull_ratio": 0.85709423,
+        "rows": 459,
+        "total_cells": 44064,
+        "zero_fields": [
+          "etf_share_chg_1m",
+          "etf_share_chg_3m",
+          "northbound_net_buy_20d"
+        ]
+      },
+      "dataset_id": "alt_hs300_v7_daily_2026_12_07",
+      "gate": {
+        "checks": {
+          "columns_112": true,
+          "daily_fields_96": true,
+          "prefix_tree_matches_before": true,
+          "rows_459": true,
+          "scan_fields_15": true,
+          "tree_changed_after_append": true
+        },
+        "daily_nonnull_summary": {
+          "daily_field_count": 96,
+          "nonnull_cells": 37767,
+          "nonnull_counts": {
+            "analyst_rating_change_20d": 455,
+            "analyst_rating_score_20d": 418,
+            "beta_asymmetry_120d": 299,
+            "block_premium_20d": 459,
+            "block_trade_ratio_20d_low": 459,
+            "bond_mom_20d": 459,
+            "bond_tf_mom_20d": 459,
+            "capex_intensity_low": 452,
+            "cash_flow_stability_4q_low": 451,
+            "cash_to_assets": 451,
+            "cpi_yoy": 459,
+            "credit_spread_5y_low": 459,
+            "cs_spread_60d": 299,
+            "dividend_growth_ttm": 393,
+            "dividend_initiation_flag": 405,
+            "dividend_ttm_cash": 405,
+            "dividend_yield": 402,
+            "equity_risk_premium": 459,
+            "equity_risk_premium_chg3m": 459,
+            "equity_supply_ratio_180d_low": 459,
+            "etf_share_chg_1m": 0,
+            "etf_share_chg_3m": 0,
+            "express_surprise_60d": 459,
+            "forecast_surprise_60d": 459,
+            "fund_count_chg_qoq_low": 459,
+            "fund_count_low": 459,
+            "fund_holding_ratio_chg_qoq_low": 458,
+            "fund_holding_ratio_low": 458,
+            "fund_holding_value_chg_qoq_low": 459,
+            "goodwill_ratio_low": 318,
+            "gross_margin_stability_4q_low": 387,
+            "gross_margin_yoy_improvement_q": 387,
+            "holder_net_buy_count_90d": 459,
+            "holder_net_buy_ratio_90d": 459,
+            "holder_top10_free_float_share": 459,
+            "holder_top10_share_chg_qoq": 423,
+            "holder_top10_share_chg_yoy": 456,
+            "hs300_stock_rel_industry_top3_flag": 449,
+            "hsciei_mom_20d": 459,
+            "hsi_mom_20d": 459,
+            "hsi_rel_hs300_20d": 459,
+            "idio_vol_20d_low": 299,
+            "idio_vol_40d_low": 299,
+            "idio_vol_60d_low": 299,
+            "industry_breadth_20d": 440,
+            "industry_mom_20d": 440,
+            "industry_mom_60d": 440,
+            "industry_rps_20d": 440,
+            "insider_buy_20d": 11,
+            "insider_net_buy_20d": 11,
+            "insider_sell_20d_low": 11,
+            "intangible_ratio_low": 450,
+            "inventory_turnover_ttm": 381,
+            "lhb_event_count_20d_low": 459,
+            "lhb_inst_net_buy_ratio_20d": 459,
+            "lhb_net_buy_ratio_20d": 459,
+            "m1_m2_scissors": 459,
+            "m1_m2_scissors_chg_1m": 459,
+            "m2_yoy": 459,
+            "mainline_leader_flag": 459,
+            "mainline_strength": 459,
+            "mainline_top1_flag": 459,
+            "management_expense_ratio_4q_low": 446,
+            "margin_chg_1m_low": 459,
+            "market_breadth_above_ma20": 459,
+            "market_down_beta_60d_low": 299,
+            "market_emotion_score": 459,
+            "market_profit_score": 459,
+            "market_skew_60d_low": 459,
+            "market_speculation_score": 459,
+            "market_trend_score": 459,
+            "net_financing_4q_low": 451,
+            "northbound_net_buy_20d": 0,
+            "ocf_margin_4q": 451,
+            "pledge_ratio_chg_1m_low": 271,
+            "pledge_ratio_low": 285,
+            "pmi": 459,
+            "ppi_yoy": 459,
+            "price_delay_60d": 299,
+            "qvix_z_252": 459,
+            "rd_intensity": 379,
+            "receivable_turnover_ttm": 420,
+            "repurchase_event_60d": 459,
+            "risk_adjusted_momentum_60d": 299,
+            "sga_ratio_4q_industry_neutral": 362,
+            "sga_ratio_4q_low": 381,
+            "sga_ratio_4q_qoq_improvement": 381,
+            "sga_ratio_stability_4q_low": 381,
+            "shibor_3m": 459,
+            "shibor_3m_chg_20d": 459,
+            "short_ratio_low": 442,
+            "stock_rel_industry_20d": 299,
+            "term_spread_10y_2y": 459,
+            "trend_efficiency_60d": 299,
+            "vol_of_vol_20d_low": 299,
+            "vol_of_vol_60d_low": 299
+          },
+          "nonnull_ratio": 0.85709423,
+          "rows": 459,
+          "total_cells": 44064,
+          "zero_fields": [
+            "etf_share_chg_1m",
+            "etf_share_chg_3m",
+            "northbound_net_buy_20d"
+          ]
+        },
+        "pass": true,
+        "scan_cap_rule_correct": true,
+        "scan_status": [
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "if_net_short_chg_1m",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r187_cffex_probe.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "ah_premium_z",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r194_ah_premium_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "ah_premium_chg_1m",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r194_ah_premium_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "margin_safety_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r196_margin_safety_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "margin_safety_chg_20d",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r196_margin_safety_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "nh_nl_diff_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r197_breadth_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "nh_nl_diff_20d",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r197_breadth_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "shibor_tightness_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r198_shibor_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "turnover_hhi_z",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r199_concentration_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "top30_amount_share_z",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r199_concentration_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "hs300_turnover_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r201_turnover_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "hs300_turnover_chg_20d",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r201_turnover_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 51,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-17",
+            "field": "hs300_turnover_z_ext2017",
+            "latest_record_date": "2026-10-16",
+            "nonnull_symbols": 0,
+            "source": "r203_turnover_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 51,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-17",
+            "field": "hs300_turnover_chg_20d_ext2017",
+            "latest_record_date": "2026-10-16",
+            "nonnull_symbols": 0,
+            "source": "r203_turnover_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 51,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-17",
+            "field": "hs300_turnover_gate_flag_ext2017",
+            "latest_record_date": "2026-10-16",
+            "nonnull_symbols": 459,
+            "source": "r203_turnover_scan.json",
+            "status": "expired_zero"
+          }
+        ]
+      },
+      "generated_at": "2026-12-07T18:45:55+08:00",
+      "new_partition": {
+        "columns": 112,
+        "daily_field_count": 96,
+        "date": "2026-12-07",
+        "path": "data/ext_data/alt_hs300_v7_daily_2026_12_07/timeseries/date=2026-12-07/part.parquet",
+        "rows": 459,
+        "scan_field_count": 15,
+        "sha256": "6ef281d51a3794d759bb8196453fb9e18664d7127f32bf4b6601f0770e63e8c2"
+      },
+      "observation_date": "2026-12-07",
+      "research_id": "R617",
+      "scan_cap": {
+        "cap_days": 45,
+        "rule_correct": true,
+        "status": [
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "if_net_short_chg_1m",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r187_cffex_probe.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "ah_premium_z",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r194_ah_premium_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "ah_premium_chg_1m",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r194_ah_premium_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "margin_safety_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r196_margin_safety_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "margin_safety_chg_20d",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r196_margin_safety_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "nh_nl_diff_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r197_breadth_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "nh_nl_diff_20d",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r197_breadth_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "shibor_tightness_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r198_shibor_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "turnover_hhi_z",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r199_concentration_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 97,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-09-01",
+            "field": "top30_amount_share_z",
+            "latest_record_date": "2026-08-31",
+            "nonnull_symbols": 0,
+            "source": "r199_concentration_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "hs300_turnover_z",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r201_turnover_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 37,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-31",
+            "field": "hs300_turnover_chg_20d",
+            "latest_record_date": "2026-10-30",
+            "nonnull_symbols": 459,
+            "source": "r201_turnover_scan.json",
+            "status": "carried"
+          },
+          {
+            "age_days": 51,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-17",
+            "field": "hs300_turnover_z_ext2017",
+            "latest_record_date": "2026-10-16",
+            "nonnull_symbols": 0,
+            "source": "r203_turnover_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 51,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-17",
+            "field": "hs300_turnover_chg_20d_ext2017",
+            "latest_record_date": "2026-10-16",
+            "nonnull_symbols": 0,
+            "source": "r203_turnover_scan.json",
+            "status": "expired_null"
+          },
+          {
+            "age_days": 51,
+            "cap_days": 45,
+            "date": "2026-12-07",
+            "effective_date": "2026-10-17",
+            "field": "hs300_turnover_gate_flag_ext2017",
+            "latest_record_date": "2026-10-16",
+            "nonnull_symbols": 459,
+            "source": "r203_turnover_scan.json",
+            "status": "expired_zero"
+          }
+        ]
+      },
+      "schema_version": 1,
+      "status": "appended_and_verified"
+    }
+  },
+  "negative_knowledge": [
+    "The 2026-12-07 daily K is a quote-built provisional session; R618 must cross-check it against the historical daily interface.",
+    "AH premium scan remains blocked and is never fabricated or forward-filled.",
+    "2026-12-07 membership is the current official 300-name snapshot proxy, not a strict PIT vintage."
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "56ff8a98ecb93b88bb0b6d8435333dfac86123db29129d49b71513c251d42776",
+  "research_id": "R617",
+  "research_type": "non_return_research",
+  "runner": "scripts/research_r617_shadow_oos_day1_quote.py",
+  "runner_sha256": "ccee16f41cc65ba68320b056dbcb39f57449d06a0fa3702c4781664f3c0e8f7d",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "9380af99a30f9cbec5f3cd96df261d960c5029e12a88a93e895ac8136db777e2",
+    "4927ff7c43079b5302aea2b9bb88e9255e04becd6bd51d70e32d611f6bc0cce9",
+    "851bb1ec2e8da4c0129b74c9c18cb6e923699e2fe5db70072b66665cc2e7d163",
+    "4a398d28ef4819f988ebc5bca01568b4bdd9e949414bead4c96ea3036ee7c408",
+    "6b4b469f9c5835fad2d16dc3fe4e753c17d0f700678790b1d1ea50cfa9dd0316",
+    "0ef7c1d855baf93ad57bd50ad54e438248ac003b3492db345f7faad1d634fdd2",
+    "43f4114abd2a11b16fe46157e3a9fd0981fa0749403324a4f0503e152809f7d7",
+    "b966de0f48e906c79ede6e6f063fab93d1b201bfb1f72a3b3b190f0a0a32e5d9",
+    "6fc1158366279feca613be562617df21b36bbf8c08be0664b0d10500bb2defb3"
+  ]
+}
