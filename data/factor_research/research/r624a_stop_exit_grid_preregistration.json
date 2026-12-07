@@ -1,0 +1,381 @@
+{
+  "created_at": "2026-12-08T02:04:46+08:00",
+  "data_source": "project_historical_r578_score_pit_to_2026_11_05",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R578.build_score_panel 的 score 逐值直接使用，max abs diff <= 1e-10 且 coverage 与 R578 发布值一致",
+    "R624A 保留 R624 attempt1、preregistration、runner 字节和 hash，不删除、不改写",
+    "baseline 一致性硬 gate 仅为 R578 score identity；旧 R578/R601 发布回测数值差异只披露",
+    "默认 (-0.12,None) 作为 baseline；baseline 不进入 BH family",
+    "实际可行网格为 12 点；任何不支持的 trailing 值会在冻结时 fail-closed 剔除",
+    "2x 主网格 12 x 3 = 36 run",
+    "3x 压力为 baseline + train 年化超额最高的 2 个非默认点，3 x 3 = 9 run；总计 45 run",
+    "所有 45 run 均通过 formal evidence persistence/lookahead/execution_timing",
+    "8 条优越性 gate 对 11 个非 baseline 点逐条独立计算并披露",
+    "BH q 只对 11 个非默认点计算",
+    "未运行 3x 的点 gate 7 必须记 not_evaluated 且不能成为 primary",
+    "validation/recent 仅作 baseline-0.005 非劣下界，不设改善上限",
+    "若无候选，结论必须为 rejected 并报告“止损 -12%/无 trailing 未被超越”",
+    "若 primary 通过，研究 gate 结论为 admitted_for_research，最终结论仍为 diagnostic_only",
+    "无 active version、订单、纸面目标、生产启用、前向采集、同步、定时任务或网络抓取"
+  ],
+  "gates": {
+    "beta_alpha_two_sided": 0.05,
+    "bh_q_max": 0.2,
+    "final_admission_cap": "diagnostic_only",
+    "gate_names": [
+      "train_excess_delta_gt_0",
+      "train_nw20_one_sided_positive_p_le_0_05",
+      "bh_q_le_0_20",
+      "validation_excess_ge_baseline_minus_0_005",
+      "recent_excess_ge_baseline_minus_0_005",
+      "defensive_beta_significantly_negative",
+      "stress_3x_train_excess_delta_ge_0",
+      "train_max_drawdown_ge_baseline_minus_0_01"
+    ],
+    "known_limits": [
+      "R624A 是 diagnostic_simulation，不是 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+      "即使 primary 通过全部 8 条预注册 gate，它也只是同一段历史样本上的止损/退出网格最优，不是独立 OOS；不得据此升级 active/生产或生成执行输出。",
+      "探索性网格用 BH 控多重比较；validation/recent 仅作非劣下界，不设改善上限（R622 曾误要求 p>0.20 不可区分导致显著改善被判失败，R623 已纠正，本轮沿用正确设计）。",
+      "BH family 是实际非默认网格点数 11；baseline(-0.12,None) 不进入 BH family，避免把默认点自身作为多重比较检验。",
+      "validation/recent 只确认 primary 的非劣下界 baseline-0.005；显著改善仍可通过，绝不作为选参输入。",
+      "防御性 beta 使用 train/validation/recent 三个独立 2x 窗口的日超额收益与 HS300 日收益拼接后做 NW20 HAC OLS；拼接不是一条连续权益曲线，仅作近似复核。",
+      "3x 压力只对 baseline 与训练期年化超额最高的 2 个非默认点执行；未跑 3x 的候选 gate 7 记为 not_evaluated，不能成为 primary。",
+      "73 对来自 R577A 在同一历史因子与宏观样本上的确认结果，不是独立 OOS；HS300 成分和行业历史是重建代理，存在幸存者偏差与重建偏差。",
+      "trailing_stop 按项目引擎语义传入负的比例值，引擎以绝对值归一化到 [0.005,0.5]；stop_loss=None 与 trailing_stop=None 分别表示禁用对应退出。",
+      "R578 的 null-as-zero 投票、完整 factor-pair 分母、rank percentile、FACTOR_DIRECTIONS 与 fallback 全 13 因子等权均保持不变；本轮只改变 stop_loss/trailing_stop。",
+      "主网格为 12 点 x 3 窗口 x 2x，共 36 run；3x 压力为 baseline + train 最优 2 个非默认点 x 3 窗口，共 9 run；总计 45 run。未报告 5x、容量、冲击成本或流动性结论。",
+      "R624 attempt1 在结果发布前失败，原因是把本轮 score 一致性错误扩展为必须复现旧 R578/R601 发布回测数值；R624A 保留 R624 失败证据，只把预注册要求的 R578 score 逐值一致性作为硬 gate，旧回测数值差异仅披露。",
+      "2026-11-05 为冻结 PIT 终点；不进行前向采集、同步、定时任务、网络抓取或生产输出。"
+    ],
+    "non_inferiority_margin": 0.005,
+    "primary_rule": "all eight gates true; multiple candidates rank by train annual excess descending",
+    "recent_no_improvement_cap": true,
+    "train_excess_delta_min": 0.0,
+    "train_mdd_deterioration_max": 0.01,
+    "train_one_sided_p_max": 0.05,
+    "validation_no_improvement_cap": true
+  },
+  "hypothesis": "更强的下跌保护可能提高 R578 防御型 alpha 的风险调整表现，但任何改善都必须同时满足 train 显著性、BH 多重比较、validation/recent 非劣和 3x 成本压力；否则默认止损未被超越。",
+  "input_hashes": {
+    "backend_strategy_source": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "extension_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r533_runner": "e07124ad667f36689045506664d873035b78d43c85e2a5460d423f261eba6abd",
+    "r542_runner": "8e59208be7e04b757a4fbbe98ba260d33f4131cd8178fbbec94b1a399a6b29b2",
+    "r545_runner": "501fc04186ad22c9031bef245392895934a6d1d90cdf4cd7c79b6081665c41d8",
+    "r554_runner": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+    "r576_preregistration": "4c44bbf63d17c33e2ba71507699f3ae7483fa774eccb03eb3da8fc70e78a3172",
+    "r576_result": "8dcf0e05f7ceb40d36943abc19d2ea4cfac717be39ff1829f4d81e8147e4aef5",
+    "r576_runner": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+    "r577_preregistration": "5ec4ad53dca962fd7b21474867daff433447121d3392a5136f996be87bfeeabe",
+    "r577_result": "6fbc58f5096516e0b00a57be9fdb71d65172f9a6d708d05d40b3275f237681b2",
+    "r577_runner": "bb4b821dd77d10b0e408a79da4cb678a3103b7423af75d1b0c72dc2bcea1d304",
+    "r577a_preregistration": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+    "r577a_result": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+    "r577a_runner": "792f1a53d90fdc3a57a2dcdca7a207b07eb4bc1fc6c338af60995015af00f509",
+    "r578_preregistration": "4fc30a88fd092d2a369508fa979d8986bda9c516b0a8bccdfb95b1fd08dd098e",
+    "r578_result": "d31e15266c183b7e15480de161f2ec3b82d975304053a4f6078dc01783d8adbb",
+    "r578_runner": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "r601_preregistration": "b72e74e49088803e1ad884164fc3adc6b39528424ddcf957aba157763c0a1411",
+    "r601_result": "950b98a1a2f9bfdb3790de955cb0fd8cafdb1f4ea7647bddfb94c5f4813a81ed",
+    "r601_runner": "ecbff654834eef18b52de44f625cbaab2144d8ea9a16d0e0ea0c0b5141f4fc59",
+    "r618_preregistration": "95f0d3412ca4543e35cbff4371d70a835b8b1b6e065e5aaa1f2c43c45565c1b6",
+    "r618_result": "4b14e95e78a4493b9534e66ff0ce1a92f365dfbac341ea7d0f4f121c935e7596",
+    "r618_runner": "73e009a2bc6ce71191647a34ea7fb9f267321dcf5d4f0352eeb070da9e797c7a",
+    "r619_preregistration": "7e6c4cec5b82b8eb5298c9a244b312dadb9785e9be05d536c464e3e33264b911",
+    "r619_result": "2c6ddb6ae86410bd51a33d4ca56be3a9099711205c4a459317ab0a5c3f416e99",
+    "r619_runner": "982388ea43470bfb9ddb4c5d57061cd7f8a1da223ed32cd2e576cac1d2124c1f",
+    "r620_preregistration": "d15abcb34389bd942fddbbb5031adb04a507e9c8cc89636345ac317878668b7d",
+    "r620_result": "453061678084afeb2cd9cd2cff2581e64d20ccd2da157800bed5a899a43f68a0",
+    "r620_runner": "cf744348b59fcebabfae7491f163fe0e5e3d8fece1ea0f9848a090a764ff3753",
+    "r621_preregistration": "0ad5ef0b1e65b8422d0f7eedad840801e9efd79a0cd93244e8aa60544e0803c3",
+    "r621_result": "28218912f70c46f8b07d6a7924ba9a2480b207f3fd0d5e77a609a998baf8a8fb",
+    "r621_runner": "c278400bd0796dd0aae684077e36fd2474999f118383e8df41333fc390ed6514",
+    "r622_preregistration": "f260c2270843dad07d5eb530f6881783d23318c6b3548e6c184dc8bc826d4839",
+    "r622_result": "df1b4de9f428a36ec993e1c44ce8fde08a02a5e360145cb4fe2a8756500d8c73",
+    "r622_runner": "ab320331469f0c785fc8cf307f51ad8f716a74e2ff75d99f36d80b46473d409a",
+    "r623_preregistration": "ad31a9f293e513911559734b7540eeafd6200099640310c90bb74617f3b75c93",
+    "r623_result": "1a3089260afc3a86398e16937eafa5bb58f1975f3f6f64af5863d8be0d0b6c0f",
+    "r623_runner": "26d660e0ecb0e8cacb09b63191e6b8fecbb48d3115ede16c308c3265b313ce7a",
+    "r624_predecessor_attempt": "ba8027a30a6e93d70603103ca4a87c165feaeeb368346d1319f84565302eae3a",
+    "r624_predecessor_preregistration": "7fd17319ff5ab5dfc848932b4169d58d5c5a017fab88139b30dc7724c79df1bf",
+    "r624_predecessor_runner": "a3d555d1d6a917a07cecba6b19e480dcc3f568162e761f47ecd0f4aa19522885"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "amendment": {
+      "predecessor": "R624",
+      "predecessor_attempt": "r624_attempt1_runtime_failure",
+      "preserve_predecessor_artifacts": true,
+      "reason": "R624 attempt1 failed before result publication because runtime enforcement mistakenly required current backtest metrics to reproduce older published R578/R601 metrics. R624A retains the requested R578 score identity invariant, fixes the baseline-consistency definition, and preserves all failed artifacts."
+    },
+    "baseline_consistency_policy": "Hard invariant is exact R578.build_score_panel score use (max abs diff <= 1e-10) and coverage equality. Fresh backtest execution is the authoritative baseline; differences from older published R578/R601 backtest values are disclosed only and do not alter the score/grid/gates.",
+    "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "fixed_parameters": {
+      "entry_score": 70.0,
+      "exit_score": 40.0,
+      "industry_cap": 3,
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_new_positions_per_day": null,
+      "max_positions": 10,
+      "min_active_factors": 2,
+      "position_sizing": "equal",
+      "score_field": "score",
+      "score_semantics": "r578_null_as_zero",
+      "support_threshold": 0.5,
+      "top_rank": 20
+    },
+    "gates": {
+      "beta_alpha_two_sided": 0.05,
+      "bh_q_max": 0.2,
+      "final_admission_cap": "diagnostic_only",
+      "gate_names": [
+        "train_excess_delta_gt_0",
+        "train_nw20_one_sided_positive_p_le_0_05",
+        "bh_q_le_0_20",
+        "validation_excess_ge_baseline_minus_0_005",
+        "recent_excess_ge_baseline_minus_0_005",
+        "defensive_beta_significantly_negative",
+        "stress_3x_train_excess_delta_ge_0",
+        "train_max_drawdown_ge_baseline_minus_0_01"
+      ],
+      "known_limits": [
+        "R624A 是 diagnostic_simulation，不是 project_formal 证据，不是策略准入、交易建议或可生产策略。",
+        "即使 primary 通过全部 8 条预注册 gate，它也只是同一段历史样本上的止损/退出网格最优，不是独立 OOS；不得据此升级 active/生产或生成执行输出。",
+        "探索性网格用 BH 控多重比较；validation/recent 仅作非劣下界，不设改善上限（R622 曾误要求 p>0.20 不可区分导致显著改善被判失败，R623 已纠正，本轮沿用正确设计）。",
+        "BH family 是实际非默认网格点数 11；baseline(-0.12,None) 不进入 BH family，避免把默认点自身作为多重比较检验。",
+        "validation/recent 只确认 primary 的非劣下界 baseline-0.005；显著改善仍可通过，绝不作为选参输入。",
+        "防御性 beta 使用 train/validation/recent 三个独立 2x 窗口的日超额收益与 HS300 日收益拼接后做 NW20 HAC OLS；拼接不是一条连续权益曲线，仅作近似复核。",
+        "3x 压力只对 baseline 与训练期年化超额最高的 2 个非默认点执行；未跑 3x 的候选 gate 7 记为 not_evaluated，不能成为 primary。",
+        "73 对来自 R577A 在同一历史因子与宏观样本上的确认结果，不是独立 OOS；HS300 成分和行业历史是重建代理，存在幸存者偏差与重建偏差。",
+        "trailing_stop 按项目引擎语义传入负的比例值，引擎以绝对值归一化到 [0.005,0.5]；stop_loss=None 与 trailing_stop=None 分别表示禁用对应退出。",
+        "R578 的 null-as-zero 投票、完整 factor-pair 分母、rank percentile、FACTOR_DIRECTIONS 与 fallback 全 13 因子等权均保持不变；本轮只改变 stop_loss/trailing_stop。",
+        "主网格为 12 点 x 3 窗口 x 2x，共 36 run；3x 压力为 baseline + train 最优 2 个非默认点 x 3 窗口，共 9 run；总计 45 run。未报告 5x、容量、冲击成本或流动性结论。",
+        "R624 attempt1 在结果发布前失败，原因是把本轮 score 一致性错误扩展为必须复现旧 R578/R601 发布回测数值；R624A 保留 R624 失败证据，只把预注册要求的 R578 score 逐值一致性作为硬 gate，旧回测数值差异仅披露。",
+        "2026-11-05 为冻结 PIT 终点；不进行前向采集、同步、定时任务、网络抓取或生产输出。"
+      ],
+      "non_inferiority_margin": 0.005,
+      "primary_rule": "all eight gates true; multiple candidates rank by train annual excess descending",
+      "recent_no_improvement_cap": true,
+      "train_excess_delta_min": 0.0,
+      "train_mdd_deterioration_max": 0.01,
+      "train_one_sided_p_max": 0.05,
+      "validation_no_improvement_cap": true
+    },
+    "grid": {
+      "actual_feasible_grid": [
+        {
+          "is_baseline": false,
+          "order": 1,
+          "point_id": "sl_neg0p08_tr_none",
+          "stop_loss": -0.08,
+          "trailing_stop": null
+        },
+        {
+          "is_baseline": false,
+          "order": 2,
+          "point_id": "sl_neg0p08_tr_neg0p10",
+          "stop_loss": -0.08,
+          "trailing_stop": -0.1
+        },
+        {
+          "is_baseline": false,
+          "order": 3,
+          "point_id": "sl_neg0p08_tr_neg0p15",
+          "stop_loss": -0.08,
+          "trailing_stop": -0.15
+        },
+        {
+          "is_baseline": true,
+          "order": 4,
+          "point_id": "sl_neg0p12_tr_none",
+          "stop_loss": -0.12,
+          "trailing_stop": null
+        },
+        {
+          "is_baseline": false,
+          "order": 5,
+          "point_id": "sl_neg0p12_tr_neg0p10",
+          "stop_loss": -0.12,
+          "trailing_stop": -0.1
+        },
+        {
+          "is_baseline": false,
+          "order": 6,
+          "point_id": "sl_neg0p12_tr_neg0p15",
+          "stop_loss": -0.12,
+          "trailing_stop": -0.15
+        },
+        {
+          "is_baseline": false,
+          "order": 7,
+          "point_id": "sl_neg0p16_tr_none",
+          "stop_loss": -0.16,
+          "trailing_stop": null
+        },
+        {
+          "is_baseline": false,
+          "order": 8,
+          "point_id": "sl_neg0p16_tr_neg0p10",
+          "stop_loss": -0.16,
+          "trailing_stop": -0.1
+        },
+        {
+          "is_baseline": false,
+          "order": 9,
+          "point_id": "sl_neg0p16_tr_neg0p15",
+          "stop_loss": -0.16,
+          "trailing_stop": -0.15
+        },
+        {
+          "is_baseline": false,
+          "order": 10,
+          "point_id": "sl_none_tr_none",
+          "stop_loss": null,
+          "trailing_stop": null
+        },
+        {
+          "is_baseline": false,
+          "order": 11,
+          "point_id": "sl_none_tr_neg0p10",
+          "stop_loss": null,
+          "trailing_stop": -0.1
+        },
+        {
+          "is_baseline": false,
+          "order": 12,
+          "point_id": "sl_none_tr_neg0p15",
+          "stop_loss": null,
+          "trailing_stop": -0.15
+        }
+      ],
+      "actual_feasible_points": 12,
+      "baseline": {
+        "stop_loss": -0.12,
+        "trailing_stop": null
+      },
+      "feasibility_checks": {
+        "engine_path": "backend/app/backtest/strategy.py:overrides.trailing_stop",
+        "excluded_points": [],
+        "semantics": "negative input accepted; abs(value) normalized to [0.005, 0.5]"
+      },
+      "requested_points": 12,
+      "stop_loss_values": [
+        -0.08,
+        -0.12,
+        -0.16,
+        null
+      ],
+      "trailing_stop_values": [
+        null,
+        -0.1,
+        -0.15
+      ]
+    },
+    "hypothesis": "更强的下跌保护可能提高 R578 防御型 alpha 的风险调整表现，但任何改善都必须同时满足 train 显著性、BH 多重比较、validation/recent 非劣和 3x 成本压力；否则默认止损未被超越。",
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "pair_count": 73,
+    "pit_end": "2026-11-05",
+    "question": "在冻结的 R578 73-pair 宏观门控 score 上，train 期是否存在止损或 trailing stop 设置，在不恶化趋势回撤、仍保持显著防御 beta 的前提下，超越默认 -12%/无 trailing？",
+    "run_budget": {
+      "main_grid": "12 points x 3 windows x 2x",
+      "main_runs": 36,
+      "run_selection_uses_recent": false,
+      "stress_3x": "baseline + top-2 non-baseline points by train annual excess; 3 points x 3 windows x 3x",
+      "stress_runs": 9,
+      "total_runs": 45
+    },
+    "score_identity_policy": "直接调用发布版 R578.build_score_panel，不做任何 score 变换；rows/coverage 与 R578 发布值一致，max abs diff 必须 <= 1e-10。",
+    "score_semantics": "r578_null_as_zero",
+    "score_source": "R578.build_score_panel(score_field=score)",
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R624A 是纯历史 PIT 的止损/退出网格诊断，不生成合成行情压力或 GBM 结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "预注册固定止损/退出网格稳健性诊断，非参数搜索",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "beta": "NW20 HAC OLS of daily excess_vs_HS300 on daily HS300 return",
+      "correlation": "Pearson correlation of aligned daily returns",
+      "daily_difference": "aligned candidate daily return minus baseline daily return",
+      "excess_return": "annualize(strategy total return - HS300 total return)",
+      "multiple_testing": "Benjamini-Hochberg across 11 non-baseline points",
+      "newey_west_lag": 20,
+      "one_sided_positive_p": "1 - NormalCDF(NW t-stat)",
+      "selection_window": "train",
+      "two_sided_p": "2 * (1 - NormalCDF(abs(NW t-stat)))"
+    },
+    "windows": {
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "在冻结的 R578 73-pair 宏观门控 score 上，train 期是否存在止损或 trailing stop 设置，在不恶化趋势回撤、仍保持显著防御 beta 的前提下，超越默认 -12%/无 trailing？",
+  "research_id": "R624A",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r624a_stop_exit_grid.py",
+  "runner_sha256": "cc58c475e1f6b6ccc6ec3ede813bf991b18a105a76d7fbace082024968abee4c",
+  "sample": {
+    "factor_source": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+    "kline_source": "data/kline_daily_enriched",
+    "pair_count": 73,
+    "pair_hash": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "pair_source": "R578.load_confirmed_pairs",
+    "pit_end": "2026-11-05",
+    "recent": {
+      "end": "2026-11-05",
+      "start": "2025-10-14"
+    },
+    "train": {
+      "end": "2024-12-31",
+      "start": "2022-05-05"
+    },
+    "validation": {
+      "end": "2025-10-13",
+      "start": "2025-01-01"
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
