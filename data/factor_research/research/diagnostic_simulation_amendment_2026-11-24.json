@@ -218,6 +218,48 @@
       "research_type": "diagnostic_custom_simulation",
       "runner": "scripts/research_r639_industry_neutral_score.py",
       "runner_sha256": "6fc65937f6d537801a62fc9be94cd2fab52cac006d9e2dcb2c129b70cbc399e9"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R641 是固定当前成分池的 45-run 纯历史 diagnostic_simulation；复用 R578 正式回测链（R578._run_window -> service.run_with_evidence + require_formal_evidence），runner 声明 research_type=diagnostic_simulation；静态分类因 known_limits 提到 StrategyBacktestService 判为 project_chain_without_formal_evidence，按 R630/R636/R639 模式显式归类 diagnostic_custom_simulation，保留选中 lambda=0.25 两个 validation gate 失败及 alpha-beta 权衡曲线为负知识。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r641_partial_industry_neutral_grid.py",
+      "runner_sha256": "761055aacbebb22b544376f3ac41e5185d0b6fa2f9ad592ce3cd199395ce26cd"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R640 attempt1 在 63 个 run 已完成后因 runner 内 points 计数断言失败；结果发布前失败，保留为负知识。该 runner 使用项目 run_with_evidence 链路，但研究类型明确为 diagnostic_simulation；按 R630/R636 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r640_trend_conditioned_upside.py",
+      "runner_sha256": "5cee9c1b1cbdeb3136f56079e4bc709911c6a17149805be0ae307d936f9411b3"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R640A 是 R640 计数断言修复延续；attempt1 在 63 个 run 已完成后因 Markdown 旧键 entry_equal 失败，结果发布前失败。按 R630/R636 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r640a_trend_conditioned_upside.py",
+      "runner_sha256": "4a3afc380a5742e06fb1d1721befc16295b541ed9047bec22184252faf10cd8c"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R640B 是 R640A Markdown 键名修复延续；attempt1 在 63 个 run 已完成后因 recent 成本字典访问错误失败，结果发布前失败。按 R630/R636 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r640b_trend_conditioned_upside.py",
+      "runner_sha256": "3f42fd8da2783002f1131a161ce02eed69ad773deee6bd8c1dbcd2478df70002"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R640C 是 R640B 发布层修复延续并发布 rejected 结果；固定当前 283 成分、static13 core_score、市场趋势 T-1 条件化 6 点网格，validation 未修复，保留为负知识。按 R630/R636 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r640c_trend_conditioned_upside.py",
+      "runner_sha256": "096a6a8d23bcc9896bcce951d5946139eaedfaa549361a628b6669d714f66a29"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R640D 是 R640C grid_table train/validation 3x 发布层重复修复后的最终发布结果；固定当前 283 成分、static13 core_score、市场趋势 T-1 条件化 6 点网格，validation 未修复（-14.35% 与 control 相同），保留为负知识。按 R630/R636 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r640d_trend_conditioned_upside.py",
+      "runner_sha256": "33555afcdea8d70b93921e2450fd4661ec5135682313f589bc0853674a7c74f9"
     }
   ],
   "schema_version": 1
