@@ -1,0 +1,587 @@
+{
+  "created_at": "2026-12-08T10:25:22+08:00",
+  "data_source": "project_historical_frozen_r630_sleeve_curves",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "universe_policy=fixed_current_constituents and historical_pit_claim=false are fixed before any return run",
+    "18 sleeve curves are reconstructed from frozen R630 manifests using the R637A deterministic method and every curve_sha256 must match",
+    "R630 full/window kline trees, v3 tree, industry hash, membership hash, current members hash and 73 pair hash are bound",
+    "prepared matrix symbols/dates/rows/close_sha256 measured before any return run",
+    "runtime per-file code_sha256 and full code bundle are bound before any return run",
+    "R630 and R637A runner/preregistration/result hashes are bound",
+    "blend is daily r_mix=(1-w)*r_static+w*r_conditional with daily rebalance to fixed weights; costs already in sleeve curves; no leverage",
+    "train selects w by train 2x blend excess Sharpe desc; tie-breaker train annual excess desc; validation/recent/full never used for selection",
+    "BH-FDR across 3 w points on train 2x blend daily excess vs static baseline NW20; not used as selection filter",
+    "R578/R630 14 admission checks / 15 gate keys are copied verbatim; no threshold relaxation",
+    "formal_evidence check requires all 18 frozen manifests saved/passed and curve_sha256 matched (blend has no independent run; diagnostic caliber documented)",
+    "pure historical data only, cutoff 2026-11-05; no forward collection, sync, scheduler or network",
+    "output_policy all false/null; no orders, paper target or active version"
+  ],
+  "gates": {
+    "downside_capture_max": 1.0,
+    "excess_sharpe_min": 0.4,
+    "formal_evidence_required": true,
+    "full_beats_static_control": true,
+    "full_excess_annual_min": 0.08,
+    "gate_table_row_count": 14,
+    "known_limits": [
+      "R642 是诊断模拟：混合曲线由两条冻结 sleeve 曲线逐日收益线性混合得到，无独立回测 run，不产生新 run_id。",
+      "manifest schema v1 不持久化逐日 equity_curve；18 条 sleeve 曲线由冻结 config + prepared matrix 在内存中确定性重建，并以冻结 curve_sha256 逐字节校验。",
+      "固定当前成分池有幸存者偏差；HS300 行业权重为成员等权代理。",
+      "beta/alpha 与逐月对照均为历史条件描述，不构成因果或前向可交易证据。",
+      "成本已含在各 sleeve 曲线内；混合无额外交易成本、无杠杆。"
+    ],
+    "max_exposure_pct": 1.0,
+    "no_leverage": true,
+    "prereg_gate_key_count": 15,
+    "primary_core_excess": true,
+    "primary_symmetric_capture_diagnostic": true,
+    "recent_beats_static_control": true,
+    "recent_excess_annual_positive": true,
+    "stress_3x_excess_annual_min": 0.06,
+    "upside_capture_min_defensive": 0.0,
+    "validation_beats_static_control": true,
+    "validation_excess_noise_floor": -0.02
+  },
+  "hypothesis": "conditional 的防御 beta 与 static13 的进攻 alpha 在收益层线性混合可降低validation 超额的下行波动，选中 w 的 validation 超额≥-2% 且不劣于两 sleeve 的窗口短板。",
+  "input_hashes": {
+    "conditional_equal_full_2x_curve_sha256": "327fe540c51e76757e8047fc64b1b09d3947b6343e1521b374e6d7a484ccaec5",
+    "conditional_equal_full_2x_manifest_sha256": "3042ffef272b51249026d4645d30fc4394009835194a70c3cf5cef7d8f855996",
+    "conditional_equal_full_3x_curve_sha256": "a7a6d64c0259dc7c1e7b2f2f5bcd8c098c242f6be943da243ff6164581d130fa",
+    "conditional_equal_full_3x_manifest_sha256": "beaf09654fc4b46c58683b5480bbaee6ebad6d139ccd79af0c9586404fd336c5",
+    "conditional_equal_full_5x_curve_sha256": "7f5a49499eacb44057017fec37c150f0ed14859fe0519b2b2b2d1f264e99b88e",
+    "conditional_equal_full_5x_manifest_sha256": "02714a87b7b54af0800f644fa31b4990a197252c9467ae60697d600705af50b2",
+    "conditional_equal_recent_2x_curve_sha256": "45c3904ff4babf5945b82fd00f8138fed9a20faddc49cbfcf6199e4e3f7298ec",
+    "conditional_equal_recent_2x_manifest_sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11",
+    "conditional_equal_recent_3x_curve_sha256": "de370efad4c791a2ac6245218096bc921dc266042452a8437de635d57e03ce63",
+    "conditional_equal_recent_3x_manifest_sha256": "dfaaf7fea7573cc5d55afff6d4a69be5a7abe611d059ca3a078f1f236ebafbc1",
+    "conditional_equal_train_2x_curve_sha256": "6201dffe559586431fd26deddb7bbd2b4fc26453813066f27f23b3cb2729ae14",
+    "conditional_equal_train_2x_manifest_sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab",
+    "conditional_equal_train_3x_curve_sha256": "5386923cabe0782a3b77d8f8488c7cab12ca87c9d3adbabce294deba6ad6b217",
+    "conditional_equal_train_3x_manifest_sha256": "4eaa7d79c81caaa64052817f1d12a188324ce168f2d03800fbccee72a29e9f7a",
+    "conditional_equal_validation_2x_curve_sha256": "674cdf2ed65a513eac32bafa2c4032ee55fdaaa897c24bb9ced24fa2a650c94c",
+    "conditional_equal_validation_2x_manifest_sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8",
+    "conditional_equal_validation_3x_curve_sha256": "2df2f6016c578e27ee08243626ac37d76cdd5f90c5f7e0748d60e192347061ce",
+    "conditional_equal_validation_3x_manifest_sha256": "c016d693d91655728c4878a08b374fe253e519521c2318e38eb45350909821c8",
+    "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "current_members_sha256": "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139",
+    "industry_history_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "membership_daily_snapshots_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "prepared_matrix_full": "4657d5b956816496e758fbea72df2fe69c8875dd50de096a4bac9d84c54d35bf",
+    "prepared_matrix_recent": "f988da8ce92ac31740d412e82101a6948fdff125a12db0c303bdebf2dd02a374",
+    "prepared_matrix_train": "a9d5b0a8fa9dd1a634c6a36e10ac3b44eb968e522e9305fae06a044a623b3f02",
+    "prepared_matrix_validation": "3342b864c09af75f220d5aa81eb702e9787f0c4454584ea2630a1159dcad63b4",
+    "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "r637a_preregistration_sha256": "8051be5939bf4e7414fc1b4767fe79c1fd2190438d23fab91d7755f17b017df7",
+    "r637a_result_sha256": "5c76e5d883e4de915225e807ddeaa192918bfa3a9c9a01f50b17443e245e773f",
+    "r637a_runner_sha256": "993b3d6daf2838c95c23e807429c7c1ea4993f9f188391fbdbb11d8ac00874a1",
+    "runtime_code_file_backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+    "runtime_code_file_backtest/engine.py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+    "runtime_code_file_backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+    "runtime_code_file_backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+    "runtime_code_file_backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+    "runtime_code_file_backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+    "runtime_code_file_backtest/strategy.py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+    "runtime_code_file_indicators/pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+    "runtime_code_file_strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+    "runtime_code_file_strategy/scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96",
+    "runtime_code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+    "static_equal_full_2x_curve_sha256": "cbf143815b6c4c6ff78d608083cea6168827098ec162e5abcb843da067c82e06",
+    "static_equal_full_2x_manifest_sha256": "66cc06821454bcccc07a114954d43a2cd47bd703d829a6cfd7e56812399365c8",
+    "static_equal_full_3x_curve_sha256": "b70c281073a6ec98b2b01bc742f3431941413b820e02d9fb2029f911269fd6b3",
+    "static_equal_full_3x_manifest_sha256": "718b186d7c26561a4da5ff5177cd922b33cfb0291f9e0a0620121ea0e8de7369",
+    "static_equal_full_5x_curve_sha256": "629bfbc84f5d12f984f0a5e192711a04973b8a004bb682cafe0c316e1714fff8",
+    "static_equal_full_5x_manifest_sha256": "2891d7284c6dec606cfc735a2b94c33220e1f527a3a75fbdfae3471d5cea7003",
+    "static_equal_recent_2x_curve_sha256": "98a42f78925d748d5c45a4f10160db7d6a1f7517a7d1914aac7ae86f16531907",
+    "static_equal_recent_2x_manifest_sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a",
+    "static_equal_recent_3x_curve_sha256": "c8dced183e798c17e57738b01da296a7f9ec4f1d37e35e5906a48067663a1b68",
+    "static_equal_recent_3x_manifest_sha256": "b7ac7e075dfa52927fa2e75026403796401f67e034c17dc8c6b1030b1f4d7d92",
+    "static_equal_train_2x_curve_sha256": "36fce8e534c286e9b846218f2de373d15b6cee0184a918f6947f2bc261ae5fac",
+    "static_equal_train_2x_manifest_sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976",
+    "static_equal_train_3x_curve_sha256": "712239c4c4a48b276646ea099c0a3a068b4a8fe764bae3c0fce53838b3e05026",
+    "static_equal_train_3x_manifest_sha256": "08880b52279f6ba23923909dda653e6e2f551bcc94695d3002d5ead322f539f9",
+    "static_equal_validation_2x_curve_sha256": "4fcd5bcf92037bb6769c51b9d8ecb3c18693ccb5724ae6600f3488159d752da4",
+    "static_equal_validation_2x_manifest_sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc",
+    "static_equal_validation_3x_curve_sha256": "f55f0395f3910b27252cc5d08dd35f3626cab4b624c04f0229bd118d97022270",
+    "static_equal_validation_3x_manifest_sha256": "18642c368de7af6fb8d5d1079720c728dd3a80558ed6c7d712d0afaf1db8b418",
+    "v3_timeseries_sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "bh_q_max": 0.2,
+    "blend_mechanic": "daily r_mix=(1-w)*r_static+w*r_conditional; initial capital split by weight; daily rebalance to fixed weights; costs already embedded in sleeve curves; no leverage",
+    "blend_weights": [
+      0.25,
+      0.5,
+      0.75
+    ],
+    "bootstrap_block": 20,
+    "bootstrap_paths": 2000,
+    "costs": {
+      "full": [
+        "2x",
+        "3x",
+        "5x"
+      ],
+      "recent": [
+        "2x",
+        "3x"
+      ],
+      "train": [
+        "2x",
+        "3x"
+      ],
+      "validation": [
+        "2x",
+        "3x"
+      ]
+    },
+    "curve_recovery": "R637A deterministic reconstruction from frozen config + prepared matrix",
+    "gate_definitions": {
+      "downside_capture_max": 1.0,
+      "excess_sharpe_min": 0.4,
+      "formal_evidence_required": true,
+      "full_beats_static_control": true,
+      "full_excess_annual_min": 0.08,
+      "max_exposure_pct": 1.0,
+      "no_leverage": true,
+      "primary_core_excess": true,
+      "primary_symmetric_capture_diagnostic": true,
+      "recent_beats_static_control": true,
+      "recent_excess_annual_positive": true,
+      "stress_3x_excess_annual_min": 0.06,
+      "upside_capture_min_defensive": 0.0,
+      "validation_beats_static_control": true,
+      "validation_excess_noise_floor": -0.02
+    },
+    "gate_evaluation_policy": {
+      "all_pass_conclusion": "diagnostic_only",
+      "any_fail_conclusion": "rejected",
+      "beats_checks": "primary minus control > 0",
+      "control": "R630 static_equal (static13)",
+      "copy_original_r578_thresholds_verbatim": true,
+      "fail_closed": true,
+      "formal_evidence_policy": "18 条冻结 manifest 全 saved/passed 且 curve_sha256 核对一致；混合无独立 run，formal_evidence 以 sleeve 冻结证据承载（diagnostic 口径）。",
+      "gate_table_row_count": 14,
+      "prereg_gate_key_count": 15,
+      "primary": "selected blend w vs static13 control",
+      "threshold_changes": []
+    },
+    "gate_table_row_count": 14,
+    "gbm": {
+      "reason": "R642 混合是两 sleeve 冻结曲线的线性收益混合，无独立 GBM 模型；gbm 不适用。",
+      "required": false
+    },
+    "historical_pit_claim": false,
+    "hypothesis": "conditional 的防御 beta 与 static13 的进攻 alpha 在收益层线性混合可降低validation 超额的下行波动，选中 w 的 validation 超额≥-2% 且不劣于两 sleeve 的窗口短板。",
+    "known_limits": [
+      "R642 是诊断模拟：混合曲线由两条冻结 sleeve 曲线逐日收益线性混合得到，无独立回测 run，不产生新 run_id。",
+      "manifest schema v1 不持久化逐日 equity_curve；18 条 sleeve 曲线由冻结 config + prepared matrix 在内存中确定性重建，并以冻结 curve_sha256 逐字节校验。",
+      "固定当前成分池有幸存者偏差；HS300 行业权重为成员等权代理。",
+      "beta/alpha 与逐月对照均为历史条件描述，不构成因果或前向可交易证据。",
+      "成本已含在各 sleeve 曲线内；混合无额外交易成本、无杠杆。"
+    ],
+    "nw_lag": 20,
+    "parameter_mc": {
+      "required": true,
+      "selection_metric": "train_2x_excess_sharpe_desc",
+      "selector": "select_standard_parameter",
+      "tie_breaker": "train_2x_annual_excess_hs300_desc"
+    },
+    "portfolio_binding_required": true,
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "windows": {
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "prereg_gate_key_count": 15,
+    "question": "双 sleeve 收益层固定权重混合 r_mix=(1-w)*r_static+w*r_conditional（w∈{0.25,0.5,0.75}，逐日再平衡）能否平滑窗口表现，使 validation 超额逼近 -2%？",
+    "runtime_code_binding": {
+      "application": "0.4.3",
+      "code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+        "indicators/pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96"
+      },
+      "measured_before_any_return_run": true,
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ]
+    },
+    "selection": {
+      "full_used_for_selection": false,
+      "metric": "excess_sharpe_desc",
+      "recent_used_for_selection": false,
+      "selection_cost": "2x",
+      "selection_window": "train",
+      "tie_breaker": "annual_excess_hs300_desc",
+      "validation_used_for_selection": false
+    },
+    "sleeve_run_binding": {
+      "run_count": 18,
+      "runs": [
+        {
+          "curve_sha256": "cbf143815b6c4c6ff78d608083cea6168827098ec162e5abcb843da067c82e06",
+          "key": "static_equal|full|2x",
+          "manifest_path": "backtest_runs/475d806b37.json",
+          "manifest_sha256": "66cc06821454bcccc07a114954d43a2cd47bd703d829a6cfd7e56812399365c8",
+          "run_id": "475d806b37"
+        },
+        {
+          "curve_sha256": "b70c281073a6ec98b2b01bc742f3431941413b820e02d9fb2029f911269fd6b3",
+          "key": "static_equal|full|3x",
+          "manifest_path": "backtest_runs/c9500e9d92.json",
+          "manifest_sha256": "718b186d7c26561a4da5ff5177cd922b33cfb0291f9e0a0620121ea0e8de7369",
+          "run_id": "c9500e9d92"
+        },
+        {
+          "curve_sha256": "629bfbc84f5d12f984f0a5e192711a04973b8a004bb682cafe0c316e1714fff8",
+          "key": "static_equal|full|5x",
+          "manifest_path": "backtest_runs/2299ceb030.json",
+          "manifest_sha256": "2891d7284c6dec606cfc735a2b94c33220e1f527a3a75fbdfae3471d5cea7003",
+          "run_id": "2299ceb030"
+        },
+        {
+          "curve_sha256": "36fce8e534c286e9b846218f2de373d15b6cee0184a918f6947f2bc261ae5fac",
+          "key": "static_equal|train|2x",
+          "manifest_path": "backtest_runs/6d5b8c5052.json",
+          "manifest_sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976",
+          "run_id": "6d5b8c5052"
+        },
+        {
+          "curve_sha256": "712239c4c4a48b276646ea099c0a3a068b4a8fe764bae3c0fce53838b3e05026",
+          "key": "static_equal|train|3x",
+          "manifest_path": "backtest_runs/69ad65c198.json",
+          "manifest_sha256": "08880b52279f6ba23923909dda653e6e2f551bcc94695d3002d5ead322f539f9",
+          "run_id": "69ad65c198"
+        },
+        {
+          "curve_sha256": "4fcd5bcf92037bb6769c51b9d8ecb3c18693ccb5724ae6600f3488159d752da4",
+          "key": "static_equal|validation|2x",
+          "manifest_path": "backtest_runs/6784310ece.json",
+          "manifest_sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc",
+          "run_id": "6784310ece"
+        },
+        {
+          "curve_sha256": "f55f0395f3910b27252cc5d08dd35f3626cab4b624c04f0229bd118d97022270",
+          "key": "static_equal|validation|3x",
+          "manifest_path": "backtest_runs/6b3677d810.json",
+          "manifest_sha256": "18642c368de7af6fb8d5d1079720c728dd3a80558ed6c7d712d0afaf1db8b418",
+          "run_id": "6b3677d810"
+        },
+        {
+          "curve_sha256": "98a42f78925d748d5c45a4f10160db7d6a1f7517a7d1914aac7ae86f16531907",
+          "key": "static_equal|recent|2x",
+          "manifest_path": "backtest_runs/e924799ece.json",
+          "manifest_sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a",
+          "run_id": "e924799ece"
+        },
+        {
+          "curve_sha256": "c8dced183e798c17e57738b01da296a7f9ec4f1d37e35e5906a48067663a1b68",
+          "key": "static_equal|recent|3x",
+          "manifest_path": "backtest_runs/f0d95c0d9c.json",
+          "manifest_sha256": "b7ac7e075dfa52927fa2e75026403796401f67e034c17dc8c6b1030b1f4d7d92",
+          "run_id": "f0d95c0d9c"
+        },
+        {
+          "curve_sha256": "327fe540c51e76757e8047fc64b1b09d3947b6343e1521b374e6d7a484ccaec5",
+          "key": "conditional_equal|full|2x",
+          "manifest_path": "backtest_runs/979b63130e.json",
+          "manifest_sha256": "3042ffef272b51249026d4645d30fc4394009835194a70c3cf5cef7d8f855996",
+          "run_id": "979b63130e"
+        },
+        {
+          "curve_sha256": "a7a6d64c0259dc7c1e7b2f2f5bcd8c098c242f6be943da243ff6164581d130fa",
+          "key": "conditional_equal|full|3x",
+          "manifest_path": "backtest_runs/2201eec3ef.json",
+          "manifest_sha256": "beaf09654fc4b46c58683b5480bbaee6ebad6d139ccd79af0c9586404fd336c5",
+          "run_id": "2201eec3ef"
+        },
+        {
+          "curve_sha256": "7f5a49499eacb44057017fec37c150f0ed14859fe0519b2b2b2d1f264e99b88e",
+          "key": "conditional_equal|full|5x",
+          "manifest_path": "backtest_runs/78db8774f2.json",
+          "manifest_sha256": "02714a87b7b54af0800f644fa31b4990a197252c9467ae60697d600705af50b2",
+          "run_id": "78db8774f2"
+        },
+        {
+          "curve_sha256": "6201dffe559586431fd26deddb7bbd2b4fc26453813066f27f23b3cb2729ae14",
+          "key": "conditional_equal|train|2x",
+          "manifest_path": "backtest_runs/01860eb190.json",
+          "manifest_sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab",
+          "run_id": "01860eb190"
+        },
+        {
+          "curve_sha256": "5386923cabe0782a3b77d8f8488c7cab12ca87c9d3adbabce294deba6ad6b217",
+          "key": "conditional_equal|train|3x",
+          "manifest_path": "backtest_runs/d8cb9f6418.json",
+          "manifest_sha256": "4eaa7d79c81caaa64052817f1d12a188324ce168f2d03800fbccee72a29e9f7a",
+          "run_id": "d8cb9f6418"
+        },
+        {
+          "curve_sha256": "674cdf2ed65a513eac32bafa2c4032ee55fdaaa897c24bb9ced24fa2a650c94c",
+          "key": "conditional_equal|validation|2x",
+          "manifest_path": "backtest_runs/5404ecdf4b.json",
+          "manifest_sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8",
+          "run_id": "5404ecdf4b"
+        },
+        {
+          "curve_sha256": "2df2f6016c578e27ee08243626ac37d76cdd5f90c5f7e0748d60e192347061ce",
+          "key": "conditional_equal|validation|3x",
+          "manifest_path": "backtest_runs/e6d5fcb7a1.json",
+          "manifest_sha256": "c016d693d91655728c4878a08b374fe253e519521c2318e38eb45350909821c8",
+          "run_id": "e6d5fcb7a1"
+        },
+        {
+          "curve_sha256": "45c3904ff4babf5945b82fd00f8138fed9a20faddc49cbfcf6199e4e3f7298ec",
+          "key": "conditional_equal|recent|2x",
+          "manifest_path": "backtest_runs/7bf269fd3d.json",
+          "manifest_sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11",
+          "run_id": "7bf269fd3d"
+        },
+        {
+          "curve_sha256": "de370efad4c791a2ac6245218096bc921dc266042452a8437de635d57e03ce63",
+          "key": "conditional_equal|recent|3x",
+          "manifest_path": "backtest_runs/05a0691727.json",
+          "manifest_sha256": "dfaaf7fea7573cc5d55afff6d4a69be5a7abe611d059ca3a078f1f236ebafbc1",
+          "run_id": "05a0691727"
+        }
+      ]
+    },
+    "sleeve_source": "R630 frozen manifests (static_equal 9 + conditional_equal 9)",
+    "snapshot_binding": {
+      "confirmed_pair_count": 73,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "coverage_table_sha256": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+      "coverage_threshold": 0.95,
+      "coverage_window": {
+        "end": "2024-12-31",
+        "sessions": 725,
+        "start": "2022-01-05"
+      },
+      "current_members": {
+        "as_of": "2026-12-07",
+        "count": 300,
+        "fetched_at": "2026-12-08T03:17:05+08:00",
+        "path": "data/hs300/current_members.json",
+        "sha256": "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139",
+        "source": "csindex"
+      },
+      "exclusion_table_sha256": "102b33b10e37df346280f8aacd8e15e4775fcf00b85ef599e92ce826f2b90210",
+      "industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "kline_daily_enriched_full": {
+        "end": null,
+        "partition_count": 2166,
+        "sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+        "start": null
+      },
+      "kline_daily_enriched_through_2026_11_05": {
+        "end": "2026-11-05",
+        "partition_count": 2144,
+        "sha256": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+        "start": null
+      },
+      "kline_daily_enriched_windows": {
+        "full": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2022-01-05",
+          "partition_count": 1170,
+          "sha256": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+          "start": "2022-01-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2025-06-16",
+          "partition_count": 339,
+          "sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+          "start": "2025-06-16"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "load_end": "2024-12-31",
+          "load_start": "2022-01-05",
+          "partition_count": 725,
+          "sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+          "start": "2022-01-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "load_end": "2025-10-13",
+          "load_start": "2024-09-03",
+          "partition_count": 265,
+          "sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+          "start": "2024-09-03"
+        }
+      },
+      "membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "pit_end": "2026-11-05",
+      "selected_count": 283,
+      "selected_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+      "v3_timeseries": {
+        "end": null,
+        "partition_count": 2163,
+        "sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+        "start": null
+      }
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "R642 是两 sleeve 冻结曲线的线性收益混合诊断，无独立 GBM 模型或新策略声明；gbm 不适用。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "grid_size": 3,
+        "recent_used_for_selection": false,
+        "required": true,
+        "selection_metric": "train_2x_excess_sharpe_desc",
+        "selection_policy": "train_select_validation_confirm",
+        "status": "complete"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "survivorship_bias": "acknowledged",
+    "universe_policy": "fixed_current_constituents",
+    "windows": {
+      "full": [
+        "2022-05-05",
+        "2026-11-05"
+      ],
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "question": "双 sleeve 收益层固定权重混合 r_mix=(1-w)*r_static+w*r_conditional（w∈{0.25,0.5,0.75}，逐日再平衡）能否平滑窗口表现，使 validation 超额逼近 -2%？",
+  "research_id": "R642",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r642_dual_sleeve_blend.py",
+  "runner_sha256": "9044788683046d00911e7f38907eb190aae1e840dcedf6dd44c10c4b01737dab",
+  "sample": {
+    "benchmark": "000300.SH",
+    "blend_grid": {
+      "weights": [
+        0.25,
+        0.5,
+        0.75
+      ],
+      "windows": 4
+    },
+    "curve_recovery_runner": "scripts/research_r637a_validation_failure_attribution.py",
+    "data_cutoff": "2026-11-05",
+    "industry_source": "data/factor_research/research/r526_unified_pit_bundle_window/industry_history.parquet",
+    "membership_source": "data/factor_research/research/r526_unified_pit_bundle_window/daily_snapshots.parquet",
+    "sleeve_runs": {
+      "conditional_equal": 9,
+      "static_equal": 9
+    },
+    "source_preregistration": "data/factor_research/research/r630_fixed_current_universe_evaluation_preregistration.json",
+    "source_result": "data/factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+    "windows": {
+      "full": [
+        "2022-05-05",
+        "2026-11-05"
+      ],
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

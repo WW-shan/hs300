@@ -281,6 +281,27 @@
       "research_type": "diagnostic_custom_simulation",
       "runner": "scripts/research_r643b_state_conditioned_ep_weight.py",
       "runner_sha256": "ac57c8f8c7ebb7572ee26e67b81f83eeb936910424a694c510f7cad1974c13c1"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R642 是双 sleeve 固定权重混合（R630 static_equal 9 run + conditional_equal 9 run 冻结曲线逐日收益 r_mix=(1-w)*r_static+w*r_conditional，w∈{0.25,0.5,0.75}）的纯历史 diagnostic_simulation；18 条曲线用 R637A 方法从冻结 manifest 确定性重建并逐条核对 curve_sha256；混合无独立 run、无新 run_id。runner 源码不含 project engine token，conformance 判 non_project_backtest_or_custom_simulation，按 R630/R636/R638/R643B 模式显式归类 diagnostic_custom_simulation。首版已发布，但 2025-08/09 披露字段因 year 字符串与整数比较得到空列表；由 R642A 修正延续，R642 结果保持原样不可改写。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r642_dual_sleeve_blend.py",
+      "runner_sha256": "9044788683046d00911e7f38907eb190aae1e840dcedf6dd44c10c4b01737dab"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R642A 是 R642 披露修复延续：仅修正 2025-08/09 subperiod 过滤（字符串年份比较）并补充每 w 的 alpha_cumulative 与逐月/2025-08/09 Markdown 披露；研究数字与 R642 完全一致（选中 w=0.25，validation -11.80%，recent +7.20% 微输 static13 0.46bp，14 gate 中 2 条失败，结论 rejected）。按 R630/R636/R638/R643B 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r642a_dual_sleeve_blend.py",
+      "runner_sha256": "7d2d83d18e425037cb84a3330720870cf553baf373811cea84ee0f8ae6106fca"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R644 是固定当前成分池的 27-run 纯历史 diagnostic_simulation 单候选确认研究：primary 固定 B_K6（R578 73-pair 门控 + EP 因子 n_active>=6 阈值开关，fallback 期 w_t=0），无 train 选参；K∈{5,6,7} 仅作稳健性披露。复用 R578 正式回测链（_prepare/_run_window/service.run_with_evidence + require_formal_evidence），runner 声明 research_type=diagnostic_simulation，但静态分类未识别该类型；按 R630/R636/R638/R643B 模式显式归类 diagnostic_custom_simulation。结果：B_K6 9 run 与 R643B 已发布 B_K6 逐位一致，n_active<6 分数与 R630 conditional_equal 逐位一致，14 gate 全部通过（diagnostic_only）；K=5/6/7 的 validation 2x 超额均 >= -2%，机制对 K 阈值稳健；但 R643B 4 点 family BH q=0.247 > 0.20，统计显著性未达，仅保留为固定池诊断证据，不构成 active 或生产准入。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r644_bk6_confirmation.py",
+      "runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e"
     }
   ],
   "schema_version": 1
