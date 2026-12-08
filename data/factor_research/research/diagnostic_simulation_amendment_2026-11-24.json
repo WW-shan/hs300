@@ -260,6 +260,27 @@
       "research_type": "diagnostic_custom_simulation",
       "runner": "scripts/research_r640d_trend_conditioned_upside.py",
       "runner_sha256": "33555afcdea8d70b93921e2450fd4661ec5135682313f589bc0853674a7c74f9"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R643 是固定当前成分池的 45-run 纯历史 diagnostic_simulation n_active 条件化 EP 权重研究；复用 R578 正式回测链（R578._run_window -> service.run_with_evidence + require_formal_evidence），runner 声明 research_type=diagnostic_simulation；attempt1 在 45 个 run 已完成后因 mirror 披露调用 _evaluate_gate 需要 static13_control run 数据（KeyError）失败，结果未发布。按 R630/R636/R638 模式显式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r643_state_conditioned_ep_weight.py",
+      "runner_sha256": "05d0dcfa5ea1c96709d3f8193b12c7f2d4f5a2520fe571e72df7e246191b1665"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R643A 是 R643 mirror 披露修复延续；attempt1 在 45 个 run 已完成后因 mirror 披露返回 dict 缺少 failed_details 键失败，结果未发布。按 R630/R636/R638/R643 模式显式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r643a_state_conditioned_ep_weight.py",
+      "runner_sha256": "12ce9aaf969f3e0ed4db8c705a603c2192664397c6500abbd6b4191875be27eb"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R643B 是 R643A failed_details 发布层修复后的最终发布结果；固定当前 283 成分、R578 73-pair 门控原样语义、EP 权重 w_t=f(n_active)（方案 A 线性 w_max∈{1,2}、方案 B 阈值 K∈{4,6}，fallback 期 w_t=0）；train 选中的 A_wmax1 validation -4.21% 未达 -2% 且 recent 未超 static13（-0.16pp），14 gate 中 2 条失败，保留为负知识。按 R630/R636/R638 模式归类 diagnostic_custom_simulation。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r643b_state_conditioned_ep_weight.py",
+      "runner_sha256": "ac57c8f8c7ebb7572ee26e67b81f83eeb936910424a694c510f7cad1974c13c1"
     }
   ],
   "schema_version": 1
