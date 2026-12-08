@@ -1,0 +1,326 @@
+{
+  "created_at": "2026-12-08T11:07:00+08:00",
+  "data_source": "project_historical_frozen_r644_r630",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "12/12 重建曲线的 canonical SHA-256 与冻结 result curve_sha256 完全一致",
+    "R644 27 个与 R630 18 个 manifest 文件哈希和 run_id 均与冻结 result 一致",
+    "validation 月度表完整覆盖 2025-01..2025-10，且 B_K6 2025-08/09 数值与 R644 已披露值一致",
+    "validation 四个季度连续、不重叠并精确覆盖 2025-01-01..2025-10-13",
+    "full 逐年表覆盖 2022/2023/2024/2025/2026YTD",
+    "rolling 252 日正值比例与 R630/R644 冻结 rolling_252d 指标在容差内一致",
+    "bootstrap 使用 block=20、paths=2000、固定 seed，且只重采样 validation 冻结日超额",
+    "运行前后 backtest manifest 数量不变，没有新增 run_id",
+    "结论仅为稳健或时间集中，不产生可晋升版本、订单或生产启用"
+  ],
+  "gates": {
+    "bootstrap_block": 20,
+    "bootstrap_paths": 2000,
+    "curve_reconstruction_required": true,
+    "diagnostic_only": true,
+    "expected_curve_count": 12,
+    "expected_validation_months": 10,
+    "expected_validation_subperiods": 4,
+    "expected_years": 5,
+    "known_limits": [
+      "R646 是 attribution / derived_analysis_only，不是 project_formal、策略准入或前向 OOS。",
+      "所有分析只读取 R644/R630 冻结结果；曲线由冻结 config 与 prepared matrix 在内存中重建，不调用 run_with_evidence，不新增 backtest run_id。",
+      "R644/R630 使用固定当前 HS300 成分池，存在幸存者偏差；子时段切片均来自同一历史样本，不是独立样本。",
+      "BH q=0.2474236536>0.20 的统计边际不会因本归因改变；bootstrap 仅描述冻结 validation 日超额的条件重采样分布。",
+      "validation 的 2025Q4_to_cutoff 只含 2025-10-01..2025-10-13，权重低于完整季度。",
+      "滚动 252 日分布使用 R554 同口径的交易日复利策略收益减 HS300 收益，不声称可交易实现。",
+      "月度、季度、年度与 bootstrap 数字均依赖冻结曲线和 HS300 指数日线；指数或成分数据修订会使输入哈希失配。",
+      "不产生 active 版本、订单、纸面目标、网络采集、定时任务或生产启用。"
+    ],
+    "manifest_counts_unchanged": true,
+    "rolling_min_count": 800,
+    "rolling_window": 252,
+    "source_hashes_verified": true
+  },
+  "hypothesis": "若 validation 月度与季度正超额覆盖多数子时段，且 bootstrap 正概率高，则 B_K6 的边际转正可视为时间上较稳健；否则应标为时间集中并要求前向 OOS 重点核查。",
+  "input_hashes": {
+    "bk6_full_curve_sha256": "66f9b525956bbb1507a68112b7da2d6a6abe02d79636e8327ccbf34d9b0fae47",
+    "bk6_full_manifest_sha256": "d832eacffe74603a85b9edd5cc26f0fc6a7f16e911719b6e8b7141ce11f311c7",
+    "bk6_recent_curve_sha256": "b3ea726cfed47c426c6052313464399176025d3461c1e863b03fbeeb3540a362",
+    "bk6_recent_manifest_sha256": "b19f67dca0d56d98d339d448b46c92be476a2503530e28779718e1c62ba89cd6",
+    "bk6_train_curve_sha256": "f299710d970615a3ab05f2788c0af34888c1a8b54a0bce98a26a081986ab1f96",
+    "bk6_train_manifest_sha256": "03da64abc3a6d307da8d3bbd0a8a519fd2c161b9e04c0ac654c12cfed7548c62",
+    "bk6_validation_curve_sha256": "a4c06337e86d79a1603a51315cf9cb2b042ff4e46e1332c4c02172aaa84e83df",
+    "bk6_validation_manifest_sha256": "eddb614a79893f1f208388a77535e8cc6c5c95f8baaf939f8ea7afa63996cea1",
+    "conditional_equal_full_curve_sha256": "327fe540c51e76757e8047fc64b1b09d3947b6343e1521b374e6d7a484ccaec5",
+    "conditional_equal_full_manifest_sha256": "3042ffef272b51249026d4645d30fc4394009835194a70c3cf5cef7d8f855996",
+    "conditional_equal_recent_curve_sha256": "45c3904ff4babf5945b82fd00f8138fed9a20faddc49cbfcf6199e4e3f7298ec",
+    "conditional_equal_recent_manifest_sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11",
+    "conditional_equal_train_curve_sha256": "6201dffe559586431fd26deddb7bbd2b4fc26453813066f27f23b3cb2729ae14",
+    "conditional_equal_train_manifest_sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab",
+    "conditional_equal_validation_curve_sha256": "674cdf2ed65a513eac32bafa2c4032ee55fdaaa897c24bb9ced24fa2a650c94c",
+    "conditional_equal_validation_manifest_sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8",
+    "hs300_index_daily_full_sha256": "7f441931721c0c23c0f0cb0262fa298d468c1c42b38061e105c1d71e6de7902c",
+    "hs300_index_enriched_full_sha256": "19c2432932abf3d7ed08985ff1e65a62032c70fbf9379963acdfb4c78a2513d1",
+    "industry_history_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "r630_conditional_equal_full_2x_sha256": "3042ffef272b51249026d4645d30fc4394009835194a70c3cf5cef7d8f855996",
+    "r630_conditional_equal_full_3x_sha256": "beaf09654fc4b46c58683b5480bbaee6ebad6d139ccd79af0c9586404fd336c5",
+    "r630_conditional_equal_full_5x_sha256": "02714a87b7b54af0800f644fa31b4990a197252c9467ae60697d600705af50b2",
+    "r630_conditional_equal_recent_2x_sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11",
+    "r630_conditional_equal_recent_3x_sha256": "dfaaf7fea7573cc5d55afff6d4a69be5a7abe611d059ca3a078f1f236ebafbc1",
+    "r630_conditional_equal_train_2x_sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab",
+    "r630_conditional_equal_train_3x_sha256": "4eaa7d79c81caaa64052817f1d12a188324ce168f2d03800fbccee72a29e9f7a",
+    "r630_conditional_equal_validation_2x_sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8",
+    "r630_conditional_equal_validation_3x_sha256": "c016d693d91655728c4878a08b374fe253e519521c2318e38eb45350909821c8",
+    "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "r630_static_equal_full_2x_sha256": "66cc06821454bcccc07a114954d43a2cd47bd703d829a6cfd7e56812399365c8",
+    "r630_static_equal_full_3x_sha256": "718b186d7c26561a4da5ff5177cd922b33cfb0291f9e0a0620121ea0e8de7369",
+    "r630_static_equal_full_5x_sha256": "2891d7284c6dec606cfc735a2b94c33220e1f527a3a75fbdfae3471d5cea7003",
+    "r630_static_equal_recent_2x_sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a",
+    "r630_static_equal_recent_3x_sha256": "b7ac7e075dfa52927fa2e75026403796401f67e034c17dc8c6b1030b1f4d7d92",
+    "r630_static_equal_train_2x_sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976",
+    "r630_static_equal_train_3x_sha256": "08880b52279f6ba23923909dda653e6e2f551bcc94695d3002d5ead322f539f9",
+    "r630_static_equal_validation_2x_sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc",
+    "r630_static_equal_validation_3x_sha256": "18642c368de7af6fb8d5d1079720c728dd3a80558ed6c7d712d0afaf1db8b418",
+    "r644_conditional_state_ep_b_k5_full_2x_sha256": "76c004c2ddfe15c65c643e30cecc0bc3effa9365274a62a00c6cf4fb8b91cfb8",
+    "r644_conditional_state_ep_b_k5_full_3x_sha256": "ec24b53e62942cfe5858524448921101b6395b21b91f2a7ac2b059bfabcc8f04",
+    "r644_conditional_state_ep_b_k5_full_5x_sha256": "d26c2dc58ed17d1f7e2c987393124c7df47d2ac75dad033d28cf1b3c5eb896eb",
+    "r644_conditional_state_ep_b_k5_recent_2x_sha256": "fbd4584929f3fbbd833c2f2bdc7f2fd7b701a06712fc7fe843885d73099e1748",
+    "r644_conditional_state_ep_b_k5_recent_3x_sha256": "d016fd3b69f0f9643a18afe2ab6b7ba5da5b3d6bb335112349a9554162fc8c97",
+    "r644_conditional_state_ep_b_k5_train_2x_sha256": "d3f578c8730d6f0090d30ba2d82c8be219acc08c122fa982409660aa08b8904a",
+    "r644_conditional_state_ep_b_k5_train_3x_sha256": "6459e8c75d236e64269ba35c661b96da25508f2608223ed936a4be3bfa501209",
+    "r644_conditional_state_ep_b_k5_validation_2x_sha256": "386c4d735d1ffac5397cc69b00ee65f688432e3104cf72cae2d54fe2c9d147eb",
+    "r644_conditional_state_ep_b_k5_validation_3x_sha256": "223179ab7cea5b9e396965a03a7abe4140a6e421192310c516adf6495ebc12e7",
+    "r644_conditional_state_ep_b_k6_full_2x_sha256": "d832eacffe74603a85b9edd5cc26f0fc6a7f16e911719b6e8b7141ce11f311c7",
+    "r644_conditional_state_ep_b_k6_full_3x_sha256": "ef3910f4696220c53a8d737c3b2a1d86bc0714c119c92c23f8c14a7c473fbeb9",
+    "r644_conditional_state_ep_b_k6_full_5x_sha256": "a3b2398a68149f4bd1a43b8a4c754a76af9ad1fd091cc6cecc741a20101c31fa",
+    "r644_conditional_state_ep_b_k6_recent_2x_sha256": "b19f67dca0d56d98d339d448b46c92be476a2503530e28779718e1c62ba89cd6",
+    "r644_conditional_state_ep_b_k6_recent_3x_sha256": "d8af7f01542732ce2b029f945a80113d44e593b91406c37b958b670547155e2d",
+    "r644_conditional_state_ep_b_k6_train_2x_sha256": "03da64abc3a6d307da8d3bbd0a8a519fd2c161b9e04c0ac654c12cfed7548c62",
+    "r644_conditional_state_ep_b_k6_train_3x_sha256": "7cd61ac6d0385d026aa01a43c796ea744f4c745c35b89e41312889d39427b350",
+    "r644_conditional_state_ep_b_k6_validation_2x_sha256": "eddb614a79893f1f208388a77535e8cc6c5c95f8baaf939f8ea7afa63996cea1",
+    "r644_conditional_state_ep_b_k6_validation_3x_sha256": "e9a6206a2d49e05f0a53e67bce91da865cb48aff027ce0a5d85f3dbb324bf30a",
+    "r644_conditional_state_ep_b_k7_full_2x_sha256": "2cb496650646ec761a0aa4a1a26f13d0755d753686a002afacd67d5a1f08a1ee",
+    "r644_conditional_state_ep_b_k7_full_3x_sha256": "525d9386c9ce51ea64abaafad7717c13330d24a5ceb67c32ea02dfe25eed6dd4",
+    "r644_conditional_state_ep_b_k7_full_5x_sha256": "6401179c9115a26404850e02eabd3f430da340747e1d0fec7f3198f7be858cb8",
+    "r644_conditional_state_ep_b_k7_recent_2x_sha256": "e213491e08ba40900001a55a87a5417e22660ef03b0fe9f8f312e5770f2ba713",
+    "r644_conditional_state_ep_b_k7_recent_3x_sha256": "693cfa17f5877fa038241117b947f48760f5c13a0904692af6c2150de4290aa9",
+    "r644_conditional_state_ep_b_k7_train_2x_sha256": "b6f96f98fa3e0f868a82fb4fa89cf535a90604107a9e4147f54ac20e047a34fb",
+    "r644_conditional_state_ep_b_k7_train_3x_sha256": "62a4b459a9a741f09c33d2f3d7758220b5cb7c51ea07f4f4957dea6604af31c6",
+    "r644_conditional_state_ep_b_k7_validation_2x_sha256": "c2d8f3d1b813137d1c80a3a578a6bca3b841a8bdb1cafbc853f31ead240b73d6",
+    "r644_conditional_state_ep_b_k7_validation_3x_sha256": "2d482e334a99ed38b141379681c203076cec37b5dbdf7d5872886697d80f24cf",
+    "r644_prepared_matrix_binding_sha256": "e522ef5dc2d6bb77ff3e342e2ad4a8858d033259e727ce64e227ccf58b6ded11",
+    "r644_preregistration_sha256": "db9f6a6f01da2207fe035e6b5b6ab5e753870ffca31e85ff32293e3e27b39e2c",
+    "r644_result_sha256": "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+    "r644_runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+    "r644_score_binding_sha256": "d964a4deeb1ab207c201e36dccca993af80eb189c9147ed4c1e746e9878fdefe",
+    "static_equal_full_curve_sha256": "cbf143815b6c4c6ff78d608083cea6168827098ec162e5abcb843da067c82e06",
+    "static_equal_full_manifest_sha256": "66cc06821454bcccc07a114954d43a2cd47bd703d829a6cfd7e56812399365c8",
+    "static_equal_recent_curve_sha256": "98a42f78925d748d5c45a4f10160db7d6a1f7517a7d1914aac7ae86f16531907",
+    "static_equal_recent_manifest_sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a",
+    "static_equal_train_curve_sha256": "36fce8e534c286e9b846218f2de373d15b6cee0184a918f6947f2bc261ae5fac",
+    "static_equal_train_manifest_sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976",
+    "static_equal_validation_curve_sha256": "4fcd5bcf92037bb6769c51b9d8ecb3c18693ccb5724ae6600f3488159d752da4",
+    "static_equal_validation_manifest_sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "bootstrap": {
+      "block_size": 20,
+      "confidence_interval": [
+        0.025,
+        0.975
+      ],
+      "method": "moving_block_bootstrap_daily_excess_mean",
+      "paths": 2000,
+      "sampling": "circular moving blocks over aligned validation daily B_K6 excess returns, preserving source length.",
+      "seed": 64620261208,
+      "statistic": "252 * bootstrap path mean daily excess; annualized arithmetic mean excess.",
+      "thresholds": [
+        0.0,
+        -0.02
+      ],
+      "window": "validation"
+    },
+    "classification_rule": {
+      "forward_oos_requirement": "若分级为 time_concentrated，前向 OOS 必须覆盖新的 2025-08/09 同类情景及至少四个连续季度，并预先冻结唯一候选与统计口径。",
+      "robust": "monthly positive count >= 6/10 AND validation subperiod positive count >= 3/4 AND bootstrap P(mean>0) >= 0.90 AND top2 positive share < 0.80.",
+      "time_concentrated": "otherwise; requires focused forward OOS before interpreting the validation sign as durable."
+    },
+    "concentration": {
+      "hhi_positive": "sum of squared positive monthly excess shares",
+      "hhi_positive_normalized": "(HHI - 1/n_months) / (1 - 1/n_months)",
+      "monthly_positive_share": "max(monthly excess, 0) / sum of all positive monthly excess values",
+      "top2_positive_share": "sum of the two largest positive monthly excess values / sum of all positive monthly excess values"
+    },
+    "control_variants": [
+      "static_equal",
+      "conditional_equal"
+    ],
+    "hypothesis": "若 validation 月度与季度正超额覆盖多数子时段，且 bootstrap 正概率高，则 B_K6 的边际转正可视为时间上较稳健；否则应标为时间集中并要求前向 OOS 重点核查。",
+    "method": "从 R644/R630 冻结 2x manifest 与 prepared matrix 确定性重建 3 variants × 4 windows = 12 条曲线，先逐条核对 curve_sha256，再进行月度、validation 季度、完整窗口逐年、滚动 252 日与 validation 日超额 moving-block bootstrap。",
+    "monthly_metric": "月末权益相对上月末权益的策略收益减同一区间 HS300 收益；区间按实际交易日复利。",
+    "primary_variant": "bk6",
+    "question": "B_K6 的 validation 转正是否稳健分布于各子时段，还是集中在少数月份？",
+    "rolling_metric": "R554 同口径滚动 252 个交易日：策略复利收益减 HS300 复利收益；报告 p05/p50/p95 与正值比例。",
+    "source_research_ids": [
+      "R644",
+      "R630"
+    ],
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R646 仅对冻结 B_K6 曲线做子时段与 bootstrap 归因，不产生合成市场压力结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "候选、窗口、成本、子时段、滚动窗口与 bootstrap 配置均已冻结，无参数搜索或选参。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "bh_q_disclosure": 0.2474236536,
+      "bh_q_threshold": 0.2,
+      "bootstrap_block": 20,
+      "bootstrap_paths": 2000,
+      "bootstrap_seed": 64620261208,
+      "newey_west_lag": 20
+    },
+    "subperiod_metric": "子段末权益相对子段开始前权益的策略收益减同一区间 HS300 收益。",
+    "subperiod_partition": "validation 按自然季度切为 2025Q1/Q2/Q3 与 2025Q4_to_cutoff；四段连续、不重叠并精确覆盖 2025-01-01..2025-10-13。该口径沿用 R619 的非重叠子时段思想，并按 validation 长度缩小季度粒度。",
+    "validation_months": [
+      "2025-01",
+      "2025-02",
+      "2025-03",
+      "2025-04",
+      "2025-05",
+      "2025-06",
+      "2025-07",
+      "2025-08",
+      "2025-09",
+      "2025-10"
+    ],
+    "validation_subperiods": {
+      "2025Q1": {
+        "end": "2025-03-31",
+        "start": "2025-01-01"
+      },
+      "2025Q2": {
+        "end": "2025-06-30",
+        "start": "2025-04-01"
+      },
+      "2025Q3": {
+        "end": "2025-09-30",
+        "start": "2025-07-01"
+      },
+      "2025Q4_to_cutoff": {
+        "end": "2025-10-13",
+        "start": "2025-10-01"
+      }
+    },
+    "variant_mapping": {
+      "bk6": {
+        "score_field": "r644_state_ep_b_k6_score",
+        "source": "R644",
+        "source_variant": "conditional_state_ep_b_k6"
+      },
+      "conditional_equal": {
+        "score_field": "score",
+        "source": "R630",
+        "source_variant": "conditional_equal"
+      },
+      "static_equal": {
+        "score_field": "core_score",
+        "source": "R630",
+        "source_variant": "static_equal"
+      }
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    },
+    "yearly_metric": "自然年（首尾不足年取冻结窗口边界）的策略复利收益减 HS300 复利收益。",
+    "years": {
+      "2022": {
+        "end": "2022-12-31",
+        "start": "2022-05-05"
+      },
+      "2023": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
+      "2024": {
+        "end": "2024-12-31",
+        "start": "2024-01-01"
+      },
+      "2025": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
+      "2026YTD": {
+        "end": "2026-11-05",
+        "start": "2026-01-01"
+      }
+    }
+  },
+  "question": "B_K6 的 validation 转正是否稳健分布于各子时段，还是集中在少数月份？",
+  "research_id": "R646",
+  "research_type": "attribution",
+  "runner": "scripts/research_r646_bk6_subperiod_robustness.py",
+  "runner_sha256": "bd823e8a87f9f5f9f156784a49c60ae81f33facd1ed690d7635bf09acd1ae376",
+  "sample": {
+    "benchmark": "000300.SH",
+    "control_result": "data/factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+    "data_cutoff": "2026-11-05",
+    "source_preregistration": "data/factor_research/research/r644_bk6_confirmation_preregistration.json",
+    "source_result": "data/factor_research/research/r644_bk6_confirmation_result.json",
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

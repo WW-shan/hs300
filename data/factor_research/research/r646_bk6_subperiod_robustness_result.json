@@ -1,0 +1,1704 @@
+{
+  "conclusion": "diagnostic_only",
+  "formal_evidence": null,
+  "gate_results": {
+    "checks": {
+      "all_18_r630_manifests_verified": true,
+      "all_27_r644_manifests_verified": true,
+      "bootstrap_configuration_frozen": true,
+      "curve_hashes_match_12_of_12": true,
+      "curves_complete_12_of_12": true,
+      "diagnostic_only": true,
+      "full_years_complete": true,
+      "known_limits_recorded": true,
+      "manifest_counts_unchanged": true,
+      "rolling_matches_frozen": true,
+      "rolling_windows_complete": true,
+      "source_hashes_verified": true,
+      "validation_months_complete": true,
+      "validation_subperiods_complete": true
+    },
+    "curve_count": 12,
+    "do_not_promote": true,
+    "failed": [],
+    "manifest_count_after": 4788,
+    "manifest_count_before": 4788,
+    "new_backtest_manifests_created": 0,
+    "pass": true
+  },
+  "generated_at": "2026-12-08T11:07:28+08:00",
+  "known_limits": [
+    "R646 是 attribution / derived_analysis_only，不是 project_formal、策略准入或前向 OOS。",
+    "所有分析只读取 R644/R630 冻结结果；曲线由冻结 config 与 prepared matrix 在内存中重建，不调用 run_with_evidence，不新增 backtest run_id。",
+    "R644/R630 使用固定当前 HS300 成分池，存在幸存者偏差；子时段切片均来自同一历史样本，不是独立样本。",
+    "BH q=0.2474236536>0.20 的统计边际不会因本归因改变；bootstrap 仅描述冻结 validation 日超额的条件重采样分布。",
+    "validation 的 2025Q4_to_cutoff 只含 2025-10-01..2025-10-13，权重低于完整季度。",
+    "滚动 252 日分布使用 R554 同口径的交易日复利策略收益减 HS300 收益，不声称可交易实现。",
+    "月度、季度、年度与 bootstrap 数字均依赖冻结曲线和 HS300 指数日线；指数或成分数据修订会使输入哈希失配。",
+    "不产生 active 版本、订单、纸面目标、网络采集、定时任务或生产启用。"
+  ],
+  "metrics": {
+    "bh_disclosure": {
+      "p_value": 0.1475528358,
+      "q_le_threshold": false,
+      "q_value": 0.2474236536,
+      "threshold": 0.2
+    },
+    "bootstrap": {
+      "block_size": 20,
+      "mean": -0.0431520263,
+      "method": "moving_block_bootstrap_daily_excess_mean",
+      "observations": 185,
+      "observed_annualized_mean_excess": -0.0430039059,
+      "p025": -0.3426210593,
+      "p50": -0.0491387572,
+      "p975": 0.2737363264,
+      "paths": 2000,
+      "prob_ge_threshold": 0.4315,
+      "prob_positive": 0.391,
+      "seed": 64620261208,
+      "statistic": "annualized_arithmetic_mean_daily_excess",
+      "threshold": -0.02
+    },
+    "concentration": {
+      "bk6_validation_monthly": {
+        "best_month": "2025-05",
+        "best_month_excess": 0.0469171707,
+        "hhi_positive": 0.20507728,
+        "hhi_positive_normalized": 0.11675253,
+        "months": 10,
+        "negative_months": 4,
+        "net_excess_sum": -0.0106777662,
+        "positive_excess_sum": 0.1611088148,
+        "positive_months": 6,
+        "positive_ratio": 0.6,
+        "top2_months": [
+          "2025-01",
+          "2025-03"
+        ],
+        "top2_positive_share": 0.50332649,
+        "worst_month": "2025-09",
+        "worst_month_excess": -0.0612665457,
+        "zero_months": 0
+      }
+    },
+    "curve_recovery": {
+      "all_curve_hashes_match": true,
+      "curve_count": 12,
+      "manifest_count_after": 4788,
+      "manifest_count_before": 4788,
+      "manifest_persistence_limitation": "schema_version=1 manifest outputs={} 不持久化 equity_curve；曲线由冻结 config 与 R644 prepared matrix 在内存中确定性重建。",
+      "new_backtest_manifests_created": 0,
+      "runs": [
+        {
+          "curve_points": 1093,
+          "expected_curve_sha256": "cbf143815b6c4c6ff78d608083cea6168827098ec162e5abcb843da067c82e06",
+          "manifest_sha256": "66cc06821454bcccc07a114954d43a2cd47bd703d829a6cfd7e56812399365c8",
+          "reconstructed_curve_sha256": "cbf143815b6c4c6ff78d608083cea6168827098ec162e5abcb843da067c82e06",
+          "run_id": "475d806b37",
+          "trade_count": 196,
+          "variant": "static_equal",
+          "window": "full"
+        },
+        {
+          "curve_points": 649,
+          "expected_curve_sha256": "36fce8e534c286e9b846218f2de373d15b6cee0184a918f6947f2bc261ae5fac",
+          "manifest_sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976",
+          "reconstructed_curve_sha256": "36fce8e534c286e9b846218f2de373d15b6cee0184a918f6947f2bc261ae5fac",
+          "run_id": "6d5b8c5052",
+          "trade_count": 120,
+          "variant": "static_equal",
+          "window": "train"
+        },
+        {
+          "curve_points": 186,
+          "expected_curve_sha256": "4fcd5bcf92037bb6769c51b9d8ecb3c18693ccb5724ae6600f3488159d752da4",
+          "manifest_sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc",
+          "reconstructed_curve_sha256": "4fcd5bcf92037bb6769c51b9d8ecb3c18693ccb5724ae6600f3488159d752da4",
+          "run_id": "6784310ece",
+          "trade_count": 40,
+          "variant": "static_equal",
+          "window": "validation"
+        },
+        {
+          "curve_points": 258,
+          "expected_curve_sha256": "98a42f78925d748d5c45a4f10160db7d6a1f7517a7d1914aac7ae86f16531907",
+          "manifest_sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a",
+          "reconstructed_curve_sha256": "98a42f78925d748d5c45a4f10160db7d6a1f7517a7d1914aac7ae86f16531907",
+          "run_id": "e924799ece",
+          "trade_count": 51,
+          "variant": "static_equal",
+          "window": "recent"
+        },
+        {
+          "curve_points": 1093,
+          "expected_curve_sha256": "327fe540c51e76757e8047fc64b1b09d3947b6343e1521b374e6d7a484ccaec5",
+          "manifest_sha256": "3042ffef272b51249026d4645d30fc4394009835194a70c3cf5cef7d8f855996",
+          "reconstructed_curve_sha256": "327fe540c51e76757e8047fc64b1b09d3947b6343e1521b374e6d7a484ccaec5",
+          "run_id": "979b63130e",
+          "trade_count": 216,
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        {
+          "curve_points": 649,
+          "expected_curve_sha256": "6201dffe559586431fd26deddb7bbd2b4fc26453813066f27f23b3cb2729ae14",
+          "manifest_sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab",
+          "reconstructed_curve_sha256": "6201dffe559586431fd26deddb7bbd2b4fc26453813066f27f23b3cb2729ae14",
+          "run_id": "01860eb190",
+          "trade_count": 128,
+          "variant": "conditional_equal",
+          "window": "train"
+        },
+        {
+          "curve_points": 186,
+          "expected_curve_sha256": "674cdf2ed65a513eac32bafa2c4032ee55fdaaa897c24bb9ced24fa2a650c94c",
+          "manifest_sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8",
+          "reconstructed_curve_sha256": "674cdf2ed65a513eac32bafa2c4032ee55fdaaa897c24bb9ced24fa2a650c94c",
+          "run_id": "5404ecdf4b",
+          "trade_count": 42,
+          "variant": "conditional_equal",
+          "window": "validation"
+        },
+        {
+          "curve_points": 258,
+          "expected_curve_sha256": "45c3904ff4babf5945b82fd00f8138fed9a20faddc49cbfcf6199e4e3f7298ec",
+          "manifest_sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11",
+          "reconstructed_curve_sha256": "45c3904ff4babf5945b82fd00f8138fed9a20faddc49cbfcf6199e4e3f7298ec",
+          "run_id": "7bf269fd3d",
+          "trade_count": 53,
+          "variant": "conditional_equal",
+          "window": "recent"
+        },
+        {
+          "curve_points": 1093,
+          "expected_curve_sha256": "66f9b525956bbb1507a68112b7da2d6a6abe02d79636e8327ccbf34d9b0fae47",
+          "manifest_sha256": "d832eacffe74603a85b9edd5cc26f0fc6a7f16e911719b6e8b7141ce11f311c7",
+          "reconstructed_curve_sha256": "66f9b525956bbb1507a68112b7da2d6a6abe02d79636e8327ccbf34d9b0fae47",
+          "run_id": "0b7ecbed82",
+          "trade_count": 210,
+          "variant": "bk6",
+          "window": "full"
+        },
+        {
+          "curve_points": 649,
+          "expected_curve_sha256": "f299710d970615a3ab05f2788c0af34888c1a8b54a0bce98a26a081986ab1f96",
+          "manifest_sha256": "03da64abc3a6d307da8d3bbd0a8a519fd2c161b9e04c0ac654c12cfed7548c62",
+          "reconstructed_curve_sha256": "f299710d970615a3ab05f2788c0af34888c1a8b54a0bce98a26a081986ab1f96",
+          "run_id": "a947898f97",
+          "trade_count": 125,
+          "variant": "bk6",
+          "window": "train"
+        },
+        {
+          "curve_points": 186,
+          "expected_curve_sha256": "a4c06337e86d79a1603a51315cf9cb2b042ff4e46e1332c4c02172aaa84e83df",
+          "manifest_sha256": "eddb614a79893f1f208388a77535e8cc6c5c95f8baaf939f8ea7afa63996cea1",
+          "reconstructed_curve_sha256": "a4c06337e86d79a1603a51315cf9cb2b042ff4e46e1332c4c02172aaa84e83df",
+          "run_id": "dfc884be0c",
+          "trade_count": 41,
+          "variant": "bk6",
+          "window": "validation"
+        },
+        {
+          "curve_points": 258,
+          "expected_curve_sha256": "b3ea726cfed47c426c6052313464399176025d3461c1e863b03fbeeb3540a362",
+          "manifest_sha256": "b19f67dca0d56d98d339d448b46c92be476a2503530e28779718e1c62ba89cd6",
+          "reconstructed_curve_sha256": "b3ea726cfed47c426c6052313464399176025d3461c1e863b03fbeeb3540a362",
+          "run_id": "e67040336a",
+          "trade_count": 52,
+          "variant": "bk6",
+          "window": "recent"
+        }
+      ]
+    },
+    "design": {
+      "bootstrap": {
+        "block_size": 20,
+        "confidence_interval": [
+          0.025,
+          0.975
+        ],
+        "method": "moving_block_bootstrap_daily_excess_mean",
+        "paths": 2000,
+        "sampling": "circular moving blocks over aligned validation daily B_K6 excess returns, preserving source length.",
+        "seed": 64620261208,
+        "statistic": "252 * bootstrap path mean daily excess; annualized arithmetic mean excess.",
+        "thresholds": [
+          0.0,
+          -0.02
+        ],
+        "window": "validation"
+      },
+      "classification_rule": {
+        "forward_oos_requirement": "若分级为 time_concentrated，前向 OOS 必须覆盖新的 2025-08/09 同类情景及至少四个连续季度，并预先冻结唯一候选与统计口径。",
+        "robust": "monthly positive count >= 6/10 AND validation subperiod positive count >= 3/4 AND bootstrap P(mean>0) >= 0.90 AND top2 positive share < 0.80.",
+        "time_concentrated": "otherwise; requires focused forward OOS before interpreting the validation sign as durable."
+      },
+      "concentration": {
+        "hhi_positive": "sum of squared positive monthly excess shares",
+        "hhi_positive_normalized": "(HHI - 1/n_months) / (1 - 1/n_months)",
+        "monthly_positive_share": "max(monthly excess, 0) / sum of all positive monthly excess values",
+        "top2_positive_share": "sum of the two largest positive monthly excess values / sum of all positive monthly excess values"
+      },
+      "control_variants": [
+        "static_equal",
+        "conditional_equal"
+      ],
+      "hypothesis": "若 validation 月度与季度正超额覆盖多数子时段，且 bootstrap 正概率高，则 B_K6 的边际转正可视为时间上较稳健；否则应标为时间集中并要求前向 OOS 重点核查。",
+      "method": "从 R644/R630 冻结 2x manifest 与 prepared matrix 确定性重建 3 variants × 4 windows = 12 条曲线，先逐条核对 curve_sha256，再进行月度、validation 季度、完整窗口逐年、滚动 252 日与 validation 日超额 moving-block bootstrap。",
+      "monthly_metric": "月末权益相对上月末权益的策略收益减同一区间 HS300 收益；区间按实际交易日复利。",
+      "primary_variant": "bk6",
+      "question": "B_K6 的 validation 转正是否稳健分布于各子时段，还是集中在少数月份？",
+      "rolling_metric": "R554 同口径滚动 252 个交易日：策略复利收益减 HS300 复利收益；报告 p05/p50/p95 与正值比例。",
+      "source_research_ids": [
+        "R644",
+        "R630"
+      ],
+      "standard_validation": {
+        "artifacts": [],
+        "gbm": {
+          "reason": "R646 仅对冻结 B_K6 曲线做子时段与 bootstrap 归因，不产生合成市场压力结论。",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "候选、窗口、成本、子时段、滚动窗口与 bootstrap 配置均已冻结，无参数搜索或选参。",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "schema_version": 1,
+        "suite_version": "v1"
+      },
+      "statistics": {
+        "bh_q_disclosure": 0.2474236536,
+        "bh_q_threshold": 0.2,
+        "bootstrap_block": 20,
+        "bootstrap_paths": 2000,
+        "bootstrap_seed": 64620261208,
+        "newey_west_lag": 20
+      },
+      "subperiod_metric": "子段末权益相对子段开始前权益的策略收益减同一区间 HS300 收益。",
+      "subperiod_partition": "validation 按自然季度切为 2025Q1/Q2/Q3 与 2025Q4_to_cutoff；四段连续、不重叠并精确覆盖 2025-01-01..2025-10-13。该口径沿用 R619 的非重叠子时段思想，并按 validation 长度缩小季度粒度。",
+      "validation_months": [
+        "2025-01",
+        "2025-02",
+        "2025-03",
+        "2025-04",
+        "2025-05",
+        "2025-06",
+        "2025-07",
+        "2025-08",
+        "2025-09",
+        "2025-10"
+      ],
+      "validation_subperiods": {
+        "2025Q1": {
+          "end": "2025-03-31",
+          "start": "2025-01-01"
+        },
+        "2025Q2": {
+          "end": "2025-06-30",
+          "start": "2025-04-01"
+        },
+        "2025Q3": {
+          "end": "2025-09-30",
+          "start": "2025-07-01"
+        },
+        "2025Q4_to_cutoff": {
+          "end": "2025-10-13",
+          "start": "2025-10-01"
+        }
+      },
+      "variant_mapping": {
+        "bk6": {
+          "score_field": "r644_state_ep_b_k6_score",
+          "source": "R644",
+          "source_variant": "conditional_state_ep_b_k6"
+        },
+        "conditional_equal": {
+          "score_field": "score",
+          "source": "R630",
+          "source_variant": "conditional_equal"
+        },
+        "static_equal": {
+          "score_field": "core_score",
+          "source": "R630",
+          "source_variant": "static_equal"
+        }
+      },
+      "windows": {
+        "full": {
+          "end": "2026-11-05",
+          "start": "2022-05-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "start": "2025-10-14"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "start": "2022-05-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "start": "2025-01-01"
+        }
+      },
+      "yearly_metric": "自然年（首尾不足年取冻结窗口边界）的策略复利收益减 HS300 复利收益。",
+      "years": {
+        "2022": {
+          "end": "2022-12-31",
+          "start": "2022-05-05"
+        },
+        "2023": {
+          "end": "2023-12-31",
+          "start": "2023-01-01"
+        },
+        "2024": {
+          "end": "2024-12-31",
+          "start": "2024-01-01"
+        },
+        "2025": {
+          "end": "2025-12-31",
+          "start": "2025-01-01"
+        },
+        "2026YTD": {
+          "end": "2026-11-05",
+          "start": "2026-01-01"
+        }
+      }
+    },
+    "gate": {
+      "checks": {
+        "all_18_r630_manifests_verified": true,
+        "all_27_r644_manifests_verified": true,
+        "bootstrap_configuration_frozen": true,
+        "curve_hashes_match_12_of_12": true,
+        "curves_complete_12_of_12": true,
+        "diagnostic_only": true,
+        "full_years_complete": true,
+        "known_limits_recorded": true,
+        "manifest_counts_unchanged": true,
+        "rolling_matches_frozen": true,
+        "rolling_windows_complete": true,
+        "source_hashes_verified": true,
+        "validation_months_complete": true,
+        "validation_subperiods_complete": true
+      },
+      "curve_count": 12,
+      "do_not_promote": true,
+      "failed": [],
+      "manifest_count_after": 4788,
+      "manifest_count_before": 4788,
+      "new_backtest_manifests_created": 0,
+      "pass": true
+    },
+    "known_limits": [
+      "R646 是 attribution / derived_analysis_only，不是 project_formal、策略准入或前向 OOS。",
+      "所有分析只读取 R644/R630 冻结结果；曲线由冻结 config 与 prepared matrix 在内存中重建，不调用 run_with_evidence，不新增 backtest run_id。",
+      "R644/R630 使用固定当前 HS300 成分池，存在幸存者偏差；子时段切片均来自同一历史样本，不是独立样本。",
+      "BH q=0.2474236536>0.20 的统计边际不会因本归因改变；bootstrap 仅描述冻结 validation 日超额的条件重采样分布。",
+      "validation 的 2025Q4_to_cutoff 只含 2025-10-01..2025-10-13，权重低于完整季度。",
+      "滚动 252 日分布使用 R554 同口径的交易日复利策略收益减 HS300 收益，不声称可交易实现。",
+      "月度、季度、年度与 bootstrap 数字均依赖冻结曲线和 HS300 指数日线；指数或成分数据修订会使输入哈希失配。",
+      "不产生 active 版本、订单、纸面目标、网络采集、定时任务或生产启用。"
+    ],
+    "monthly": {
+      "validation": {
+        "bk6": {
+          "rows": [
+            {
+              "excess": 0.0341731629,
+              "first_date": "2025-01-03",
+              "hs300_return": -0.0299450229,
+              "last_date": "2025-01-27",
+              "month": "2025-01",
+              "observations": 17,
+              "strategy_return": 0.00422814
+            },
+            {
+              "excess": -0.0444871541,
+              "first_date": "2025-02-05",
+              "hs300_return": 0.019116445,
+              "last_date": "2025-02-28",
+              "month": "2025-02",
+              "observations": 18,
+              "strategy_return": -0.0253707091
+            },
+            {
+              "excess": 0.0241174505,
+              "first_date": "2025-03-03",
+              "hs300_return": -0.0007051325,
+              "last_date": "2025-03-31",
+              "month": "2025-03",
+              "observations": 21,
+              "strategy_return": 0.023412318
+            },
+            {
+              "excess": 0.0332947812,
+              "first_date": "2025-04-02",
+              "hs300_return": -0.0301241047,
+              "last_date": "2025-04-30",
+              "month": "2025-04",
+              "observations": 20,
+              "strategy_return": 0.0031706765
+            },
+            {
+              "excess": 0.0469171707,
+              "first_date": "2025-05-06",
+              "hs300_return": 0.0184749206,
+              "last_date": "2025-05-30",
+              "month": "2025-05",
+              "observations": 19,
+              "strategy_return": 0.0653920913
+            },
+            {
+              "excess": 0.0092715023,
+              "first_date": "2025-06-03",
+              "hs300_return": 0.0249586483,
+              "last_date": "2025-06-30",
+              "month": "2025-06",
+              "observations": 20,
+              "strategy_return": 0.0342301506
+            },
+            {
+              "excess": -0.010642402,
+              "first_date": "2025-07-02",
+              "hs300_return": 0.0336893274,
+              "last_date": "2025-07-31",
+              "month": "2025-07",
+              "observations": 22,
+              "strategy_return": 0.0230469254
+            },
+            {
+              "excess": -0.0553904792,
+              "first_date": "2025-08-04",
+              "hs300_return": 0.1089612173,
+              "last_date": "2025-08-29",
+              "month": "2025-08",
+              "observations": 20,
+              "strategy_return": 0.0535707381
+            },
+            {
+              "excess": -0.0612665457,
+              "first_date": "2025-09-02",
+              "hs300_return": 0.0258599632,
+              "last_date": "2025-09-30",
+              "month": "2025-09",
+              "observations": 21,
+              "strategy_return": -0.0354065825
+            },
+            {
+              "excess": 0.0133347472,
+              "first_date": "2025-10-09",
+              "hs300_return": -0.0100663823,
+              "last_date": "2025-10-13",
+              "month": "2025-10",
+              "observations": 3,
+              "strategy_return": 0.0032683649
+            }
+          ],
+          "summary": {
+            "best_month": "2025-05",
+            "best_month_excess": 0.0469171707,
+            "hhi_positive": 0.20507728,
+            "hhi_positive_normalized": 0.11675253,
+            "months": 10,
+            "negative_month_list": [
+              "2025-02",
+              "2025-07",
+              "2025-08",
+              "2025-09"
+            ],
+            "negative_months": 4,
+            "net_excess_sum": -0.0106777662,
+            "positive_excess_sum": 0.1611088148,
+            "positive_month_list": [
+              "2025-01",
+              "2025-03",
+              "2025-04",
+              "2025-05",
+              "2025-06",
+              "2025-10"
+            ],
+            "positive_months": 6,
+            "positive_ratio": 0.6,
+            "top2_months": [
+              "2025-01",
+              "2025-03"
+            ],
+            "top2_positive_share": 0.50332649,
+            "worst_month": "2025-09",
+            "worst_month_excess": -0.0612665457,
+            "zero_months": 0
+          }
+        },
+        "conditional_equal": {
+          "rows": [
+            {
+              "excess": 0.0341731629,
+              "first_date": "2025-01-03",
+              "hs300_return": -0.0299450229,
+              "last_date": "2025-01-27",
+              "month": "2025-01",
+              "observations": 17,
+              "strategy_return": 0.00422814
+            },
+            {
+              "excess": -0.0444871541,
+              "first_date": "2025-02-05",
+              "hs300_return": 0.019116445,
+              "last_date": "2025-02-28",
+              "month": "2025-02",
+              "observations": 18,
+              "strategy_return": -0.0253707091
+            },
+            {
+              "excess": 0.0241174505,
+              "first_date": "2025-03-03",
+              "hs300_return": -0.0007051325,
+              "last_date": "2025-03-31",
+              "month": "2025-03",
+              "observations": 21,
+              "strategy_return": 0.023412318
+            },
+            {
+              "excess": 0.0332947812,
+              "first_date": "2025-04-02",
+              "hs300_return": -0.0301241047,
+              "last_date": "2025-04-30",
+              "month": "2025-04",
+              "observations": 20,
+              "strategy_return": 0.0031706765
+            },
+            {
+              "excess": 0.029856622,
+              "first_date": "2025-05-06",
+              "hs300_return": 0.0184749206,
+              "last_date": "2025-05-30",
+              "month": "2025-05",
+              "observations": 19,
+              "strategy_return": 0.0483315427
+            },
+            {
+              "excess": 0.0029959023,
+              "first_date": "2025-06-03",
+              "hs300_return": 0.0249586483,
+              "last_date": "2025-06-30",
+              "month": "2025-06",
+              "observations": 20,
+              "strategy_return": 0.0279545506
+            },
+            {
+              "excess": -0.006329632,
+              "first_date": "2025-07-02",
+              "hs300_return": 0.0336893274,
+              "last_date": "2025-07-31",
+              "month": "2025-07",
+              "observations": 22,
+              "strategy_return": 0.0273596955
+            },
+            {
+              "excess": -0.0641934936,
+              "first_date": "2025-08-04",
+              "hs300_return": 0.1089612173,
+              "last_date": "2025-08-29",
+              "month": "2025-08",
+              "observations": 20,
+              "strategy_return": 0.0447677237
+            },
+            {
+              "excess": -0.0619350717,
+              "first_date": "2025-09-02",
+              "hs300_return": 0.0258599632,
+              "last_date": "2025-09-30",
+              "month": "2025-09",
+              "observations": 21,
+              "strategy_return": -0.0360751085
+            },
+            {
+              "excess": 0.0133718224,
+              "first_date": "2025-10-09",
+              "hs300_return": -0.0100663823,
+              "last_date": "2025-10-13",
+              "month": "2025-10",
+              "observations": 3,
+              "strategy_return": 0.0033054401
+            }
+          ],
+          "summary": {
+            "best_month": "2025-01",
+            "best_month_excess": 0.0341731629,
+            "hhi_positive": 0.20731342,
+            "hhi_positive_normalized": 0.11923713,
+            "months": 10,
+            "negative_month_list": [
+              "2025-02",
+              "2025-07",
+              "2025-08",
+              "2025-09"
+            ],
+            "negative_months": 4,
+            "net_excess_sum": -0.0391356101,
+            "positive_excess_sum": 0.1378097413,
+            "positive_month_list": [
+              "2025-01",
+              "2025-03",
+              "2025-04",
+              "2025-05",
+              "2025-06",
+              "2025-10"
+            ],
+            "positive_months": 6,
+            "positive_ratio": 0.6,
+            "top2_months": [
+              "2025-01",
+              "2025-03"
+            ],
+            "top2_positive_share": 0.48957311,
+            "worst_month": "2025-08",
+            "worst_month_excess": -0.0641934936,
+            "zero_months": 0
+          }
+        },
+        "static_equal": {
+          "rows": [
+            {
+              "excess": 0.0339621429,
+              "first_date": "2025-01-03",
+              "hs300_return": -0.0299450229,
+              "last_date": "2025-01-27",
+              "month": "2025-01",
+              "observations": 17,
+              "strategy_return": 0.00401712
+            },
+            {
+              "excess": -0.0301124029,
+              "first_date": "2025-02-05",
+              "hs300_return": 0.019116445,
+              "last_date": "2025-02-28",
+              "month": "2025-02",
+              "observations": 18,
+              "strategy_return": -0.0109959579
+            },
+            {
+              "excess": 0.0056429307,
+              "first_date": "2025-03-03",
+              "hs300_return": -0.0007051325,
+              "last_date": "2025-03-31",
+              "month": "2025-03",
+              "observations": 21,
+              "strategy_return": 0.0049377982
+            },
+            {
+              "excess": -0.0079891018,
+              "first_date": "2025-04-02",
+              "hs300_return": -0.0301241047,
+              "last_date": "2025-04-30",
+              "month": "2025-04",
+              "observations": 20,
+              "strategy_return": -0.0381132066
+            },
+            {
+              "excess": 0.0010804264,
+              "first_date": "2025-05-06",
+              "hs300_return": 0.0184749206,
+              "last_date": "2025-05-30",
+              "month": "2025-05",
+              "observations": 19,
+              "strategy_return": 0.0195553471
+            },
+            {
+              "excess": 0.012334539,
+              "first_date": "2025-06-03",
+              "hs300_return": 0.0249586483,
+              "last_date": "2025-06-30",
+              "month": "2025-06",
+              "observations": 20,
+              "strategy_return": 0.0372931874
+            },
+            {
+              "excess": -0.0246663949,
+              "first_date": "2025-07-02",
+              "hs300_return": 0.0336893274,
+              "last_date": "2025-07-31",
+              "month": "2025-07",
+              "observations": 22,
+              "strategy_return": 0.0090229326
+            },
+            {
+              "excess": -0.0611015564,
+              "first_date": "2025-08-04",
+              "hs300_return": 0.1089612173,
+              "last_date": "2025-08-29",
+              "month": "2025-08",
+              "observations": 20,
+              "strategy_return": 0.0478596609
+            },
+            {
+              "excess": -0.0577643279,
+              "first_date": "2025-09-02",
+              "hs300_return": 0.0258599632,
+              "last_date": "2025-09-30",
+              "month": "2025-09",
+              "observations": 21,
+              "strategy_return": -0.0319043646
+            },
+            {
+              "excess": 0.0183074126,
+              "first_date": "2025-10-09",
+              "hs300_return": -0.0100663823,
+              "last_date": "2025-10-13",
+              "month": "2025-10",
+              "observations": 3,
+              "strategy_return": 0.0082410302
+            }
+          ],
+          "summary": {
+            "best_month": "2025-01",
+            "best_month_excess": 0.0339621429,
+            "hhi_positive": 0.32898372,
+            "hhi_positive_normalized": 0.25442636,
+            "months": 10,
+            "negative_month_list": [
+              "2025-02",
+              "2025-04",
+              "2025-07",
+              "2025-08",
+              "2025-09"
+            ],
+            "negative_months": 5,
+            "net_excess_sum": -0.1103063323,
+            "positive_excess_sum": 0.0713274516,
+            "positive_month_list": [
+              "2025-01",
+              "2025-03",
+              "2025-05",
+              "2025-06",
+              "2025-10"
+            ],
+            "positive_months": 5,
+            "positive_ratio": 0.5,
+            "top2_months": [
+              "2025-01",
+              "2025-03"
+            ],
+            "top2_positive_share": 0.7328112,
+            "worst_month": "2025-08",
+            "worst_month_excess": -0.0611015564,
+            "zero_months": 0
+          }
+        }
+      }
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "robustness": {
+      "classification": "time_concentrated",
+      "criteria": {
+        "bootstrap_prob_positive": 0.391,
+        "bootstrap_prob_positive_required": 0.9,
+        "positive_months": 6,
+        "positive_months_required": 6,
+        "positive_subperiods": 3,
+        "positive_subperiods_required": 3,
+        "top2_positive_share": 0.50332649,
+        "top2_positive_share_required_below": 0.8
+      },
+      "failure_reasons": [
+        "bootstrap_prob_positive_below_prereg_threshold"
+      ],
+      "interpretation": "月度与季度覆盖过半且 top2 集中度不高，但 bootstrap 正概率远低于稳健门槛；预注册二分类仍为 time_concentrated，实质是日超额均值不稳定，应做前向 OOS 重点核查。",
+      "robust": false
+    },
+    "rolling_252d": {
+      "bk6": {
+        "excess_hs300": {
+          "mean": 0.11756905,
+          "n": 840,
+          "p05": -0.28338339,
+          "p50": 0.18201349,
+          "p95": 0.33818095,
+          "positive_ratio": 0.686905
+        },
+        "source_checks": {
+          "n": true,
+          "p05": true,
+          "p50": true,
+          "p95": true,
+          "positive_ratio": true
+        },
+        "strategy": {
+          "mean": 0.17171296,
+          "n": 840,
+          "p05": -0.08555581,
+          "p50": 0.19656045,
+          "p95": 0.42097167,
+          "positive_ratio": 0.842857
+        },
+        "window": 252
+      },
+      "conditional_equal": {
+        "excess_hs300": {
+          "mean": 0.09937121,
+          "n": 840,
+          "p05": -0.20927296,
+          "p50": 0.17061213,
+          "p95": 0.28819284,
+          "positive_ratio": 0.686905
+        },
+        "source_checks": {
+          "n": true,
+          "p05": true,
+          "p50": true,
+          "p95": true,
+          "positive_ratio": true
+        },
+        "strategy": {
+          "mean": 0.15351512,
+          "n": 840,
+          "p05": -0.03166003,
+          "p50": 0.12820846,
+          "p95": 0.39166287,
+          "positive_ratio": 0.896429
+        },
+        "window": 252
+      },
+      "static_equal": {
+        "excess_hs300": {
+          "mean": 0.11306911,
+          "n": 840,
+          "p05": -0.25399682,
+          "p50": 0.11966089,
+          "p95": 0.45261729,
+          "positive_ratio": 0.669048
+        },
+        "source_checks": {
+          "n": true,
+          "p05": true,
+          "p50": true,
+          "p95": true,
+          "positive_ratio": true
+        },
+        "strategy": {
+          "mean": 0.16721301,
+          "n": 840,
+          "p05": -0.06374388,
+          "p50": 0.1771942,
+          "p95": 0.36872606,
+          "positive_ratio": 0.87619
+        },
+        "window": 252
+      }
+    },
+    "source_consistency": {
+      "hs300_index_daily_sha256": "7f441931721c0c23c0f0cb0262fa298d468c1c42b38061e105c1d71e6de7902c",
+      "hs300_index_enriched_sha256": "19c2432932abf3d7ed08985ff1e65a62032c70fbf9379963acdfb4c78a2513d1",
+      "industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "kline_full_sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+      "manifest_count_after": 4788,
+      "manifest_count_before": 4788,
+      "new_backtest_manifests_created": 0,
+      "prepared_matrix_binding_sha256": "e522ef5dc2d6bb77ff3e342e2ad4a8858d033259e727ce64e227ccf58b6ded11",
+      "r630_all_18_manifests_verified": true,
+      "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+      "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+      "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+      "r644_all_27_manifests_verified": true,
+      "r644_preregistration_sha256": "db9f6a6f01da2207fe035e6b5b6ab5e753870ffca31e85ff32293e3e27b39e2c",
+      "r644_result_sha256": "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+      "r644_runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+      "research_ids": [
+        "R644",
+        "R630"
+      ],
+      "score_binding_sha256": "d964a4deeb1ab207c201e36dccca993af80eb189c9147ed4c1e746e9878fdefe",
+      "used_manifest_count": 12,
+      "used_manifests": {
+        "bk6|full": {
+          "path": "backtest_runs/0b7ecbed82.json",
+          "result_summary": {
+            "annual_return": 0.1672,
+            "max_drawdown": -0.1977,
+            "n_trades": 210,
+            "sharpe": 1.11,
+            "total_return": 0.9555,
+            "win_rate": 0.5714
+          },
+          "run_id": "0b7ecbed82",
+          "sha256": "d832eacffe74603a85b9edd5cc26f0fc6a7f16e911719b6e8b7141ce11f311c7"
+        },
+        "bk6|recent": {
+          "path": "backtest_runs/e67040336a.json",
+          "result_summary": {
+            "annual_return": 0.0012,
+            "max_drawdown": -0.1432,
+            "n_trades": 52,
+            "sharpe": 0.07,
+            "total_return": 0.0013,
+            "win_rate": 0.4615
+          },
+          "run_id": "e67040336a",
+          "sha256": "b19f67dca0d56d98d339d448b46c92be476a2503530e28779718e1c62ba89cd6"
+        },
+        "bk6|train": {
+          "path": "backtest_runs/a947898f97.json",
+          "result_summary": {
+            "annual_return": 0.2839,
+            "max_drawdown": -0.1153,
+            "n_trades": 125,
+            "sharpe": 1.61,
+            "total_return": 0.9033,
+            "win_rate": 0.632
+          },
+          "run_id": "a947898f97",
+          "sha256": "03da64abc3a6d307da8d3bbd0a8a519fd2c161b9e04c0ac654c12cfed7548c62"
+        },
+        "bk6|validation": {
+          "path": "backtest_runs/dfc884be0c.json",
+          "result_summary": {
+            "annual_return": 0.2363,
+            "max_drawdown": -0.0489,
+            "n_trades": 41,
+            "sharpe": 1.92,
+            "total_return": 0.1695,
+            "win_rate": 0.6829
+          },
+          "run_id": "dfc884be0c",
+          "sha256": "eddb614a79893f1f208388a77535e8cc6c5c95f8baaf939f8ea7afa63996cea1"
+        },
+        "conditional_equal|full": {
+          "path": "backtest_runs/979b63130e.json",
+          "result_summary": {
+            "annual_return": 0.1522,
+            "max_drawdown": -0.1507,
+            "n_trades": 216,
+            "sharpe": 1.05,
+            "total_return": 0.849,
+            "win_rate": 0.5509
+          },
+          "run_id": "979b63130e",
+          "sha256": "3042ffef272b51249026d4645d30fc4394009835194a70c3cf5cef7d8f855996"
+        },
+        "conditional_equal|recent": {
+          "path": "backtest_runs/7bf269fd3d.json",
+          "result_summary": {
+            "annual_return": -0.0228,
+            "max_drawdown": -0.1743,
+            "n_trades": 53,
+            "sharpe": -0.13,
+            "total_return": -0.0233,
+            "win_rate": 0.4528
+          },
+          "run_id": "7bf269fd3d",
+          "sha256": "617ff1a507a3f77cf57e3d697c0cf37b3c63de582954b68f8354e68eea85fb11"
+        },
+        "conditional_equal|train": {
+          "path": "backtest_runs/01860eb190.json",
+          "result_summary": {
+            "annual_return": 0.2383,
+            "max_drawdown": -0.1032,
+            "n_trades": 128,
+            "sharpe": 1.43,
+            "total_return": 0.734,
+            "win_rate": 0.5781
+          },
+          "run_id": "01860eb190",
+          "sha256": "6dc9bc6cf29cd2bc72234b5ee93967b9f1978340e55441e8d52b0afa5de8c8ab"
+        },
+        "conditional_equal|validation": {
+          "path": "backtest_runs/5404ecdf4b.json",
+          "result_summary": {
+            "annual_return": 0.1801,
+            "max_drawdown": -0.055,
+            "n_trades": 42,
+            "sharpe": 1.53,
+            "total_return": 0.13,
+            "win_rate": 0.619
+          },
+          "run_id": "5404ecdf4b",
+          "sha256": "23e9e45a3e4cd6c0544fa6602582c66a24e10ef17823fc4e9c8da60c9e1552e8"
+        },
+        "static_equal|full": {
+          "path": "backtest_runs/475d806b37.json",
+          "result_summary": {
+            "annual_return": 0.1529,
+            "max_drawdown": -0.1608,
+            "n_trades": 196,
+            "sharpe": 1.08,
+            "total_return": 0.8534,
+            "win_rate": 0.5663
+          },
+          "run_id": "475d806b37",
+          "sha256": "66cc06821454bcccc07a114954d43a2cd47bd703d829a6cfd7e56812399365c8"
+        },
+        "static_equal|recent": {
+          "path": "backtest_runs/e924799ece.json",
+          "result_summary": {
+            "annual_return": -0.0198,
+            "max_drawdown": -0.1549,
+            "n_trades": 51,
+            "sharpe": -0.1,
+            "total_return": -0.0202,
+            "win_rate": 0.5098
+          },
+          "run_id": "e924799ece",
+          "sha256": "48cc3620c2f7483307b894dbebe7bfd0699382b3ee15cc654b985a057c16493a"
+        },
+        "static_equal|train": {
+          "path": "backtest_runs/6d5b8c5052.json",
+          "result_summary": {
+            "annual_return": 0.2606,
+            "max_drawdown": -0.1337,
+            "n_trades": 120,
+            "sharpe": 1.61,
+            "total_return": 0.8158,
+            "win_rate": 0.6333
+          },
+          "run_id": "6d5b8c5052",
+          "sha256": "e3e229d8374cc819753b069563c46d2d1cb6b81ba48e5f53b36909d55a9b7976"
+        },
+        "static_equal|validation": {
+          "path": "backtest_runs/6784310ece.json",
+          "result_summary": {
+            "annual_return": 0.0822,
+            "max_drawdown": -0.0613,
+            "n_trades": 40,
+            "sharpe": 0.73,
+            "total_return": 0.06,
+            "win_rate": 0.55
+          },
+          "run_id": "6784310ece",
+          "sha256": "082c9333631fc97d3d8ca994b88ab3ef0e4e2e45bb8a2860814130aba7beeddc"
+        }
+      }
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R646 仅对冻结 B_K6 曲线做子时段与 bootstrap 归因，不产生合成市场压力结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "候选、窗口、成本、子时段、滚动窗口与 bootstrap 配置均已冻结，无参数搜索或选参。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "validation_subperiods": {
+      "bk6": {
+        "rows": [
+          {
+            "end": "2025-03-31",
+            "excess": 0.0137630835,
+            "first_return_date": "2025-01-03",
+            "hs300_return": -0.0120981135,
+            "last_return_date": "2025-03-31",
+            "observations": 56,
+            "start": "2025-01-01",
+            "strategy_return": 0.00166497,
+            "subperiod": "2025Q1"
+          },
+          {
+            "end": "2025-06-30",
+            "excess": 0.0929059813,
+            "first_return_date": "2025-04-02",
+            "hs300_return": 0.0124482854,
+            "last_return_date": "2025-06-30",
+            "observations": 59,
+            "start": "2025-04-01",
+            "strategy_return": 0.1053542667,
+            "subperiod": "2025Q2"
+          },
+          {
+            "end": "2025-09-30",
+            "excess": -0.1331827015,
+            "first_return_date": "2025-07-02",
+            "hs300_return": 0.1770160106,
+            "last_return_date": "2025-09-30",
+            "observations": 65,
+            "start": "2025-07-01",
+            "strategy_return": 0.0438333091,
+            "subperiod": "2025Q3"
+          },
+          {
+            "end": "2025-10-13",
+            "excess": 0.0133347472,
+            "first_return_date": "2025-10-09",
+            "hs300_return": -0.0100663823,
+            "last_return_date": "2025-10-13",
+            "observations": 3,
+            "start": "2025-10-01",
+            "strategy_return": 0.0032683649,
+            "subperiod": "2025Q4_to_cutoff"
+          }
+        ],
+        "summary": {
+          "best_subperiod": "2025Q2",
+          "best_subperiod_excess": 0.0929059813,
+          "net_excess_sum": -0.0131788895,
+          "positive_ratio": 0.75,
+          "positive_subperiod_list": [
+            "2025Q1",
+            "2025Q2",
+            "2025Q4_to_cutoff"
+          ],
+          "positive_subperiods": 3,
+          "subperiods": 4,
+          "worst_subperiod": "2025Q3",
+          "worst_subperiod_excess": -0.1331827015
+        }
+      },
+      "conditional_equal": {
+        "rows": [
+          {
+            "end": "2025-03-31",
+            "excess": 0.0137630835,
+            "first_return_date": "2025-01-03",
+            "hs300_return": -0.0120981135,
+            "last_return_date": "2025-03-31",
+            "observations": 56,
+            "start": "2025-01-01",
+            "strategy_return": 0.00166497,
+            "subperiod": "2025Q1"
+          },
+          {
+            "end": "2025-06-30",
+            "excess": 0.0686057333,
+            "first_return_date": "2025-04-02",
+            "hs300_return": 0.0124482854,
+            "last_return_date": "2025-06-30",
+            "observations": 59,
+            "start": "2025-04-01",
+            "strategy_return": 0.0810540187,
+            "subperiod": "2025Q2"
+          },
+          {
+            "end": "2025-09-30",
+            "excess": -0.1430319506,
+            "first_return_date": "2025-07-02",
+            "hs300_return": 0.1770160106,
+            "last_return_date": "2025-09-30",
+            "observations": 65,
+            "start": "2025-07-01",
+            "strategy_return": 0.03398406,
+            "subperiod": "2025Q3"
+          },
+          {
+            "end": "2025-10-13",
+            "excess": 0.0133718224,
+            "first_return_date": "2025-10-09",
+            "hs300_return": -0.0100663823,
+            "last_return_date": "2025-10-13",
+            "observations": 3,
+            "start": "2025-10-01",
+            "strategy_return": 0.0033054401,
+            "subperiod": "2025Q4_to_cutoff"
+          }
+        ],
+        "summary": {
+          "best_subperiod": "2025Q2",
+          "best_subperiod_excess": 0.0686057333,
+          "net_excess_sum": -0.0472913114,
+          "positive_ratio": 0.75,
+          "positive_subperiod_list": [
+            "2025Q1",
+            "2025Q2",
+            "2025Q4_to_cutoff"
+          ],
+          "positive_subperiods": 3,
+          "subperiods": 4,
+          "worst_subperiod": "2025Q3",
+          "worst_subperiod_excess": -0.1430319506
+        }
+      },
+      "static_equal": {
+        "rows": [
+          {
+            "end": "2025-03-31",
+            "excess": 0.0099782235,
+            "first_return_date": "2025-01-03",
+            "hs300_return": -0.0120981135,
+            "last_return_date": "2025-03-31",
+            "observations": 56,
+            "start": "2025-01-01",
+            "strategy_return": -0.00211989,
+            "subperiod": "2025Q1"
+          },
+          {
+            "end": "2025-06-30",
+            "excess": 0.0048218485,
+            "first_return_date": "2025-04-02",
+            "hs300_return": 0.0124482854,
+            "last_return_date": "2025-06-30",
+            "observations": 59,
+            "start": "2025-04-01",
+            "strategy_return": 0.0172701339,
+            "subperiod": "2025Q2"
+          },
+          {
+            "end": "2025-09-30",
+            "excess": -0.1497118938,
+            "first_return_date": "2025-07-02",
+            "hs300_return": 0.1770160106,
+            "last_return_date": "2025-09-30",
+            "observations": 65,
+            "start": "2025-07-01",
+            "strategy_return": 0.0273041168,
+            "subperiod": "2025Q3"
+          },
+          {
+            "end": "2025-10-13",
+            "excess": 0.0183074126,
+            "first_return_date": "2025-10-09",
+            "hs300_return": -0.0100663823,
+            "last_return_date": "2025-10-13",
+            "observations": 3,
+            "start": "2025-10-01",
+            "strategy_return": 0.0082410302,
+            "subperiod": "2025Q4_to_cutoff"
+          }
+        ],
+        "summary": {
+          "best_subperiod": "2025Q4_to_cutoff",
+          "best_subperiod_excess": 0.0183074126,
+          "net_excess_sum": -0.1166044092,
+          "positive_ratio": 0.75,
+          "positive_subperiod_list": [
+            "2025Q1",
+            "2025Q2",
+            "2025Q4_to_cutoff"
+          ],
+          "positive_subperiods": 3,
+          "subperiods": 4,
+          "worst_subperiod": "2025Q3",
+          "worst_subperiod_excess": -0.1497118938
+        }
+      }
+    },
+    "windows": {
+      "full": {
+        "bk6": {
+          "excess": 0.9297489175,
+          "excess_hs300_annual": 0.1638172805,
+          "hs300_return": 0.0257345625,
+          "mean_daily_excess": 0.000574463703,
+          "observations": 1092,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.95548348,
+          "variant": "bk6",
+          "window": "full"
+        },
+        "conditional_equal": {
+          "excess": 0.8232245475,
+          "excess_hs300_annual": 0.1486663084,
+          "hs300_return": 0.0257345625,
+          "mean_daily_excess": 0.000520480336,
+          "observations": 1092,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.84895911,
+          "variant": "conditional_equal",
+          "window": "full"
+        },
+        "static_equal": {
+          "excess": 0.8276665575,
+          "excess_hs300_annual": 0.1493115236,
+          "hs300_return": 0.0257345625,
+          "mean_daily_excess": 0.000520584406,
+          "observations": 1092,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.85340112,
+          "variant": "static_equal",
+          "window": "full"
+        }
+      },
+      "recent": {
+        "bk6": {
+          "excess": 0.0950266709,
+          "excess_hs300_annual": 0.0930944259,
+          "hs300_return": -0.0937755009,
+          "mean_daily_excess": 0.00035382653,
+          "observations": 257,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.00125117,
+          "variant": "bk6",
+          "window": "recent"
+        },
+        "conditional_equal": {
+          "excess": 0.0704881509,
+          "excess_hs300_annual": 0.0690704903,
+          "hs300_return": -0.0937755009,
+          "mean_daily_excess": 0.000256670852,
+          "observations": 257,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": -0.02328735,
+          "variant": "conditional_equal",
+          "window": "recent"
+        },
+        "static_equal": {
+          "excess": 0.0735545809,
+          "excess_hs300_annual": 0.0720731967,
+          "hs300_return": -0.0937755009,
+          "mean_daily_excess": 0.00027107805,
+          "observations": 257,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": -0.02022092,
+          "variant": "static_equal",
+          "window": "recent"
+        }
+      },
+      "train": {
+        "bk6": {
+          "excess": 0.9220580422,
+          "excess_hs300_annual": 0.2892989775,
+          "hs300_return": -0.0187768222,
+          "mean_daily_excess": 0.001012718584,
+          "observations": 648,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.90328122,
+          "variant": "bk6",
+          "window": "train"
+        },
+        "conditional_equal": {
+          "excess": 0.7527959722,
+          "excess_hs300_annual": 0.2438969998,
+          "hs300_return": -0.0187768222,
+          "mean_daily_excess": 0.000865742123,
+          "observations": 648,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.73401915,
+          "variant": "conditional_equal",
+          "window": "train"
+        },
+        "static_equal": {
+          "excess": 0.8345855322,
+          "excess_hs300_annual": 0.2661553258,
+          "hs300_return": -0.0187768222,
+          "mean_daily_excess": 0.00093214685,
+          "observations": 648,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.81580871,
+          "variant": "static_equal",
+          "window": "train"
+        }
+      },
+      "validation": {
+        "bk6": {
+          "excess": 0.0019858605,
+          "excess_hs300_annual": 0.0027060364,
+          "hs300_return": 0.1674924795,
+          "mean_daily_excess": -0.00017065042,
+          "observations": 185,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.16947834,
+          "variant": "bk6",
+          "window": "validation"
+        },
+        "conditional_equal": {
+          "excess": -0.0374929895,
+          "excess_hs300_annual": -0.0507219859,
+          "hs300_return": 0.1674924795,
+          "mean_daily_excess": -0.000357088993,
+          "observations": 185,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.12999949,
+          "variant": "conditional_equal",
+          "window": "validation"
+        },
+        "static_equal": {
+          "excess": -0.1074656895,
+          "excess_hs300_annual": -0.1434689041,
+          "hs300_return": 0.1674924795,
+          "mean_daily_excess": -0.000700342242,
+          "observations": 185,
+          "source_checks": {
+            "excess_hs300": true,
+            "excess_hs300_annual": true,
+            "hs300_return": true,
+            "strategy_return": true
+          },
+          "strategy_return": 0.06002679,
+          "variant": "static_equal",
+          "window": "validation"
+        }
+      }
+    },
+    "yearly": {
+      "bk6": {
+        "rows": [
+          {
+            "end": "2022-12-31",
+            "excess": 0.1647187163,
+            "hs300_return": -0.0345557963,
+            "start": "2022-05-05",
+            "strategy_return": 0.13016292,
+            "year": "2022"
+          },
+          {
+            "end": "2023-12-31",
+            "excess": 0.2766235025,
+            "hs300_return": -0.1137824495,
+            "start": "2023-01-01",
+            "strategy_return": 0.162841053,
+            "year": "2023"
+          },
+          {
+            "end": "2024-12-31",
+            "excess": 0.2866823654,
+            "hs300_return": 0.1468332406,
+            "start": "2024-01-01",
+            "strategy_return": 0.433515606,
+            "year": "2024"
+          },
+          {
+            "end": "2025-12-31",
+            "excess": -0.1204675783,
+            "hs300_return": 0.176631441,
+            "start": "2025-01-01",
+            "strategy_return": 0.0561638627,
+            "year": "2025"
+          },
+          {
+            "end": "2026-11-05",
+            "excess": 0.0943489006,
+            "hs300_return": -0.1115627848,
+            "start": "2026-01-01",
+            "strategy_return": -0.0172138842,
+            "year": "2026YTD"
+          }
+        ],
+        "summary": {
+          "full_window_excess": 0.9297489175,
+          "full_window_sign_same_count": 4,
+          "full_window_sign_same_years": [
+            "2022",
+            "2023",
+            "2024",
+            "2026YTD"
+          ],
+          "positive_ratio": 0.8,
+          "positive_year_list": [
+            "2022",
+            "2023",
+            "2024",
+            "2026YTD"
+          ],
+          "positive_years": 4,
+          "years": 5
+        }
+      },
+      "conditional_equal": {
+        "rows": [
+          {
+            "end": "2022-12-31",
+            "excess": 0.1515068763,
+            "hs300_return": -0.0345557963,
+            "start": "2022-05-05",
+            "strategy_return": 0.11695108,
+            "year": "2022"
+          },
+          {
+            "end": "2023-12-31",
+            "excess": 0.2058230875,
+            "hs300_return": -0.1137824495,
+            "start": "2023-01-01",
+            "strategy_return": 0.092040638,
+            "year": "2023"
+          },
+          {
+            "end": "2024-12-31",
+            "excess": 0.2606229,
+            "hs300_return": 0.1468332406,
+            "start": "2024-01-01",
+            "strategy_return": 0.4074561406,
+            "year": "2024"
+          },
+          {
+            "end": "2025-12-31",
+            "excess": -0.1155730603,
+            "hs300_return": 0.176631441,
+            "start": "2025-01-01",
+            "strategy_return": 0.0610583807,
+            "year": "2025"
+          },
+          {
+            "end": "2026-11-05",
+            "excess": 0.1265958837,
+            "hs300_return": -0.1115627848,
+            "start": "2026-01-01",
+            "strategy_return": 0.0150330989,
+            "year": "2026YTD"
+          }
+        ],
+        "summary": {
+          "full_window_excess": 0.8232245475,
+          "full_window_sign_same_count": 4,
+          "full_window_sign_same_years": [
+            "2022",
+            "2023",
+            "2024",
+            "2026YTD"
+          ],
+          "positive_ratio": 0.8,
+          "positive_year_list": [
+            "2022",
+            "2023",
+            "2024",
+            "2026YTD"
+          ],
+          "positive_years": 4,
+          "years": 5
+        }
+      },
+      "static_equal": {
+        "rows": [
+          {
+            "end": "2022-12-31",
+            "excess": 0.1488760763,
+            "hs300_return": -0.0345557963,
+            "start": "2022-05-05",
+            "strategy_return": 0.11432028,
+            "year": "2022"
+          },
+          {
+            "end": "2023-12-31",
+            "excess": 0.3337422442,
+            "hs300_return": -0.1137824495,
+            "start": "2023-01-01",
+            "strategy_return": 0.2199597947,
+            "year": "2023"
+          },
+          {
+            "end": "2024-12-31",
+            "excess": 0.1774293743,
+            "hs300_return": 0.1468332406,
+            "start": "2024-01-01",
+            "strategy_return": 0.3242626149,
+            "year": "2024"
+          },
+          {
+            "end": "2025-12-31",
+            "excess": -0.1483875923,
+            "hs300_return": 0.176631441,
+            "start": "2025-01-01",
+            "strategy_return": 0.0282438487,
+            "year": "2025"
+          },
+          {
+            "end": "2026-11-05",
+            "excess": 0.1128153222,
+            "hs300_return": -0.1115627848,
+            "start": "2026-01-01",
+            "strategy_return": 0.0012525373,
+            "year": "2026YTD"
+          }
+        ],
+        "summary": {
+          "full_window_excess": 0.8276665575,
+          "full_window_sign_same_count": 4,
+          "full_window_sign_same_years": [
+            "2022",
+            "2023",
+            "2024",
+            "2026YTD"
+          ],
+          "positive_ratio": 0.8,
+          "positive_year_list": [
+            "2022",
+            "2023",
+            "2024",
+            "2026YTD"
+          ],
+          "positive_years": 4,
+          "years": 5
+        }
+      }
+    }
+  },
+  "negative_knowledge": [
+    "R646 不改变 R644 的 diagnostic_simulation 身份，不产生可晋升候选，也不把 validation 转正改写成统计显著。",
+    "所有子时段切片来自同一已冻结历史样本；子段一致性不是独立前向 OOS。",
+    "固定当前 HS300 成分池存在幸存者偏差；B_K6 的 validation 结果仍受此限制。",
+    "BH q=0.2474236536>0.20 的边际性保持不变；本归因只解释时间分布，不替代多重检验。",
+    "B_K6 validation 正超额未通过全部稳健分级条件，应按时间集中处理并在前向 OOS 重点核查。"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "40a429c28d8e6eb94c17cd7c0697847b263e91096ca00b59f94c8a98d327fe4d",
+  "research_id": "R646",
+  "research_type": "attribution",
+  "runner": "scripts/research_r646_bk6_subperiod_robustness.py",
+  "runner_sha256": "bd823e8a87f9f5f9f156784a49c60ae81f33facd1ed690d7635bf09acd1ae376",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+    "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b"
+  ]
+}
