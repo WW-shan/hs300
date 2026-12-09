@@ -196,9 +196,12 @@ class _StandardParameterCallAudit:
                     for target in node.targets
                     if isinstance(target, ast.Name)
                 )
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                if node.value is not None:
-                    assignments.append((node.target.id, node.value))
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.value is not None
+            ):
+                assignments.append((node.target.id, node.value))
         for _ in range(len(assignments) + 1):
             changed = False
             for name, value in assignments:
@@ -299,9 +302,12 @@ class _StandardParameterCallAudit:
         argument: ast.expr | None = None
         if len(call.args) == 1 and not call.keywords:
             argument = call.args[0]
-        elif not call.args and len(call.keywords) == 1:
-            if call.keywords[0].arg == "name":
-                argument = call.keywords[0].value
+        elif (
+            not call.args
+            and len(call.keywords) == 1
+            and call.keywords[0].arg == "name"
+        ):
+            argument = call.keywords[0].value
         if not isinstance(argument, ast.Constant) or not isinstance(argument.value, str):
             return None
         candidate = (self.scripts / f"{argument.value}.py").resolve()
