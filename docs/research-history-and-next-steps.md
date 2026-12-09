@@ -322,3 +322,9 @@ R575 的 `baseline_members_match = true` 与实测一致）。合同审计 0 err
    这与 §6 P0/P0.5 是同一件事：R578 数据前提锁死、R558 链路前提锁死，两条线都无法产生前向 OOS。
 
 > 本节结论的完整核实报告已持久化到 [`docs/research-audits/2026-12-04/audit_recommendations_status.md`](research-audits/2026-12-04/audit_recommendations_status.md)（含逐条证据路径与数字）。
+
+---
+
+## 2026-12-09 增量检查点（R652–R655）
+
+R652A 完成 12 个旧因子变体处置，R653A 完成高收益风险预算网格，R654 完成 96 条 EP 残差/混合正式历史回测。结论是：EP raw 仍是训练期首选；EP residual 保留正交化候选，cash-quality 0.10 仅保留状态化观察。R655 状态化设计及 12/12 基座曲线复用通过，但执行适配器链未收敛，未发布状态因子结果，不再继续后缀堆叠。完整摘要见 `docs/research-audits/2026-12-09-r652-r655-research-checkpoint.md`。
