@@ -64,6 +64,286 @@ def _relative(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+_STANDARD_PARAMETER_MODULE = "app.factor_research.standard_parameter_mc"
+_STANDARD_PARAMETER_FUNCTION = "select_standard_parameter"
+
+
+def _is_sha256(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def _declared_runner_hashes(payload: Any) -> set[str]:
+    """Collect only explicit runner digests, not arbitrary artifact hashes."""
+    hashes: set[str] = set()
+
+    def walk(value: Any, key: str | None = None) -> None:
+        if isinstance(value, dict):
+            for child_key, child in value.items():
+                child_name = child_key if isinstance(child_key, str) else None
+                if isinstance(child, str) and _is_sha256(child) and (
+                    child_name == "runner_sha256"
+                    or (child_name or "").endswith("_runner_sha256")
+                ):
+                    hashes.add(child)
+                walk(child, child_name)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child, key)
+
+    walk(payload)
+    return hashes
+
+
+class _ScriptModule:
+    def __init__(self, path: Path, tree: ast.Module) -> None:
+        self.path = path
+        self.tree = tree
+        self.functions: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+        self.standard_functions: set[str] = set()
+        self.standard_modules: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.functions[node.name] = node
+            elif isinstance(node, ast.ImportFrom):
+                if node.module == _STANDARD_PARAMETER_MODULE:
+                    for alias in node.names:
+                        if alias.name == _STANDARD_PARAMETER_FUNCTION:
+                            self.standard_functions.add(alias.asname or alias.name)
+                elif node.module == "app.factor_research":
+                    for alias in node.names:
+                        if alias.name == "standard_parameter_mc":
+                            self.standard_modules.add(alias.asname or alias.name)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == _STANDARD_PARAMETER_MODULE and alias.asname:
+                        self.standard_modules.add(alias.asname)
+
+
+def _scope_nodes(statements: list[ast.stmt]):
+    """Walk one scope without following nested functions, lambdas or classes."""
+    stack: list[ast.AST] = list(statements)
+    while stack:
+        node = stack.pop()
+        if isinstance(
+            node,
+            (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef),
+        ):
+            continue
+        yield node
+        stack.extend(ast.iter_child_nodes(node))
+
+
+class _StandardParameterCallAudit:
+    """Resolve only static, source-backed helper delegation to the standard selector."""
+
+    def __init__(self, root: Path, bound_runner_hashes: set[str]) -> None:
+        self.root = root
+        self.scripts = (root / "scripts").resolve()
+        self.bound_runner_hashes = bound_runner_hashes
+        self._modules: dict[Path, _ScriptModule] = {}
+        self._module_globals: dict[Path, dict[str, _ScriptModule | str]] = {}
+        self._provider_stack: set[tuple[Path, str]] = set()
+
+    def has_call(self, runner: Path) -> bool:
+        module = self._module(runner.resolve())
+        if module is None:
+            return False
+        return self._scan_block(
+            module,
+            module.tree.body,
+            self._globals(module),
+            set(),
+        )
+
+    def _module(self, path: Path) -> _ScriptModule | None:
+        cached = self._modules.get(path)
+        if cached is not None:
+            return cached
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            return None
+        module = _ScriptModule(path, tree)
+        self._modules[path] = module
+        return module
+
+    def _globals(self, module: _ScriptModule) -> dict[str, _ScriptModule | str]:
+        cached = self._module_globals.get(module.path)
+        if cached is not None:
+            return cached
+        self._module_globals[module.path] = {}
+        globals_ = self._bindings(module, module.tree.body, {})
+        self._module_globals[module.path] = globals_
+        return globals_
+
+    def _bindings(
+        self,
+        module: _ScriptModule,
+        statements: list[ast.stmt],
+        inherited: dict[str, _ScriptModule | str],
+    ) -> dict[str, _ScriptModule | str]:
+        bindings = dict(inherited)
+        nodes = list(_scope_nodes(statements))
+        assignments: list[tuple[str, ast.expr]] = []
+        for node in nodes:
+            if isinstance(node, ast.Assign):
+                assignments.extend(
+                    (target.id, node.value)
+                    for target in node.targets
+                    if isinstance(target, ast.Name)
+                )
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                if node.value is not None:
+                    assignments.append((node.target.id, node.value))
+        for _ in range(len(assignments) + 1):
+            changed = False
+            for name, value in assignments:
+                if name in bindings:
+                    continue
+                resolved = self._resolve_module_expression(module, value, bindings)
+                if resolved is not None:
+                    bindings[name] = resolved
+                    changed = True
+            if not changed:
+                break
+        return bindings
+
+    def _scan_block(
+        self,
+        module: _ScriptModule,
+        statements: list[ast.stmt],
+        inherited: dict[str, _ScriptModule | str],
+        visited: set[tuple[Path, str]],
+    ) -> bool:
+        bindings = self._bindings(module, statements, inherited)
+        for node in _scope_nodes(statements):
+            if isinstance(node, ast.Call) and self._call_reaches_standard(
+                module, node, bindings, visited
+            ):
+                return True
+        return False
+
+    def _scan_function(
+        self,
+        module: _ScriptModule,
+        function: ast.FunctionDef | ast.AsyncFunctionDef,
+        visited: set[tuple[Path, str]],
+    ) -> bool:
+        key = (module.path, function.name)
+        if key in visited:
+            return False
+        visited.add(key)
+        return self._scan_block(
+            module,
+            function.body,
+            self._globals(module),
+            visited,
+        )
+
+    def _call_reaches_standard(
+        self,
+        module: _ScriptModule,
+        call: ast.Call,
+        bindings: dict[str, _ScriptModule | str],
+        visited: set[tuple[Path, str]],
+    ) -> bool:
+        target = call.func
+        if isinstance(target, ast.Name):
+            function = module.functions.get(target.id)
+            if function is not None:
+                return self._scan_function(module, function, visited)
+            return target.id in module.standard_functions
+        if not isinstance(target, ast.Attribute):
+            return False
+        owner = self._resolve_module_expression(module, target.value, bindings)
+        if owner == _STANDARD_PARAMETER_MODULE:
+            return target.attr == _STANDARD_PARAMETER_FUNCTION
+        if isinstance(owner, _ScriptModule):
+            function = owner.functions.get(target.attr)
+            if function is not None:
+                return self._scan_function(owner, function, visited)
+        return False
+
+    def _resolve_module_expression(
+        self,
+        module: _ScriptModule,
+        expression: ast.expr,
+        bindings: dict[str, _ScriptModule | str],
+    ) -> _ScriptModule | str | None:
+        if isinstance(expression, ast.Name):
+            if expression.id in module.standard_modules:
+                return _STANDARD_PARAMETER_MODULE
+            return bindings.get(expression.id)
+        if not isinstance(expression, ast.Call):
+            return None
+        loaded = self._literal_script_load(module, expression)
+        if loaded is not None:
+            return loaded
+        if isinstance(expression.func, ast.Name):
+            provider = module.functions.get(expression.func.id)
+            if provider is not None:
+                return self._provider_module(module, provider)
+        return None
+
+    def _literal_script_load(
+        self, module: _ScriptModule, call: ast.Call
+    ) -> _ScriptModule | None:
+        if not isinstance(call.func, ast.Name) or call.func.id != "_load_module":
+            return None
+        if call.func.id not in module.functions:
+            return None
+        argument: ast.expr | None = None
+        if len(call.args) == 1 and not call.keywords:
+            argument = call.args[0]
+        elif not call.args and len(call.keywords) == 1:
+            if call.keywords[0].arg == "name":
+                argument = call.keywords[0].value
+        if not isinstance(argument, ast.Constant) or not isinstance(argument.value, str):
+            return None
+        candidate = (self.scripts / f"{argument.value}.py").resolve()
+        try:
+            candidate.relative_to(self.scripts)
+        except ValueError:
+            return None
+        if not candidate.is_file() or digest(candidate) not in self.bound_runner_hashes:
+            return None
+        return self._module(candidate)
+
+    def _provider_module(
+        self,
+        module: _ScriptModule,
+        provider: ast.FunctionDef | ast.AsyncFunctionDef,
+    ) -> _ScriptModule | None:
+        key = (module.path, provider.name)
+        if key in self._provider_stack:
+            return None
+        self._provider_stack.add(key)
+        try:
+            returns = [
+                node.value
+                for node in _scope_nodes(provider.body)
+                if isinstance(node, ast.Return) and node.value is not None
+            ]
+            if not returns:
+                return None
+            resolved: list[_ScriptModule] = []
+            for value in returns:
+                target = self._resolve_module_expression(module, value, {})
+                if not isinstance(target, _ScriptModule):
+                    return None
+                resolved.append(target)
+            paths = {target.path for target in resolved}
+            if len(paths) != 1:
+                return None
+            return resolved[0]
+        finally:
+            self._provider_stack.remove(key)
+
+
 def _load_declaration_amendments(
     root: Path,
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
@@ -337,8 +617,13 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 )
             ):
                 errors.append(f"standard_gbm_call_missing:{relative}")
-            if parameter_decl.get("required") is True and "select_standard_parameter(" not in runner_text:
-                errors.append(f"standard_parameter_mc_call_missing:{relative}")
+            if parameter_decl.get("required") is True:
+                selector_audit = _StandardParameterCallAudit(
+                    root,
+                    _declared_runner_hashes(prereg.model_dump(mode="json")),
+                )
+                if not selector_audit.has_call(path):
+                    errors.append(f"standard_parameter_mc_call_missing:{relative}")
         result_errors = (
             _result_errors(root, prereg, root / declared_prereg)
             if prereg is not None

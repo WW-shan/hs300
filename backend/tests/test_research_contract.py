@@ -647,6 +647,262 @@ def test_contract_audit_accepts_complete_new_contract(tmp_path: Path) -> None:
     assert payload["runners"][0]["status"] == "contract_valid"
 
 
+_SCRIPT_HELPER_LOADER = '''
+import importlib.util
+import sys
+from pathlib import Path
+
+
+def _load_module(name: str):
+    path = Path(__file__).resolve().parents[1] / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+'''
+
+
+def _fixture_standard_contract(
+    tmp_path: Path,
+    *,
+    runner_source: str,
+    helper_sources: dict[str, str] | None = None,
+    bound_helpers: tuple[str, ...] = (),
+):
+    module = _load_audit_module()
+    runner = _fixture_root(tmp_path, "")
+    research = tmp_path / "data/factor_research/research"
+    prereg_path = research / "r-audit_preregistration.json"
+    helper_paths: dict[str, Path] = {}
+    for name, source in (helper_sources or {}).items():
+        helper_path = tmp_path / "scripts" / f"{name}.py"
+        helper_path.write_text(source, encoding="utf-8")
+        helper_paths[name] = helper_path
+    runner.write_text(
+        'RESEARCH_TYPE = "non_return_research"\n'
+        f'RESEARCH_PREREGISTRATION = "{prereg_path.relative_to(tmp_path).as_posix()}"\n'
+        + runner_source,
+        encoding="utf-8",
+    )
+    parameters = {
+        "standard_validation": _standard_validation_declaration(
+            gbm={"required": False}
+        )
+    }
+    if bound_helpers:
+        parameters["source_artifact_binding"] = {
+            name: {
+                "runner_sha256": hashlib.sha256(helper_paths[name].read_bytes()).hexdigest()
+            }
+            for name in bound_helpers
+        }
+    payload = _prereg(
+        research_type="non_return_research",
+        data_source="project",
+        synthetic_model=None,
+        input_hashes={"input": "a" * 64},
+        runner=runner.relative_to(tmp_path).as_posix(),
+        runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+        created_at="2026-11-29T00:00:00Z",
+        parameters=parameters,
+    )
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    prereg_path.write_text(raw, encoding="utf-8")
+    prereg_path.with_name(prereg_path.name + ".sha256").write_text(
+        hashlib.sha256(raw.encode()).hexdigest() + "  " + prereg_path.name + "\n",
+        encoding="ascii",
+    )
+    result_path = research / "r-audit_result.json"
+    markdown_path = research / "r-audit_result.md"
+    result = _result(
+        research_type="non_return_research",
+        generated_at="2026-11-29T01:00:00Z",
+        preregistration_sha256=hashlib.sha256(raw.encode()).hexdigest(),
+        runner=runner.relative_to(tmp_path).as_posix(),
+        runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+        metrics={"coverage": 1.0, "standard_validation": _standard_validation_ok()},
+        conclusion="inconclusive",
+    )
+    result_raw = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    result_path.write_text(result_raw, encoding="utf-8")
+    result_path.with_name(result_path.name + ".sha256").write_text(
+        hashlib.sha256(result_raw.encode()).hexdigest() + "  " + result_path.name + "\n",
+        encoding="ascii",
+    )
+    markdown_path.write_text("result\n", encoding="utf-8")
+    markdown_path.with_name(markdown_path.name + ".sha256").write_text(
+        hashlib.sha256(b"result\n").hexdigest() + "  " + markdown_path.name + "\n",
+        encoding="ascii",
+    )
+    return module, helper_paths
+
+
+def test_contract_audit_accepts_direct_standard_parameter_call(tmp_path: Path) -> None:
+    module, _helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source='''
+from app.factor_research.standard_parameter_mc import select_standard_parameter
+
+
+def _parameter_mc_diagnostic(points):
+    return select_standard_parameter(points, {})
+
+
+_parameter_mc_diagnostic([])
+''',
+    )
+    assert module.audit_repository(tmp_path)["errors"] == []
+
+
+def test_contract_audit_accepts_hash_bound_script_helper_delegation(tmp_path: Path) -> None:
+    module, _helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source=_SCRIPT_HELPER_LOADER
+        + '''
+def _r649c():
+    return _load_module("contract_audit_helper")
+
+
+def _run():
+    return _r649c()._parameter_mc_diagnostic([])
+
+
+_run()
+''',
+        helper_sources={
+            "contract_audit_helper": '''
+from app.factor_research.standard_parameter_mc import select_standard_parameter
+
+
+def _select(points):
+    return select_standard_parameter(points, {})
+
+
+def _parameter_mc_diagnostic(points):
+    return _select(points)
+'''
+        },
+        bound_helpers=("contract_audit_helper",),
+    )
+    assert module.audit_repository(tmp_path)["errors"] == []
+
+
+def test_contract_audit_rejects_unbound_script_helper_delegation(tmp_path: Path) -> None:
+    module, _helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source=_SCRIPT_HELPER_LOADER
+        + '''
+def _r649c():
+    return _load_module("contract_audit_helper")
+
+
+def _run():
+    return _r649c()._parameter_mc_diagnostic([])
+
+
+_run()
+''',
+        helper_sources={
+            "contract_audit_helper": '''
+from app.factor_research.standard_parameter_mc import select_standard_parameter
+
+
+def _parameter_mc_diagnostic(points):
+    return select_standard_parameter(points, {})
+'''
+        },
+    )
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == [
+        "standard_parameter_mc_call_missing:scripts/research_contract_fixture.py"
+    ]
+
+
+def test_contract_audit_rejects_dynamic_helper_delegation(tmp_path: Path) -> None:
+    module, _helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source=_SCRIPT_HELPER_LOADER
+        + '''
+def _r649c():
+    return _load_module("contract_audit_helper")
+
+
+def _run():
+    return getattr(_r649c(), "_parameter_mc_diagnostic")([])
+
+
+_run()
+''',
+        helper_sources={
+            "contract_audit_helper": '''
+from app.factor_research.standard_parameter_mc import select_standard_parameter
+
+
+def _parameter_mc_diagnostic(points):
+    return select_standard_parameter(points, {})
+'''
+        },
+        bound_helpers=("contract_audit_helper",),
+    )
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == [
+        "standard_parameter_mc_call_missing:scripts/research_contract_fixture.py"
+    ]
+
+
+def test_contract_audit_rejects_text_only_standard_parameter_mention(tmp_path: Path) -> None:
+    module, _helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source='''
+NOTE = "select_standard_parameter("
+
+
+def _run():
+    return NOTE
+
+
+_run()
+''',
+    )
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == [
+        "standard_parameter_mc_call_missing:scripts/research_contract_fixture.py"
+    ]
+
+
+def test_contract_audit_handles_recursive_helper_cycle_without_accepting_it(
+    tmp_path: Path,
+) -> None:
+    module, _helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source=_SCRIPT_HELPER_LOADER
+        + '''
+def _r649c():
+    return _load_module("contract_audit_helper")
+
+
+def _run():
+    return _r649c()._parameter_mc_diagnostic([])
+
+
+_run()
+''',
+        helper_sources={
+            "contract_audit_helper": '''
+def _parameter_mc_diagnostic(points):
+    return _parameter_mc_diagnostic(points)
+'''
+        },
+        bound_helpers=("contract_audit_helper",),
+    )
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == [
+        "standard_parameter_mc_call_missing:scripts/research_contract_fixture.py"
+    ]
+
+
 def _fixture_failed_attempt(
     tmp_path: Path,
     *,
