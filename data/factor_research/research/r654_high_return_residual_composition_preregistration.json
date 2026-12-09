@@ -1,0 +1,5689 @@
+{
+  "created_at": "2026-12-09T21:35:51+08:00",
+  "data_source": "project_historical_fixed_current_constituents",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "b6 and b7 bases remain exactly K6/w1.5 and K7/w1.5; no runtime parameter search",
+    "8 variants remain the frozen four-slot grid per base; cash-quality only w0.10",
+    "7 prepared windows each contain 283 symbols and all eight score arrays before any return run",
+    "b6 EP raw score digest matches R645 K6/w1.5 on four outer windows",
+    "b7 EP raw score digest matches R649C K7/w1.5 on all seven windows",
+    "EP residual and cash residual orthogonality checks pass by window",
+    "selection uses only F1/F2/F3 2x; validation/recent/full/BH never select",
+    "validation confirmation cannot trigger reselection",
+    "high correlation is not a hard gate and cannot delete a variant",
+    "all 8 variants receive a disposition",
+    "96 manifests are emitted with run_id, manifest_path and manifest_sha256",
+    "output_policy all false/null; no active version, orders, paper target or production"
+  ],
+  "gates": {
+    "downside_capture_max": 1.0,
+    "excess_sharpe_min": 0.4,
+    "formal_evidence_required": true,
+    "full_beats_static_control": true,
+    "full_excess_annual_min": 0.08,
+    "gate_table_row_count": 14,
+    "known_limits": [
+      "R654 是 diagnostic_simulation：固定当前 283 只 HS300 成分池，historical_pit_claim=false；当前成分回溯存在选池前视/幸存者偏差。",
+      "两个底座固定为 b6 K6/w1.5 与 b7 K7/w1.5；不在本轮回搜 K、EP 权重、收缩权重或 fallback。b6 为 primary，b7 为预先固定的 robustness base。",
+      "8 个变体固定为 b6/b7 × ep_raw/ep_residual/ep_mix50/ep_mix50_cq_w0p10；cash_quality 仅 w0.10，0.25/0.50 只是本轮不扩网格，不是永久否定。",
+      "EP residual 严格复用 R650A 的逐日 EP rank 对 dividend rank 带截距 OLS，残差再逐日 rank；cash residual 严格复用 R652A 的 cash-quality rank 对 core_score/100 的逐日 OLS。",
+      "所有分数在冻结前物化；7 个窗口 prepared matrix、score binding、runtime code、source artifact、candidate factor 与 helper hashes 均先行绑定。",
+      "96 个 run = 72 outer + 24 train folds；全部经 R578._run_window -> StrategyBacktestService.run_with_evidence，persistence=saved、lookahead=passed、execution_timing=passed。",
+      "选择只用 F1/F2/F3 的 2x 三折收益 Pareto 前沿与 max-min excess Sharpe；validation/recent/full/BH 不参与选择。",
+      "validation 只确认 primary b6 选中变体：2x 年化超额 >= -2%，且不得比同底座 EP raw 低超过 1pp；失败只写 validation_not_confirmed，不回选。",
+      "14 gate 仅作历史对照；月度、bootstrap、time_concentrated 只作诊断，不作单指标否决。",
+      "cash_quality 与 EP raw/residual 的 train rank 相关若超过 0.85，只标 duplicate_exposure/watch_stateful 并保留报告；不是选择硬门禁，也不删除变体。",
+      "没有前向 OOS；所有结论最多 diagnostic_only，不生成 active version、订单、纸面目标或生产启用。",
+      "数据截止 2026-11-05；不联网、不采集、不同步、不定时。"
+    ],
+    "max_exposure_pct": 1.0,
+    "no_leverage": true,
+    "prereg_gate_key_count": 15,
+    "primary_core_excess": true,
+    "primary_symmetric_capture_diagnostic": true,
+    "recent_beats_static_control": true,
+    "recent_excess_annual_positive": true,
+    "stress_3x_excess_annual_min": 0.06,
+    "upside_capture_min_defensive": 0.0,
+    "validation_beats_static_control": true,
+    "validation_excess_noise_floor": -0.02
+  },
+  "hypothesis": "EP residual 可能降低对 dividend/核心价值暴露的重复性，但单独替换 raw 可能牺牲收益；50/50 mix 是唯一预注册中间桥。cash-quality residual w0.10 只作小权重组合增量，若与 EP 相关超过 0.85 则只保留为 duplicate/watch 诊断，不删除。",
+  "input_hashes": {
+    "candidate_ext_alt_hs300_dividend_yield_definition_fingerprint": "sha256:5d59b3a9ef5380c4065e182162ee538bf738c085e31cae3ae4894b5ca634c283",
+    "candidate_uf_cash_quality_definition_file_sha256": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+    "candidate_uf_cash_quality_definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+    "candidate_uf_ep_roe_pb_definition_file_sha256": "bc2b5cea6773c6eb336a2ae0a47725fdb38a7cc570c945f3597afaef3cfd5d19",
+    "candidate_uf_ep_roe_pb_definition_fingerprint": "sha256:93f5f75cd3abc3edff7570b4c6187f2622093570b10b1e28252a3a0ae65a1f5e",
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "current_members": "8ea0289ab66afc589988b42f86dcd29cf26873b72e0611b0ee3c47fef639010c",
+    "fixed_pool_coverage_table": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+    "fixed_pool_exclusion_table": "102b33b10e37df346280f8aacd8e15e4775fcf00b85ef599e92ce826f2b90210",
+    "fixed_pool_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "helper_binding_combined_sha256": "49e30bd1ea7def653bd859da19c4045efbff1f53d92d28b0502ef2bf6e2da767",
+    "helper_r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "helper_r632b_runner_sha256": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67",
+    "helper_r634a_runner_sha256": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+    "helper_r644_runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+    "helper_r645_runner_sha256": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81",
+    "helper_r649c__boundary_aware_newey_west_sha256": "9f740722d344abaa4c9d69d35a8ec213a5c652bfc167219936f4f44d68c0ec3a",
+    "helper_r649c_runner_sha256": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c",
+    "helper_r650a__daily_corr_summary_sha256": "4fa646cc6afd067d8e27ed85a78b2aa059884bbd2905b8f321929518eb445c96",
+    "helper_r650a__residual_rank_percentile_expr_sha256": "0e69bc4931cb8808022eb03001b72dc77024b2b74335d6cdde4b916165d8638b",
+    "helper_r650a__residualize_ep_against_dividend_sha256": "5c8b014737b559d9576bbec159309982d14e3a036c9ad8095e55a19634c61980",
+    "helper_r650a_runner_sha256": "2c80cd38d3c1898517cf4baad0f9fc436d4ce40503183012ed9048a9c278f4ba",
+    "helper_r651__performance_profile_sha256": "50110e579fd57f2aad9df49a85a47d921e599cd18a76d4df9b1e90828a7cabfe",
+    "helper_r651__relative_to_baseline_sha256": "47dc8579db614cdee9aa0f538ecc947545547208c947f57c4cfb4a568dfc5eaf",
+    "helper_r651_runner_sha256": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+    "helper_r652a__aggregate_fold_point_sha256": "545ce71f5eef565e479cf74f34a7d4f10960e3dd7ceed86cb8001ca0374c9de5",
+    "helper_r652a__pareto_frontier_sha256": "07a7fb73c1820d7dfc08af6a80ebd884262223be237e85a30ab48190381990a9",
+    "helper_r652a__residualize_rank_against_core_sha256": "0032faad23e344b48b75f5a1c131cd3d14c452cd40e9827eb9cedf89dfe9c0c7",
+    "helper_r652a__score_expr_sha256": "02c4bfe828952c0771dcf0785a4c2cdf7bcef2dce4bf866d71873848d07ea247",
+    "helper_r652a__select_three_fold_sha256": "be4535df33519a1d3db9803bd596b644c20b788928173f636087b743250771c2",
+    "helper_r652a_runner_sha256": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_through_2026_11_05": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+    "kline_daily_enriched_window_f1": "1fd1b46ebed688487515fceb66fb5c2d57c62489f2143196694b29d14fe8b02c",
+    "kline_daily_enriched_window_f2": "3ce95c1499f29223f9d80d38b93a20d4e0f9559d1a39e8073c46d1087c4a7f31",
+    "kline_daily_enriched_window_f3": "ffa4100d54198e7f12072aceaa023ee6d0157797698b1cefe5827fad0178dab7",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "prepared_matrix_f1_close": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+    "prepared_matrix_f1_dates": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+    "prepared_matrix_f1_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_f2_close": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+    "prepared_matrix_f2_dates": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+    "prepared_matrix_f2_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_f3_close": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+    "prepared_matrix_f3_dates": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+    "prepared_matrix_f3_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_full_close": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+    "prepared_matrix_full_dates": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+    "prepared_matrix_full_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_recent_close": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+    "prepared_matrix_recent_dates": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+    "prepared_matrix_recent_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_train_close": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+    "prepared_matrix_train_dates": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+    "prepared_matrix_train_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_validation_close": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+    "prepared_matrix_validation_dates": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+    "prepared_matrix_validation_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "r630_markdown_sha256": "c23883b8e1bfd025bfa7e68dd08909fe79038805fd4a6ce123a6054c1481ed47",
+    "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "r632b_factor_definitions": "593f26e922b93eaee7b5a22e5c7544134e23520cde3cfa2f38e6b9a01059d535",
+    "r632b_markdown_sha256": "de0cb267003d88134cbe27f70fa94d34c438ab9fae43baf3c0ec49690e6ac99e",
+    "r632b_preregistration_sha256": "8f6af4a797990e69bdfbb9fecd9a2292f0777b5b57fc7795a9a3e4a9caa94444",
+    "r632b_result_sha256": "2c1ac95c4b1ae6fa097a7b869763d676b7f3aabcf14c0f7bf8fe2df5f3d4e66a",
+    "r632b_runner_sha256": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67",
+    "r634a_markdown_sha256": "098e1ba67c0e4e1af6611671d5afa51bb0a1cd3b09093e3ecf30afa0851c59ef",
+    "r634a_preregistration_sha256": "8ec93dac5464db3ba101341c04b53499dce75ebb7901331ed58bc51c12caaa19",
+    "r634a_result_sha256": "c24c2d2e989fed1bd63ebc6ad55085f5bf216eaa6a7bfbf5eb93aa82b90d9056",
+    "r634a_runner_sha256": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+    "r644_markdown_sha256": "54fd51acd0372e06e9ad57330ff69646292df68028dcdb5f5b6c5dce43a02894",
+    "r644_preregistration_sha256": "db9f6a6f01da2207fe035e6b5b6ab5e753870ffca31e85ff32293e3e27b39e2c",
+    "r644_result_sha256": "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+    "r644_runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+    "r645_markdown_sha256": "e5df2ea5e202ff52609abed2a40610938c8f671f47211205f074078446197798",
+    "r645_preregistration_sha256": "9145f85797fe073c113165388b9700af0165585cd091012be5e7a013bbbb16fc",
+    "r645_result_sha256": "baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e",
+    "r645_runner_sha256": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81",
+    "r649c_markdown_sha256": "f1a848832efd41fc886a78ea611332ee52f6cb2a889f471901edaa610052abeb",
+    "r649c_preregistration_sha256": "e6678079d08673d236905caa3624832d5c5d65dcab09e537db7cac7bccdf8cdc",
+    "r649c_result_sha256": "22154e3e6d4c6d6c7e1086fbaa7b80bbcd1e21e49ef1834a94eb13670cabff1c",
+    "r649c_runner_sha256": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c",
+    "r650a_markdown_sha256": "6a669dafbe46d300f60559b65deffa325941dba6c141cae931567cdb60b9e77f",
+    "r650a_preregistration_sha256": "e2ea90e492db44fefd6dfd708d882c9d47116223f28442fefdf11f14eb3677f8",
+    "r650a_result_sha256": "f4b46f95ead557f71bd46fc435300c2aa0ae76ea5efd683fe1657132dcbfaec2",
+    "r650a_runner_sha256": "2c80cd38d3c1898517cf4baad0f9fc436d4ce40503183012ed9048a9c278f4ba",
+    "r651_markdown_sha256": "b3c654bdb2fc787f8b5b8481565b32d4864a33bc13b839f536d1d0d1f30e007e",
+    "r651_preregistration_sha256": "7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5",
+    "r651_result_sha256": "7d77069d1e9f9abd153c59649cc96273bd0d77896f0603cb7fb4b34b46def920",
+    "r651_runner_sha256": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+    "r652a_markdown_sha256": "5019b2bd3919ec526a24ef86738547a6cdd3368a95edc5b43c90d599fdde0d58",
+    "r652a_preregistration_sha256": "5c8e39078fa30ab5df8929599cf55f98afce50ac5e40e204d71d9ecd6f3e7d63",
+    "r652a_result_sha256": "1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65",
+    "r652a_runner_sha256": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596",
+    "runtime_backtest_dynamic_daily_py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+    "runtime_backtest_engine_py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+    "runtime_backtest_evidence_py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+    "runtime_backtest_fundamentals_py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+    "runtime_backtest_matrix_py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+    "runtime_backtest_minute_replay_py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+    "runtime_backtest_strategy_py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+    "runtime_code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+    "runtime_indicators_pipeline_py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+    "runtime_strategy_engine_py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+    "runtime_strategy_scoring_py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "all_windows": {
+      "f1": {
+        "end": "2022-12-31",
+        "kind": "train_internal_fold",
+        "label": "F1",
+        "order": 0,
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-31",
+        "kind": "train_internal_fold",
+        "label": "F2",
+        "order": 1,
+        "start": "2023-01-01"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "kind": "train_internal_fold",
+        "label": "F3",
+        "order": 2,
+        "start": "2024-01-01"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "order": 0,
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "order": 3,
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "kind": "outer",
+        "order": 1,
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "kind": "outer",
+        "order": 2,
+        "start": "2025-01-01"
+      }
+    },
+    "base_by_variant": {
+      "b6__ep_mix50": "b6",
+      "b6__ep_mix50_cq_w0p10": "b6",
+      "b6__ep_raw": "b6",
+      "b6__ep_residual": "b6",
+      "b7__ep_mix50": "b7",
+      "b7__ep_mix50_cq_w0p10": "b7",
+      "b7__ep_raw": "b7",
+      "b7__ep_residual": "b7"
+    },
+    "base_params": {
+      "b6": {
+        "K": 6,
+        "fallback_w": 0.0,
+        "primary": true,
+        "w_ep": 1.5
+      },
+      "b7": {
+        "K": 7,
+        "fallback_w": 0.0,
+        "primary": false,
+        "w_ep": 1.5
+      }
+    },
+    "base_reference_binding": {
+      "b6": {
+        "result_sha256": "baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e",
+        "score_field": "r645_conditional_state_ep_b_k6_w1p5_score",
+        "source": "R645 conditional_state_ep_b_k6_w1p5"
+      },
+      "b7": {
+        "result_sha256": "22154e3e6d4c6d6c7e1086fbaa7b80bbcd1e21e49ef1834a94eb13670cabff1c",
+        "score_field": "r645_conditional_state_ep_b_k7_w1p5_score",
+        "source": "R649C selected_outer"
+      }
+    },
+    "bases": [
+      "b6",
+      "b7"
+    ],
+    "candidate_factor_binding": {
+      "cash_quality_factor": {
+        "custom_file": "data/user_data/custom_factors/uf_cash_quality.json",
+        "custom_file_sha256": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+        "evaluation_direction": "high",
+        "factor_id": "uf_cash_quality",
+        "formula_text": "ocf_ni - accrual",
+        "frozen_orientation_sign": 1,
+        "frozen_orientation_source": "declared_high",
+        "kind": "custom",
+        "label": "现金质量",
+        "r632b_full_ic": 0.02005,
+        "r632b_recent_ic": 0.027915,
+        "r632b_train_ic": 0.027838,
+        "r632b_validation_ic": -0.017823,
+        "source": "R632B",
+        "tier": "weak"
+      },
+      "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+      "catalog_snapshot_sha256": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+      "dividend_factor": {
+        "catalog_latest_sha256": "aa910594cbbc98cc1d3328610e7011e4d0f573020f5dda328fd611690a5c9e0f",
+        "catalog_snapshot_path": "data/factor_research/catalog/snapshots/dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83.json",
+        "catalog_snapshot_sha256": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+        "definition_fingerprint": "sha256:5d59b3a9ef5380c4065e182162ee538bf738c085e31cae3ae4894b5ca634c283",
+        "direction": "high",
+        "factor_id": "ext_alt_hs300_dividend_yield",
+        "formula_text": "扩展表「HS300另类因子」字段 dividend_yield (时序·按交易日对齐)",
+        "kind": "base",
+        "source": {
+          "catalog": null,
+          "config_id": "alt_hs300",
+          "factor_id": null,
+          "field": "dividend_yield",
+          "file_sha256": null,
+          "market_level": null,
+          "mode": "timeseries",
+          "module": null,
+          "status": null,
+          "type": "extension"
+        }
+      },
+      "ep_factor": {
+        "core_correlation": {
+          "max_abs_mean_signed": 0.709564,
+          "n_core_factors_compared": 13,
+          "top": [
+            {
+              "abs_mean_signed_corr": 0.709564,
+              "direction": "high",
+              "factor_id": "ext_alt_hs300_dividend_yield",
+              "field": "dividend_yield",
+              "mean_abs_daily_corr": 0.709564,
+              "mean_signed_corr": 0.709564,
+              "n_dates": 1093
+            },
+            {
+              "abs_mean_signed_corr": 0.440016,
+              "direction": "high",
+              "factor_id": "ext_alt_hs300_idio_vol_60d_low",
+              "field": "idio_vol_60d_low",
+              "mean_abs_daily_corr": 0.440016,
+              "mean_signed_corr": 0.440016,
+              "n_dates": 1093
+            },
+            {
+              "abs_mean_signed_corr": 0.427154,
+              "direction": "low",
+              "factor_id": "ext_alt_hs300_cs_spread_60d",
+              "field": "cs_spread_60d",
+              "mean_abs_daily_corr": 0.427154,
+              "mean_signed_corr": 0.427154,
+              "n_dates": 1093
+            },
+            {
+              "abs_mean_signed_corr": 0.422525,
+              "direction": "high",
+              "factor_id": "ext_alt_hs300_idio_vol_40d_low",
+              "field": "idio_vol_40d_low",
+              "mean_abs_daily_corr": 0.422525,
+              "mean_signed_corr": 0.422525,
+              "n_dates": 1093
+            },
+            {
+              "abs_mean_signed_corr": 0.387851,
+              "direction": "high",
+              "factor_id": "ext_alt_hs300_idio_vol_20d_low",
+              "field": "idio_vol_20d_low",
+              "mean_abs_daily_corr": 0.388104,
+              "mean_signed_corr": 0.387851,
+              "n_dates": 1093
+            }
+          ],
+          "top_factor": "ext_alt_hs300_dividend_yield"
+        },
+        "custom_file": "data/user_data/custom_factors/uf_ep_roe_pb.json",
+        "custom_file_sha256": "bc2b5cea6773c6eb336a2ae0a47725fdb38a7cc570c945f3597afaef3cfd5d19",
+        "declared_direction": "high",
+        "definition_fingerprint": "sha256:93f5f75cd3abc3edff7570b4c6187f2622093570b10b1e28252a3a0ae65a1f5e",
+        "evaluation_direction": "high",
+        "factor_id": "uf_ep_roe_pb",
+        "formula_text": "roe_latest / (100 * pb_latest)",
+        "full_ic": 0.034441,
+        "orientation_sign": 1,
+        "orientation_source": "declared_high",
+        "recent_ic": 0.047354,
+        "train_ic": 0.037163,
+        "validation_ic": 0.007378
+      },
+      "factors": {
+        "ext_alt_hs300_dividend_yield": {
+          "custom_file_sha256": null,
+          "definition_fingerprint": "sha256:5d59b3a9ef5380c4065e182162ee538bf738c085e31cae3ae4894b5ca634c283"
+        },
+        "uf_cash_quality": {
+          "custom_file": "data/user_data/custom_factors/uf_cash_quality.json",
+          "custom_file_sha256": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+          "declared_direction": "high",
+          "definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+          "evaluation_direction": "high",
+          "factor_id": "uf_cash_quality",
+          "formula_text": "ocf_ni - accrual",
+          "frozen_orientation_sign": 1,
+          "frozen_orientation_source": "declared_high",
+          "kind": "custom",
+          "label": "现金质量",
+          "r632b_full_ic": 0.02005,
+          "r632b_recent_ic": 0.027915,
+          "r632b_train_ic": 0.027838,
+          "r632b_validation_ic": -0.017823,
+          "source": "R632B",
+          "tier": "weak"
+        },
+        "uf_ep_roe_pb": {
+          "custom_file_sha256": "bc2b5cea6773c6eb336a2ae0a47725fdb38a7cc570c945f3597afaef3cfd5d19",
+          "definition_fingerprint": "sha256:93f5f75cd3abc3edff7570b4c6187f2622093570b10b1e28252a3a0ae65a1f5e"
+        }
+      },
+      "r632b_factor_definition_bundle_sha256": "593f26e922b93eaee7b5a22e5c7544134e23520cde3cfa2f38e6b9a01059d535"
+    },
+    "cash_quality_weight_by_variant": {
+      "b6__ep_mix50": 0.0,
+      "b6__ep_mix50_cq_w0p10": 0.1,
+      "b6__ep_raw": 0.0,
+      "b6__ep_residual": 0.0,
+      "b7__ep_mix50": 0.0,
+      "b7__ep_mix50_cq_w0p10": 0.1,
+      "b7__ep_raw": 0.0,
+      "b7__ep_residual": 0.0
+    },
+    "correlation_policy": {
+      "delete_on_high_correlation": false,
+      "hard_gate": false,
+      "note": "高相关只改变报告处置，不得作为选择硬门禁或删除理由。",
+      "status_if_high": [
+        "duplicate_exposure",
+        "watch_stateful"
+      ],
+      "threshold": 0.85
+    },
+    "costs": {
+      "full": [
+        "2x",
+        "3x",
+        "5x"
+      ],
+      "recent": [
+        "2x",
+        "3x"
+      ],
+      "train": [
+        "2x",
+        "3x"
+      ],
+      "validation": [
+        "2x",
+        "3x"
+      ]
+    },
+    "coverage_window": {
+      "end": "2024-12-31",
+      "start": "2022-01-05"
+    },
+    "ep_mode_by_variant": {
+      "b6__ep_mix50": "mix",
+      "b6__ep_mix50_cq_w0p10": "mix",
+      "b6__ep_raw": "raw",
+      "b6__ep_residual": "residual",
+      "b7__ep_mix50": "mix",
+      "b7__ep_mix50_cq_w0p10": "mix",
+      "b7__ep_raw": "raw",
+      "b7__ep_residual": "residual"
+    },
+    "execution": {
+      "cost_multiplier": 2,
+      "cost_stress_multiplier": 3,
+      "cost_warning_multiplier": 5,
+      "entry_score": 70,
+      "exit_score": 40,
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "position_sizing": "equal",
+      "stop_loss": -0.12,
+      "top_rank": 20,
+      "trailing_stop": null
+    },
+    "expected_fold_run_count": 24,
+    "expected_outer_run_count": 72,
+    "expected_total_run_count": 96,
+    "gate_definitions": {
+      "downside_capture_max": 1.0,
+      "excess_sharpe_min": 0.4,
+      "formal_evidence_required": true,
+      "full_beats_static_control": true,
+      "full_excess_annual_min": 0.08,
+      "max_exposure_pct": 1.0,
+      "no_leverage": true,
+      "primary_core_excess": true,
+      "primary_symmetric_capture_diagnostic": true,
+      "recent_beats_static_control": true,
+      "recent_excess_annual_positive": true,
+      "stress_3x_excess_annual_min": 0.06,
+      "upside_capture_min_defensive": 0.0,
+      "validation_beats_static_control": true,
+      "validation_excess_noise_floor": -0.02
+    },
+    "gate_table_row_count": 14,
+    "grid": [
+      {
+        "K": 6,
+        "base": "b6",
+        "base_description": "K6/w1.5 high-return base",
+        "cash_quality_weight": 0.0,
+        "ep_mix_raw": 1.0,
+        "ep_mix_residual": 0.0,
+        "ep_mode": "raw",
+        "fallback_w": 0.0,
+        "label": "b6 ep_raw",
+        "order": 0,
+        "slot": "A",
+        "variant": "b6__ep_raw",
+        "w_ep": 1.5
+      },
+      {
+        "K": 6,
+        "base": "b6",
+        "base_description": "K6/w1.5 high-return base",
+        "cash_quality_weight": 0.0,
+        "ep_mix_raw": 0.0,
+        "ep_mix_residual": 1.0,
+        "ep_mode": "residual",
+        "fallback_w": 0.0,
+        "label": "b6 ep_residual",
+        "order": 1,
+        "slot": "B",
+        "variant": "b6__ep_residual",
+        "w_ep": 1.5
+      },
+      {
+        "K": 6,
+        "base": "b6",
+        "base_description": "K6/w1.5 high-return base",
+        "cash_quality_weight": 0.0,
+        "ep_mix_raw": 0.5,
+        "ep_mix_residual": 0.5,
+        "ep_mode": "mix",
+        "fallback_w": 0.0,
+        "label": "b6 ep_mix50",
+        "order": 2,
+        "slot": "C",
+        "variant": "b6__ep_mix50",
+        "w_ep": 1.5
+      },
+      {
+        "K": 6,
+        "base": "b6",
+        "base_description": "K6/w1.5 high-return base",
+        "cash_quality_weight": 0.1,
+        "ep_mix_raw": 0.5,
+        "ep_mix_residual": 0.5,
+        "ep_mode": "mix",
+        "fallback_w": 0.0,
+        "label": "b6 ep_mix50_cq_w0p10",
+        "order": 3,
+        "slot": "D",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "w_ep": 1.5
+      },
+      {
+        "K": 7,
+        "base": "b7",
+        "base_description": "K7/w1.5 robustness base",
+        "cash_quality_weight": 0.0,
+        "ep_mix_raw": 1.0,
+        "ep_mix_residual": 0.0,
+        "ep_mode": "raw",
+        "fallback_w": 0.0,
+        "label": "b7 ep_raw",
+        "order": 4,
+        "slot": "A",
+        "variant": "b7__ep_raw",
+        "w_ep": 1.5
+      },
+      {
+        "K": 7,
+        "base": "b7",
+        "base_description": "K7/w1.5 robustness base",
+        "cash_quality_weight": 0.0,
+        "ep_mix_raw": 0.0,
+        "ep_mix_residual": 1.0,
+        "ep_mode": "residual",
+        "fallback_w": 0.0,
+        "label": "b7 ep_residual",
+        "order": 5,
+        "slot": "B",
+        "variant": "b7__ep_residual",
+        "w_ep": 1.5
+      },
+      {
+        "K": 7,
+        "base": "b7",
+        "base_description": "K7/w1.5 robustness base",
+        "cash_quality_weight": 0.0,
+        "ep_mix_raw": 0.5,
+        "ep_mix_residual": 0.5,
+        "ep_mode": "mix",
+        "fallback_w": 0.0,
+        "label": "b7 ep_mix50",
+        "order": 6,
+        "slot": "C",
+        "variant": "b7__ep_mix50",
+        "w_ep": 1.5
+      },
+      {
+        "K": 7,
+        "base": "b7",
+        "base_description": "K7/w1.5 robustness base",
+        "cash_quality_weight": 0.1,
+        "ep_mix_raw": 0.5,
+        "ep_mix_residual": 0.5,
+        "ep_mode": "mix",
+        "fallback_w": 0.0,
+        "label": "b7 ep_mix50_cq_w0p10",
+        "order": 7,
+        "slot": "D",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "w_ep": 1.5
+      }
+    ],
+    "helper_binding": {
+      "cash_residual_semantics": "R652A daily cross-sectional OLS of cash-quality rank on core_score/100 with intercept, minimum 30 paired symbols, then daily residual rank percentile",
+      "combined_sha256": "49e30bd1ea7def653bd859da19c4045efbff1f53d92d28b0502ef2bf6e2da767",
+      "ep_residual_semantics": "R650A daily cross-sectional OLS of EP rank on dividend rank with intercept, minimum 30 paired symbols, then daily residual rank percentile",
+      "helper_sha256": {
+        "r649c._boundary_aware_newey_west": "9f740722d344abaa4c9d69d35a8ec213a5c652bfc167219936f4f44d68c0ec3a",
+        "r650a._daily_corr_summary": "4fa646cc6afd067d8e27ed85a78b2aa059884bbd2905b8f321929518eb445c96",
+        "r650a._residual_rank_percentile_expr": "0e69bc4931cb8808022eb03001b72dc77024b2b74335d6cdde4b916165d8638b",
+        "r650a._residualize_ep_against_dividend": "5c8b014737b559d9576bbec159309982d14e3a036c9ad8095e55a19634c61980",
+        "r651._performance_profile": "50110e579fd57f2aad9df49a85a47d921e599cd18a76d4df9b1e90828a7cabfe",
+        "r651._relative_to_baseline": "47dc8579db614cdee9aa0f538ecc947545547208c947f57c4cfb4a568dfc5eaf",
+        "r652a._aggregate_fold_point": "545ce71f5eef565e479cf74f34a7d4f10960e3dd7ceed86cb8001ca0374c9de5",
+        "r652a._pareto_frontier": "07a7fb73c1820d7dfc08af6a80ebd884262223be237e85a30ab48190381990a9",
+        "r652a._residualize_rank_against_core": "0032faad23e344b48b75f5a1c131cd3d14c452cd40e9827eb9cedf89dfe9c0c7",
+        "r652a._score_expr": "02c4bfe828952c0771dcf0785a4c2cdf7bcef2dce4bf866d71873848d07ea247",
+        "r652a._select_three_fold": "be4535df33519a1d3db9803bd596b644c20b788928173f636087b743250771c2"
+      },
+      "runner_sha256": {
+        "r630": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+        "r632b": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67",
+        "r634a": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+        "r644": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+        "r645": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81",
+        "r649c": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c",
+        "r650a": "2c80cd38d3c1898517cf4baad0f9fc436d4ce40503183012ed9048a9c278f4ba",
+        "r651": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+        "r652a": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596"
+      },
+      "score_expr_semantics": "R652A _score_expr; non-null EP/cash terms add to numerator and denominator; null terms skip both; all-null score is NaN"
+    },
+    "historical_pit_claim": false,
+    "hypothesis": "EP residual 可能降低对 dividend/核心价值暴露的重复性，但单独替换 raw 可能牺牲收益；50/50 mix 是唯一预注册中间桥。cash-quality residual w0.10 只作小权重组合增量，若与 EP 相关超过 0.85 则只保留为 duplicate/watch 诊断，不删除。",
+    "known_limits": [
+      "R654 是 diagnostic_simulation：固定当前 283 只 HS300 成分池，historical_pit_claim=false；当前成分回溯存在选池前视/幸存者偏差。",
+      "两个底座固定为 b6 K6/w1.5 与 b7 K7/w1.5；不在本轮回搜 K、EP 权重、收缩权重或 fallback。b6 为 primary，b7 为预先固定的 robustness base。",
+      "8 个变体固定为 b6/b7 × ep_raw/ep_residual/ep_mix50/ep_mix50_cq_w0p10；cash_quality 仅 w0.10，0.25/0.50 只是本轮不扩网格，不是永久否定。",
+      "EP residual 严格复用 R650A 的逐日 EP rank 对 dividend rank 带截距 OLS，残差再逐日 rank；cash residual 严格复用 R652A 的 cash-quality rank 对 core_score/100 的逐日 OLS。",
+      "所有分数在冻结前物化；7 个窗口 prepared matrix、score binding、runtime code、source artifact、candidate factor 与 helper hashes 均先行绑定。",
+      "96 个 run = 72 outer + 24 train folds；全部经 R578._run_window -> StrategyBacktestService.run_with_evidence，persistence=saved、lookahead=passed、execution_timing=passed。",
+      "选择只用 F1/F2/F3 的 2x 三折收益 Pareto 前沿与 max-min excess Sharpe；validation/recent/full/BH 不参与选择。",
+      "validation 只确认 primary b6 选中变体：2x 年化超额 >= -2%，且不得比同底座 EP raw 低超过 1pp；失败只写 validation_not_confirmed，不回选。",
+      "14 gate 仅作历史对照；月度、bootstrap、time_concentrated 只作诊断，不作单指标否决。",
+      "cash_quality 与 EP raw/residual 的 train rank 相关若超过 0.85，只标 duplicate_exposure/watch_stateful 并保留报告；不是选择硬门禁，也不删除变体。",
+      "没有前向 OOS；所有结论最多 diagnostic_only，不生成 active version、订单、纸面目标或生产启用。",
+      "数据截止 2026-11-05；不联网、不采集、不同步、不定时。"
+    ],
+    "negative_signal_policy": {
+      "direction_low_future_only": true,
+      "no_shorting_or_leverage": true,
+      "weak_reject_redundant_not_deleted": true,
+      "weight_remains_nonnegative_exposure_budget": true
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "performance_priority": {
+      "diagnostic_only": [
+        "monthly",
+        "bootstrap",
+        "time_concentrated",
+        "correlation_above_0p85"
+      ],
+      "no_single_metric_veto": true,
+      "primary": [
+        "long_horizon_after_cost_annual_excess",
+        "excess_sharpe",
+        "excess_sortino",
+        "calmar",
+        "profit_factor",
+        "average_win_loss_ratio",
+        "max_drawdown",
+        "tracking_error",
+        "downside_capture",
+        "upside_capture",
+        "cost_2x_3x_5x"
+      ],
+      "standard": "docs/research-standard.md#11-收益目标风险预算与因子再利用2026-12-09-起"
+    },
+    "portfolio_binding_required": true,
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "score_binding": {
+        "f1": {
+          "r630_score": "784f30983a1daf8c83ed9caadc7964939587d9a9a09a71a128ed494447f8685c",
+          "r654_b6__ep_mix50_cq_w0p10_score": "eb42ca53ea3ab7cf13950e8bef8aa60bd035c15ef0d8dbdd1b829e90911b4876",
+          "r654_b6__ep_mix50_score": "ff70a0001048a95377204439bddbbd83dcff1833e8b4998a7ffd6a449a0fa5a6",
+          "r654_b6__ep_raw_score": "2bb8f5ac176ac1c3973983a1faba94d808601e5429e2af61ab0be2324989e18b",
+          "r654_b6__ep_residual_score": "ec4e17bb9d327e24a9b994db266ac61db100e6bd657aebfe85c5f5e5e655f755",
+          "r654_b7__ep_mix50_cq_w0p10_score": "520c2981e5ea253894b2364415545a772e433e6721e224641f5afe02b97e19ea",
+          "r654_b7__ep_mix50_score": "1fde827346cbe1d2d17ce5af272dd1a68a92f9913795e2919e32b550b65c4fc8",
+          "r654_b7__ep_raw_score": "44c6e46126969049617983e39451fe4da7f66b53c4ba421565f3b26e9daf3736",
+          "r654_b7__ep_residual_score": "c10bdaeef78aefd44f06cfbb74cf480932ec916675a54e88eb6da364d612d0f6"
+        },
+        "f2": {
+          "r630_score": "d8cfbefaf672eeb1d6ae62d6896a6cbbc251fd6b530a080ae8f1c9e1ca322e7a",
+          "r654_b6__ep_mix50_cq_w0p10_score": "d5c3e56b2fd8d36ccc69db9dd5d89ae4043f1ab7c7cef6012d9bea6dbe3f2a49",
+          "r654_b6__ep_mix50_score": "0553fdca0c2b9ab6e8c3c02626532917738455f75001abbd4a8f1925e0480a2b",
+          "r654_b6__ep_raw_score": "07dce386a29ca060628c0e7df94fddacb23a11a339ec8ea5986b209b0672a105",
+          "r654_b6__ep_residual_score": "bff9d8244e0448477346b1eaf6297b023fa64c05ebfa9403a65699f0fac00bca",
+          "r654_b7__ep_mix50_cq_w0p10_score": "fc384b8371ea49fba69da5ba230e336886ad323151e783477fbcac5cd46d108d",
+          "r654_b7__ep_mix50_score": "4719a4b6aa85ec9fd4eb87bffb9223f94a4c0b42c8be8308989d6f707aa0cc32",
+          "r654_b7__ep_raw_score": "c2a8b8157071aa5992f516348ce9c927abae847cc9ee525707d4756d57c18ffe",
+          "r654_b7__ep_residual_score": "9bf12a7c9c73fef379d93ce77cb6fcdd8985fe1d098d9f525a5b235285ffca09"
+        },
+        "f3": {
+          "r630_score": "af50624b3888a63006fea4ca2940893a25ec87b938b3253d83eefa9b82bed89c",
+          "r654_b6__ep_mix50_cq_w0p10_score": "6e5ed4000363ccce26f4720e49a35367e79b75542d245390f6cbf60a0acef568",
+          "r654_b6__ep_mix50_score": "fe5b8b99832efa28b674e5513de791454f2582d15819eecfc05677d09e744ffe",
+          "r654_b6__ep_raw_score": "a4705ee30660a4c42ba9cdb596f1a85c7dfde0a8960dbd40eca8b0fd13a499fa",
+          "r654_b6__ep_residual_score": "f571fe7a3d6f7a85d0c9d52f2e2366d03b88fb5e57daaf998abcccb721c06065",
+          "r654_b7__ep_mix50_cq_w0p10_score": "1a6e71ca5a8430b94a20480b365662e80cba3fb112a1f948b1c9ae0d9431c471",
+          "r654_b7__ep_mix50_score": "3b7644e12cd5794eced5371db956e89c6c61f20a6b440decbfedb928583172e5",
+          "r654_b7__ep_raw_score": "942b24d4e458981db47a065da9969e1eeb4ae48c61b58715383b44d13199bf53",
+          "r654_b7__ep_residual_score": "73f18fe8e0e27e72035bf4cebcf46a70351509216c6265d2607d888df03633d0"
+        },
+        "full": {
+          "r630_score": "f58c93cb2b98cebc32663297a390249c1745bada00b37972a856071b52fa5eb6",
+          "r654_b6__ep_mix50_cq_w0p10_score": "65f56374ee42162ac66c5d5bf87c918a0e41cbf23754ca94ac345ba8a20892b9",
+          "r654_b6__ep_mix50_score": "306620f8160040460df5c62eb02a43fa386b06c0a8f163882bd3a2cd4d46266f",
+          "r654_b6__ep_raw_score": "363bb37aeb43e1a8a51e8c29e8bc934297752493b1aff2aa8cae24bdf247c5fa",
+          "r654_b6__ep_residual_score": "6ce33f460fa05fb16ea5b8b2f32f66a26bbdac86524710fcc7ebcb478128cf0d",
+          "r654_b7__ep_mix50_cq_w0p10_score": "f94b89d98af85f8bb6dd0199eeff8a417eb06387201241d3baf058d789119660",
+          "r654_b7__ep_mix50_score": "5045fc09d24d3ca795319f90134a7d058a2d33c9b3afebe3f29d1db4536ffb6e",
+          "r654_b7__ep_raw_score": "e8ded9defc5343ab2f5a3231b0611d163e914325c8090d122a8f5f1dbd396193",
+          "r654_b7__ep_residual_score": "3d6ce05cfe46a5147b4a8940d45de213f91f1d1e7740eebc239bedb7dc99482c"
+        },
+        "recent": {
+          "r630_score": "3fda4fad823b84dfec8493439d267f6f0b082995966d6278bb0c8a976ea73659",
+          "r654_b6__ep_mix50_cq_w0p10_score": "4c4bedefed843c9f806874d5998b4662c83534ad38ea3b7d246506903bf0ecac",
+          "r654_b6__ep_mix50_score": "1507f716ed25ea16c31c7030a56255e2943e99fcc0293b9df4ac6f291c5844c9",
+          "r654_b6__ep_raw_score": "1777958ba92a7d7d3008df0d82019c6465e22579d60167bc911ea196f5a537db",
+          "r654_b6__ep_residual_score": "8410f8148c5f1a950e5480f78594c1594b65b1c2ccd6db630aa97b01fcdbef8c",
+          "r654_b7__ep_mix50_cq_w0p10_score": "a1ce7645e2dae1cd0263c22dd08a42d27e8400e13b55c373ad789b78f336d1a5",
+          "r654_b7__ep_mix50_score": "5c7a6739ff28acb7d8183806b09948248bc228bf91ec5c94b6b27f5b677c119a",
+          "r654_b7__ep_raw_score": "debf4d65c61c5f2404cba637e1e59650b7799b4f08f573c52f0a3a5cfbe2574d",
+          "r654_b7__ep_residual_score": "809770e2ffd25da47977c60f1ba94b7060014b4c6664bc03e93afcf23d4af7ce"
+        },
+        "train": {
+          "r630_score": "ec6a4d181fafebf0fe8dd6752c33fbe021deadf65c0651f849a3674d507c4006",
+          "r654_b6__ep_mix50_cq_w0p10_score": "6adcae6986625272e7c8dc8385d4a28b28dbd9d0e75ed96765e57352992d2d0c",
+          "r654_b6__ep_mix50_score": "9a3c4ee65d3f39e6915d7ca1ec9333ad555768d1232da3a2f63be8adb64c5cc3",
+          "r654_b6__ep_raw_score": "7bd598af0d2e33d59e4746923c2b775ba9c7611c01d3a4a2a7e2cba6e9fdf816",
+          "r654_b6__ep_residual_score": "4bce1483a58eefde85514358148770246837952804a153d0f5548fe33e772dec",
+          "r654_b7__ep_mix50_cq_w0p10_score": "a1cc1ec85cdf397213763770ef3524f017f8cee4bfc37cdc64b0c62d5fffca8a",
+          "r654_b7__ep_mix50_score": "fb268b94529fa41ad937f533657284495c5fd2cfbb4e310cef24fe8fa676c9c6",
+          "r654_b7__ep_raw_score": "85041c50ab9f3ffe07874764df798b41f220e06943a73efad446692eaf2c7440",
+          "r654_b7__ep_residual_score": "57d14e87cc781e54028b1711c15dcb90b721ec641e860c2bbfb605987277073a"
+        },
+        "validation": {
+          "r630_score": "cb2fbcc7773ff1c107bf2e1f778d9ea7fdc0e061e368fbf43be1b21100c5e39f",
+          "r654_b6__ep_mix50_cq_w0p10_score": "6b506c0ec5fed44726fb54fa1e6ce2b78394d64e803fd4a08f06e05dd7874790",
+          "r654_b6__ep_mix50_score": "fe4ac2a8d3cd8317f6c275aa3c16ff579d53e925a7ed033c12e439e8c4aa08c3",
+          "r654_b6__ep_raw_score": "1e5270d9b17d5259d6db842c7b98db1e9c6c3e593fc63f583005ecd6ec1e87c0",
+          "r654_b6__ep_residual_score": "8d7ad1f8a04da18e073f013fac14c2f607bdfd06e300df8e986a3295f4626c4a",
+          "r654_b7__ep_mix50_cq_w0p10_score": "87594748f63d79fcbc42524ff70c6e5922b0926609d851e31b0c998239ba097d",
+          "r654_b7__ep_mix50_score": "3aa64832575199194c81f7313104c31c05c4a16a3dec9884e7637627b2192bad",
+          "r654_b7__ep_raw_score": "0d6a7eebb297bc5b36585aa93a22a26c5f77bb5b0e96b6b8912213e50f857de3",
+          "r654_b7__ep_residual_score": "6e47fbe70bbd80d94cfa52b185441a633be766b7e63a3fb32c9433efc8318b44"
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 68203,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f2": {
+          "close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 90843,
+          "start": "2022-09-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f3": {
+          "close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 90843,
+          "start": "2023-09-04",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "prereg_gate_key_count": 15,
+    "question": "在预先固定的 b6 K6/w1.5 高收益底座和 b7 K7/w1.5 稳定性底座上，EP raw、EP 对 dividend 残差、50/50 rank 混合，以及 cash-quality residual w0.10 的组合，哪个在 train 三折上更稳，并在 outer 成本后收益—风险上保留价值？",
+    "research_id": "R654",
+    "research_type": "diagnostic_simulation",
+    "residual_algorithm_binding": {
+      "cash": {
+        "code_sha256": "1cdf858c14dcf65b8d7c176787ed53eba7888108d761f59632ab551488bd882e",
+        "document": {
+          "forbidden": [
+            "no forward return in residualization",
+            "no pooled/time-series OLS",
+            "no train_sign re-orientation after observing returns",
+            "no validation/recent sign flip",
+            "no industry or size neutralization in this round"
+          ],
+          "missing_null_semantics": "candidate value null -> candidate rank null and candidate term skipped from both numerator and denominator; residual requires candidate rank and core_score paired non-null with >=30 observations; core rank null is skipped; all-null composite row stays null",
+          "name": "r652a_daily_rank_core_ols_residual",
+          "step_1_core": "core_score is the R578 static 13-factor direction-adjusted equal-weight percentile composite on the 0..100 scale; it is already direction-adjusted and is used directly as the OLS regressor",
+          "step_1_rank": "daily direction-adjusted percentile rank: (rank_average - 1) / max(n_non_null - 1, 1), clipped [0,1]; candidate direction is the frozen R632B orientation_sign/declared direction, except quality_value_defensive is explicitly direction=low in this preregistration; MIN_CROSS_SECTION=30",
+          "step_2_ols": "per date, OLS candidate_rank = intercept + beta * (core_score / 100) + residual; minimum paired cross-section = 30; core_score is scaled by 1/100 only to keep beta in a readable unit",
+          "step_3_residual_rank": "residual is converted with the same daily percentile rank formula, direction high",
+          "version": 1
+        }
+      },
+      "ep": {
+        "forbidden": [
+          "no train_sign re-orientation",
+          "no residual sign flip after observing returns",
+          "no use of forward returns in residualization",
+          "no pooled/time-series OLS; daily cross-sectional only"
+        ],
+        "name": "r650_two_step_ep_dividend_orthogonalization",
+        "step_1_rank": "daily direction-adjusted percentile rank: (rank_average - 1) / max(n_non_null - 1, 1), clipped [0,1]; EP direction high; dividend_yield direction high; MIN_CROSS_SECTION=30",
+        "step_2_ols": "per date, OLS rank_ep = intercept + beta * rank_dividend + residual; minimum paired cross-section = 30",
+        "step_3_residual_rank": "residual is again converted with the same daily percentile rank formula, direction high (EP orientation retained)",
+        "version": 1
+      },
+      "ep_code_sha256": "436fb10d2fa318400e44effa0f097465da94cbcd5479a121f7760dc189e26a24",
+      "order": [
+        "daily_rank",
+        "daily_ols_residual",
+        "daily_rank"
+      ]
+    },
+    "run_matrix": [
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_raw",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_residual",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_raw",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_residual",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "phase": "outer",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_raw",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_raw",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_raw",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_residual",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_residual",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_residual",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_mix50",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_mix50",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_mix50",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b6__ep_mix50_cq_w0p10",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_raw",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_raw",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_raw",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_residual",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_residual",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_residual",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_mix50",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_mix50",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_mix50",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "phase": "train_fold",
+        "variant": "b7__ep_mix50_cq_w0p10",
+        "window": "f3"
+      }
+    ],
+    "runtime_code_binding": {
+      "application": "0.4.3",
+      "code_sha256": "e150c5f3f3d7826a88928b950299e77ccc09e556419bcd24d8af01d43f9a13ec",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "3a8d49293d6c95a810bd8b7f090fbf7a879ce77bb30d0ede80a4ef3032b49625",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "2e8920c4c87655053eee0cd4cbf7f1f0290300a55cc7546afd9e38dd7cc34b75",
+        "indicators/pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96"
+      },
+      "measured_before_any_return_run": true,
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ]
+    },
+    "score_diagnostics_binding": {
+      "base_contraction_equivalence": "f12fd0c2ec3056af393c35aa42fed23ee9cc97b509f54eec6efe7becc9a055a9",
+      "base_score_digest_checks": "9c218098b438902988f03a7fff1b9966b5aa529ce1a1378a99a724909aed5858",
+      "cash_quality_correlation_matrix": "36b148cf5d7d362af514bd523a61dce4e40217d3b966199ab42e2f8381da0c56",
+      "cash_residual_checks": "46f3540320f9cf14950ff057042d0e4cfc89d2db38dcf36a7778d7295ab5bd9a",
+      "ep_residual_checks": "4116822bb76c4fc36e5db60df8b6bcbcfd7376a6490c68d1bf39bd9d14a9c568",
+      "injection_core_correlation": "7afe3933eac7b087811bd62be4c2476110c5c34b82f9427448ec0962d5d31094",
+      "r578_score_reconstruction": "8489fd635e37b4ca7db96f37042cc67641e3eeac5c3fe55fa84cab6ac5125b78"
+    },
+    "score_semantics": {
+      "b6": "EP weight 1.5 when n_active>=6; otherwise 0; fallback 0",
+      "b7": "EP weight 1.5 when n_active>=7; otherwise 0; fallback 0",
+      "cash_quality": "weight 0.10 only in slot D; nonnegative exposure budget",
+      "cash_quality_residual": "R652A cash-quality rank residual on core_score/100, then daily rank",
+      "composite": "R652A _score_expr; null terms skipped from numerator and denominator; all-null NaN",
+      "ep_mix50": "0.5*ep_raw + 0.5*ep_residual; null if either component null",
+      "ep_raw": "R635 daily direction-adjusted percentile rank of uf_ep_roe_pb",
+      "ep_residual": "R650A residual of EP rank on dividend rank, then daily rank"
+    },
+    "selection_protocol": {
+      "bh_used_for_selection": false,
+      "cost": "2x",
+      "folds": [
+        "f1",
+        "f2",
+        "f3"
+      ],
+      "full_used_for_selection": false,
+      "recent_used_for_selection": false,
+      "selection_scope": "train_only",
+      "step_1": "three_fold_excess_return_pareto_frontier",
+      "step_2": "maximize_min_excess_sharpe_within_frontier",
+      "tie_breaker_1": "three_fold_total_excess_desc",
+      "tie_breaker_2": "frozen_grid_order_asc",
+      "validation_used_for_selection": false
+    },
+    "slot_by_variant": {
+      "b6__ep_mix50": "C",
+      "b6__ep_mix50_cq_w0p10": "D",
+      "b6__ep_raw": "A",
+      "b6__ep_residual": "B",
+      "b7__ep_mix50": "C",
+      "b7__ep_mix50_cq_w0p10": "D",
+      "b7__ep_raw": "A",
+      "b7__ep_residual": "B"
+    },
+    "snapshot_binding": {
+      "confirmed_pair_count": 73,
+      "confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+      "coverage_table_sha256": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+      "coverage_threshold": 0.95,
+      "coverage_window": {
+        "end": "2024-12-31",
+        "sessions": 725,
+        "start": "2022-01-05"
+      },
+      "current_members": {
+        "as_of": "2026-12-09",
+        "count": 300,
+        "fetched_at": "2026-12-09T19:08:48+08:00",
+        "path": "data/hs300/current_members.json",
+        "sha256": "8ea0289ab66afc589988b42f86dcd29cf26873b72e0611b0ee3c47fef639010c",
+        "source": "csindex"
+      },
+      "exclusion_table_sha256": "102b33b10e37df346280f8aacd8e15e4775fcf00b85ef599e92ce826f2b90210",
+      "industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+      "kline_daily_enriched_full": {
+        "end": null,
+        "partition_count": 2166,
+        "sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+        "start": null
+      },
+      "kline_daily_enriched_through_2026_11_05": {
+        "end": "2026-11-05",
+        "partition_count": 2144,
+        "sha256": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+        "start": null
+      },
+      "kline_daily_enriched_windows": {
+        "f1": {
+          "end": "2022-12-31",
+          "load_end": "2022-12-31",
+          "load_start": "2022-01-05",
+          "partition_count": 241,
+          "sha256": "1fd1b46ebed688487515fceb66fb5c2d57c62489f2143196694b29d14fe8b02c",
+          "start": "2022-01-05"
+        },
+        "f2": {
+          "end": "2023-12-31",
+          "load_end": "2023-12-31",
+          "load_start": "2022-09-05",
+          "partition_count": 321,
+          "sha256": "3ce95c1499f29223f9d80d38b93a20d4e0f9559d1a39e8073c46d1087c4a7f31",
+          "start": "2022-09-05"
+        },
+        "f3": {
+          "end": "2024-12-31",
+          "load_end": "2024-12-31",
+          "load_start": "2023-09-04",
+          "partition_count": 321,
+          "sha256": "ffa4100d54198e7f12072aceaa023ee6d0157797698b1cefe5827fad0178dab7",
+          "start": "2023-09-04"
+        },
+        "full": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2022-01-05",
+          "partition_count": 1170,
+          "sha256": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+          "start": "2022-01-05"
+        },
+        "recent": {
+          "end": "2026-11-05",
+          "load_end": "2026-11-05",
+          "load_start": "2025-06-16",
+          "partition_count": 339,
+          "sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+          "start": "2025-06-16"
+        },
+        "train": {
+          "end": "2024-12-31",
+          "load_end": "2024-12-31",
+          "load_start": "2022-01-05",
+          "partition_count": 725,
+          "sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+          "start": "2022-01-05"
+        },
+        "validation": {
+          "end": "2025-10-13",
+          "load_end": "2025-10-13",
+          "load_start": "2024-09-03",
+          "partition_count": 265,
+          "sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+          "start": "2024-09-03"
+        }
+      },
+      "matrix_generation": {
+        "base_generation": "d17a5fe85f4840eb89802c8333559814",
+        "file_sha256": "efbc1ff6a23dc5ab797851b956add3d6a8e13165166159ebd3ba0bac5723e879",
+        "generation": "aea2b77d48994a9cb96498a4c453bc7a",
+        "range_generations": [
+          [
+            "2018-01-02",
+            "cd23fdc817db4231b8642b6044c6b143"
+          ],
+          [
+            "2020-01-16",
+            "aea2b77d48994a9cb96498a4c453bc7a"
+          ]
+        ],
+        "state": "ready",
+        "updated_at_ns": 1796618702299329000
+      },
+      "membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+      "pit_end": "2026-11-05",
+      "selected_count": 283,
+      "selected_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+      "v3_timeseries": {
+        "end": null,
+        "partition_count": 2163,
+        "sha256": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f",
+        "start": null
+      }
+    },
+    "source_artifact_binding": {
+      "r630": {
+        "markdown_sha256": "c23883b8e1bfd025bfa7e68dd08909fe79038805fd4a6ce123a6054c1481ed47",
+        "preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+        "result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+        "runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e"
+      },
+      "r632b": {
+        "markdown_sha256": "de0cb267003d88134cbe27f70fa94d34c438ab9fae43baf3c0ec49690e6ac99e",
+        "preregistration_sha256": "8f6af4a797990e69bdfbb9fecd9a2292f0777b5b57fc7795a9a3e4a9caa94444",
+        "result_sha256": "2c1ac95c4b1ae6fa097a7b869763d676b7f3aabcf14c0f7bf8fe2df5f3d4e66a",
+        "runner_sha256": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67"
+      },
+      "r634a": {
+        "markdown_sha256": "098e1ba67c0e4e1af6611671d5afa51bb0a1cd3b09093e3ecf30afa0851c59ef",
+        "preregistration_sha256": "8ec93dac5464db3ba101341c04b53499dce75ebb7901331ed58bc51c12caaa19",
+        "result_sha256": "c24c2d2e989fed1bd63ebc6ad55085f5bf216eaa6a7bfbf5eb93aa82b90d9056",
+        "runner_sha256": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf"
+      },
+      "r644": {
+        "markdown_sha256": "54fd51acd0372e06e9ad57330ff69646292df68028dcdb5f5b6c5dce43a02894",
+        "preregistration_sha256": "db9f6a6f01da2207fe035e6b5b6ab5e753870ffca31e85ff32293e3e27b39e2c",
+        "result_sha256": "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+        "runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e"
+      },
+      "r645": {
+        "markdown_sha256": "e5df2ea5e202ff52609abed2a40610938c8f671f47211205f074078446197798",
+        "preregistration_sha256": "9145f85797fe073c113165388b9700af0165585cd091012be5e7a013bbbb16fc",
+        "result_sha256": "baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e",
+        "runner_sha256": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81"
+      },
+      "r649c": {
+        "markdown_sha256": "f1a848832efd41fc886a78ea611332ee52f6cb2a889f471901edaa610052abeb",
+        "preregistration_sha256": "e6678079d08673d236905caa3624832d5c5d65dcab09e537db7cac7bccdf8cdc",
+        "result_sha256": "22154e3e6d4c6d6c7e1086fbaa7b80bbcd1e21e49ef1834a94eb13670cabff1c",
+        "runner_sha256": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c"
+      },
+      "r650a": {
+        "markdown_sha256": "6a669dafbe46d300f60559b65deffa325941dba6c141cae931567cdb60b9e77f",
+        "preregistration_sha256": "e2ea90e492db44fefd6dfd708d882c9d47116223f28442fefdf11f14eb3677f8",
+        "result_sha256": "f4b46f95ead557f71bd46fc435300c2aa0ae76ea5efd683fe1657132dcbfaec2",
+        "runner_sha256": "2c80cd38d3c1898517cf4baad0f9fc436d4ce40503183012ed9048a9c278f4ba"
+      },
+      "r651": {
+        "markdown_sha256": "b3c654bdb2fc787f8b5b8481565b32d4864a33bc13b839f536d1d0d1f30e007e",
+        "preregistration_sha256": "7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5",
+        "result_sha256": "7d77069d1e9f9abd153c59649cc96273bd0d77896f0603cb7fb4b34b46def920",
+        "runner_sha256": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806"
+      },
+      "r652a": {
+        "markdown_sha256": "5019b2bd3919ec526a24ef86738547a6cdd3368a95edc5b43c90d599fdde0d58",
+        "preregistration_sha256": "5c8e39078fa30ab5df8929599cf55f98afce50ac5e40e204d71d9ecd6f3e7d63",
+        "result_sha256": "1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65",
+        "runner_sha256": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596"
+      }
+    },
+    "standard_binding": {
+      "path": "docs/research-standard.md",
+      "section": "1.1",
+      "sha256": "983bdf04c3da49345f5ad6c38ee7dbcb48443742d269ffc5b85c02a016f3408d"
+    },
+    "standard_reference": "docs/research-standard.md#11-收益目标风险预算与因子再利用2026-12-09-起",
+    "standard_validation": {
+      "gbm": {
+        "reason": "R654 是固定当前成分池的纯历史 diagnostic_simulation，不是新策略声明或 GBM 压力结论。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "grid_size": 8,
+        "recent_used_for_selection": false,
+        "required": true,
+        "selection_metric": "train_internal_three_fold_pareto_max_min_excess_sharpe",
+        "selection_policy": "train_select_validation_confirm",
+        "status": "complete",
+        "tie_breaker": "three_fold_total_excess_desc_then_grid_order"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "bh_family_size": 8,
+      "bh_role": "statistical_support_only_not_selection_or_gate",
+      "bh_test": "pooled three-fold daily strategy 2x excess vs HS300; Newey-West lag 20; cross-fold covariance pairs excluded; one-sided positive normal; BH across 8",
+      "bootstrap_block": 20,
+      "bootstrap_paths": 2000
+    },
+    "survivorship_bias": "acknowledged",
+    "universe": {
+      "coverage_table": [
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "平安银行",
+          "selected": true,
+          "symbol": "000001.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "万科A",
+          "selected": true,
+          "symbol": "000002.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中兴通讯",
+          "selected": true,
+          "symbol": "000063.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "TCL科技",
+          "selected": true,
+          "symbol": "000100.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中联重科",
+          "selected": true,
+          "symbol": "000157.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "申万宏源",
+          "selected": true,
+          "symbol": "000166.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "东方盛虹",
+          "selected": true,
+          "symbol": "000301.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "美的集团",
+          "selected": true,
+          "symbol": "000333.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "潍柴动力",
+          "selected": true,
+          "symbol": "000338.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "藏格矿业",
+          "selected": true,
+          "symbol": "000408.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9820689655,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "徐工机械",
+          "selected": true,
+          "symbol": "000425.SZ",
+          "train_rows": 712,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "云南白药",
+          "selected": true,
+          "symbol": "000538.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "泸州老窖",
+          "selected": true,
+          "symbol": "000568.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "古井贡酒",
+          "selected": true,
+          "symbol": "000596.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中油资本",
+          "selected": true,
+          "symbol": "000617.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "长安汽车",
+          "selected": true,
+          "symbol": "000625.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "铜陵有色",
+          "selected": true,
+          "symbol": "000630.SZ",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "格力电器",
+          "selected": true,
+          "symbol": "000651.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中钨高新",
+          "selected": true,
+          "symbol": "000657.SZ",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中信特钢",
+          "selected": true,
+          "symbol": "000708.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "京东方A",
+          "selected": true,
+          "symbol": "000725.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中航西飞",
+          "selected": true,
+          "symbol": "000768.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "广发证券",
+          "selected": true,
+          "symbol": "000776.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "盐湖股份",
+          "selected": true,
+          "symbol": "000792.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "云铝股份",
+          "selected": true,
+          "symbol": "000807.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "五 粮 液",
+          "selected": true,
+          "symbol": "000858.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "双汇发展",
+          "selected": true,
+          "symbol": "000895.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "紫光股份",
+          "selected": true,
+          "symbol": "000938.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华东医药",
+          "selected": true,
+          "symbol": "000963.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9931034483,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "山金国际",
+          "selected": true,
+          "symbol": "000975.SZ",
+          "train_rows": 720,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "浪潮信息",
+          "selected": true,
+          "symbol": "000977.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华工科技",
+          "selected": true,
+          "symbol": "000988.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华润三九",
+          "selected": true,
+          "symbol": "000999.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0,
+          "exclusion_reason": "no_kline_rows_in_coverage_window",
+          "first_kline_date": null,
+          "last_kline_date": null,
+          "name": "中国铀业",
+          "selected": false,
+          "symbol": "001280.SZ",
+          "train_rows": 0,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0027586207,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2024-12-30",
+          "last_kline_date": "2024-12-31",
+          "name": "国货航",
+          "selected": false,
+          "symbol": "001391.SZ",
+          "train_rows": 2,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "招商公路",
+          "selected": true,
+          "symbol": "001965.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "招商蛇口",
+          "selected": true,
+          "symbol": "001979.SZ",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "新和成",
+          "selected": true,
+          "symbol": "002001.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "分众传媒",
+          "selected": true,
+          "symbol": "002027.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "思源电气",
+          "selected": true,
+          "symbol": "002028.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "紫光国微",
+          "selected": true,
+          "symbol": "002049.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "三花智控",
+          "selected": true,
+          "symbol": "002050.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国轩高科",
+          "selected": true,
+          "symbol": "002074.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宁波银行",
+          "selected": true,
+          "symbol": "002142.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中航光电",
+          "selected": true,
+          "symbol": "002179.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "金风科技",
+          "selected": true,
+          "symbol": "002202.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "科大讯飞",
+          "selected": true,
+          "symbol": "002230.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "大华股份",
+          "selected": true,
+          "symbol": "002236.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "歌尔股份",
+          "selected": true,
+          "symbol": "002241.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0,
+          "exclusion_reason": "no_kline_rows_in_coverage_window",
+          "first_kline_date": null,
+          "last_kline_date": null,
+          "name": "信立泰",
+          "selected": false,
+          "symbol": "002294.SZ",
+          "train_rows": 0,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "洋河股份",
+          "selected": true,
+          "symbol": "002304.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海大集团",
+          "selected": true,
+          "symbol": "002311.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "顺丰控股",
+          "selected": true,
+          "symbol": "002352.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "杰瑞股份",
+          "selected": true,
+          "symbol": "002353.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "北方华创",
+          "selected": true,
+          "symbol": "002371.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "东山精密",
+          "selected": true,
+          "symbol": "002384.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海康威视",
+          "selected": true,
+          "symbol": "002415.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "科伦药业",
+          "selected": true,
+          "symbol": "002422.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "赣锋锂业",
+          "selected": true,
+          "symbol": "002460.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "沪电股份",
+          "selected": true,
+          "symbol": "002463.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "天齐锂业",
+          "selected": true,
+          "symbol": "002466.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "立讯精密",
+          "selected": true,
+          "symbol": "002475.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "荣盛石化",
+          "selected": true,
+          "symbol": "002493.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "天山铝业",
+          "selected": true,
+          "symbol": "002532.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "巨人网络",
+          "selected": true,
+          "symbol": "002558.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "比亚迪",
+          "selected": true,
+          "symbol": "002594.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "领益智造",
+          "selected": true,
+          "symbol": "002600.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9986206897,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "世纪华通",
+          "selected": true,
+          "symbol": "002602.SZ",
+          "train_rows": 724,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "光启技术",
+          "selected": true,
+          "symbol": "002625.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "卫星化学",
+          "selected": true,
+          "symbol": "002648.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "天赐材料",
+          "selected": true,
+          "symbol": "002709.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "牧原股份",
+          "selected": true,
+          "symbol": "002714.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国信证券",
+          "selected": true,
+          "symbol": "002736.SZ",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "英维克",
+          "selected": true,
+          "symbol": "002837.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "深南电路",
+          "selected": true,
+          "symbol": "002916.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "德赛西威",
+          "selected": true,
+          "symbol": "002920.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "鹏鼎控股",
+          "selected": true,
+          "symbol": "002938.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国广核",
+          "selected": true,
+          "symbol": "003816.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "亿纬锂能",
+          "selected": true,
+          "symbol": "300014.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "爱尔眼科",
+          "selected": true,
+          "symbol": "300015.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "同花顺",
+          "selected": true,
+          "symbol": "300033.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "东方财富",
+          "selected": true,
+          "symbol": "300059.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "智飞生物",
+          "selected": true,
+          "symbol": "300122.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "汇川技术",
+          "selected": true,
+          "symbol": "300124.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "光线传媒",
+          "selected": true,
+          "symbol": "300251.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "阳光电源",
+          "selected": true,
+          "symbol": "300274.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中际旭创",
+          "selected": true,
+          "symbol": "300308.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "晶盛机电",
+          "selected": true,
+          "symbol": "300316.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "天孚通信",
+          "selected": true,
+          "symbol": "300394.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "三环集团",
+          "selected": true,
+          "symbol": "300408.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "芒果超媒",
+          "selected": true,
+          "symbol": "300413.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "昆仑万维",
+          "selected": true,
+          "symbol": "300418.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "蓝思科技",
+          "selected": true,
+          "symbol": "300433.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "润泽科技",
+          "selected": true,
+          "symbol": "300442.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "先导智能",
+          "selected": true,
+          "symbol": "300450.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "胜宏科技",
+          "selected": true,
+          "symbol": "300476.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "温氏股份",
+          "selected": true,
+          "symbol": "300498.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "新易盛",
+          "selected": true,
+          "symbol": "300502.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "亿联网络",
+          "selected": true,
+          "symbol": "300628.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "圣邦股份",
+          "selected": true,
+          "symbol": "300661.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宁德时代",
+          "selected": true,
+          "symbol": "300750.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "迈瑞医疗",
+          "selected": true,
+          "symbol": "300760.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "指南针",
+          "selected": true,
+          "symbol": "300803.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "新产业",
+          "selected": true,
+          "symbol": "300832.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "安克创新",
+          "selected": true,
+          "symbol": "300866.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "爱美客",
+          "selected": true,
+          "symbol": "300896.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "金龙鱼",
+          "selected": true,
+          "symbol": "300999.SZ",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.7089655172,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-11-21",
+          "last_kline_date": "2024-12-31",
+          "name": "锐捷网络",
+          "selected": false,
+          "symbol": "301165.SZ",
+          "train_rows": 514,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9393103448,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-03-15",
+          "last_kline_date": "2024-12-31",
+          "name": "软通动力",
+          "selected": false,
+          "symbol": "301236.SZ",
+          "train_rows": 681,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.8124137931,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-07-29",
+          "last_kline_date": "2024-12-31",
+          "name": "华大九天",
+          "selected": false,
+          "symbol": "301269.SZ",
+          "train_rows": 589,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.8055172414,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-08-05",
+          "last_kline_date": "2024-12-31",
+          "name": "江波龙",
+          "selected": false,
+          "symbol": "301308.SZ",
+          "train_rows": 584,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中航成飞",
+          "selected": true,
+          "symbol": "302132.SZ",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "浦发银行",
+          "selected": true,
+          "symbol": "600000.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9986206897,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "上海机场",
+          "selected": true,
+          "symbol": "600009.SH",
+          "train_rows": 724,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "包钢股份",
+          "selected": true,
+          "symbol": "600010.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华能国际",
+          "selected": true,
+          "symbol": "600011.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华夏银行",
+          "selected": true,
+          "symbol": "600015.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "民生银行",
+          "selected": true,
+          "symbol": "600016.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "上港集团",
+          "selected": true,
+          "symbol": "600018.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宝钢股份",
+          "selected": true,
+          "symbol": "600019.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "浙能电力",
+          "selected": true,
+          "symbol": "600023.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华能水电",
+          "selected": true,
+          "symbol": "600025.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中远海能",
+          "selected": true,
+          "symbol": "600026.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华电国际",
+          "selected": true,
+          "symbol": "600027.SH",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国石化",
+          "selected": true,
+          "symbol": "600028.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "南方航空",
+          "selected": true,
+          "symbol": "600029.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9917241379,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中信证券",
+          "selected": true,
+          "symbol": "600030.SH",
+          "train_rows": 719,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "三一重工",
+          "selected": true,
+          "symbol": "600031.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "招商银行",
+          "selected": true,
+          "symbol": "600036.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9986206897,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "四川路桥",
+          "selected": true,
+          "symbol": "600039.SH",
+          "train_rows": 724,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "保利发展",
+          "selected": true,
+          "symbol": "600048.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国联通",
+          "selected": true,
+          "symbol": "600050.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国投资本",
+          "selected": true,
+          "symbol": "600061.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9986206897,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宇通客车",
+          "selected": true,
+          "symbol": "600066.SH",
+          "train_rows": 724,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "同仁堂",
+          "selected": true,
+          "symbol": "600085.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "特变电工",
+          "selected": true,
+          "symbol": "600089.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "上汽集团",
+          "selected": true,
+          "symbol": "600104.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "北方稀土",
+          "selected": true,
+          "symbol": "600111.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国东航",
+          "selected": true,
+          "symbol": "600115.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国卫星",
+          "selected": true,
+          "symbol": "600118.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国船舶",
+          "selected": true,
+          "symbol": "600150.SH",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "巨化股份",
+          "selected": true,
+          "symbol": "600160.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国巨石",
+          "selected": true,
+          "symbol": "600176.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "生益科技",
+          "selected": true,
+          "symbol": "600183.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "兖矿能源",
+          "selected": true,
+          "symbol": "600188.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "复星医药",
+          "selected": true,
+          "symbol": "600196.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "南山铝业",
+          "selected": true,
+          "symbol": "600219.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9972413793,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海航控股",
+          "selected": true,
+          "symbol": "600221.SH",
+          "train_rows": 723,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "圆通速递",
+          "selected": true,
+          "symbol": "600233.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "恒瑞医药",
+          "selected": true,
+          "symbol": "600276.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "万华化学",
+          "selected": true,
+          "symbol": "600309.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "恒力石化",
+          "selected": true,
+          "symbol": "600346.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "江西铜业",
+          "selected": true,
+          "symbol": "600362.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9751724138,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中航机载",
+          "selected": true,
+          "symbol": "600372.SH",
+          "train_rows": 707,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国电南瑞",
+          "selected": true,
+          "symbol": "600406.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "小商品城",
+          "selected": true,
+          "symbol": "600415.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华鲁恒升",
+          "selected": true,
+          "symbol": "600426.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "片仔癀",
+          "selected": true,
+          "symbol": "600436.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "通威股份",
+          "selected": true,
+          "symbol": "600438.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "士兰微",
+          "selected": true,
+          "symbol": "600460.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国动力",
+          "selected": true,
+          "symbol": "600482.SH",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中金黄金",
+          "selected": true,
+          "symbol": "600489.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9972413793,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海南机场",
+          "selected": true,
+          "symbol": "600515.SH",
+          "train_rows": 723,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "贵州茅台",
+          "selected": true,
+          "symbol": "600519.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中天科技",
+          "selected": true,
+          "symbol": "600522.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "山东黄金",
+          "selected": true,
+          "symbol": "600547.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "厦门钨业",
+          "selected": true,
+          "symbol": "600549.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "恒生电子",
+          "selected": true,
+          "symbol": "600570.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9931034483,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "长电科技",
+          "selected": true,
+          "symbol": "600584.SH",
+          "train_rows": 720,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海螺水泥",
+          "selected": true,
+          "symbol": "600585.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "用友网络",
+          "selected": true,
+          "symbol": "600588.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "青岛啤酒",
+          "selected": true,
+          "symbol": "600600.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "福耀玻璃",
+          "selected": true,
+          "symbol": "600660.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "川投能源",
+          "selected": true,
+          "symbol": "600674.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海尔智家",
+          "selected": true,
+          "symbol": "600690.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华域汽车",
+          "selected": true,
+          "symbol": "600741.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中航沈飞",
+          "selected": true,
+          "symbol": "600760.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国电电力",
+          "selected": true,
+          "symbol": "600795.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9986206897,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "新奥股份",
+          "selected": true,
+          "symbol": "600803.SH",
+          "train_rows": 724,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "山西汾酒",
+          "selected": true,
+          "symbol": "600809.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宝信软件",
+          "selected": true,
+          "symbol": "600845.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "东方电气",
+          "selected": true,
+          "symbol": "600875.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国投电力",
+          "selected": true,
+          "symbol": "600886.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "伊利股份",
+          "selected": true,
+          "symbol": "600887.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "航发动力",
+          "selected": true,
+          "symbol": "600893.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9986206897,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "长江电力",
+          "selected": true,
+          "symbol": "600900.SH",
+          "train_rows": 724,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "三峡能源",
+          "selected": true,
+          "symbol": "600905.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中泰证券",
+          "selected": true,
+          "symbol": "600918.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "江苏银行",
+          "selected": true,
+          "symbol": "600919.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "杭州银行",
+          "selected": true,
+          "symbol": "600926.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0,
+          "exclusion_reason": "no_kline_rows_in_coverage_window",
+          "first_kline_date": null,
+          "last_kline_date": null,
+          "name": "华电新能",
+          "selected": false,
+          "symbol": "600930.SH",
+          "train_rows": 0,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9048275862,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-04-21",
+          "last_kline_date": "2024-12-31",
+          "name": "中国海油",
+          "selected": false,
+          "symbol": "600938.SH",
+          "train_rows": 656,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国移动",
+          "selected": true,
+          "symbol": "600941.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9917241379,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "东方证券",
+          "selected": true,
+          "symbol": "600958.SH",
+          "train_rows": 719,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宝丰能源",
+          "selected": true,
+          "symbol": "600989.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "招商证券",
+          "selected": true,
+          "symbol": "600999.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "大秦铁路",
+          "selected": true,
+          "symbol": "601006.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "南京银行",
+          "selected": true,
+          "symbol": "601009.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "隆基绿能",
+          "selected": true,
+          "symbol": "601012.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "宁波港",
+          "selected": true,
+          "symbol": "601018.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "春秋航空",
+          "selected": true,
+          "symbol": "601021.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "赛轮轮胎",
+          "selected": true,
+          "symbol": "601058.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中信建投",
+          "selected": true,
+          "symbol": "601066.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "渝农商行",
+          "selected": true,
+          "symbol": "601077.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国神华",
+          "selected": true,
+          "symbol": "601088.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "恒立液压",
+          "selected": true,
+          "symbol": "601100.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国国航",
+          "selected": true,
+          "symbol": "601111.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国化学",
+          "selected": true,
+          "symbol": "601117.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "赛力斯",
+          "selected": true,
+          "symbol": "601127.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.6772413793,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-12-22",
+          "last_kline_date": "2024-12-31",
+          "name": "首创证券",
+          "selected": false,
+          "symbol": "601136.SH",
+          "train_rows": 491,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "工业富联",
+          "selected": true,
+          "symbol": "601138.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "兴业银行",
+          "selected": true,
+          "symbol": "601166.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "北京银行",
+          "selected": true,
+          "symbol": "601169.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国铁建",
+          "selected": true,
+          "symbol": "601186.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9765517241,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国泰海通",
+          "selected": true,
+          "symbol": "601211.SH",
+          "train_rows": 708,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "陕西煤业",
+          "selected": true,
+          "symbol": "601225.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "上海银行",
+          "selected": true,
+          "symbol": "601229.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "广汽集团",
+          "selected": true,
+          "symbol": "601238.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "农业银行",
+          "selected": true,
+          "symbol": "601288.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国平安",
+          "selected": true,
+          "symbol": "601318.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国人保",
+          "selected": true,
+          "symbol": "601319.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "交通银行",
+          "selected": true,
+          "symbol": "601328.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "新华保险",
+          "selected": true,
+          "symbol": "601336.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "三六零",
+          "selected": true,
+          "symbol": "601360.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9917241379,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "兴业证券",
+          "selected": true,
+          "symbol": "601377.SH",
+          "train_rows": 719,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国中铁",
+          "selected": true,
+          "symbol": "601390.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "工商银行",
+          "selected": true,
+          "symbol": "601398.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9862068966,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "国联民生",
+          "selected": true,
+          "symbol": "601456.SH",
+          "train_rows": 715,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国铝业",
+          "selected": true,
+          "symbol": "601600.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国太保",
+          "selected": true,
+          "symbol": "601601.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "上海医药",
+          "selected": true,
+          "symbol": "601607.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国中冶",
+          "selected": true,
+          "symbol": "601618.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国人寿",
+          "selected": true,
+          "symbol": "601628.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "长城汽车",
+          "selected": true,
+          "symbol": "601633.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "邮储银行",
+          "selected": true,
+          "symbol": "601658.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国建筑",
+          "selected": true,
+          "symbol": "601668.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国电建",
+          "selected": true,
+          "symbol": "601669.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华泰证券",
+          "selected": true,
+          "symbol": "601688.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "拓普集团",
+          "selected": true,
+          "symbol": "601689.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国卫通",
+          "selected": true,
+          "symbol": "601698.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "上海电气",
+          "selected": true,
+          "symbol": "601727.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国电信",
+          "selected": true,
+          "symbol": "601728.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国中车",
+          "selected": true,
+          "symbol": "601766.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "光大证券",
+          "selected": true,
+          "symbol": "601788.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国交建",
+          "selected": true,
+          "symbol": "601800.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "京沪高铁",
+          "selected": true,
+          "symbol": "601816.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "光大银行",
+          "selected": true,
+          "symbol": "601818.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "沪农商行",
+          "selected": true,
+          "symbol": "601825.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "成都银行",
+          "selected": true,
+          "symbol": "601838.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国石油",
+          "selected": true,
+          "symbol": "601857.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国能建",
+          "selected": true,
+          "symbol": "601868.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "招商轮船",
+          "selected": true,
+          "symbol": "601872.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "正泰电器",
+          "selected": true,
+          "symbol": "601877.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "浙商证券",
+          "selected": true,
+          "symbol": "601878.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国银河",
+          "selected": true,
+          "symbol": "601881.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国中免",
+          "selected": true,
+          "symbol": "601888.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中煤能源",
+          "selected": true,
+          "symbol": "601898.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "紫金矿业",
+          "selected": true,
+          "symbol": "601899.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "方正证券",
+          "selected": true,
+          "symbol": "601901.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9917241379,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "浙商银行",
+          "selected": true,
+          "symbol": "601916.SH",
+          "train_rows": 719,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中远海控",
+          "selected": true,
+          "symbol": "601919.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "建设银行",
+          "selected": true,
+          "symbol": "601939.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国核电",
+          "selected": true,
+          "symbol": "601985.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国银行",
+          "selected": true,
+          "symbol": "601988.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中金公司",
+          "selected": true,
+          "symbol": "601995.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中信银行",
+          "selected": true,
+          "symbol": "601998.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中科曙光",
+          "selected": true,
+          "symbol": "603019.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "药明康德",
+          "selected": true,
+          "symbol": "603259.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "合盛硅业",
+          "selected": true,
+          "symbol": "603260.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "海天味业",
+          "selected": true,
+          "symbol": "603288.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.4689655172,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2023-08-08",
+          "last_kline_date": "2024-12-31",
+          "name": "华勤技术",
+          "selected": false,
+          "symbol": "603296.SH",
+          "train_rows": 340,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "今世缘",
+          "selected": true,
+          "symbol": "603369.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "万泰生物",
+          "selected": true,
+          "symbol": "603392.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "豪威集团",
+          "selected": true,
+          "symbol": "603501.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华友钴业",
+          "selected": true,
+          "symbol": "603799.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "瑞芯微",
+          "selected": true,
+          "symbol": "603893.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "兆易创新",
+          "selected": true,
+          "symbol": "603986.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "洛阳钼业",
+          "selected": true,
+          "symbol": "603993.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "德业股份",
+          "selected": true,
+          "symbol": "605117.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "东鹏饮料",
+          "selected": true,
+          "symbol": "605499.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "澜起科技",
+          "selected": true,
+          "symbol": "688008.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中国通号",
+          "selected": true,
+          "symbol": "688009.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中微公司",
+          "selected": true,
+          "symbol": "688012.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "传音控股",
+          "selected": true,
+          "symbol": "688036.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.7986206897,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-08-12",
+          "last_kline_date": "2024-12-31",
+          "name": "海光信息",
+          "selected": false,
+          "symbol": "688041.SH",
+          "train_rows": 579,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.8468965517,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-06-24",
+          "last_kline_date": "2024-12-31",
+          "name": "龙芯中科",
+          "selected": false,
+          "symbol": "688047.SH",
+          "train_rows": 614,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9062068966,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-04-20",
+          "last_kline_date": "2024-12-31",
+          "name": "拓荆科技",
+          "selected": false,
+          "symbol": "688072.SH",
+          "train_rows": 657,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "盛美上海",
+          "selected": true,
+          "symbol": "688082.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "金山办公",
+          "selected": true,
+          "symbol": "688111.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "沪硅产业",
+          "selected": true,
+          "symbol": "688126.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "生益电子",
+          "selected": true,
+          "symbol": "688183.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9793103448,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-26",
+          "last_kline_date": "2024-12-31",
+          "name": "晶科能源",
+          "selected": true,
+          "symbol": "688223.SH",
+          "train_rows": 710,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "寒武纪",
+          "selected": true,
+          "symbol": "688256.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.7903448276,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-08-22",
+          "last_kline_date": "2024-12-31",
+          "name": "联影医疗",
+          "selected": false,
+          "symbol": "688271.SH",
+          "train_rows": 573,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "大全能源",
+          "selected": true,
+          "symbol": "688303.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "华润微",
+          "selected": true,
+          "symbol": "688396.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.524137931,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2023-06-09",
+          "last_kline_date": "2024-12-31",
+          "name": "阿特斯",
+          "selected": false,
+          "symbol": "688472.SH",
+          "train_rows": 380,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.6634482759,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2023-01-06",
+          "last_kline_date": "2024-12-31",
+          "name": "百利天恒",
+          "selected": false,
+          "symbol": "688506.SH",
+          "train_rows": 481,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "芯原股份",
+          "selected": true,
+          "symbol": "688521.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 1.0,
+          "exclusion_reason": null,
+          "first_kline_date": "2022-01-05",
+          "last_kline_date": "2024-12-31",
+          "name": "中芯国际",
+          "selected": true,
+          "symbol": "688981.SH",
+          "train_rows": 725,
+          "train_sessions": 725
+        }
+      ],
+      "coverage_table_sha256": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+      "coverage_threshold": 0.95,
+      "coverage_window": {
+        "end": "2024-12-31",
+        "sessions": 725,
+        "start": "2022-01-05"
+      },
+      "current_members": {
+        "as_of": "2026-12-09",
+        "count": 300,
+        "fetched_at": "2026-12-09T19:08:48+08:00",
+        "path": "data/hs300/current_members.json",
+        "sha256": "8ea0289ab66afc589988b42f86dcd29cf26873b72e0611b0ee3c47fef639010c",
+        "source": "csindex"
+      },
+      "excluded": [
+        {
+          "coverage_fraction": 0.0,
+          "exclusion_reason": "no_kline_rows_in_coverage_window",
+          "first_kline_date": null,
+          "last_kline_date": null,
+          "name": "中国铀业",
+          "selected": false,
+          "symbol": "001280.SZ",
+          "train_rows": 0,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0027586207,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2024-12-30",
+          "last_kline_date": "2024-12-31",
+          "name": "国货航",
+          "selected": false,
+          "symbol": "001391.SZ",
+          "train_rows": 2,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0,
+          "exclusion_reason": "no_kline_rows_in_coverage_window",
+          "first_kline_date": null,
+          "last_kline_date": null,
+          "name": "信立泰",
+          "selected": false,
+          "symbol": "002294.SZ",
+          "train_rows": 0,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.7089655172,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-11-21",
+          "last_kline_date": "2024-12-31",
+          "name": "锐捷网络",
+          "selected": false,
+          "symbol": "301165.SZ",
+          "train_rows": 514,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9393103448,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-03-15",
+          "last_kline_date": "2024-12-31",
+          "name": "软通动力",
+          "selected": false,
+          "symbol": "301236.SZ",
+          "train_rows": 681,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.8124137931,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-07-29",
+          "last_kline_date": "2024-12-31",
+          "name": "华大九天",
+          "selected": false,
+          "symbol": "301269.SZ",
+          "train_rows": 589,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.8055172414,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-08-05",
+          "last_kline_date": "2024-12-31",
+          "name": "江波龙",
+          "selected": false,
+          "symbol": "301308.SZ",
+          "train_rows": 584,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.0,
+          "exclusion_reason": "no_kline_rows_in_coverage_window",
+          "first_kline_date": null,
+          "last_kline_date": null,
+          "name": "华电新能",
+          "selected": false,
+          "symbol": "600930.SH",
+          "train_rows": 0,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9048275862,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-04-21",
+          "last_kline_date": "2024-12-31",
+          "name": "中国海油",
+          "selected": false,
+          "symbol": "600938.SH",
+          "train_rows": 656,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.6772413793,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-12-22",
+          "last_kline_date": "2024-12-31",
+          "name": "首创证券",
+          "selected": false,
+          "symbol": "601136.SH",
+          "train_rows": 491,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.4689655172,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2023-08-08",
+          "last_kline_date": "2024-12-31",
+          "name": "华勤技术",
+          "selected": false,
+          "symbol": "603296.SH",
+          "train_rows": 340,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.7986206897,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-08-12",
+          "last_kline_date": "2024-12-31",
+          "name": "海光信息",
+          "selected": false,
+          "symbol": "688041.SH",
+          "train_rows": 579,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.8468965517,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-06-24",
+          "last_kline_date": "2024-12-31",
+          "name": "龙芯中科",
+          "selected": false,
+          "symbol": "688047.SH",
+          "train_rows": 614,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.9062068966,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-04-20",
+          "last_kline_date": "2024-12-31",
+          "name": "拓荆科技",
+          "selected": false,
+          "symbol": "688072.SH",
+          "train_rows": 657,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.7903448276,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2022-08-22",
+          "last_kline_date": "2024-12-31",
+          "name": "联影医疗",
+          "selected": false,
+          "symbol": "688271.SH",
+          "train_rows": 573,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.524137931,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2023-06-09",
+          "last_kline_date": "2024-12-31",
+          "name": "阿特斯",
+          "selected": false,
+          "symbol": "688472.SH",
+          "train_rows": 380,
+          "train_sessions": 725
+        },
+        {
+          "coverage_fraction": 0.6634482759,
+          "exclusion_reason": "train_coverage_below_95pct",
+          "first_kline_date": "2023-01-06",
+          "last_kline_date": "2024-12-31",
+          "name": "百利天恒",
+          "selected": false,
+          "symbol": "688506.SH",
+          "train_rows": 481,
+          "train_sessions": 725
+        }
+      ],
+      "exclusion_table_sha256": "102b33b10e37df346280f8aacd8e15e4775fcf00b85ef599e92ce826f2b90210",
+      "historical_pit_claim": false,
+      "selected_symbols": [
+        "000001.SZ",
+        "000002.SZ",
+        "000063.SZ",
+        "000100.SZ",
+        "000157.SZ",
+        "000166.SZ",
+        "000301.SZ",
+        "000333.SZ",
+        "000338.SZ",
+        "000408.SZ",
+        "000425.SZ",
+        "000538.SZ",
+        "000568.SZ",
+        "000596.SZ",
+        "000617.SZ",
+        "000625.SZ",
+        "000630.SZ",
+        "000651.SZ",
+        "000657.SZ",
+        "000708.SZ",
+        "000725.SZ",
+        "000768.SZ",
+        "000776.SZ",
+        "000792.SZ",
+        "000807.SZ",
+        "000858.SZ",
+        "000895.SZ",
+        "000938.SZ",
+        "000963.SZ",
+        "000975.SZ",
+        "000977.SZ",
+        "000988.SZ",
+        "000999.SZ",
+        "001965.SZ",
+        "001979.SZ",
+        "002001.SZ",
+        "002027.SZ",
+        "002028.SZ",
+        "002049.SZ",
+        "002050.SZ",
+        "002074.SZ",
+        "002142.SZ",
+        "002179.SZ",
+        "002202.SZ",
+        "002230.SZ",
+        "002236.SZ",
+        "002241.SZ",
+        "002304.SZ",
+        "002311.SZ",
+        "002352.SZ",
+        "002353.SZ",
+        "002371.SZ",
+        "002384.SZ",
+        "002415.SZ",
+        "002422.SZ",
+        "002460.SZ",
+        "002463.SZ",
+        "002466.SZ",
+        "002475.SZ",
+        "002493.SZ",
+        "002532.SZ",
+        "002558.SZ",
+        "002594.SZ",
+        "002600.SZ",
+        "002602.SZ",
+        "002625.SZ",
+        "002648.SZ",
+        "002709.SZ",
+        "002714.SZ",
+        "002736.SZ",
+        "002837.SZ",
+        "002916.SZ",
+        "002920.SZ",
+        "002938.SZ",
+        "003816.SZ",
+        "300014.SZ",
+        "300015.SZ",
+        "300033.SZ",
+        "300059.SZ",
+        "300122.SZ",
+        "300124.SZ",
+        "300251.SZ",
+        "300274.SZ",
+        "300308.SZ",
+        "300316.SZ",
+        "300394.SZ",
+        "300408.SZ",
+        "300413.SZ",
+        "300418.SZ",
+        "300433.SZ",
+        "300442.SZ",
+        "300450.SZ",
+        "300476.SZ",
+        "300498.SZ",
+        "300502.SZ",
+        "300628.SZ",
+        "300661.SZ",
+        "300750.SZ",
+        "300760.SZ",
+        "300803.SZ",
+        "300832.SZ",
+        "300866.SZ",
+        "300896.SZ",
+        "300999.SZ",
+        "302132.SZ",
+        "600000.SH",
+        "600009.SH",
+        "600010.SH",
+        "600011.SH",
+        "600015.SH",
+        "600016.SH",
+        "600018.SH",
+        "600019.SH",
+        "600023.SH",
+        "600025.SH",
+        "600026.SH",
+        "600027.SH",
+        "600028.SH",
+        "600029.SH",
+        "600030.SH",
+        "600031.SH",
+        "600036.SH",
+        "600039.SH",
+        "600048.SH",
+        "600050.SH",
+        "600061.SH",
+        "600066.SH",
+        "600085.SH",
+        "600089.SH",
+        "600104.SH",
+        "600111.SH",
+        "600115.SH",
+        "600118.SH",
+        "600150.SH",
+        "600160.SH",
+        "600176.SH",
+        "600183.SH",
+        "600188.SH",
+        "600196.SH",
+        "600219.SH",
+        "600221.SH",
+        "600233.SH",
+        "600276.SH",
+        "600309.SH",
+        "600346.SH",
+        "600362.SH",
+        "600372.SH",
+        "600406.SH",
+        "600415.SH",
+        "600426.SH",
+        "600436.SH",
+        "600438.SH",
+        "600460.SH",
+        "600482.SH",
+        "600489.SH",
+        "600515.SH",
+        "600519.SH",
+        "600522.SH",
+        "600547.SH",
+        "600549.SH",
+        "600570.SH",
+        "600584.SH",
+        "600585.SH",
+        "600588.SH",
+        "600600.SH",
+        "600660.SH",
+        "600674.SH",
+        "600690.SH",
+        "600741.SH",
+        "600760.SH",
+        "600795.SH",
+        "600803.SH",
+        "600809.SH",
+        "600845.SH",
+        "600875.SH",
+        "600886.SH",
+        "600887.SH",
+        "600893.SH",
+        "600900.SH",
+        "600905.SH",
+        "600918.SH",
+        "600919.SH",
+        "600926.SH",
+        "600941.SH",
+        "600958.SH",
+        "600989.SH",
+        "600999.SH",
+        "601006.SH",
+        "601009.SH",
+        "601012.SH",
+        "601018.SH",
+        "601021.SH",
+        "601058.SH",
+        "601066.SH",
+        "601077.SH",
+        "601088.SH",
+        "601100.SH",
+        "601111.SH",
+        "601117.SH",
+        "601127.SH",
+        "601138.SH",
+        "601166.SH",
+        "601169.SH",
+        "601186.SH",
+        "601211.SH",
+        "601225.SH",
+        "601229.SH",
+        "601238.SH",
+        "601288.SH",
+        "601318.SH",
+        "601319.SH",
+        "601328.SH",
+        "601336.SH",
+        "601360.SH",
+        "601377.SH",
+        "601390.SH",
+        "601398.SH",
+        "601456.SH",
+        "601600.SH",
+        "601601.SH",
+        "601607.SH",
+        "601618.SH",
+        "601628.SH",
+        "601633.SH",
+        "601658.SH",
+        "601668.SH",
+        "601669.SH",
+        "601688.SH",
+        "601689.SH",
+        "601698.SH",
+        "601727.SH",
+        "601728.SH",
+        "601766.SH",
+        "601788.SH",
+        "601800.SH",
+        "601816.SH",
+        "601818.SH",
+        "601825.SH",
+        "601838.SH",
+        "601857.SH",
+        "601868.SH",
+        "601872.SH",
+        "601877.SH",
+        "601878.SH",
+        "601881.SH",
+        "601888.SH",
+        "601898.SH",
+        "601899.SH",
+        "601901.SH",
+        "601916.SH",
+        "601919.SH",
+        "601939.SH",
+        "601985.SH",
+        "601988.SH",
+        "601995.SH",
+        "601998.SH",
+        "603019.SH",
+        "603259.SH",
+        "603260.SH",
+        "603288.SH",
+        "603369.SH",
+        "603392.SH",
+        "603501.SH",
+        "603799.SH",
+        "603893.SH",
+        "603986.SH",
+        "603993.SH",
+        "605117.SH",
+        "605499.SH",
+        "688008.SH",
+        "688009.SH",
+        "688012.SH",
+        "688036.SH",
+        "688082.SH",
+        "688111.SH",
+        "688126.SH",
+        "688183.SH",
+        "688223.SH",
+        "688256.SH",
+        "688303.SH",
+        "688396.SH",
+        "688521.SH",
+        "688981.SH"
+      ],
+      "selected_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+      "summary": {
+        "any_kline_count": 297,
+        "coverage_threshold": 0.95,
+        "current_member_count": 300,
+        "excluded_count": 17,
+        "excluded_zero_kline_count": 3,
+        "selected_count": 283,
+        "selected_full_725_count": 256,
+        "selected_mean_coverage": 0.999039844,
+        "selected_median_coverage": 1.0,
+        "selected_min_coverage": 0.9751724138,
+        "sessions": 725,
+        "zero_kline_symbols": [
+          "001280.SZ",
+          "002294.SZ",
+          "600930.SH"
+        ]
+      },
+      "survivorship_bias": "acknowledged",
+      "universe_policy": "fixed_current_constituents"
+    },
+    "universe_policy": "fixed_current_constituents",
+    "validation_confirmation": {
+      "max_shortfall_vs_ep_raw": 0.01,
+      "min_annual_excess": -0.02,
+      "on_failure": "diagnostic_only_validation_not_confirmed_no_reselection",
+      "primary_base": "b6",
+      "selection_cost": "2x"
+    },
+    "variant_labels": {
+      "b6__ep_mix50": "b6 ep_mix50",
+      "b6__ep_mix50_cq_w0p10": "b6 ep_mix50_cq_w0p10",
+      "b6__ep_raw": "b6 ep_raw",
+      "b6__ep_residual": "b6 ep_residual",
+      "b7__ep_mix50": "b7 ep_mix50",
+      "b7__ep_mix50_cq_w0p10": "b7 ep_mix50_cq_w0p10",
+      "b7__ep_raw": "b7 ep_raw",
+      "b7__ep_residual": "b7 ep_residual"
+    },
+    "variants": [
+      "b6__ep_raw",
+      "b6__ep_residual",
+      "b6__ep_mix50",
+      "b6__ep_mix50_cq_w0p10",
+      "b7__ep_raw",
+      "b7__ep_residual",
+      "b7__ep_mix50",
+      "b7__ep_mix50_cq_w0p10"
+    ],
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "在预先固定的 b6 K6/w1.5 高收益底座和 b7 K7/w1.5 稳定性底座上，EP raw、EP 对 dividend 残差、50/50 rank 混合，以及 cash-quality residual w0.10 的组合，哪个在 train 三折上更稳，并在 outer 成本后收益—风险上保留价值？",
+  "research_id": "R654",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r654_high_return_residual_composition.py",
+  "runner_sha256": "e0007a0e6b8e8c8fcd7a1c8379bd68443876df9fb8f6dfbc752676ff88b2a137",
+  "sample": {
+    "coverage": {
+      "end": "2024-12-31",
+      "sessions": 725,
+      "start": "2022-01-05"
+    },
+    "pit_end": "2026-11-05",
+    "windows": {
+      "f1": {
+        "end": "2022-12-31",
+        "kind": "train_internal_fold",
+        "load_end": "2022-12-30",
+        "load_start": "2022-01-05",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-31",
+        "kind": "train_internal_fold",
+        "load_end": "2023-12-29",
+        "load_start": "2022-09-05",
+        "start": "2023-01-01"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "kind": "train_internal_fold",
+        "load_end": "2024-12-31",
+        "load_start": "2023-09-04",
+        "start": "2024-01-01"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "load_end": "2026-11-05",
+        "load_start": "2022-01-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "load_end": "2026-11-05",
+        "load_start": "2025-06-16",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "kind": "outer",
+        "load_end": "2024-12-31",
+        "load_start": "2022-01-05",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "kind": "outer",
+        "load_end": "2025-10-13",
+        "load_start": "2024-09-03",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
