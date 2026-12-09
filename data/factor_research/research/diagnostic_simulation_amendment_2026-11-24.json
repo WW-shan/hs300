@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-24",
+  "generated_at": "2026-12-09",
   "purpose": "Reclassify historical hand-written return simulations without rewriting immutable result files.",
   "rows": [
     {
@@ -330,6 +330,50 @@
       "research_type": "diagnostic_custom_simulation",
       "runner": "scripts/research_r648b_value_factor_generalization.py",
       "runner_sha256": "eb906265dd4532ed629654709bda02c17a6fbb15f59987a46368812728262b16"
+    },
+    {
+      "added_at": "2026-12-09",
+      "disposition": "retain_as_diagnostic_evidence",
+      "reason": "R650 为 EP 相对股息率正交化的纯历史 diagnostic_simulation：机制冻结 R645 K6/w_max=1.5、收缩期0、fallback0，仅替换注入因子列；3 变体 × 9 run = 27 run。EP_control 必须与 R645 9 run 逐位一致；EP_residual 为逐日 rank(EP) 对 rank(dividend_yield) 带截距 OLS 残差再逐日 rank percentile；dividend_yield_reinforced 为显式重复加权对照。train 选参、validation 确认、3 点 BH、14 gate 原样 fail-closed。结论区分增量信息/股息率重复暴露/无法区分；EP_residual 即使收益低但风险改善也保留为后续候选。归类 diagnostic_custom_simulation，diagnostic_only 不构成 active、订单、纸面目标或生产准入。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r650_ep_dividend_orthogonalization.py",
+      "runner_sha256": "04ead29b62d804b5133cb54c44a1ee440e3bebe5a0a9464e8bd4859fd53093e4"
+    },
+    {
+      "disposition": "retain_for_research_followup",
+      "reason": "R649C 是固定当前成分池、train 内三折 return-Pareto + max-min 稳定性的 39-run diagnostic_simulation。选择仅用 train 内收益/Sharpe/MDD；validation/full/recent 只确认或披露，月度/bootstrap/time_concentrated 只作诊断。选中变体 conditional_state_ep_b_k7_w1p5；结论 diagnostic_only。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r649c_train_fold_stability_selection.py",
+      "runner_sha256": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R649 首次冻结后在收益运行前因 runtime_code_binding 的 measured_before_any_return_run 标记比较失配而 fail-closed；未产生 result，保留 attempt 与冻结预注册。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r649_train_fold_stability_selection.py",
+      "runner_sha256": "2a0960a8c5b128a3936266d8fcb8b459523a3f758cc8140e7950183172bcf2d9"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R649A 修正 runtime 绑定比较后完成 30 个折内 run，但在 BH 附加阶段因 selected 标记尚未写入而 fail-closed；未产生 result，保留 attempt 与冻结预注册。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r649a_train_fold_stability_selection.py",
+      "runner_sha256": "2eac2a84cf7830501bb771022ae24e96ca4e33b604753a0bb789df2dfcf30056"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R649B 完成 39 个真实 run，选中 K7/w1.5，outer 9 与 R645 逐位一致；随后因 gate 调用重复传入 control label 而 fail-closed；未产生 result，保留 attempt 与冻结预注册。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r649b_train_fold_stability_selection.py",
+      "runner_sha256": "fdf36f006066f0c88f6b5d762e84c4da1177b818a6d7d1a021c3f0dfe3c4e211"
+    },
+    {
+      "added_at": "2026-12-09",
+      "disposition": "retain_as_diagnostic_evidence",
+      "reason": "R650A 是 R650 的预注册修正轮：R650 因 score_diagnostics 的 1e-16 级 Polars 聚合非确定性在 preflight 被拒绝，未发布结果；R650A 仅对纯诊断浮点做 12 位稳定化并改为容差比较，残差算法、数据、窗口、变体、选参和 14 gate 均不变。机制冻结 R645 K6/w_max=1.5、收缩期0、fallback0，仅替换注入因子列；3 变体 × 9 run = 27 run。EP_control 与 R645 9 run 逐位一致；EP_residual 为逐日 rank(EP) 对 rank(dividend_yield) 带截距 OLS 残差再逐日 rank percentile；dividend_yield_reinforced 为显式重复加权对照。train 选参、validation 确认、3 点 BH、14 gate 原样 fail-closed。结论区分增量信息/股息率重复暴露/无法区分；EP_residual 即使收益低但风险改善也保留为后续候选。归类 diagnostic_custom_simulation，diagnostic_only 不构成 active、订单、纸面目标或生产准入。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r650a_ep_dividend_orthogonalization.py",
+      "runner_sha256": "2c80cd38d3c1898517cf4baad0f9fc436d4ce40503183012ed9048a9c278f4ba"
     }
   ],
   "schema_version": 1

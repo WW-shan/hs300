@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "set_id": "research_ep_gated_v1",
+  "version": 1,
+  "parent_version": null,
+  "created_at": "2026-12-09T11:06:09Z",
+  "created_by": "research",
+  "change_reason": "登记 R651 research-only EP overlay：R645 K6/w1.5；source R645=baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e R648B=17bd1b367adda2fec4fd5f33150ded79a0fd06c8893f545e74cc9be376c12a84 R647=a4f54f6481618fa60b20363fa37a2732435e21f9f14a3498552b1ee60d201450；input_bundle=2148b0206889160c65eade283bc264c5ea7e28b5cdd20e72a2210de478aae25c；watch only，active_version=null。",
+  "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+  "scope": {
+    "asset_type": "stock",
+    "universe": "hs300_current",
+    "research_only": "true",
+    "base_set_id": "core_v1",
+    "base_set_version": "2",
+    "strategy_layer_rule": "ep_k6_threshold",
+    "weight_semantics": "research_overlay_weight_1p5_not_normalized_active_portfolio"
+  },
+  "members": [
+    {
+      "factor_id": "uf_ep_roe_pb",
+      "factor_version": 1,
+      "definition_fingerprint": "sha256:d56bbc2f5a5689e42c794dcedcedc5ff052117266976db31003994739bac9f26",
+      "reference_kind": "registered_factor",
+      "role": "alpha",
+      "membership_status": "watch",
+      "direction": "high",
+      "weight": 1.5,
+      "research_only": true,
+      "rationale": "R645 K6/w1.5 是历史研究首选候选；按用户 2026-12-09 风险收益口径，高收益需与 excess Sharpe、Calmar、盈亏比和 MDD 联合展示。K=6 阈值属于 strategy-layer gate，不是静态因子权重。",
+      "evidence_refs": [
+        {
+          "kind": "risk_reward_source_result",
+          "path": "factor_research/research/r645_ep_injection_boundary_result.json",
+          "sha256": "sha256:baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e"
+        },
+        {
+          "kind": "value_factor_generalization",
+          "path": "factor_research/research/r648b_value_factor_generalization_result.json",
+          "sha256": "sha256:17bd1b367adda2fec4fd5f33150ded79a0fd06c8893f545e74cc9be376c12a84"
+        },
+        {
+          "kind": "subperiod_attribution",
+          "path": "factor_research/research/r647_k6w15_subperiod_robustness_result.json",
+          "sha256": "sha256:a4f54f6481618fa60b20363fa37a2732435e21f9f14a3498552b1ee60d201450"
+        },
+        {
+          "kind": "subperiod_attribution",
+          "path": "factor_research/research/r646_bk6_subperiod_robustness_result.json",
+          "sha256": "sha256:aa82e6ee408931d9bb568c01721cb1764c2f156226339438acd8d7bec5d9704d"
+        },
+        {
+          "kind": "bk6_confirmation",
+          "path": "factor_research/research/r644_bk6_confirmation_result.json",
+          "sha256": "sha256:0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca"
+        },
+        {
+          "kind": "static13_control",
+          "path": "factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+          "sha256": "sha256:76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b"
+        },
+        {
+          "kind": "research_input_bundle",
+          "sha256": "sha256:2148b0206889160c65eade283bc264c5ea7e28b5cdd20e72a2210de478aae25c",
+          "preregistration_sha256": "sha256:7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5"
+        },
+        {
+          "kind": "strategy_layer_rule",
+          "rule_id": "ep_k6_threshold",
+          "rule": "n_active_factors >= 6 -> EP research overlay on; otherwise off",
+          "factor_weight_impact": "none; gate is not encoded as a static factor weight",
+          "source_result_sha256": "sha256:baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e"
+        }
+      ]
+    }
+  ],
+  "preflight": {
+    "reference_status": "pass",
+    "role_asset_scale_status": "pass",
+    "weight_status": "pass",
+    "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83"
+  },
+  "content_sha256": "sha256:fa25ba4dd63e7ca2a420950b6fb7997ae3397e6af1e65f00fd4761472878bd46"
+}

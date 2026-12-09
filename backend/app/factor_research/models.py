@@ -190,6 +190,7 @@ class SetMember(FactorResearchModel):
     membership_status: MembershipStatus = "watch"
     direction: Direction = "none"
     weight: float | None = None
+    research_only: bool = False
     rationale: str = ""
     evidence_refs: list[dict[str, Any]] = Field(default_factory=list)
 

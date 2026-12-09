@@ -35,6 +35,24 @@ _PHYSICAL_ROLES = {"risk_filter", "neutralizer", "diagnostic"}
 _AuditChecker = Callable[[str, int], Mapping[str, Any] | None]
 
 
+def _version_hash_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep historical version hashes stable when research_only defaults to false."""
+    clean = dict(payload)
+    members = clean.get("members")
+    if isinstance(members, list):
+        normalized_members: list[Any] = []
+        for item in members:
+            if isinstance(item, Mapping):
+                member = dict(item)
+                if member.get("research_only") is False:
+                    member.pop("research_only", None)
+                normalized_members.append(member)
+            else:
+                normalized_members.append(item)
+        clean["members"] = normalized_members
+    return clean
+
+
 class FactorSetStore:
     def __init__(
         self,
@@ -75,7 +93,10 @@ class FactorSetStore:
     def _load_version(self, set_id: str, version: int) -> FactorSetVersion:
         path = self._version_path(set_id, version)
         item = FactorSetVersion.model_validate(json.loads(path.read_text(encoding="utf-8")))
-        expected = content_hash(item.model_dump(mode="json"), "content_sha256")
+        expected = content_hash(
+            _version_hash_payload(item.model_dump(mode="json")),
+            "content_sha256",
+        )
         if expected != item.content_sha256:
             raise ValueError(f"factor set version hash mismatch: {path}")
         return item
@@ -172,6 +193,9 @@ class FactorSetStore:
         status = str(raw.get("membership_status", "watch"))
         if status not in {"watch", "active"}:
             raise ValueError(f"invalid membership_status for {factor_id}: {status}")
+        research_only = raw.get("research_only", False)
+        if not isinstance(research_only, bool):
+            raise ValueError(f"research_only must be boolean for {factor_id}")
         weight = raw.get("weight")
         if weight is not None:
             if isinstance(weight, bool) or not isinstance(weight, (int, float)):
@@ -188,6 +212,7 @@ class FactorSetStore:
             membership_status=status,  # type: ignore[arg-type]
             direction=direction,  # type: ignore[arg-type]
             weight=weight,
+            research_only=research_only,
             rationale=str(raw.get("rationale") or ""),
             evidence_refs=list(raw.get("evidence_refs") or []),
         )
@@ -199,6 +224,8 @@ class FactorSetStore:
         watch_alpha = [
             item for item in members if item.role == "alpha" and item.membership_status == "watch"
         ]
+        if any(item.research_only and item.membership_status == "active" for item in members):
+            raise ValueError("research-only members cannot use active membership_status")
         if active_head and not active_alpha:
             raise ValueError("active head requires at least one active alpha member")
         if active_alpha:
@@ -208,12 +235,13 @@ class FactorSetStore:
                 if item.weight is None or item.direction not in {"high", "low"}:
                     raise ValueError(f"active alpha needs weight and direction: {item.factor_id}")
             for item in watch_alpha:
-                if item.weight is not None:
+                if not item.research_only and item.weight is not None:
                     raise ValueError(f"watch alpha in an active set must have null weight: {item.factor_id}")
         elif watch_alpha:
             if any(item.weight is None for item in watch_alpha):
                 raise ValueError("watch alpha weights must be present")
-            if sum(item.weight or 0.0 for item in watch_alpha) != 1.0:
+            regular_watch = [item for item in watch_alpha if not item.research_only]
+            if regular_watch and sum(item.weight or 0.0 for item in regular_watch) != 1.0:
                 raise ValueError("watch alpha weights must sum to 1.0")
 
         for item in members:
@@ -280,7 +308,10 @@ class FactorSetStore:
                 "members": [item.model_dump(mode="json") for item in normalised],
                 "preflight": preflight.model_dump(mode="json"),
             }
-            content_sha = content_hash(payload, "content_sha256")
+            content_sha = content_hash(
+                _version_hash_payload(payload),
+                "content_sha256",
+            )
             version = FactorSetVersion.model_validate({**payload, "content_sha256": content_sha})
             path = self._version_path(set_id, version_number)
             if path.exists():
