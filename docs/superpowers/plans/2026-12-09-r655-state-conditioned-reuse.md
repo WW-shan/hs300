@@ -4,7 +4,7 @@
 
 **Goal:** 只做一次最小、可复现的 train-only 状态化历史实验：在 R653A 选中的 K7/w1.5/p10/cap3 底座上，最多保留 **2 个与 EP/cash_quality 不同的信息轴**，验证流动性折价与 Merton 违约距离是否只在预先固定的 T-1 状态下提供增量。
 
-**Architecture:** 复用 R650A/R649C/R652A 的评分、残差、三折、NW20、gate、风险收益与发布框架；只新增 3 个状态变体，base 复用 R653A 已发布 9 outer + 3 fold runs。状态阈值只由 train 中位数确定，运行时只做 T-1 shift，不使用未来信息。
+**Architecture:** 复用 R650A/R649C/R652A 的评分、残差、三折、NW20、gate、风险收益与发布框架；只新增 3 个状态变体，base 复用 R653A 已发布 9 outer + 3 fold runs。状态阈值预先固定为 0.50/0.0，运行时只做 T-1 shift，不使用未来信息。
 
 **Tech Stack:** Python 3.12、Polars、NumPy、项目 ResearchPreregistration / ResearchResultEnvelope / publish_research_artifacts / StrategyBacktestService.run_with_evidence().
 
@@ -33,6 +33,17 @@
 | R632B 统计筛查 | 33 因子：18 weak、13 reject、2 candidate | 有 rank IC/覆盖/核心相关；不等于组合有效 |
 | R634A 正交筛查 | 60 因子：47 weak、6 redundant、1 orthogonal_incremental、6 not_computable | 有增量 IC/正交性；不等于组合有效 |
 | catalog | 258 因子：118 research_evidence、140 catalog_only | catalog 未完全吸收 R632B/R652A 证据；`catalog_only` 不等于未测 |
+
+### 1.1a 输入哈希（盘点只读）
+
+```text
+R632B result   2c1ac95c4b1ae6fa097a7b869763d676b7f3aabcf14c0f7bf8fe2df5f3d4e66a
+R634A result   c24c2d2e989fed1bd63ebc6ad55085f5bf216eaa6a7bfbf5eb93aa82b90d9056
+R652A result   1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65
+R653A result   51ea389d536f38e255c972aa43f94caa55def73f601111d3aceccea7e2f82155
+catalog       3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc
+latest        aa910594cbbc98cc1d3328610e7011e4d0f573020f5dda328fd611690a5c9e0f
+```
 
 ### 1.2 已有真实组合测试的旧因子
 
@@ -122,19 +133,19 @@ equal sizing, open_t+1, no leverage
 
 R653A 选中点：三折 mean excess `30.95%`、sum excess `92.86%`、min excess Sharpe `1.5117`、mean MDD `-9.58%`、worst fold MDD `-13.39%`。base outer 与 R649C/R652A 一致。
 
-### 3.2 T-1 可观测状态
+### 3.2 T-1 可观测状态（预固定阈值，不拟合）
 
 **Liquidity state：**
 
 ```text
 macro_id = market_breadth_above_ma20
 state_value(t) = macro_value(t-1)       # T-1 shift
-outer threshold = median(state_value, 2022-05-05..2024-12-31) = 0.4493; fold thresholds use only dates before that fold
-liquidity_on(t) = state_value(t) <= threshold
+threshold = 0.50                        # 预固定经济阈值，不估计
+liquidity_on(t) = state_value(t) <= 0.50
 ```
 
 - `market_breadth_above_ma20` 是 T-1 可观测的市场宽度状态；
-- train 中 low state 325/649，validation 63/186，recent 144/259，覆盖足够；
+- 固定阈值覆盖：train 368/649，validation 80/186，recent 173/259；
 - missing state -> `liquidity_on=0`，不做 forward fill。
 
 **Merton state：**
@@ -142,23 +153,23 @@ liquidity_on(t) = state_value(t) <= threshold
 ```text
 macro_id = qvix_z_252
 state_value(t) = macro_value(t-1)
-outer threshold = median(state_value, 2022-05-05..2024-12-31) = -0.2970766629; fold thresholds use only dates before that fold
-merton_on(t) = state_value(t) > threshold
+threshold = 0.0                         # 预固定长期均值阈值，不估计
+merton_on(t) = state_value(t) > 0.0
 ```
 
 - `qvix_z_252` 是 T-1 可观测的波动/风险状态；
-- train 中 high state 324/649，validation 87/186，recent 176/259，覆盖足够；
+- 固定阈值覆盖：train 265/649，validation 50/186，recent 130/259；
 - missing state -> `merton_on=0`。
 
-**状态独立性诊断（只读盘点，不是回测）：**
+**状态独立性诊断（只读盘点，不是回测，按固定阈值）：**
 
 | 窗口 | liquidity on | Merton on | both on | both off |
 |---|---:|---:|---:|---:|
-| train | 325/649 | 324/649 | 152/649 | 497/649 |
-| validation | 63/186 | 87/186 | 33/186 | 153/186 |
-| recent | 144/259 | 176/259 | 110/259 | 149/259 |
+| train | 368/649 | 265/649 | 134/649 | 150/649 |
+| validation | 80/186 | 50/186 | 28/186 | 84/186 |
+| recent | 173/259 | 130/259 | 93/259 | 49/259 |
 
-两状态在 validation/recent 均非空，且不是同一状态；train 重叠超过 75% 时仅作 `state_redundant`/冗余披露，不作为 train 选择硬门禁；LM 仍可被选中并保留完整风险收益画像。
+两状态在 validation/recent 均非空，且不是同一状态；若正式实现后发现 train 重叠超过 75%，LM 组合只作 `state_redundant`/冗余披露，不作为 train 选择硬门禁；但不得把它当作独立第三轴。
 
 ### 3.3 状态因子与权重
 
@@ -281,12 +292,11 @@ validation 不参与选参；若选中变体 validation 低于 base 1pp 或低�
 - Modify: `scripts/research_r655_state_conditioned_reuse.py`
 - Test: `backend/tests/test_research_r655_scoring.py`
 
-- [ ] 复用 `r576.state_frame(macro, "market_breadth_above_ma20", start=..., train_end=...)` 和 `"qvix_z_252"`。
-- [ ] 验证 state_frame 的 `_state_value` 是 macro 的 shift(1)。
-- [ ] F1 不得使用全 train 中位数；若历史不足则该 fold 状态权重为 0 并披露。F2 只用 F1 及更早日期，F3 只用 F1/F2 及更早日期计算 expanding median；outer 才用全 train 中位数。
+- [ ] 参考 `r576.state_frame` 的 T-1 shift 结构，但实现 R655 `_fixed_state_frame`：`market_breadth_above_ma20` 固定阈值 `0.50`，`qvix_z_252` 固定阈值 `0.0`。
+- [ ] 验证 `_state_value` 是 macro 的 shift(1)，且阈值不是由 train/validation/full 拟合。
 - [ ] 复用 R652A `_residualize_rank_against_core` 对 `uf_low_amount_20`、`uf_merton_dd` 做残差。
-- [ ] 生成 4 个 score 字段：
-  - `r654a`? 使用 R655 前缀：`r655_base_ref_score`
+- [ ] 生成 4 个 score 字段（统一 R655 前缀）：
+  - `r655_base_ref_score`
   - `r655_liq_breadth_low_score`
   - `r655_merton_qvix_high_score`
   - `r655_liq_merton_combo_score`
@@ -299,7 +309,7 @@ validation 不参与选参；若选中变体 validation 低于 base 1pp 或低�
 - Test: `backend/tests/test_research_r655_preflight.py`
 
 - [ ] 7 窗口 prepared：full/train/validation/recent/f1/f2/f3。
-- [ ] 冻结 outer 与逐折 expanding state thresholds、state coverage、state overlap、residual diagnostics。
+- [ ] 冻结固定 state thresholds、state coverage、state overlap、residual diagnostics。
 - [ ] base 复用 R653A：逐位校验 9 outer + 3 fold；score digest 必须匹配。
 - [ ] 预注册绑定 R632B/R634A/R652A/R653A 结果 hash、catalog hash、kline/v3/industry/73-pair、prepared matrix 4 score fields、runtime code。
 - [ ] 运行 design-check / freeze / preflight，三者为 exit 0。
@@ -338,7 +348,7 @@ validation 不参与选参；若选中变体 validation 低于 base 1pp 或低�
 
 - [ ] R655 只有 4 变体、2 个状态，无大网格。
 - [ ] base 来自 R653A 选中 K7/w1.5/p10/cap3，且 9 outer +3 fold 逐位一致。
-- [ ] 状态只使用 T-1；折内阈值只用该折之前的 train 数据，outer 阈值只用全 train。
+- [ ] 状态只使用 T-1；阈值是预固定的 0.50/0.0，不拟合、不按折改阈值。
 - [ ] low_amount/log_amount 不并存；cash_quality 与 quality_value_defensive 不重跑。
 - [ ] short-term risk reversal 只 reserve。
 - [ ] 4 变体全部有 disposition。
