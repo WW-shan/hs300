@@ -309,6 +309,27 @@
       "research_type": "diagnostic_custom_simulation",
       "runner": "scripts/research_r645_ep_injection_boundary.py",
       "runner_sha256": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R648 首次冻结后在收益运行前因 score_diagnostics 的非有限日截面相关 NaN 绑定比较失败，未发布 result；按 R645 模式归类 diagnostic_custom_simulation，并保留 r648_attempt1_failure.json。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r648_value_factor_generalization.py",
+      "runner_sha256": "3a3dc5ea613a49c5b8ee2e784aacfa8d611fb754a1544386d50685b84a15e5f5"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R648A 为 R648 的 fail-closed 修正轮：仅过滤少于 30 个成对截面或非有限的 rank 相关值；完成 2 因子 18 run，EP 与 R645 K6/w1.5 逐位一致，但 Markdown gate 行字段错误导致发布前停止，未发布 result。归类 diagnostic_custom_simulation，保留 attempt。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r648a_value_factor_generalization.py",
+      "runner_sha256": "9540a0cbe3e85361df26ca34af1ecabecfdb70353275cb90316a7209c98434aa"
+    },
+    {
+      "disposition": "retain_as_negative_knowledge",
+      "reason": "R648B 为 R648/R648A 的纯历史 diagnostic_simulation 最小闭环修正轮：只比较 EP 与 uf_cash_quality，固定 K6/w_max=1.5/收缩期0/fallback0，18 run，train 选参、validation 确认、2 点 BH-FDR，primary 沿用 R578/R630 原样 14 gate。复用 R578 _run_window -> service.run_with_evidence + require_formal_evidence。EP 与 R645 9 run 逐位一致，14 gate 全通过；cash_quality validation 年化超额 -3.267395%，低于 -2% 底线，故同机制泛化不获支持。归类 diagnostic_custom_simulation，diagnostic_only 不构成 active、订单、纸面目标或生产准入。",
+      "research_type": "diagnostic_custom_simulation",
+      "runner": "scripts/research_r648b_value_factor_generalization.py",
+      "runner_sha256": "eb906265dd4532ed629654709bda02c17a6fbb15f59987a46368812728262b16"
     }
   ],
   "schema_version": 1
