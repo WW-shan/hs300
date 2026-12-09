@@ -336,3 +336,7 @@ R655G 的 36 条 orphan manifests 已做只读归因并与 R653A base 对比。�
 ### 2026-12-10 R657 因子库与预注册计划
 
 将 R652A `cash_quality_residual_w0p25` 登记为 `research_ep_gated_v1@v2` 的 watch/research-only 候选，保留 v1 不修改。下一轮只测试 K6/w1.5 上 cash-quality 0.10/0.25 的增量，复用 R645 K6 与 R652A K7+cash0.25 各 12 条，总证据 48 条、新增 24 条；不扩状态与大参数网格。
+
+### 2026-12-10 R657A K6/K7 cash-quality 高收益结果
+
+R657A 新增 24 条、复用 24 条，共 48 条正式证据。K7 cash0.25 被 train Pareto 选中，full 2x 年化收益 22.17%、超额 21.89%、MDD -13.21%、excess Sharpe 1.35；K6 cash0.25 为 21.45% / 21.16% / -15.24% / 1.297。两者 validation 年化超额约 -4.9%，只作为风险披露；不激活、不生成订单，继续 watch/research-only。

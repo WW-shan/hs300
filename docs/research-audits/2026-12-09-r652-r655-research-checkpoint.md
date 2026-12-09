@@ -35,3 +35,16 @@ R655G 的 36 条未发布回测已按 `created_at=2026-12-09T15:42Z`、score fie
 ### 2026-12-10 R657 因子集 v2
 
 `research_ep_gated_v1@v2` 已登记 `uf_cash_quality` high 方向、weight 0.25、membership `watch`、`research_only=true`。v1 字节与内容哈希保持不变；head 为 watch，`active_version=null`。R657 只计划新增 K6 底座上的 cash-quality 0.10/0.25 共 24 条回测，并复用 R645 K6 base 与 R652A K7+cash0.25 各 12 条。
+
+### 2026-12-10 R657A K6 cash-quality 正式结果
+
+R657A 实际新增 24 条正式回测，复用 R645 K6 base 12 条和 R652A slot E 12 条，共 48 条证据；prepared、48 条 manifest、24 条复用曲线 replay 全部通过。
+
+| 变体 | full 2x 年化 | full 超额 | MDD | excess Sharpe | validation 超额 |
+|---|---:|---:|---:|---:|---:|
+| K6 base | 19.22% | 18.91% | -19.90% | 1.187 | +0.27% |
+| K6 cash 0.10 | 16.97% | 16.63% | -16.82% | 1.025 | -4.98% |
+| K6 cash 0.25 | **21.45%** | **21.16%** | **-15.24%** | **1.297** | -4.53% |
+| K7 cash 0.25 | **22.17%** | **21.89%** | **-13.21%** | **1.351** | -4.90% |
+
+训练三折收益 Pareto 前沿为 K6 cash0.25 和 K7 cash0.25，最终选中 K7 cash0.25；validation confirmation=false，未回选。K6 cash0.25 相对 K6 base 年化超额增加 2.25pp、excess Sharpe +0.111、MDD 改善 4.65pp，保留为高收益候选。因子状态仍为 watch/research_only，active_version=null。
