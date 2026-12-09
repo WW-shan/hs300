@@ -21,3 +21,13 @@
 2. 在新预注册中只测试 R655 的 4 个冻结变体，明确 base 12 条复用与 36 条新 run；先完成 1 条非证据 diagnostic run，再整批执行。
 3. 用户偏好仍是高收益优先、允许风险提高；只报告收益是否补偿风险，不用月度/季度亏损或 bootstrap 正收益概率一票否决。
 4. 不联网补数、不做前向采集、不定时任务；固定当前成分池的幸存者偏差继续披露。
+
+## 2026-12-10 R656A 只读归因
+
+R655G 的 36 条未发布回测已按 `created_at=2026-12-09T15:42Z`、score field 和冻结配置精确识别，未混入 R655E 的 9 条诊断或 R655H 的 36 条重复执行。
+
+- 三个状态变体全窗 2x 均弱于 R653A base：低成交额 15.86%、MDD -20.73%；Merton 15.08%、MDD -19.07%；组合 16.03%、MDD -22.10%；base 17.19%、MDD -17.75%。
+- 训练选择仍是 `base_ref`。Merton 在近期窗口有 +0.77pp 收益改善，但没有训练期支持，不能追高或晋升。
+- R656A 结论：`state_conditioned_variants_fail_to_improve_base`；状态因子标记 `state_tested_not_promoted`。
+- 原始归因：`data/factor_research/research/r656a_state_conditioned_attribution_result.json`。
+- 正式 envelope：`data/factor_research/research/r656a_state_conditioned_attribution_envelope_result.json`。

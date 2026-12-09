@@ -328,3 +328,7 @@ R575 的 `baseline_members_match = true` 与实测一致）。合同审计 0 err
 ## 2026-12-09 增量检查点（R652–R655）
 
 R652A 完成 12 个旧因子变体处置，R653A 完成高收益风险预算网格，R654 完成 96 条 EP 残差/混合正式历史回测。结论是：EP raw 仍是训练期首选；EP residual 保留正交化候选，cash-quality 0.10 仅保留状态化观察。R655 状态化设计及 12/12 基座曲线复用通过，但执行适配器链未收敛，未发布状态因子结果，不再继续后缀堆叠。完整摘要见 `docs/research-audits/2026-12-09-r652-r655-research-checkpoint.md`。
+
+### 2026-12-10 R656A 状态化只读归因
+
+R655G 的 36 条 orphan manifests 已做只读归因并与 R653A base 对比。低成交额、Merton、组合三个状态变体的全窗 2x 收益和回撤均劣于 base，训练选择仍为 `base_ref`；状态化因子只保留为 `state_tested_not_promoted`。正式 envelope 与合同已发布，`active_version=null`。
