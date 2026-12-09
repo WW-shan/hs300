@@ -332,3 +332,7 @@ R652A 完成 12 个旧因子变体处置，R653A 完成高收益风险预算网�
 ### 2026-12-10 R656A 状态化只读归因
 
 R655G 的 36 条 orphan manifests 已做只读归因并与 R653A base 对比。低成交额、Merton、组合三个状态变体的全窗 2x 收益和回撤均劣于 base，训练选择仍为 `base_ref`；状态化因子只保留为 `state_tested_not_promoted`。正式 envelope 与合同已发布，`active_version=null`。
+
+### 2026-12-10 R657 因子库与预注册计划
+
+将 R652A `cash_quality_residual_w0p25` 登记为 `research_ep_gated_v1@v2` 的 watch/research-only 候选，保留 v1 不修改。下一轮只测试 K6/w1.5 上 cash-quality 0.10/0.25 的增量，复用 R645 K6 与 R652A K7+cash0.25 各 12 条，总证据 48 条、新增 24 条；不扩状态与大参数网格。

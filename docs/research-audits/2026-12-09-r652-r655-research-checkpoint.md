@@ -31,3 +31,7 @@ R655G 的 36 条未发布回测已按 `created_at=2026-12-09T15:42Z`、score fie
 - R656A 结论：`state_conditioned_variants_fail_to_improve_base`；状态因子标记 `state_tested_not_promoted`。
 - 原始归因：`data/factor_research/research/r656a_state_conditioned_attribution_result.json`。
 - 正式 envelope：`data/factor_research/research/r656a_state_conditioned_attribution_envelope_result.json`。
+
+### 2026-12-10 R657 因子集 v2
+
+`research_ep_gated_v1@v2` 已登记 `uf_cash_quality` high 方向、weight 0.25、membership `watch`、`research_only=true`。v1 字节与内容哈希保持不变；head 为 watch，`active_version=null`。R657 只计划新增 K6 底座上的 cash-quality 0.10/0.25 共 24 条回测，并复用 R645 K6 base 与 R652A K7+cash0.25 各 12 条。
