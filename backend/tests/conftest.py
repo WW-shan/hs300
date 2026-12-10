@@ -88,6 +88,11 @@ _LOCAL_RESEARCH_SNAPSHOT_TESTS = frozenset({
     "tests/test_research_r663b_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
     "tests/test_research_r663b_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
     "tests/test_research_r663b_factor_reuse.py::test_sample_only_real_replay_shape_includes_window_bounds",
+    "tests/test_research_r663b_factor_reuse.py::test_recovery_binding_requires_84_formal_12_base_and_zero_new_runs",
+    "tests/test_research_r663b_factor_reuse.py::test_replay_requires_prepared_signature_without_running_result",
+    "tests/test_research_r663b_factor_reuse.py::test_replay_result_error_fails_closed_without_creating_evidence",
+    "tests/test_research_r663b_factor_reuse.py::test_recovery_report_uses_zero_new_formal_execution_budget",
+    "tests/test_research_r663b_factor_reuse.py::test_frozen_predecessor_preregistration_paths_remain_immutable",
     "tests/test_research_r663c_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
     "tests/test_research_r663c_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
     "tests/test_research_r663c_factor_reuse.py::test_sample_only_real_replay_shape_includes_window_bounds",
@@ -185,3 +190,15 @@ def pytest_collection_modifyitems(
         reason = _snapshot_skip_reason(item.nodeid, missing)
         if reason is not None:
             item.add_marker(pytest.mark.skip(reason=reason))
+
+
+def test_r663b_local_manifest_audits_are_precisely_snapshot_scoped() -> None:
+    expected = {
+        "test_recovery_binding_requires_84_formal_12_base_and_zero_new_runs",
+        "test_replay_requires_prepared_signature_without_running_result",
+        "test_replay_result_error_fails_closed_without_creating_evidence",
+        "test_recovery_report_uses_zero_new_formal_execution_budget",
+        "test_frozen_predecessor_preregistration_paths_remain_immutable",
+    }
+    prefix = "tests/test_research_r663b_factor_reuse.py::"
+    assert {prefix + name for name in expected} <= _LOCAL_RESEARCH_SNAPSHOT_TESTS
