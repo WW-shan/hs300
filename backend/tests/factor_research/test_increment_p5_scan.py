@@ -126,11 +126,14 @@ def test_equal_inputs_reject_more_than_eight_factors() -> None:
         module._equal_inputs(factors, {factor: "high" for factor in factors})
 
 
-def test_output_path_normalizes_parent_segments() -> None:
+def test_output_path_normalizes_parent_segments(monkeypatch: pytest.MonkeyPatch) -> None:
     module = _module()
+    # The grandfathered CLI intentionally resolves relative outputs from its
+    # documented repository-root working directory; pin that context here.
+    monkeypatch.chdir(ROOT)
 
     normalized = module._normalize_output_path(
-        Path("../data/factor_research/research/p5_incremental.json")
+        Path("data/factor_research/research/candidates/../p5_incremental.json")
     )
 
     assert normalized == ROOT / "data" / "factor_research" / "research" / "p5_incremental.json"

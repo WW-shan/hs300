@@ -5,6 +5,8 @@ from pathlib import Path
 
 from app.factor_research.references import ReferenceResolver
 from app.factor_research.strategy_audit import audit_strategy_payloads
+from app.factors.registry import all_factors, get_factor
+from app.factors.store import save_one
 
 
 def test_physical_columns_are_not_missing_factors() -> None:
@@ -38,6 +40,47 @@ def test_historical_alias_requires_explicit_evidence(tmp_path: Path) -> None:
     resolved = resolver.resolve("old_factor")
     assert resolved.reference_kind == "historical_definition"
     assert resolved.factor_eligible is False
+
+
+def test_current_data_dir_resolves_registered_custom_factor(tmp_path: Path) -> None:
+    save_one(tmp_path, {
+        "id": "uf_reference_test",
+        "kind": "custom",
+        "version": 1,
+        "label": "引用测试因子",
+        "formula": "close + 1",
+        "status": "draft",
+    })
+
+    before = {spec.id for spec in all_factors(asset_type=None)}
+    first = ReferenceResolver.from_current(data_dir=tmp_path).resolve("uf_reference_test")
+    second = ReferenceResolver.from_current(data_dir=tmp_path).resolve("uf_reference_test")
+
+    assert first.reference_kind == "registered_factor"
+    assert first.definition_fingerprint
+    assert second.reference_kind == "registered_factor"
+    assert second.definition_fingerprint == first.definition_fingerprint
+    assert {spec.id for spec in all_factors(asset_type=None)} == before
+    assert get_factor("uf_reference_test") is None
+
+
+def test_broken_custom_factor_definition_is_isolated(tmp_path: Path) -> None:
+    save_one(tmp_path, {
+        "id": "uf_reference_good",
+        "kind": "custom",
+        "version": 1,
+        "label": "合法引用因子",
+        "formula": "close + 1",
+        "status": "draft",
+    })
+    custom_dir = tmp_path / "user_data" / "custom_factors"
+    (custom_dir / "uf_reference_broken.json").write_text("{ not json", encoding="utf-8")
+
+    resolver = ReferenceResolver.from_current(data_dir=tmp_path)
+
+    assert resolver.resolve("uf_reference_good").reference_kind == "registered_factor"
+    assert resolver.resolve("momentum_20d").reference_kind == "registered_factor"
+    assert resolver.resolve("uf_reference_broken").reference_kind == "dangling_reference"
 
 
 def test_strategy_audit_separates_physical_columns_and_dangling() -> None:

@@ -5,6 +5,19 @@
 >
 > 作者：T2 子代理（2026-12-04）。所有数字由 `backend/.venv/bin/python` + polars 独立重算。
 
+## 2026-12-10 补充：截止日后宇宙异常
+
+固定历史研究截止日为 `2026-11-05`。2026-12-10 只读复核发现截止日后另有四个真实交易日分区不满足 HS300 正常宇宙口径：
+
+| date | rows（两表一致） | 分类 | 处置 |
+| --- | ---: | --- | --- |
+| 2026-12-02 | 5574 | full-market snapshot | 默认读取排除 |
+| 2026-12-03 | 5575 | full-market snapshot | 默认读取排除 |
+| 2026-12-04 | 5577 | full-market snapshot | 默认读取排除 |
+| 2026-12-07 | 450 | extended membership snapshot | 默认读取排除 |
+
+这四日仍满足“只过滤读取、不改写磁盘”的硬红线；`allow_quarantined=True` 可显式取回。回测引擎与 regime 聚合路径原本就使用 `non_trading_day_filter()`；该谓词现同时排除截止日后异常宇宙，因此无需改动历史 runtime bundle 文件即可避免这些分区进入默认历史面板。`post_cutoff_universe_filter()` 保留为显式组合入口。证据见 `docs/research-audits/2026-12-10-post-cutoff-kline-partition-anomalies.json`。
+
 ---
 
 ## 0. 结论摘要（先给结论）

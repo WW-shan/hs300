@@ -347,8 +347,34 @@ R657A 新增 24 条、复用 24 条，共 48 条正式证据。K7 cash0.25 被 t
 
 ### 2026-12-10 R659A 执行风险预算
 
-R659A 新增 36 条、复用 12 条正式证据。p15/c3 在 train 选中且 validation 确认：full 2x 年化 20.32%、超额 20.02%、MDD -12.36%，validation 超额 -0.95%；p10/c3 仍是 22.17% 的高收益首选。执行预算降低集中度并改善 validation，但牺牲约 1.85pp 年化收益，已登记为 `research_ep_gated_v1@v3` watch 候选。
+R659A 新增 36 条、复用 12 条正式证据。p15/c3 在 train 选中且 validation 确认：full 2x 年化 20.32%、超额 20.02%、MDD -12.36%，validation 超额 -0.95%；p10/c3 仍是 22.17% 的高收益首选。执行预算降低集中度并改善 validation，但牺牲约 1.85pp 年化收益，已登记为 `research_ep_gated_v1@v3` watch 候选。v3 字节保持不变；当前 watch head 为 `@v4`，仅修复 resolver 注册路径后成员定义指纹的合规差异（`uf_cash_quality` 成员指纹 `4c5ee632…` → `70fea9fc…`），因子 ID、方向、权重、状态、研究证据和结论均未改变，`active_version=null`。
 
 ### 2026-12-10 R660 执行预算归因
 
 p15/c3 通过持仓数增加显著降低单票集中度、改善 validation，并使 full 最差回撤在 66 个交易日内恢复；但 full 年化收益下降 1.85pp、excess Sharpe 略降。因此 p10/c3 仍是绝对收益首选，p15/c3 保留为条件 watch，不晋升。
+
+### 2026-12-10 R661/R661A 全库增量统计筛选
+
+首版 R661 经独立复核发现 5 个 P1：2 个可物化涨停计数因子被误判不可计算、`coverage_limited` 被后续处置覆盖、已 `statistical_pass` 的存货周转同比改善被重复当作新轴、5 日前瞻标签未按 `label_end` purge、posthoc state 标签语义不清。原 R661 字节保持冻结并发布 invalidation amendment，不得用于 R662；修正版 R661A 重新预注册、运行和发布。
+
+R661A 对 library manifest 全部 258 个因子逐一处置，固定 R657A `K7 cash-quality 0.25` prepared score 为基线控制变量，并以 `label_end <= window_end` purge 跨窗口 5 日标签。最终处置：`already_tested_component=45`、`coverage_limited=11`、`direct_candidate=1`、`inverse_candidate=1`、`state_candidate=120`（仅 posthoc 负知识）、`redundant=2`、`not_computable=5`、`weak_diagnostic=73`。5 个不可计算因子均为只有截止日后 `2026-12-03` 分区、无历史 prefix 的竞价字段。
+
+R662 统计候选最多 3 个，按 train-only partial NW t 排序，并披露 validation/recent：
+
+| 候选 | 方向 | train partial NW t | validation partial IC | recent partial IC | 处置 |
+| --- | --- | ---: | ---: | ---: | --- |
+| `ext_alt_hs300_margin_chg_1m_low` | high | 2.32 | -0.77% | +1.04% | direct candidate；validation 负值仅披露，不参与回选 |
+| `ext_alt_hs300_industry_mom_20d` | low（反向） | 2.03 | -1.36% | -1.22% | inverse candidate；high 原始方向 train partial t 为负，反向仅由 train 决定 |
+| `inventory_growth_minus_cogs_growth` | low | 1.89 | -0.01% | +1.70% | coverage_limited=63.39%；不得填零，旧组合负知识保留 |
+
+`inventory_growth_minus_cogs_growth` 并非从未做过组合测试：R468 的 operating-efficiency sleeve 在该历史配置下已拒绝。R661A 仅说明它在**当前 K7 cash-quality 0.25 基线**下仍值得一次固定小权重/残差增量检验，不等于推翻 R468；也不把它包装成全新信息轴。
+
+R661A 的 prior-component provenance 另有 label-only amendment；原 result/Markdown/Runner 字节不改。静态 asset ledger 只保留 runner/strategy/factor 代码清单；prereg/result/Markdown 的权威证据和 R661 → R661A 替代关系记录在 ResearchLedger。
+
+R661A Markdown 的 “Lookahead all pass=true” 只表示候选/已选路线的数据完整性检查通过；全库仍有 60 个 `future_data_status=unknown`，它们只作统计披露、不得进入 R662 candidate。不得把该布尔值解释为 258 个因子全部 clear。
+
+R661 失效关系已写入独立 ResearchLedger 记录（`supersedes_record_id=lr_29ae…`，replacement=`lr_80e1…`），R662 读取时应以修订链而非原 `admitted_for_research` 字符串为准。R661A 另有 label-only amendment 修正 35 个 prior-component provenance（25 个 R632B weak/reject/candidate + 10 个 baseline/core），以及 auction-scan 输入绑定，证明 5 个不可计算字段只有 cutoff 后 `2026-12-03` 分区。上述 amendment 均不改原 result/Markdown 字节。
+
+auction amendment 的 `auction_timeseries_tree_sha256` 使用显式规则 `sha256(join(sorted(relative_path:file_sha256), "\n"))`，同时保留单分区文件 SHA；它不是 R630 prepared matrix 的另一种 tree hash，不能混用。
+
+`inventory_turnover_improvement_yoy` 的 manifest `incremental_status=statistical_pass`，属于已确认增量组件；R661A 保持其 `coverage_limited` 主处置但不把它当作新 R662 轴。`amihud_20d` 同样作为 prior component 排除。R661A 只表示值得进入 R662 做固定小权重/残差组合增量测试，不是收益、执行或 active 结论；`active_version=null`，无订单、纸面目标和生产启用。

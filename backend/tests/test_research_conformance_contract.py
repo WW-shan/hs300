@@ -228,6 +228,22 @@ def test_every_authoritative_runner_declares_a_research_type_mapping() -> None:
     )
 
 
+def test_every_conformance_runner_hash_matches_current_bytes() -> None:
+    import hashlib
+    import json
+
+    path = ROOT / "data/factor_research/research/research_conformance_audit_2026-11-23.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    mismatches = []
+    for row in payload["runners"]:
+        runner = ROOT / row["runner"]
+        actual = hashlib.sha256(runner.read_bytes()).hexdigest()
+        if row["sha256"] != actual:
+            mismatches.append((row["runner"], row["sha256"], actual))
+
+    assert mismatches == [], f"conformance runner hashes drifted: {mismatches[:10]}"
+
+
 def test_research_standard_rules_amendment_matches_runner_hashes() -> None:
     import hashlib
     import json

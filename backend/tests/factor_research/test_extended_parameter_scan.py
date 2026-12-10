@@ -3,12 +3,17 @@ from __future__ import annotations
 import importlib.util
 import sys
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 
 import polars as pl
 import pytest
 
+from app.factor_research.extended_parameter_data import (
+    CUTOFF_EXT_DATASET_2026_11_05,
+    load_existing_ext_factors,
+)
 from app.factor_research.parameters import ParameterFamily
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -243,7 +248,19 @@ def test_p3_registry_fingerprint_is_isolated_from_other_batches() -> None:
     not (ROOT / "data" / "ext_data" / "alt_hs300" / "timeseries").exists(),
     reason="local extension factor cache is unavailable",
 )
-def test_all_p3_registered_variants_match_existing_extension_table() -> None:
+def test_all_p3_registered_variants_match_existing_extension_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The historical runner is byte-frozen under the grandfather contract.
+    # Verify its evaluators against the independently rebuilt cutoff dataset.
+    monkeypatch.setattr(
+        scan,
+        "load_existing_ext_factors",
+        partial(
+            load_existing_ext_factors,
+            dataset_id=CUTOFF_EXT_DATASET_2026_11_05,
+        ),
+    )
     result = scan.run_parity_checks(ROOT / "data")
 
     assert result["status"] == "pass"

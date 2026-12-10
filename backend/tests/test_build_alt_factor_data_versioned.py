@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -55,3 +56,58 @@ def test_configure_builder_rejects_unsafe_config_id(tmp_path: Path) -> None:
             source_root=tmp_path,
             config_id="../escape",
         )
+
+
+def test_configure_builder_rejects_unicode_config_id(tmp_path: Path) -> None:
+    module = _module()
+    with pytest.raises(ValueError, match="config_id"):
+        module.configure_builder(
+            SimpleNamespace(DATA=None, CONFIG_ID=None),
+            source_root=tmp_path,
+            config_id="数据集",
+        )
+
+
+def test_configure_builder_bounds_calendar_without_mutating_symbols(
+    tmp_path: Path,
+) -> None:
+    module = _module()
+    builder = SimpleNamespace(
+        DATA=None,
+        CONFIG_ID=None,
+        _calendar=lambda: (
+            [date(2026, 11, 4), date(2026, 11, 5), date(2026, 11, 6)],
+            ["000001.SZ", "600000.SH"],
+        ),
+    )
+
+    module.configure_builder(
+        builder,
+        source_root=tmp_path,
+        config_id="alt_hs300_cutoff",
+        end=date(2026, 11, 5),
+    )
+
+    assert builder._calendar() == (
+        [date(2026, 11, 4), date(2026, 11, 5)],
+        ["000001.SZ", "600000.SH"],
+    )
+
+
+def test_configure_builder_rejects_empty_bounded_calendar(tmp_path: Path) -> None:
+    module = _module()
+    builder = SimpleNamespace(
+        DATA=None,
+        CONFIG_ID=None,
+        _calendar=lambda: ([date(2026, 11, 6)], ["000001.SZ"]),
+    )
+
+    module.configure_builder(
+        builder,
+        source_root=tmp_path,
+        config_id="alt_hs300_cutoff",
+        end=date(2026, 11, 5),
+    )
+
+    with pytest.raises(ValueError, match="no dates"):
+        builder._calendar()

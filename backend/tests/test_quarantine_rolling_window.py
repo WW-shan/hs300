@@ -59,14 +59,21 @@ def _write_partition(directory: Path, day: str, symbols: list[str], close: float
     ).write_parquet(part / "part.parquet")
 
 
-# ── 1. 过滤谓词：只丢伪交易日，不丢真实交易日 ────────────────────────────
+# ── 1. 过滤谓词：丢伪交易日和截止日后异常宇宙，不丢已登记真实快照 ─────────
 
 
-def test_non_trading_day_filter_drops_only_fake_day() -> None:
+def test_non_trading_day_filter_drops_fake_and_post_cutoff_universe_days() -> None:
     df = pl.DataFrame(
         {
-            "date": [date(2026, 10, 15), date(2026, 10, 16), date(2026, 10, 19), date(2026, 10, 23)],
-            "symbol": ["002294.SZ"] * 4,
+            "date": [
+                date(2026, 10, 15),
+                date(2026, 10, 16),
+                date(2026, 10, 19),
+                date(2026, 10, 23),
+                date(2026, 12, 2),
+                date(2026, 12, 7),
+            ],
+            "symbol": ["002294.SZ"] * 6,
         },
         schema_overrides={"date": pl.Date},
     )

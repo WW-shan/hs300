@@ -127,4 +127,6 @@ git diff --check
 
 审计结果中不允许出现未分类 runner、缺少 sidecar、`project_chain_without_formal_evidence` 或 `non_project_backtest_or_custom_simulation`。若某项确实只能做诊断，应显式标为 `diagnostic_*` 并保留为负知识，而不是把状态改成正式回测。
 
+静态资产台账（`scripts/audit_research_research_assets.py` 生成）只盘点 runner/strategy/factor 等代码资产是否保留；研究 prereg/result/Markdown 的证据身份、哈希和替代关系以 append-only `ResearchLedger` 为权威，不在静态台账中重复复制全部研究产物行。需要研究结果谱系时必须查询 ledger，而不是把静态 runner 台账当作结果证据台账。
+
 研究流程为先预注册评价口径与风险预算、再跑、再登记台账；未达到某一历史口径的结论保留为负知识，但必须按第 1.1 节复核反向、降权、残差化和状态化用途，不得把筛选失败等同于因子无用。新增因子及研究变体必须进入因子库/研究因子集流程，而不是用一次性脚本替代登记、覆盖率和后续可复现性检查。

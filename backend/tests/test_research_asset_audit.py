@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -36,3 +39,64 @@ def test_tracked_files_exclude_untracked_user_strategies(tmp_path: Path) -> None
     files = module.tracked_files(repo, directory, "*.py", recursive=False)
 
     assert files == [tracked]
+
+
+def test_r655_pyc_recovery_archive_is_digest_bound_and_preserves_history() -> None:
+    archive = ROOT / "docs/research-audits/2026-12-10-r655-pyc-recovery-audit.json"
+    sidecar = archive.with_name(archive.name + ".sha256")
+    sidecar_parts = sidecar.read_text(encoding="ascii").split()
+    assert len(sidecar_parts) == 2
+    assert sidecar_parts[0] == hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert sidecar_parts[1] == archive.name
+
+    payload = json.loads(archive.read_text(encoding="utf-8"))
+    assert payload["status"] == "source_not_recoverable"
+    assert payload["source_recovery"]["source_sha256_matches_archive"] is False
+    assert payload["source_recovery"]["recovered_source_files_created"] == []
+    assert payload["r655i_relation"]["archived_failure_chain_member"] is False
+
+    archived = ROOT / payload["archived_failure_chain"]["archive_path"]
+    assert hashlib.sha256(archived.read_bytes()).hexdigest() == payload[
+        "archived_failure_chain"
+    ]["archive_sha256"]
+
+    rows = payload["pyc_archives"]
+    assert [row["round"] for row in rows] == [
+        "R655C",
+        "R655D",
+        "R655E",
+        "R655F",
+        "R655G",
+        "R655H",
+        "R655I",
+    ]
+    for row in rows:
+        assert row["source_sha256_recovered"] is None
+        assert row["recovered_source_path"] is None
+        assert not (ROOT / row["source_path"]).exists()
+        assert row["header"]["flags"] == 0
+        if row["archived_failure_chain_member"]:
+            record = row["archived_failure_record"]
+            assert record is not None
+            assert record["runner_sha256"] == row["source_sha256_verification"][
+                "archive_runner_sha256"
+            ]
+        else:
+            assert row["round"] == "R655I"
+            assert row["archived_failure_record"] is None
+
+        pyc = ROOT / row["pyc_path"]
+        if not pyc.exists():
+            continue
+        raw = pyc.read_bytes()
+        assert len(raw) == row["pyc_size_bytes"]
+        assert hashlib.sha256(raw).hexdigest() == row["pyc_sha256"]
+        magic, flags, mtime, source_size = struct.unpack("<4sIII", raw[:16])
+        assert magic.hex() == row["header"]["magic_hex"]
+        assert flags == row["header"]["flags"]
+        assert mtime == row["header"]["source_mtime_epoch"]
+        assert source_size == row["header"]["source_size_bytes"]
+        assert raw[:16].hex() == row["header"]["header_hex"]
+        assert hashlib.sha256(raw[16:]).hexdigest() == row["code_object"][
+            "marshal_payload_sha256"
+        ]

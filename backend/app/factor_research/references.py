@@ -121,14 +121,26 @@ class ReferenceResolver:
 
     @classmethod
     def from_current(cls, data_dir: Path | None = None) -> ReferenceResolver:
-        if data_dir is not None:
+        if data_dir is None:
+            specs = all_factors(asset_type=None)
+        else:
             try:
                 from app.factors.ext_factors import ensure_synced
 
                 ensure_synced(data_dir)
             except Exception:  # noqa: BLE001 - source completeness is recorded by catalog
                 pass
-        specs = all_factors(asset_type=None)
+            from app.factors import store
+            from app.factors.registry import isolated_registry, unregister_factor
+
+            custom_root = Path(data_dir) / "user_data" / "custom_factors"
+            with isolated_registry():
+                for spec in all_factors(asset_type=None):
+                    if spec.kind in {"custom", "composite"}:
+                        unregister_factor(spec.id)
+                if custom_root.exists() and any(custom_root.glob("*.json")):
+                    store.load_into_registry(data_dir)
+                specs = all_factors(asset_type=None)
         signal_fields: Iterable[str] = ()
         if data_dir is not None:
             try:

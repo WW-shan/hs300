@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import re
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -26,11 +28,28 @@ def load_builder() -> Any:
     return module
 
 
-def configure_builder(module: Any, *, source_root: Path, config_id: str) -> None:
-    if not config_id or not config_id.replace("_", "").isalnum() or config_id != config_id.lower():
+def configure_builder(
+    module: Any,
+    *,
+    source_root: Path,
+    config_id: str,
+    end: date | None = None,
+) -> None:
+    if not re.fullmatch(r"[a-z0-9_]+", config_id):
         raise ValueError("config_id must be a lowercase alphanumeric/underscore id")
     module.DATA = Path(source_root).resolve() / "data"
     module.CONFIG_ID = config_id
+    if end is not None:
+        calendar = module._calendar
+
+        def bounded_calendar() -> tuple[list[date], list[str]]:
+            dates, symbols = calendar()
+            bounded = [day for day in dates if day <= end]
+            if not bounded:
+                raise ValueError(f"calendar has no dates on or before {end.isoformat()}")
+            return bounded, symbols
+
+        module._calendar = bounded_calendar
 
 
 def mark_internal(data_dir: Path, config_id: str) -> Path:
@@ -44,10 +63,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=ROOT)
     parser.add_argument("--config-id", required=True)
+    parser.add_argument("--end", type=date.fromisoformat)
     args = parser.parse_args()
     builder = load_builder()
-    configure_builder(builder, source_root=args.source_root, config_id=args.config_id)
+    configure_builder(
+        builder,
+        source_root=args.source_root,
+        config_id=args.config_id,
+        end=args.end,
+    )
     status = int(builder.main())
+    if status != 0:
+        raise RuntimeError(f"alt factor builder failed with status {status}")
     mark_internal(builder.DATA, args.config_id)
     return status
 

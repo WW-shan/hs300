@@ -2,13 +2,19 @@
 
 背景（2026-12-04 实测）
 ------------------------
-``data/kline_daily`` 与 ``data/kline_daily_enriched`` 各有 2163 个日期分区。
-其中 6 个分区的「宇宙口径」与其余分区不一致：
+``data/kline_daily`` 与 ``data/kline_daily_enriched`` 的日期分区中，
+有一部分分区的「宇宙口径」与正常 HS300 分区不一致：
 
 - ``2026-10-15``：非交易日残留，仅 1 行 ``002294.SZ``（``quote_ts=null``）；
   ``data/kline_index_daily`` 无该分区，r526 名单当日 0 个成员。
 - ``2026-10-16 / 19 / 20 / 21 / 22``：全市场快照，5563–5570 行，
   而正常分区只有 228–301 行（当前 HS300 名单）。
+- ``2026-12-02 / 03 / 04``：研究截止日后的全市场快照（5574–5577 行）。
+- ``2026-12-07``：研究截止日后的扩展成员快照（450 行，既非正常
+  HS300 约 300 行宇宙，也非精确历史成员并集）。
+
+后四日全部晚于固定历史研究截止日 ``2026-11-05``。它们仍保留在磁盘上，
+但默认安全扫描必须排除，避免未来同步写入的分区回流到历史研究。
 
 语义区分（关键）
 ----------------
@@ -18,7 +24,7 @@
 
 因此隔离语义是「**宇宙口径不一致，需显式 opt-in**」，不是「删除坏数据」：
 
-- 默认 ``scan_kline_safe(...)`` 排除这 6 个日期；
+- 默认 ``scan_kline_safe(...)`` 排除已登记的全部异常日期；
 - 需要全市场横截面的下游必须显式 ``allow_quarantined=True``。
 
 已知副作用：``kline_daily`` 的 2163 个分区里只有 ``2026-10-16`` 带 ``quote_ts``
@@ -43,6 +49,7 @@ __all__ = [
     "FULL_MARKET_SNAPSHOT_PARTITIONS",
     "NON_TRADING_DAY_PARTITIONS",
     "NORMAL_ROW_BOUNDS",
+    "POST_CUTOFF_UNIVERSE_PARTITIONS",
     "QUARANTINED",
     "QuarantinedPartition",
     "invariant_violations",
@@ -51,6 +58,7 @@ __all__ = [
     "normal_universe_symbols",
     "normalize_snapshot_universe",
     "partition_rows",
+    "post_cutoff_universe_filter",
     "quarantine_filter",
     "quarantined_dates",
     "scan_kline_safe",
@@ -62,7 +70,11 @@ NORMAL_ROW_BOUNDS: tuple[int, int] = (200, 400)
 
 # 证据源（只读研究产物，不在本模块修改）。
 _EVIDENCE_REF = "r579_kline_integrity_audit_2026-12-04_result.json"
+_POST_CUTOFF_EVIDENCE_REF = (
+    "2026-12-10-post-cutoff-kline-partition-anomalies.json"
+)
 _DISCOVERED_AT = date(2026, 12, 4)
+_POST_CUTOFF_DISCOVERED_AT = date(2026, 12, 10)
 
 
 @dataclass(frozen=True)
@@ -70,7 +82,7 @@ class QuarantinedPartition:
     """一个被隔离的日期分区及其证据。"""
 
     date: date
-    kind: str  # "non_trading_day" | "full_market_snapshot"
+    kind: str
     reason: str
     discovered_at: date
     evidence_ref: str
@@ -127,8 +139,43 @@ FULL_MARKET_SNAPSHOT_PARTITIONS: tuple[QuarantinedPartition, ...] = (
     ),
 )
 
+# 固定历史研究截止日（2026-11-05）之后的非 HS300 宇宙分区。保留字节，
+# 但默认读取排除；研究结果不得把这些未来分区回流到历史回测。
+POST_CUTOFF_UNIVERSE_PARTITIONS: tuple[QuarantinedPartition, ...] = (
+    QuarantinedPartition(
+        date=date(2026, 12, 2),
+        kind="full_market_snapshot",
+        reason="研究截止日后的全市场快照 5574 行（正常约 300 行）",
+        discovered_at=_POST_CUTOFF_DISCOVERED_AT,
+        evidence_ref=_POST_CUTOFF_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 12, 3),
+        kind="full_market_snapshot",
+        reason="研究截止日后的全市场快照 5575 行（正常约 300 行）",
+        discovered_at=_POST_CUTOFF_DISCOVERED_AT,
+        evidence_ref=_POST_CUTOFF_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 12, 4),
+        kind="full_market_snapshot",
+        reason="研究截止日后的全市场快照 5577 行（正常约 300 行）",
+        discovered_at=_POST_CUTOFF_DISCOVERED_AT,
+        evidence_ref=_POST_CUTOFF_EVIDENCE_REF,
+    ),
+    QuarantinedPartition(
+        date=date(2026, 12, 7),
+        kind="extended_membership_snapshot",
+        reason="研究截止日后的扩展成员快照 450 行（非正常 HS300 约 300 行宇宙，也非精确历史成员并集）",
+        discovered_at=_POST_CUTOFF_DISCOVERED_AT,
+        evidence_ref=_POST_CUTOFF_EVIDENCE_REF,
+    ),
+)
+
 QUARANTINED: tuple[QuarantinedPartition, ...] = (
-    NON_TRADING_DAY_PARTITIONS + FULL_MARKET_SNAPSHOT_PARTITIONS
+    NON_TRADING_DAY_PARTITIONS
+    + FULL_MARKET_SNAPSHOT_PARTITIONS
+    + POST_CUTOFF_UNIVERSE_PARTITIONS
 )
 
 # 调用别名 → 磁盘目录名。两表的异常分区集合与行数逐项一致，共用同一份清单。
@@ -174,7 +221,7 @@ def quarantine_filter(table: str = "kline_daily_enriched") -> pl.Expr:
 
 
 def non_trading_day_filter(table: str = "kline_daily_enriched") -> pl.Expr:
-    """只排除 ``NON_TRADING_DAY_PARTITIONS``；保留全市场快照日（真实交易日）。
+    """排除非交易日残留和截止日后的非 HS300 宇宙分区。
 
     为什么必须分两档（2026-12-05 实测）
     ----------------------------------
@@ -188,9 +235,30 @@ def non_trading_day_filter(table: str = "kline_daily_enriched") -> pl.Expr:
 
     因此：非交易日整日丢弃；快照日保留日期、再用
     :func:`normalize_snapshot_universe` 把宇宙收敛到 HS300 口径。
+
+    2026-12-10 补充：``POST_CUTOFF_UNIVERSE_PARTITIONS`` 是截止日后的全市场或
+    扩展成员宇宙，不属于冻结 HS300 研究历史，因此也在此整日排除。回测引擎和
+    regime 主路径已经调用本谓词；新增过滤不改变其代码字节或历史 runtime bundle。
     """
     _table_dir(table)
-    return ~pl.col("date").is_in([entry.date for entry in NON_TRADING_DAY_PARTITIONS])
+    excluded = [
+        *(entry.date for entry in NON_TRADING_DAY_PARTITIONS),
+        *(entry.date for entry in POST_CUTOFF_UNIVERSE_PARTITIONS),
+    ]
+    return ~pl.col("date").is_in(excluded)
+
+
+def post_cutoff_universe_filter(table: str = "kline_daily_enriched") -> pl.Expr:
+    """排除固定历史截止日之后已登记的非 HS300 宇宙分区。
+
+    这些日期是真实交易日，但对应全市场或历史成员并集口径。回测和 regime
+    不能把它们整日保留后只做普通快照收敛，因为它们不属于截止日前的冻结
+    HS300 研究宇宙。未知表名直接 raise，避免把谓词静默用于其他资产表。
+    """
+    _table_dir(table)
+    return ~pl.col("date").is_in(
+        [entry.date for entry in POST_CUTOFF_UNIVERSE_PARTITIONS]
+    )
 
 
 def snapshot_dates(table: str = "kline_daily_enriched") -> tuple[date, ...]:
@@ -292,7 +360,7 @@ def scan_kline_safe(
 ) -> pl.LazyFrame:
     """安全扫描入口。
 
-    默认排除 ``QUARANTINED`` 里的 6 个日期；``allow_quarantined=True`` 显式取回
+    默认排除 ``QUARANTINED`` 里的已登记日期；``allow_quarantined=True`` 显式取回
     全市场快照（下沉到 PIT 重建等确实需要完整横截面的场景）。
 
     只读取 ``part.parquet``，不改写任何字节。
@@ -327,7 +395,7 @@ def invariant_violations(data_dir: Path, table: str) -> list[tuple[str, int]]:
     """返回「行数越界且不在隔离清单」的分区 ``(date_iso, rows)``。
 
     正常情况下必须返回空列表。新增污染分区会立刻在此暴露 —— 这是测试锚点，
-    防止把清单硬编码成「只有这 6 个」而忽略磁盘真实状态。
+    防止把清单硬编码成固定小集合而忽略磁盘真实状态。
     """
     directory = Path(data_dir) / _table_dir(table)
     quarantined = set(quarantined_dates(table))

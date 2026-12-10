@@ -70,7 +70,7 @@ R659A 只改变 K7 cash-quality 0.25 的 `max_positions` 与 `industry_cap`，�
 | p10_c5 | 19.42% | 19.11% | -14.19% | 1.153 | -4.80% | 7.40% / 27.38% / 0.0325 |
 | p15_c5 | 17.26% | 16.93% | -13.61% | 1.069 | -5.57% | 4.07% / 17.63% / 0.0207 |
 
-p15/c3 相比 p10/c3 牺牲约 1.85pp 年化收益，换取 0.85pp 的 MDD 改善、3.95pp 的 validation 超额改善和更低的单票集中度。p10/c3保留为高收益首选，p15/c3保留为高收益风险预算候选。因子集 `research_ep_gated_v1@v3` 登记为 watch、research_only、`active_version=null`。
+p15/c3 相比 p10/c3 牺牲约 1.85pp 年化收益，换取 0.85pp 的 MDD 改善、3.95pp 的 validation 超额改善和更低的单票集中度。p10/c3保留为高收益首选，p15/c3保留为高收益风险预算候选。因子集 `research_ep_gated_v1@v3` 登记为 watch、research_only、`active_version=null`。v3 原始字节保持冻结；2026-12-10 通过标准 `FactorSetStore.create_version` 发布 `@v4` watch head，仅修复 resolver 注册后的成员定义指纹合规差异，研究语义不变。
 
 ### 2026-12-10 R660 执行预算归因
 

@@ -7,19 +7,21 @@
 状态语义（2026-12-04）：
     - 隔离模块已实现，原先 9 个 `xfail(strict=True)` 实例（8 个装饰器）已移除，
       现在必须**真实通过**。
-    - 3 个地面真值用例（6 个异常分区真实存在、两表分区集合相同）始终真绿 ——
-      它们证明隔离机制的前提成立。
+    - 地面真值用例（已登记异常分区真实存在、两表分区集合相同）始终真绿，
+      证明隔离机制的前提成立。
 
 设计要点（见设计文档）：
 - `2026-10-15` 是**非交易日残留**（kline_index_daily 无该分区；r526 当日 0 成员）。
 - `2026-10-16/19/20/21/22` 是**全市场快照**（5563–5570 行），正常分区约 228–301 行。
-- 6 个异常分区在 `kline_daily` 与 `kline_daily_enriched` 中**完全一致**（行数、symbol 集合）。
+- 已登记异常分区在 `kline_daily` 与 `kline_daily_enriched` 中**完全一致**
+  （行数、symbol 集合），包括截止日后新增四日。
 - 隔离机制**只过滤读取**，**不得**改写磁盘分区字节。
 - 需要全市场快照的下游必须显式 `allow_quarantined=True`。
 """
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import date
 from pathlib import Path
 
@@ -36,6 +38,12 @@ FULL_MARKET_SNAPSHOTS = (
     date(2026, 10, 21),
     date(2026, 10, 22),
 )
+POST_CUTOFF_UNIVERSE_DATES = (
+    date(2026, 12, 2),
+    date(2026, 12, 3),
+    date(2026, 12, 4),
+    date(2026, 12, 7),
+)
 EXPECTED_ROWS = {
     date(2026, 10, 15): 1,
     date(2026, 10, 16): 5570,
@@ -43,6 +51,10 @@ EXPECTED_ROWS = {
     date(2026, 10, 20): 5567,
     date(2026, 10, 21): 5566,
     date(2026, 10, 22): 5567,
+    date(2026, 12, 2): 5574,
+    date(2026, 12, 3): 5575,
+    date(2026, 12, 4): 5577,
+    date(2026, 12, 7): 450,
 }
 NORMAL_ROW_BOUNDS = (200, 400)
 
@@ -51,8 +63,8 @@ def _require_module():
     """导入隔离模块；缺失时给出明确的失败信息。"""
 
     try:
-        from app.data_quality import kline_partitions  # noqa: F401
-    except Exception as exc:  # pragma: no cover - 仅在模块缺失/损坏时触发
+        from app.data_quality import kline_partitions
+    except Exception as exc:  # noqa: BLE001  # pragma: no cover - 仅在模块缺失/损坏时触发
         pytest.fail(
             "kline_partition_quarantine 模块导入失败。\n"
             "实现应位于 backend/app/data_quality/kline_partitions.py，"
@@ -104,7 +116,7 @@ def test_quarantine_module_is_implemented():
 
 @pytest.mark.parametrize("table", ["kline_daily", "kline_daily_enriched"])
 def test_polluted_partitions_really_exist_on_disk(table: str):
-    """6 个异常分区的行数必须与实测一致（两表相同）。"""
+    """全部登记异常分区的行数必须与实测一致（两表相同）。"""
     import polars as pl
 
     for day, expected in EXPECTED_ROWS.items():
@@ -145,6 +157,15 @@ def test_safe_scan_excludes_full_market_snapshots():
     assert not leaked, f"默认安全扫描泄漏了全市场快照日: {leaked}"
 
 
+def test_safe_scan_excludes_post_cutoff_universe_snapshots():
+    """固定历史研究截止日之后的新宇宙快照不得回流到默认安全扫描。"""
+    module = _require_module()
+    frame = module.scan_kline_safe("kline_daily_enriched", DATA).select("date").collect()
+    present = set(frame["date"].to_list())
+    leaked = sorted(day for day in POST_CUTOFF_UNIVERSE_DATES if day in present)
+    assert not leaked, f"默认安全扫描泄漏了截止日后异常分区: {leaked}"
+
+
 def test_safe_scan_row_invariant():
     """安全扫描的每个日期行数必须落在正常区间（实测 228–301，留 200–400 余量）。"""
     import polars as pl
@@ -168,7 +189,71 @@ def test_daily_and_enriched_share_quarantine():
     daily = set(module.quarantined_dates("kline_daily"))
     enriched = set(module.quarantined_dates("kline_daily_enriched"))
     assert daily == enriched
-    assert daily == {NON_TRADING_DAY, *FULL_MARKET_SNAPSHOTS}
+    assert daily == {
+        NON_TRADING_DAY,
+        *FULL_MARKET_SNAPSHOTS,
+        *POST_CUTOFF_UNIVERSE_DATES,
+    }
+
+
+def test_post_cutoff_quarantine_has_audit_sidecar():
+    """新增隔离日期必须绑定可复核的只读审计及 sidecar。"""
+    import polars as pl
+
+    module = _require_module()
+    audit = ROOT / "docs" / "research-audits" / "2026-12-10-post-cutoff-kline-partition-anomalies.json"
+    sidecar = audit.with_suffix(".json.sha256")
+    assert audit.is_file()
+    assert sidecar.is_file()
+    expected = _sha256(audit)
+    recorded = sidecar.read_text(encoding="utf-8").split()[0]
+    assert recorded == expected
+    dates = {entry.date for entry in module.POST_CUTOFF_UNIVERSE_PARTITIONS}
+    assert dates == set(POST_CUTOFF_UNIVERSE_DATES)
+
+    payload = json.loads(audit.read_text(encoding="utf-8"))
+    assert payload["research_cutoff"] == "2026-11-05"
+    cutoff = date.fromisoformat(payload["research_cutoff"])
+    unions: dict[str, set[str]] = {}
+    for source_name, source in payload["membership_sources"].items():
+        if source_name == "hash_algorithm" or source_name == "cutoff_filter":
+            continue
+        source_path = ROOT / source["path"]
+        assert _sha256(source_path) == source["sha256"]
+        membership = pl.read_parquet(
+            source_path, columns=["query_date", "symbol"]
+        ).filter(pl.col("query_date") <= cutoff)
+        symbols = set(membership["symbol"].unique().to_list())
+        unions[source_name] = symbols
+        assert len(symbols) == source["union_symbol_count"]
+        bundle = hashlib.sha256("|".join(sorted(symbols)).encode()).hexdigest()
+        assert bundle == source["union_symbols_sha256"]
+
+    current_payload = pl.read_json(DATA / "hs300" / "current_members.json").row(
+        0, named=True
+    )
+    current_symbols = {item["symbol"] for item in current_payload["members"]}
+    for row in payload["anomalies"]:
+        day = date.fromisoformat(row["date"])
+        symbol_sets: dict[str, set[str]] = {}
+        for table, table_row in row["tables"].items():
+            path = ROOT / table_row["path"]
+            assert _sha256(path) == table_row["sha256"]
+            symbols = set(pl.read_parquet(path, columns=["symbol"])["symbol"].to_list())
+            symbol_sets[table] = symbols
+            assert len(symbols) == table_row["distinct_symbols"]
+            assert len(symbols) == table_row["rows"] == EXPECTED_ROWS[day]
+            assert len(symbols & current_symbols) == table_row["overlap_current_members"]
+            assert (
+                len(symbols & unions["r526_unified_pit_bundle_window"])
+                == table_row["overlap_r526_union_to_cutoff"]
+            )
+            assert (
+                len(symbols & unions["r78_daily_membership"])
+                == table_row["overlap_r78_union_to_cutoff"]
+            )
+        assert symbol_sets["kline_daily"] == symbol_sets["kline_daily_enriched"]
+        assert row["table_symbol_sets_equal"] is True
 
 
 def test_invariant_violations_is_empty():
@@ -204,7 +289,7 @@ def test_opt_in_returns_full_market_snapshot():
 
 @pytest.mark.parametrize("table", ["kline_daily", "kline_daily_enriched"])
 def test_quarantine_does_not_touch_disk(table: str):
-    """调用安全扫描前后，6 个异常分区文件的 sha256 必须完全不变。"""
+    """调用安全扫描前后，全部登记异常分区文件的 sha256 必须完全不变。"""
     module = _require_module()
     before = {day: _sha256(_partition_path(table, day)) for day in EXPECTED_ROWS}
 

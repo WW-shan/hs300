@@ -1,0 +1,86 @@
+{
+  "amendment_id": "R661-INVALIDATION-2026-12-10",
+  "amendment_type": "invalidation",
+  "created_at": "2026-12-10T16:30:00+08:00",
+  "declaration": {
+    "no_portfolio_return_claim": true,
+    "original_artifacts_remain_immutable": true,
+    "original_result_invalidated_for_r662": true,
+    "r661a_supersedes_r661_for_incremental_candidate_selection": true,
+    "supersedes_original": true
+  },
+  "defects": [
+    {
+      "id": "R661A-P1-LIMIT-UP",
+      "summary": "limit_up_count_20d/60d were incorrectly not_computable even though consecutive_limit_ups is locally materializable from enriched data."
+    },
+    {
+      "id": "R661A-P1-COVERAGE-PRIMARY",
+      "summary": "coverage_limited could be overwritten by candidate, cap, redundancy, or state dispositions."
+    },
+    {
+      "id": "R661A-P1-STAT-PASS-PRIOR",
+      "summary": "incremental_status=statistical_pass factors such as inventory_turnover_improvement_yoy and amihud_20d could be presented as new axes."
+    },
+    {
+      "id": "R661A-P1-LABEL-PURGE",
+      "summary": "5-day forward labels lacked label_end boundary purge."
+    },
+    {
+      "id": "R661A-P2-STATE-POSTHOC",
+      "summary": "state_candidate did not explicitly declare posthoc-only, non-selection semantics."
+    },
+    {
+      "id": "R661A-P2-INDUSTRY-AXIS",
+      "summary": "industry momentum/RPS/breadth/relative-industry factors were over-collapsed into the industry cash-quality axis."
+    },
+    {
+      "id": "R661A-P2-SORT-DESCRIPTION",
+      "summary": "preregistration text did not match the two-stage train-only sort then pairwise-correlation pruning implementation."
+    },
+    {
+      "id": "R661A-P2-CANDIDATE-DISCLOSURE",
+      "summary": "candidate Markdown omitted validation/recent partial IC disclosure."
+    },
+    {
+      "id": "R661A-P2-CONCLUSION",
+      "summary": "envelope conclusion was based only on candidate count rather than direct/inverse versus retained-only candidate semantics."
+    },
+    {
+      "id": "R661A-P2-DATA-INTEGRITY",
+      "summary": "future_data_status=unknown candidates were insufficiently gated and lookahead audit did not expose status counts."
+    },
+    {
+      "id": "R661A-P2-V8-BOUNDING",
+      "summary": "v8 tree hash did not bind an explicit bound_end."
+    },
+    {
+      "id": "R661A-P2-R659A-LINEAGE",
+      "summary": "R659A corrected Markdown and correction JSON/sidecar lineage were not in source hashes."
+    }
+  ],
+  "original": {
+    "artifact_bytes_modified": false,
+    "ledger_record_id": "lr_29ae38879e19df3417a20d86",
+    "markdown": "data/factor_research/research/r661_full_library_incremental_screen_result.md",
+    "markdown_sha256": "8d1d85aa688d4aeb3c66a29cdcd98f7f9e0ef159419857d10d2b727c1cd29468",
+    "preregistration": "data/factor_research/research/r661_full_library_incremental_screen_preregistration.json",
+    "preregistration_sha256": "b64f9507dad570be1eb2cabe18f753502ac68ccc2451aa5154cb7188f4f47fbb",
+    "research_id": "R661",
+    "result": "data/factor_research/research/r661_full_library_incremental_screen_result.json",
+    "result_sha256": "a055fc85ea985e6f9ac90aebab036e882d89b7c810fc985a9d4ec47622d43ca8",
+    "runner": "scripts/research_r661_full_library_incremental_screen.py",
+    "runner_sha256": "1d3f4cc95cc1d583d86a9642862c2d6b3c89496a47262473fcd5374249891309",
+    "usable_for_r662": false
+  },
+  "replacement": {
+    "lineage_binding": "R661A preregistration/result bind their own final hashes and this amendment hash.",
+    "markdown": "data/factor_research/research/r661a_full_library_incremental_screen_result.md",
+    "preregistration": "data/factor_research/research/r661a_full_library_incremental_screen_preregistration.json",
+    "research_id": "R661A",
+    "result": "data/factor_research/research/r661a_full_library_incremental_screen_result.json",
+    "runner": "scripts/research_r661a_full_library_incremental_screen.py"
+  },
+  "schema_version": 1,
+  "status": "changes_required"
+}

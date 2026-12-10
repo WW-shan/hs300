@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -389,11 +390,20 @@ _EVENT_PARITY_FIELDS = frozenset({
 })
 _EVENT_PARITY_DATASET = "alt_hs300_event_parity_2026_11_30"
 VERSIONED_FULL_EXT_DATASET = "alt_hs300_v3_2026_12_02"
+CUTOFF_EXT_DATASET_2026_11_05 = "alt_hs300_v8_cutoff_2026_11_05"
+_SAFE_DATASET_ID = re.compile(r"[a-z0-9_]+")
 
 
-def versioned_ext_factor_dataset_root(data_dir: Path) -> Path | None:
+def versioned_ext_factor_dataset_root(
+    data_dir: Path,
+    *,
+    dataset_id: str | None = None,
+) -> Path | None:
     """Return the complete parity-corrected extension dataset when present."""
-    root = Path(data_dir) / "ext_data" / VERSIONED_FULL_EXT_DATASET / "timeseries"
+    selected = VERSIONED_FULL_EXT_DATASET if dataset_id is None else dataset_id
+    if not selected or _SAFE_DATASET_ID.fullmatch(selected) is None:
+        raise ValueError(f"unsafe extension dataset id: {selected!r}")
+    root = Path(data_dir) / "ext_data" / selected / "timeseries"
     return root if any(root.glob("date=*/part.parquet")) else None
 
 
@@ -424,14 +434,19 @@ def _scan_timeseries_fields(root: Path, fields: Sequence[str]) -> pl.DataFrame:
 def load_existing_ext_factors(
     data_dir: Path,
     factor_fields: Mapping[str, str],
+    *,
+    dataset_id: str | None = None,
 ) -> pl.DataFrame:
-    """Load selected extension columns, preferring the parity-corrected event table."""
+    """Load selected extension columns from a frozen full table when available."""
     data_dir = Path(data_dir)
     root = data_dir / "ext_data" / "alt_hs300" / "timeseries"
     corrected_root = (
         data_dir / "ext_data" / _EVENT_PARITY_DATASET / "timeseries"
     )
-    versioned_root = versioned_ext_factor_dataset_root(data_dir)
+    versioned_root = versioned_ext_factor_dataset_root(
+        data_dir,
+        dataset_id=dataset_id,
+    )
     fields = sorted(set(factor_fields.values()))
     event_fields = sorted(set(fields) & _EVENT_PARITY_FIELDS)
     ordinary_fields = sorted(set(fields) - _EVENT_PARITY_FIELDS)
@@ -439,6 +454,12 @@ def load_existing_ext_factors(
         sorted(versioned_root.glob("date=*/part.parquet")) if versioned_root else []
     )
     corrected_paths = sorted(corrected_root.glob("date=*/part.parquet"))
+    if dataset_id is not None and (
+        versioned_root is None or not versioned_paths
+    ):
+        raise FileNotFoundError(
+            f"requested extension dataset is unavailable: {dataset_id}"
+        )
     if versioned_root is not None and versioned_paths:
         frame = _scan_timeseries_fields(versioned_root, fields)
     elif event_fields and corrected_paths:
