@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-10_v173.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-10_v175.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -54,6 +54,20 @@ def meta_of(path: Path) -> dict[str, Any] | None:
                 return None
             return value if isinstance(value, dict) else None
     return None
+
+
+def calls_run_with_evidence(path: Path) -> bool:
+    """Detect executable formal calls, not references in research documentation."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError):
+        return False
+    return any(
+        isinstance(node, ast.Call)
+        and (getattr(node.func, "attr", None) or getattr(node.func, "id", None))
+        == "run_with_evidence"
+        for node in ast.walk(tree)
+    )
 
 
 def runner_row(path: Path) -> dict[str, Any]:
@@ -118,7 +132,7 @@ def runner_row(path: Path) -> dict[str, Any]:
             "pl.scan_parquet("
         )
     )
-    formal = "run_with_evidence" in text
+    formal = calls_run_with_evidence(path)
     external = bool(imports & {"akshare", "requests", "httpx", "urllib3", "aiohttp"})
     if formal and has_project_engine and has_project_data:
         status = "project_formal"
@@ -309,9 +323,8 @@ def main() -> int:
                 "diagnostic_attribution",
                 "diagnostic_statistical_screen",
                 "non_return_research",
+                "statistical_or_derived",
             }:
-                row["disposition"] = "keep"
-            elif status == "statistical_or_derived":
                 row["disposition"] = "keep"
             elif status in {
                 "diagnostic_external_data_feasibility",

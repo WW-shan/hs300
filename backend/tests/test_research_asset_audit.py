@@ -21,6 +21,22 @@ def _module():
     return module
 
 
+def test_formal_call_detection_ignores_descriptive_text(tmp_path: Path) -> None:
+    path = tmp_path / "derived.py"
+    path.write_text(
+        'NOTE = "all formal evidence uses run_with_evidence + require_formal_evidence"\n',
+        encoding="utf-8",
+    )
+    assert _module().calls_run_with_evidence(path) is False
+
+    path.write_text(
+        "def execute(service, config):\n"
+        "    return service.run_with_evidence(config)\n",
+        encoding="utf-8",
+    )
+    assert _module().calls_run_with_evidence(path) is True
+
+
 def test_tracked_files_exclude_untracked_user_strategies(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     directory = repo / "data" / "strategies" / "custom"

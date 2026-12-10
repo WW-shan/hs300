@@ -330,6 +330,9 @@ def main() -> int:
         # diagnostic-only execution-budget evidence, not a new project strategy.
         "scripts/research_r659_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
         "scripts/research_r659a_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
+        # R662 extends the same guarded R659A -> R578 _run_window chain; it is
+        # diagnostic-only incremental evidence, not a project-formal strategy.
+        "scripts/research_r662_incremental_factor_injection.py": "diagnostic_custom_simulation",
     })
     research_types.update({
         "scripts/research_alt_factor_ic.py": "statistical_screen",
