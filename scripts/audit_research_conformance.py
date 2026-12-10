@@ -144,9 +144,7 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     # Helpers with an internal guard are evidence receipts too; an unguarded
     # direct service call is not.  Keep this separate from textual detection so
     # the audit can distinguish missing evidence from a legitimate wrapper.
-    guarded_indirect = indirect_formal and any(
-        token in text for token in GUARDED_HELPER_TOKENS
-    )
+    guarded_indirect = indirect_formal and any(token in text for token in GUARDED_HELPER_TOKENS)
     # A generic SOURCE constant alone is not enough: require a real frozen
     # result path or an explicit hash field. This keeps reports that merely
     # name a variable source from being mislabeled as derived evidence.
@@ -167,14 +165,16 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
             "REPORT = E /",
             "INPUTS = {",
             "CATALOG = ",
-            "source[\"curves\"]",
+            'source["curves"]',
             "source['curves']",
             "read_jsonl(",
         )
     )
-    function_names = {
-        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
-    } if "tree" in locals() else set()
+    function_names = (
+        {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+        if "tree" in locals()
+        else set()
+    )
     # Reading a frozen result only proves derivation when the runner is not
     # also producing a new return path.  Hand-written overlays and ETF
     # simulators stay diagnostic even when they load a source JSON.
@@ -182,9 +182,7 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
         function_names & {"simulate", "etf_curve", "apply_rule", "apply_overlay"}
     )
     derived_only = has_frozen_source and not formal_evidence and not custom_simulation
-    synthesis = bool(
-        function_names & {"finalize", "synthesis", "consolidation", "reconciliation"}
-    )
+    synthesis = bool(function_names & {"finalize", "synthesis", "consolidation", "reconciliation"})
     if synthesis:
         derived_only = True
     research_claim = any(token in text for token in PORTFOLIO_OUTPUT_TOKENS)
@@ -225,9 +223,7 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
         status = "external_data_with_project_engine"
     elif research_claim and derived_only and not custom_simulation:
         status = "derived_analysis_only"
-    elif research_claim and (
-        (not engine and not derived_only) or custom_simulation
-    ):
+    elif research_claim and ((not engine and not derived_only) or custom_simulation):
         status = "non_project_backtest_or_custom_simulation"
     elif statistical:
         status = "statistical_or_feasibility_only"
@@ -249,7 +245,6 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
         "research_type": research_type or None,
         "status": status,
     }
-
 
 
 ALLOWED_RESEARCH_TYPES = {
@@ -300,83 +295,89 @@ def assert_classification(item: dict[str, Any]) -> None:
 
 def main() -> int:
     inventory = json.loads(
-        (RESEARCH / "research_hygiene_inventory_2026-11-23.json").read_text(
-            encoding="utf-8"
-        )
+        (RESEARCH / "research_hygiene_inventory_2026-11-23.json").read_text(encoding="utf-8")
     )
     amendment = json.loads(
-        (RESEARCH / "r520_r521_research_type_amendment_2026-11-24.json").read_text(
-            encoding="utf-8"
-        )
+        (RESEARCH / "r520_r521_research_type_amendment_2026-11-24.json").read_text(encoding="utf-8")
     )
     research_types = {
-        row["runner"]: row["research_type"] for row in amendment["rows"]
+        row["runner"]: row["research_type"]
+        for row in amendment["rows"]
         if row.get("runner") and row.get("research_type")
     }
     diagnostic_amendment = json.loads(
-        (RESEARCH / "diagnostic_simulation_amendment_2026-11-24.json").read_text(
-            encoding="utf-8"
-        )
+        (RESEARCH / "diagnostic_simulation_amendment_2026-11-24.json").read_text(encoding="utf-8")
     )
-    research_types.update({
-        row["runner"]: row["research_type"]
-        for row in diagnostic_amendment["rows"]
-        if row.get("runner") and row.get("research_type")
-    })
-    research_types.update({
-        "scripts/research_r520_industry_index_feasibility.py": "external_data_feasibility",
-        "scripts/research_r521_industry_index_momentum.py": "external_data_diagnostic_simulation",
-        # R659/R659A reuse R578's guarded _run_window chain; their result is
-        # diagnostic-only execution-budget evidence, not a new project strategy.
-        "scripts/research_r659_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
-        "scripts/research_r659a_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
-        # R662 extends the same guarded R659A -> R578 _run_window chain; it is
-        # diagnostic-only incremental evidence, not a project-formal strategy.
-        "scripts/research_r662_incremental_factor_injection.py": "diagnostic_custom_simulation",
-        # R663 reuses the same guarded R659A -> R578 evidence chain on a v4-based
-        # research-only branch; it is diagnostic incremental evidence.
-        "scripts/research_r663_factor_reuse.py": "diagnostic_custom_simulation",
-        # R663A is the independent corrected runner after R663's non-evidence
-        # sample preflight failure; the R663 design and sources are unchanged.
-        "scripts/research_r663a_factor_reuse.py": "diagnostic_custom_simulation",
-        # R663B recovers R663A's saved manifests after its recent-3x null
-        # Sharpe prepublication failure; it creates no new formal evidence.
-        "scripts/research_r663b_factor_reuse.py": "diagnostic_custom_simulation",
-        # R663C is the recovery successor after R663B failed before publication
-        # on the original base score-field alias. No returns were reselected.
-        "scripts/research_r663c_factor_reuse.py": "diagnostic_custom_simulation",
-        # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
-        # negative knowledge. Their declarations live in the sidecar-bound
-        # contract amendment so the original failure hashes stay immutable.
-        "scripts/research_r662a_incremental_factor_recovery.py": "diagnostic_custom_simulation",
-        "scripts/research_r662b_incremental_factor_recovery.py": "diagnostic_custom_simulation",
-        "scripts/research_r662_final_recovery.py": "diagnostic_custom_simulation",
-        # R662R2/R662R3/R662R4 are self-declared recovery rounds retained as
-        # failed negative knowledge; they never produced a published result.
-        "scripts/research_r662r2_recovery.py": "diagnostic_custom_simulation",
-        "scripts/research_r662r3_recovery.py": "diagnostic_custom_simulation",
-        "scripts/research_r662r4_recovery.py": "diagnostic_custom_simulation",
-        "scripts/research_r662r5_recovery.py": "diagnostic_custom_simulation",
-    })
-    research_types.update({
-        "scripts/research_alt_factor_ic.py": "statistical_screen",
-        "scripts/research_factor_increment.py": "statistical_screen",
-    })
-    research_types.update({
-        "scripts/research_r525_unified_membership_generality_audit.py": "derived_analysis_only",
-        "scripts/research_r409_finalize.py": "derived_analysis_only",
-        "scripts/research_r425_research_synthesis.py": "derived_analysis_only",
-        "scripts/research_r399_hs300_alignment.py": "derived_analysis_only",
-        "scripts/research_r479_hs300_benchmark_correction.py": "derived_analysis_only",
-        "scripts/research_r446_defensive_etf_rotation.py": "diagnostic_custom_simulation",
-        "scripts/research_r447_defensive_etf_rotation_corrected.py": "diagnostic_custom_simulation",
-        "scripts/research_r448_defensive_etf_allocation.py": "diagnostic_custom_simulation",
-        "scripts/research_r454_value_quality_defensive_mix.py": "diagnostic_custom_simulation",
-        "scripts/research_r406_state_drawdown.py": "diagnostic_custom_simulation",
-        "scripts/research_r482_r480_volatility_scaling.py": "diagnostic_custom_simulation",
-        "scripts/research_r483_regime_t1_overlay.py": "diagnostic_custom_simulation",
-        "scripts/research_r488_defensive_asset_drawdown_conditional.py": "diagnostic_custom_simulation",
-    })
+    research_types.update(
+        {
+            row["runner"]: row["research_type"]
+            for row in diagnostic_amendment["rows"]
+            if row.get("runner") and row.get("research_type")
+        }
+    )
+    research_types.update(
+        {
+            "scripts/research_r520_industry_index_feasibility.py": "external_data_feasibility",
+            "scripts/research_r521_industry_index_momentum.py": "external_data_diagnostic_simulation",
+            # R659/R659A reuse R578's guarded _run_window chain; their result is
+            # diagnostic-only execution-budget evidence, not a new project strategy.
+            "scripts/research_r659_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
+            "scripts/research_r659a_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
+            # R662 extends the same guarded R659A -> R578 _run_window chain; it is
+            # diagnostic-only incremental evidence, not a project-formal strategy.
+            "scripts/research_r662_incremental_factor_injection.py": "diagnostic_custom_simulation",
+            # R663 reuses the same guarded R659A -> R578 evidence chain on a v4-based
+            # research-only branch; it is diagnostic incremental evidence.
+            "scripts/research_r663_factor_reuse.py": "diagnostic_custom_simulation",
+            # R663A is the independent corrected runner after R663's non-evidence
+            # sample preflight failure; the R663 design and sources are unchanged.
+            "scripts/research_r663a_factor_reuse.py": "diagnostic_custom_simulation",
+            # R663B recovers R663A's saved manifests after its recent-3x null
+            # Sharpe prepublication failure; it creates no new formal evidence.
+            "scripts/research_r663b_factor_reuse.py": "diagnostic_custom_simulation",
+            # R663C is the recovery successor after R663B failed before publication
+            # on the original base score-field alias. No returns were reselected.
+            "scripts/research_r663c_factor_reuse.py": "diagnostic_custom_simulation",
+            # R664 tests two unused axes plus one explicitly disclosed same-axis
+            # weak retest; its new guarded executions remain diagnostic-only.
+            "scripts/research_r664_factor_reuse.py": "diagnostic_custom_simulation",
+            # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
+            # negative knowledge. Their declarations live in the sidecar-bound
+            # contract amendment so the original failure hashes stay immutable.
+            "scripts/research_r662a_incremental_factor_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r662b_incremental_factor_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r662_final_recovery.py": "diagnostic_custom_simulation",
+            # R662R2/R662R3/R662R4 are self-declared recovery rounds retained as
+            # failed negative knowledge; they never produced a published result.
+            "scripts/research_r662r2_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r662r3_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r662r4_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r662r5_recovery.py": "diagnostic_custom_simulation",
+        }
+    )
+    research_types.update(
+        {
+            "scripts/research_alt_factor_ic.py": "statistical_screen",
+            "scripts/research_factor_increment.py": "statistical_screen",
+        }
+    )
+    research_types.update(
+        {
+            "scripts/research_r525_unified_membership_generality_audit.py": "derived_analysis_only",
+            "scripts/research_r409_finalize.py": "derived_analysis_only",
+            "scripts/research_r425_research_synthesis.py": "derived_analysis_only",
+            "scripts/research_r399_hs300_alignment.py": "derived_analysis_only",
+            "scripts/research_r479_hs300_benchmark_correction.py": "derived_analysis_only",
+            "scripts/research_r446_defensive_etf_rotation.py": "diagnostic_custom_simulation",
+            "scripts/research_r447_defensive_etf_rotation_corrected.py": "diagnostic_custom_simulation",
+            "scripts/research_r448_defensive_etf_allocation.py": "diagnostic_custom_simulation",
+            "scripts/research_r454_value_quality_defensive_mix.py": "diagnostic_custom_simulation",
+            "scripts/research_r406_state_drawdown.py": "diagnostic_custom_simulation",
+            "scripts/research_r482_r480_volatility_scaling.py": "diagnostic_custom_simulation",
+            "scripts/research_r483_regime_t1_overlay.py": "diagnostic_custom_simulation",
+            "scripts/research_r488_defensive_asset_drawdown_conditional.py": "diagnostic_custom_simulation",
+        }
+    )
     runners: dict[str, dict[str, Any]] = {}
     for row in inventory["research_output_rows"]:
         for runner in row.get("runner_candidates") or []:
@@ -438,8 +439,12 @@ def main() -> int:
         ),
         "counts": dict(sorted(counts.items())),
         "gates": {
-            "project_chain_without_formal_evidence": counts.get("project_chain_without_formal_evidence", 0),
-            "non_project_backtest_or_custom_simulation": counts.get("non_project_backtest_or_custom_simulation", 0),
+            "project_chain_without_formal_evidence": counts.get(
+                "project_chain_without_formal_evidence", 0
+            ),
+            "non_project_backtest_or_custom_simulation": counts.get(
+                "non_project_backtest_or_custom_simulation", 0
+            ),
             "unguarded_formal_calls": 0,
         },
         "runners": [runners[key] for key in sorted(runners)],
@@ -449,7 +454,11 @@ def main() -> int:
         encoding="utf-8",
     )
     sidecar(OUTPUT)
-    print(json.dumps({"output": OUTPUT.relative_to(ROOT).as_posix(), "counts": counts}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {"output": OUTPUT.relative_to(ROOT).as_posix(), "counts": counts}, ensure_ascii=False
+        )
+    )
     return 0
 
 

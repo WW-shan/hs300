@@ -425,3 +425,13 @@ train 没有满足全部增量收益/最低增量 Sharpe 条件的前沿点，�
 下一轮计划见 `docs/superpowers/plans/2026-12-11-r664-independent-factor-increment.md`：优先审计价格延迟、波动状态和核心利润占比三个非基线轴。它们仅是由既有统计结果得到的研究候选，尚无本轮组合收益结论；先验证定义、方向、覆盖和重复性，再冻结与回测。若波动状态与 R663 量趋势轴重复性不可接受，将缩小为两个独立候选，不为跑满网格而保留同轴包装。
 
 结果 `gate_results.published_evidence_records=96` 表示发布记录所引用的恢复证据数，不是 R663C 新增正式证据；其 `new_formal_run_count=0`、每条 `formal_evidence` 均指向 R663A/R659A 的原 manifest。该说明不改已发布 JSON/Markdown 字节。
+
+### 2026-12-11 R664 候选审计与因子集预注册准备（尚未回测）
+
+R664 从 R661A 的未选/弱候选继续复用研究资产，但不再把“未占用轴”和“同轴复核”混为一谈。固定候选为 `ext_alt_hs300_price_delay_60d`（low）、`payables_to_cogs_ttm`（low）和 `core_earnings_ratio`（high）。前两项是未占用轴；core-earnings 与已测 `uf_core_earnings_quality` 底层公式相同，仅作同轴 weak 组合复核，不能宣称新 alpha 或第三独立轴。R209 high-delay、R634A weak、R393/R429/R431 统计先验均保留为非阻断披露。
+
+已注册 `research_ep_gated_v1@v7`，parent=v4；三候选均为 research-only/watch，raw/residual 单轴名义预算 0.05，available-candidate raw blend 总预算 0.10。v1–v6 字节、watch head v4、active=null 与旧 ledger 均未改变。price-delay 的扩展因子 resolver 必须在正确 data root 下显式物化注册，不能与 catalog/manifest 指纹混用；三条候选的独立 resolver 交叉核验一致。
+
+计划保持 R659A p10/c3 执行和 R657A K7 cash-quality 0.25 prepared baseline；如进入正式执行，将生成 7 个新变体 × 12 = 84 条新正式历史回测，并精确 replay 12 条 base。该预算不同于 R663C 恢复轮的“新增 0”。完成前必须验证 candidate sample、null 不填零、prepared 签名、正式 manifest 和三张标准参数图的真实附件/ledger 绑定。预注册已按当前 runner SHA-256 `764a4e6df16f8c9aa2eddd239e942775448e23c5056897ec279267c506fe8ed9` 冻结；真实 preflight 已通过，但仍没有收益结果、active 版本、订单或生产启用，不联网采集、不向前同步、不新增定时任务。
+
+详见 `docs/superpowers/plans/2026-12-11-r664-independent-factor-increment.md`、`docs/research-audits/2026-12-11-r664-candidate-binding.md` 和 `docs/research-audits/2026-12-11-r664-controller-review.md`。
