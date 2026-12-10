@@ -111,8 +111,8 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     try:
         tree = ast.parse(text)
         imported = imports(tree)
-    except SyntaxError:
-        imported = set()
+    except SyntaxError as exc:
+        raise RuntimeError(f"cannot parse research runner: {path}: {exc}") from exc
     engine = any(token in text for token in PROJECT_ENGINE_TOKENS) or any(
         token in text for token in RECEIPT_TOKENS
     )
@@ -333,6 +333,18 @@ def main() -> int:
         # R662 extends the same guarded R659A -> R578 _run_window chain; it is
         # diagnostic-only incremental evidence, not a project-formal strategy.
         "scripts/research_r662_incremental_factor_injection.py": "diagnostic_custom_simulation",
+        # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
+        # negative knowledge. Their declarations live in the sidecar-bound
+        # contract amendment so the original failure hashes stay immutable.
+        "scripts/research_r662a_incremental_factor_recovery.py": "diagnostic_custom_simulation",
+        "scripts/research_r662b_incremental_factor_recovery.py": "diagnostic_custom_simulation",
+        "scripts/research_r662_final_recovery.py": "diagnostic_custom_simulation",
+        # R662R2/R662R3/R662R4 are self-declared recovery rounds retained as
+        # failed negative knowledge; they never produced a published result.
+        "scripts/research_r662r2_recovery.py": "diagnostic_custom_simulation",
+        "scripts/research_r662r3_recovery.py": "diagnostic_custom_simulation",
+        "scripts/research_r662r4_recovery.py": "diagnostic_custom_simulation",
+        "scripts/research_r662r5_recovery.py": "diagnostic_custom_simulation",
     })
     research_types.update({
         "scripts/research_alt_factor_ic.py": "statistical_screen",

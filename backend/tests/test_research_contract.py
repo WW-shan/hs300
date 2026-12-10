@@ -563,7 +563,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
     )
     payload = json.loads(amendment_path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
-    assert payload["count"] == len(payload["rows"]) == 1
+    assert payload["count"] == len(payload["rows"]) == 4
     row = payload["rows"][0]
     runner = root / row["path"]
     prereg = root / row["preregistration"]
@@ -572,6 +572,23 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
     assert row["sha256"] == "42db761dfa89174e2eff143bf42f75e0cca208bbd9478e6dd5a3c69fe35d2e02"
     assert row["research_type"] == "statistical_screen"
     assert json.loads(prereg.read_text(encoding="utf-8"))["runner_sha256"] == row["sha256"]
+    amendment_rows = {item["path"]: item for item in payload["rows"]}
+    assert set(amendment_rows) == {
+        "scripts/research_r566_intraday_overnight_structure.py",
+        "scripts/research_r662_final_recovery.py",
+        "scripts/research_r662a_incremental_factor_recovery.py",
+        "scripts/research_r662b_incremental_factor_recovery.py",
+    }
+    for runner_path in (
+        "scripts/research_r662_final_recovery.py",
+        "scripts/research_r662a_incremental_factor_recovery.py",
+        "scripts/research_r662b_incremental_factor_recovery.py",
+    ):
+        row = amendment_rows[runner_path]
+        assert row["research_type"] == "diagnostic_simulation"
+        assert row["sha256"] == hashlib.sha256(
+            (root / runner_path).read_bytes()
+        ).hexdigest()
     side = amendment_path.with_name(amendment_path.name + ".sha256")
     assert side.read_text(encoding="ascii").split()[0] == hashlib.sha256(
         amendment_path.read_bytes()
@@ -591,7 +608,9 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
         {
             "kind": "research_contract_amendment",
             "path": "data/factor_research/research/research_contract_declaration_amendment.json",
-            "sha256": hashlib.sha256(amendment_path.read_bytes()).hexdigest(),
+            # This historical ledger remains bound to the pre-R662 amendment
+            # bytes; publishing the new declaration must not rewrite it.
+            "sha256": "3b94f50bbad9932f4ebce081a12b79657fa683403efa1521f5d7237e44752b48",
             "status": "valid",
             "disposition": "keep",
         }

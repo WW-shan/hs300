@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-10_v175.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-10_v180.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -310,6 +310,8 @@ def main() -> int:
         if status_row is not None:
             status = status_row["status"]
             row["status"] = status
+            # Align the ledger with the project formal-call evidence.  An
+            # attribution may describe formal inputs without being a formal run.
             row["formal_evidence"] = status_row["formal_run_with_evidence"]
             row["research_type"] = (
                 status_row.get("research_type")

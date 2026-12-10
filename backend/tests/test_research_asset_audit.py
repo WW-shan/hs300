@@ -116,3 +116,25 @@ def test_r655_pyc_recovery_archive_is_digest_bound_and_preserves_history() -> No
         assert hashlib.sha256(raw[16:]).hexdigest() == row["code_object"][
             "marshal_payload_sha256"
         ]
+
+
+def test_asset_inventory_does_not_invent_formal_evidence_for_attribution(tmp_path: Path) -> None:
+    path = tmp_path / "attribution.py"
+    path.write_text(
+        'NOTE = "uses run_with_evidence in its input study"\n',
+        encoding="utf-8",
+    )
+    module = _module()
+    monkeypatch_target = ROOT / "scripts" / "_test_asset_attribution_fixture.py"
+    try:
+        monkeypatch_target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        assert module.runner_row(monkeypatch_target)["formal_evidence"] is False
+    finally:
+        monkeypatch_target.unlink(missing_ok=True)
+    assert module.calls_run_with_evidence(path) is False
+    path.write_text(
+        "def execute(service, config):\n"
+        "    return service.run_with_evidence(config)\n",
+        encoding="utf-8",
+    )
+    assert module.calls_run_with_evidence(path) is True

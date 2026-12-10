@@ -378,3 +378,27 @@ R661 失效关系已写入独立 ResearchLedger 记录（`supersedes_record_id=l
 auction amendment 的 `auction_timeseries_tree_sha256` 使用显式规则 `sha256(join(sorted(relative_path:file_sha256), "\n"))`，同时保留单分区文件 SHA；它不是 R630 prepared matrix 的另一种 tree hash，不能混用。
 
 `inventory_turnover_improvement_yoy` 的 manifest `incremental_status=statistical_pass`，属于已确认增量组件；R661A 保持其 `coverage_limited` 主处置但不把它当作新 R662 轴。`amihud_20d` 同样作为 prior component 排除。R661A 只表示值得进入 R662 做固定小权重/残差组合增量测试，不是收益、执行或 active 结论；`active_version=null`，无订单、纸面目标和生产启用。
+
+
+### 2026-12-11 R662/R662R5 增量因子组合恢复结果
+
+R662 原计划对 R661A 的三个 train-only 候选做固定小权重组合检验：margin 原始/残差、industry 反向原始/残差、inventory 反向原始/残差、available-candidate raw blend。84 条原始 manifest 已生成并有 `persistence=saved`、`lookahead=passed`、`execution_timing=passed`，但报告渲染先后发生 `run_budget`、typed config、缺失 replay metrics、依赖绑定与恢复预算语义问题。各失败字节和预注册均保留为不可变负知识，R662R5 只恢复发布，不修改原 runner 或结果。
+
+R662R5 完成 84 条原 manifest replay + 12 条 base replay；84 条仅核对原摘要和成交数（manifest 不含原曲线），12 条 base 另核对原曲线 SHA。所有检查通过；本轮新增正式回测 0，恢复发布证据 96 条，ResearchLedger 记录 `lr_4d3c4cded3c537607500df21`，结果 SHA-256 `5deb3391190203df57fa8158e04b22ad1aac9ec8639c829ccb9094d2a05ebee3`。
+
+| 变体（full 2x） | 年化收益 | 年化超额 | 相对 K7 基准年化超额 | MDD | 超额 Sharpe | validation 超额 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| K7 cash-quality 0.25 p10/c3 base | 22.17% | 21.89% | 0 | -13.21% | 1.351 | -4.90% |
+| margin raw 0.10 | 21.89% | 21.60% | -0.29pp | -15.49% | 1.305 | -10.49% |
+| margin residual 0.10 | 21.54% | 21.25% | -0.63pp | -15.12% | 1.297 | -10.49% |
+| industry raw low 0.10 | 19.97% | 19.66% | -2.23pp | -11.45% | 1.241 | +0.24% |
+| industry residual low 0.10 | 19.48% | 19.17% | -2.72pp | -13.08% | 1.238 | +0.85% |
+| inventory raw low 0.10 | 21.77% | 21.48% | -0.40pp | -15.80% | 1.335 | -5.81% |
+| inventory residual low 0.10 | 21.36% | 21.07% | -0.82pp | -18.26% | 1.304 | -5.81% |
+| available-candidate blend | 20.93% | 20.64% | -1.25pp | -15.68% | 1.284 | -1.53% |
+
+train-only 选中 `margin_raw_w0p10`，但 validation 比基准少 5.59pp，未确认且不回选；train 增量 NW/BH 也仅诊断，不能证明独立增量。行业反向的较低 MDD 和 validation 正值只作平衡候选披露，不以牺牲收益换取晋升；inventory 仍为 coverage_limited，禁止填零。所有变体均未删除、未设月度盈利或单一 MDD 硬门禁，`active_version=null`，无订单、纸面目标或生产启用。行业当前快照回填和固定当前 283 只成分的限制继续有效。
+
+工程复核另发现旧资产台账的三条 attribution 行将文本中的 `run_with_evidence` 误当真实调用。旧 v176–v179 保留，v180 依据 conformance 的实际 `formal_run_with_evidence=false` 修正并连续两次生成一致；不改变回测结果。
+
+下一轮不再重复调这三条轴，而以 R661A 的全库处置为输入，在独立信息轴内按 train-only 方向固定少量直接/反向/残差/行业内增量候选，再验证收益—风险补偿；详情见 `docs/superpowers/plans/2026-12-11-r663-factor-reuse-and-incremental-validation.md`。

@@ -117,5 +117,11 @@ ignore = [
     "RUF003",  # Comment contains ambiguous unicode character
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# Failed research attempts are byte-bound by their immutable preregistration and
+# attempt sidecars. Keep those frozen bytes lint-clean without rewriting them.
+"../scripts/research_r662_final_recovery.py" = ["F401"]
+"../scripts/research_r662b_incremental_factor_recovery.py" = ["I001"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
