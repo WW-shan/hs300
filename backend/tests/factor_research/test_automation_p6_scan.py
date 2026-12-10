@@ -199,16 +199,44 @@ def test_optional_research_admission_rejects_non_r418_factor() -> None:
         )
 
 
-def test_optional_research_admission_accepts_r418_admitted_factor() -> None:
+def test_optional_research_admission_accepts_r418_admitted_factor(tmp_path: Path) -> None:
     from app.factor_research.automation import assert_portfolio_candidates_admitted
 
-    audit = json.loads(
-        (DATA / "factor_research" / "research" / "r418_factor_admission_audit_2026-11-22.json").read_text(encoding="utf-8")
+    factor_id = "factor_research_admitted"
+    payload = {
+        "catalog": {"snapshot_id": "sha256:" + "a" * 64},
+        "admission": {
+            factor_id: {"portfolio_ready": True, "reasons": []},
+        },
+    }
+    research_id = automation_research_id(payload)
+    payload["research_id"] = research_id
+    run_relative = (
+        "factor_research/automation/runs/"
+        f"{research_id.removeprefix('sha256:')}.json"
     )
-    admitted = audit["admitted"][0]
+    run_path = tmp_path / run_relative
+    run_path.parent.mkdir(parents=True)
+    run_path.write_text(json.dumps(payload), encoding="utf-8")
+    latest_path = tmp_path / "factor_research" / "automation" / "latest.json"
+    latest_path.parent.mkdir(parents=True, exist_ok=True)
+    latest_path.write_text(
+        json.dumps({"research_id": research_id, "run_json": run_relative}),
+        encoding="utf-8",
+    )
+    audit_path = (
+        tmp_path
+        / "factor_research"
+        / "research"
+        / "r418_factor_admission_audit_2026-11-22.json"
+    )
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+    audit_path.write_text(json.dumps({"admitted": [factor_id]}), encoding="utf-8")
+
     result = assert_portfolio_candidates_admitted(
-        DATA,
-        [admitted],
+        tmp_path,
+        [factor_id],
         require_research_admission=True,
     )
     assert result["research_admitted"] is True
+    assert result["research_id"] == research_id

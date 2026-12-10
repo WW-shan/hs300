@@ -158,7 +158,36 @@ def test_preregistration_payload_validates_for_derived_analysis_only() -> None:
     from app.factor_research.research_contract import ResearchPreregistration
 
     module = _runner()
-    payload = module.preregistration_payload(ROOT)
+    variants = (module.BASE_VARIANT, module.CANDIDATE_VARIANT, *module.CONTROL_VARIANTS)
+    costs_by_window = {
+        "full": ("2x", "3x", "5x"),
+        "train": ("2x", "3x"),
+        "validation": ("2x", "3x"),
+        "recent": ("2x", "3x"),
+        "f1": ("2x",),
+        "f2": ("2x",),
+        "f3": ("2x",),
+    }
+    keys = (
+        f"{variant}|{window}|{cost}"
+        for variant in variants
+        for window, costs in costs_by_window.items()
+        for cost in costs
+    )
+    manifest_hashes = {key: f"{index:064x}" for index, key in enumerate(keys)}
+    assert len(manifest_hashes) == 48
+    source_binding = {
+        "r659a_result_sha256": "a" * 64,
+        "r659a_markdown_sha256": "b" * 64,
+        "r659a_prereg_sha256": "c" * 64,
+        "r659a_runner_sha256": "d" * 64,
+        "r658_runner_sha256": "e" * 64,
+        "manifest_hashes": manifest_hashes,
+    }
+    payload = module.preregistration_payload(
+        ROOT,
+        source_binding=source_binding,
+    )
     prereg = ResearchPreregistration.model_validate(payload)
     assert prereg.research_id == "R660"
     assert prereg.research_type == "derived_analysis_only"

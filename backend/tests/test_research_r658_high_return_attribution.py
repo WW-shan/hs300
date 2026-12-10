@@ -283,7 +283,7 @@ def test_source_binding_reads_and_verifies_exactly_six_r657a_runs() -> None:
     assert binding["r657a_result_sha256"] == (
         "c954fe7dba4b2f2ec150b7b8886d5c3e8edbaa838a4fd0e0648c6bb8c6507d3d"
     )
-    for key, row in binding["runs"].items():
+    for _key, row in binding["runs"].items():
         assert row["run_id"]
         assert len(row["manifest_sha256"]) == 64
         assert len(row["curve_sha256"]) == 64
@@ -297,7 +297,46 @@ def test_preregistration_payload_validates_for_derived_analysis_only() -> None:
     from app.factor_research.research_contract import ResearchPreregistration
 
     module = _runner()
-    payload = module.preregistration_payload(ROOT)
+    digest = "a" * 64
+    source_binding = {
+        "r657a_result_sha256": digest,
+        "r657a_markdown_sha256": "b" * 64,
+        "r657a_prereg_sha256": "c" * 64,
+        "r657a_runner_sha256": "d" * 64,
+        "r657a_result": {
+            "metrics": {
+                "prepared_binding": {
+                    "score_fingerprint": "e" * 64,
+                    "snapshot_binding": {
+                        "kline_daily_enriched_full": {"sha256": "f" * 64},
+                        "matrix_generation": {"file_sha256": "1" * 64},
+                        "current_members": {"sha256": "2" * 64},
+                        "selected_symbols_sha256": "3" * 64,
+                        "industry_sha256": "4" * 64,
+                        "membership_sha256": "5" * 64,
+                        "confirmed_pairs_sha256": "6" * 64,
+                        "kline_daily_enriched_windows": {
+                            window: {"sha256": "7" * 64}
+                            for window in ("full", "train", "validation", "recent")
+                        },
+                    },
+                },
+                "helper_binding": {"combined_sha256": "8" * 64},
+                "source_artifact_binding": {
+                    f"source_{index}": {
+                        "result_sha256": "9" * 64,
+                        "preregistration_sha256": "a" * 64,
+                        "runner_sha256": "b" * 64,
+                    }
+                    for index in range(8)
+                },
+            }
+        },
+        "manifest_hashes": {
+            f"variant|window_{index}|2x": "c" * 64 for index in range(6)
+        },
+    }
+    payload = module.preregistration_payload(ROOT, source_binding=source_binding)
     prereg = ResearchPreregistration.model_validate(payload)
 
     assert prereg.research_id == "R658"

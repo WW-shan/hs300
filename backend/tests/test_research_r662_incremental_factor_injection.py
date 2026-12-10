@@ -305,8 +305,11 @@ def test_r662_standard_validation_is_fixed_frozen() -> None:
     assert checked["pass"] is True
 
 
-def test_r662_candidate_binding_matches_r661a_and_factor_set_v5() -> None:
+def test_r662_candidate_binding_matches_r661a_and_factor_set_v5(
+    use_portable_v8_config,
+) -> None:
     module = _runner()
+    use_portable_v8_config(module._r661a())
     binding = module._candidate_binding(ROOT)
     assert binding["candidate_count"] == 3
     assert binding["validation_used_for_selection"] is False

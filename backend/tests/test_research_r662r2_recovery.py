@@ -175,8 +175,11 @@ def test_frozen_failed_attempts_keep_their_runner_bytes() -> None:
         )
 
 
-def test_r662r2_preregistration_is_construction_only_and_preserves_design() -> None:
+def test_r662r2_preregistration_is_construction_only_and_preserves_design(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
     payload = module._preregistration_payload(ROOT)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
 

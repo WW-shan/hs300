@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
+
+import polars as pl
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts" / "research_r619_factor_ablation_subperiod.py"
@@ -68,10 +73,48 @@ def test_subperiod_partition_is_contiguous_and_complete() -> None:
     assert MODULE.SUBPERIODS[names[-1]][1] == MODULE.WINDOWS["recent"][1]
 
 
-def test_baseline_variant_panel_matches_r578_exactly() -> None:
-    pairs = MODULE._load_base_pairs(ROOT)
-    variants = MODULE.variant_definitions(pairs, ROOT)
+def test_baseline_variant_panel_matches_r578_exactly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify R619's full-baseline wrapper preserves R578 output exactly."""
     r578 = MODULE._load_module("research_r578_macro_gated_portfolio")
+    pairs = [
+        {
+            "factor_id": factor,
+            "macro_id": f"macro_{factor}",
+            "direction": "high_state_better",
+        }
+        for factor, count in MODULE.EXPECTED_FACTOR_PAIR_COUNTS.items()
+        for _ in range(count)
+    ]
+    variants = MODULE.variant_definitions(pairs, ROOT)
+    day = date(2024, 1, 2)
+    symbols = [f"S{index:03d}" for index in range(30)]
+    candidate = pl.DataFrame({"symbol": symbols, "date": [day] * len(symbols)})
+    factors = candidate.with_columns(
+        [
+            pl.Series(factor, list(range(len(symbols))), dtype=pl.Float64)
+            for factor in sorted(r578.FACTOR_DIRECTIONS)
+        ]
+    )
+    fake_r576 = SimpleNamespace(
+        state_frame=lambda *args, **kwargs: pl.DataFrame({"date": [day], "_high": [1]})
+    )
+    original_load_module = r578._load_module
+
+    monkeypatch.setattr(r578, "load_confirmed_pairs", lambda root=ROOT: pairs)
+    monkeypatch.setattr(r578, "_load_membership", lambda root: candidate)
+    monkeypatch.setattr(r578, "_load_price_panel", lambda root, membership: candidate)
+    monkeypatch.setattr(r578, "_load_factor_frame", lambda root: factors)
+    monkeypatch.setattr(r578, "_load_macro_frame", lambda root: pl.DataFrame({"date": [day]}))
+    monkeypatch.setattr(
+        r578,
+        "_load_module",
+        lambda name: fake_r576
+        if name == "research_r576_macro_conditional_ic"
+        else original_load_module(name),
+    )
+
     reference, _candidates, _coverage = r578.build_score_panel(ROOT)
     baseline, _variant_candidates, _variant_coverage = MODULE.build_variant_panel(
         ROOT, pairs, variants[0]

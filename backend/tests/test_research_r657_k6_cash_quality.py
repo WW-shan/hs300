@@ -234,7 +234,17 @@ def test_dry_diagnostic_never_starts_a_backtest(monkeypatch: pytest.MonkeyPatch)
     def forbidden(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("dry diagnostic must not run a backtest")
 
+    binding = {
+        variant: {
+            "result_sha256": "1" * 64,
+            "runner_sha256": "2" * 64,
+            "manifest_records": [{"run_id": f"{index:010d}"} for index in range(12)],
+            "manifest_set_sha256": "3" * 64,
+        }
+        for variant in ("base_k6", "k7_cq_w0p25")
+    }
     monkeypatch.setattr(module, "run_backtest_window", forbidden)
+    monkeypatch.setattr(module, "reuse_binding", lambda root=None: binding)
     report = module.dry_diagnostic()
     assert report["status"] == "dry_diagnostic_only"
     assert report["counts"]["new"] == 24

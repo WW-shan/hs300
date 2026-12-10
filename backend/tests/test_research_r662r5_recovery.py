@@ -177,8 +177,11 @@ def test_r662r5_known_limits_remove_stale_new_84_budget_sentence() -> None:
     assert any("固定当前 283 只 HS300 成分池" in item for item in limits)
 
 
-def test_r662r5_preregistration_has_explicit_original_and_recovery_budget_semantics() -> None:
+def test_r662r5_preregistration_has_explicit_original_and_recovery_budget_semantics(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
     payload = module._preregistration_payload(ROOT)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
     assert payload["research_id"] == module.RESEARCH_ID

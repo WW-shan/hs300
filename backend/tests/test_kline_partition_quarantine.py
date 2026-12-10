@@ -87,6 +87,27 @@ def _partition_path(table: str, day: date) -> Path:
     return DATA / table / f"date={day.isoformat()}" / "part.parquet"
 
 
+def _write_portable_partition_tree(tmp_path: Path, table: str) -> Path:
+    import polars as pl
+
+    data_dir = tmp_path / "data"
+    for day, rows in EXPECTED_ROWS.items():
+        path = data_dir / table / f"date={day.isoformat()}" / "part.parquet"
+        path.parent.mkdir(parents=True)
+        pl.DataFrame({
+            "date": [day] * rows,
+            "symbol": [f"S{index:05d}" for index in range(rows)],
+        }).write_parquet(path)
+    normal_day = date(2026, 9, 1)
+    path = data_dir / table / f"date={normal_day.isoformat()}" / "part.parquet"
+    path.parent.mkdir(parents=True)
+    pl.DataFrame({
+        "date": [normal_day] * 250,
+        "symbol": [f"N{index:05d}" for index in range(250)],
+    }).write_parquet(path)
+    return data_dir
+
+
 # ---------------------------------------------------------------------------
 # 0. 模块存在性
 # ---------------------------------------------------------------------------
@@ -138,42 +159,46 @@ def test_daily_and_enriched_partition_sets_are_identical():
 # ---------------------------------------------------------------------------
 
 
-def test_safe_scan_excludes_non_trading_day():
+def test_safe_scan_excludes_non_trading_day(tmp_path: Path):
     """默认安全扫描不得返回 2026-10-15（非交易日残留）。"""
     module = _require_module()
-    frame = module.scan_kline_safe("kline_daily_enriched", DATA).select("date").collect()
+    data_dir = _write_portable_partition_tree(tmp_path, "kline_daily_enriched")
+    frame = module.scan_kline_safe("kline_daily_enriched", data_dir).select("date").collect()
     assert frame.height > 0, "安全扫描不应返回空表"
     assert NON_TRADING_DAY not in set(frame["date"].to_list()), (
         "2026-10-15 是非交易日残留，默认安全扫描必须排除它"
     )
 
 
-def test_safe_scan_excludes_full_market_snapshots():
+def test_safe_scan_excludes_full_market_snapshots(tmp_path: Path):
     """默认安全扫描不得返回 5 个全市场快照日。"""
     module = _require_module()
-    frame = module.scan_kline_safe("kline_daily_enriched", DATA).select("date").collect()
+    data_dir = _write_portable_partition_tree(tmp_path, "kline_daily_enriched")
+    frame = module.scan_kline_safe("kline_daily_enriched", data_dir).select("date").collect()
     present = set(frame["date"].to_list())
     leaked = sorted(day for day in FULL_MARKET_SNAPSHOTS if day in present)
     assert not leaked, f"默认安全扫描泄漏了全市场快照日: {leaked}"
 
 
-def test_safe_scan_excludes_post_cutoff_universe_snapshots():
+def test_safe_scan_excludes_post_cutoff_universe_snapshots(tmp_path: Path):
     """固定历史研究截止日之后的新宇宙快照不得回流到默认安全扫描。"""
     module = _require_module()
-    frame = module.scan_kline_safe("kline_daily_enriched", DATA).select("date").collect()
+    data_dir = _write_portable_partition_tree(tmp_path, "kline_daily_enriched")
+    frame = module.scan_kline_safe("kline_daily_enriched", data_dir).select("date").collect()
     present = set(frame["date"].to_list())
     leaked = sorted(day for day in POST_CUTOFF_UNIVERSE_DATES if day in present)
     assert not leaked, f"默认安全扫描泄漏了截止日后异常分区: {leaked}"
 
 
-def test_safe_scan_row_invariant():
+def test_safe_scan_row_invariant(tmp_path: Path):
     """安全扫描的每个日期行数必须落在正常区间（实测 228–301，留 200–400 余量）。"""
     import polars as pl
 
     module = _require_module()
+    data_dir = _write_portable_partition_tree(tmp_path, "kline_daily_enriched")
     bounds = tuple(getattr(module, "NORMAL_ROW_BOUNDS", NORMAL_ROW_BOUNDS))
     stats = (
-        module.scan_kline_safe("kline_daily_enriched", DATA)
+        module.scan_kline_safe("kline_daily_enriched", data_dir)
         .group_by("date")
         .agg(pl.len().alias("rows"))
         .collect()
@@ -268,13 +293,14 @@ def test_invariant_violations_is_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_opt_in_returns_full_market_snapshot():
+def test_opt_in_returns_full_market_snapshot(tmp_path: Path):
     """allow_quarantined=True 时必须能显式取回 5570 行的全市场快照。"""
     import polars as pl
 
     module = _require_module()
+    data_dir = _write_portable_partition_tree(tmp_path, "kline_daily_enriched")
     frame = (
-        module.scan_kline_safe("kline_daily_enriched", DATA, allow_quarantined=True)
+        module.scan_kline_safe("kline_daily_enriched", data_dir, allow_quarantined=True)
         .filter(pl.col("date") == date(2026, 10, 16))
         .select("date")
         .collect()
@@ -288,12 +314,19 @@ def test_opt_in_returns_full_market_snapshot():
 
 
 @pytest.mark.parametrize("table", ["kline_daily", "kline_daily_enriched"])
-def test_quarantine_does_not_touch_disk(table: str):
+def test_quarantine_does_not_touch_disk(table: str, tmp_path: Path):
     """调用安全扫描前后，全部登记异常分区文件的 sha256 必须完全不变。"""
     module = _require_module()
-    before = {day: _sha256(_partition_path(table, day)) for day in EXPECTED_ROWS}
+    data_dir = _write_portable_partition_tree(tmp_path, table)
+    before = {
+        day: _sha256(data_dir / table / f"date={day.isoformat()}" / "part.parquet")
+        for day in EXPECTED_ROWS
+    }
 
-    module.scan_kline_safe(table, DATA).select("date").collect()
+    module.scan_kline_safe(table, data_dir).select("date").collect()
 
-    after = {day: _sha256(_partition_path(table, day)) for day in EXPECTED_ROWS}
+    after = {
+        day: _sha256(data_dir / table / f"date={day.isoformat()}" / "part.parquet")
+        for day in EXPECTED_ROWS
+    }
     assert before == after, "隔离机制改写了磁盘分区字节（违反只读红线）"

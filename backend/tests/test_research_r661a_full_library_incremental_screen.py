@@ -191,8 +191,9 @@ def _assert_sidecar(path: Path) -> str:
     return digest
 
 
-def test_identity_and_258_library_scope() -> None:
+def test_identity_and_258_library_scope(use_portable_v8_config) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     specs = module.factor_specs()
 
     assert module.RESEARCH_ID == "R661A"
@@ -255,8 +256,11 @@ def test_coverage_limited_remains_primary_through_selection_and_state_assignment
     ) == "weak_diagnostic"
 
 
-def test_statistical_pass_incremental_factors_are_prior_components_not_candidates() -> None:
+def test_statistical_pass_incremental_factors_are_prior_components_not_candidates(
+    use_portable_v8_config,
+) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     specs = module.factor_specs()
     availability = module.dependency_availability(ROOT)
     table = {row["factor_id"]: row for row in module.initial_disposition_table(specs, availability)}
@@ -351,8 +355,11 @@ def test_state_candidate_is_posthoc_and_cannot_change_candidate_list() -> None:
     assert selected_before == selected_after
 
 
-def test_industry_axes_are_not_broadly_collapsed_to_industry_cash_quality() -> None:
+def test_industry_axes_are_not_broadly_collapsed_to_industry_cash_quality(
+    use_portable_v8_config,
+) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     specs = module.factor_specs()
 
     assert specs["ext_alt_hs300_industry_mom_20d"]["axis"] == {"axis": "industry_momentum"}
@@ -372,8 +379,9 @@ def test_industry_axes_are_not_broadly_collapsed_to_industry_cash_quality() -> N
         assert "peer_to" not in specs[factor_id]["axis"]
 
 
-def test_prereg_selection_text_matches_two_stage_algorithm() -> None:
+def test_prereg_selection_text_matches_two_stage_algorithm(use_portable_v8_config) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     design = module.scientific_design()
     protocol = design["selection_protocol"]
 
@@ -401,8 +409,9 @@ def test_envelope_conclusion_uses_candidate_disposition_semantics() -> None:
     ) == "admitted_for_research"
 
 
-def test_data_integrity_counts_unknowns_and_gates_candidates() -> None:
+def test_data_integrity_counts_unknowns_and_gates_candidates(use_portable_v8_config) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     specs = module.factor_specs()
     summary = module.data_integrity_summary(
         specs, ["ext_alt_hs300_capex_intensity_low"]

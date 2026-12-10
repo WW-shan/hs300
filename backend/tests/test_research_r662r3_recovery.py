@@ -98,8 +98,11 @@ def test_r662r3_identity_and_paths_are_new_round() -> None:
     assert module.RESULT != module.PREDECESSOR_RESULT
 
 
-def test_r662r3_preregistration_binds_r662b_runtime_code_and_r662r2_attempt() -> None:
+def test_r662r3_preregistration_binds_r662b_runtime_code_and_r662r2_attempt(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
     payload = module._preregistration_payload(ROOT)
     binding = payload["parameters"]["recovery_binding"]
     assert payload["research_id"] == module.RESEARCH_ID

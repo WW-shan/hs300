@@ -199,8 +199,9 @@ def test_identity_and_preregistration_contract_are_frozen() -> None:
     )
 
 
-def test_all_258_dispositions_are_complete_248_plus_10() -> None:
+def test_all_258_dispositions_are_complete_248_plus_10(use_portable_v8_config) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     specs = module.factor_specs()
     availability = module.dependency_availability(ROOT)
     table = module.initial_disposition_table(specs, availability)
@@ -322,8 +323,9 @@ def test_coverage_limited_is_retained_but_not_marked_not_computable() -> None:
     ) is None
 
 
-def test_r632b_outcomes_are_adopted_as_prior_research_not_new_axes() -> None:
+def test_r632b_outcomes_are_adopted_as_prior_research_not_new_axes(use_portable_v8_config) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     outcomes = module._r632b_outcomes()
     specs = module.factor_specs()
 
@@ -450,8 +452,9 @@ def test_input_cutoff_audit_rejects_dates_after_2026_11_05() -> None:
     assert failing["kline_latest"] == "2026-11-06"
 
 
-def test_design_uses_train_only_and_active_is_always_null() -> None:
+def test_design_uses_train_only_and_active_is_always_null(use_portable_v8_config) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     design = module.scientific_design()
 
     assert design["selection_protocol"]["selection_scope"] == "train_only"
@@ -469,9 +472,11 @@ def test_design_uses_train_only_and_active_is_always_null() -> None:
 
 
 def test_preregistration_payload_is_contract_compatible_and_has_sidecar(
+    use_portable_v8_config,
     tmp_path: Path,
 ) -> None:
     module = _load_runner()
+    use_portable_v8_config(module)
     design = module.scientific_design()
     payload = module.build_preregistration_payload(
         design=design,

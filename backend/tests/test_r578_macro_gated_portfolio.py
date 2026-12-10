@@ -6,6 +6,7 @@ import importlib.util
 import sys
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
@@ -111,18 +112,108 @@ def test_scientific_design_freezes_primary_and_validation() -> None:
     assert validation["parameter_mc"]["status"] == "not_applicable"
 
 
-def test_score_panel_builds_directional_composite() -> None:
+def test_score_panel_builds_directional_composite(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert multi-factor weights, null-vote denominator and fallback directly."""
+    factor_a = "factor_a"
+    factor_b = "factor_b"
+    factor_c = "factor_c"
+    day = date(2024, 1, 2)
+    symbols = [f"S{index:03d}" for index in range(30)]
+    directions = {factor_a: "high", factor_b: "low", factor_c: "high"}
+    pairs = [
+        {
+            "factor_id": factor_a,
+            "macro_id": "macro_a_active",
+            "direction": "high_state_better",
+        },
+        {
+            "factor_id": factor_a,
+            "macro_id": "macro_a_null_1",
+            "direction": "high_state_better",
+        },
+        {
+            "factor_id": factor_a,
+            "macro_id": "macro_a_null_2",
+            "direction": "high_state_better",
+        },
+        {
+            "factor_id": factor_b,
+            "macro_id": "macro_b",
+            "direction": "high_state_better",
+        },
+        {
+            "factor_id": factor_c,
+            "macro_id": "macro_c",
+            "direction": "high_state_better",
+        },
+    ]
+    states = {
+        "macro_a_active": 1,
+        "macro_a_null_1": None,
+        "macro_a_null_2": None,
+        "macro_b": 1,
+        "macro_c": 1,
+    }
+    candidate = pl.DataFrame({"symbol": symbols, "date": [day] * len(symbols)})
+    factors = candidate.with_columns(
+        [
+            pl.Series(factor_a, list(range(len(symbols))), dtype=pl.Float64),
+            pl.Series(factor_b, list(range(len(symbols))), dtype=pl.Float64),
+            pl.Series(
+                factor_c,
+                [(index + 15) % len(symbols) for index in range(len(symbols))],
+                dtype=pl.Float64,
+            ),
+        ]
+    )
+
+    def fake_state_frame(macro_frame, macro_id, **kwargs):
+        del macro_frame, kwargs
+        return pl.DataFrame({"date": [day], "_high": [states[macro_id]]})
+
+    original_load_module = MODULE._load_module
+    monkeypatch.setattr(MODULE, "FACTOR_DIRECTIONS", directions)
+    monkeypatch.setattr(MODULE, "load_confirmed_pairs", lambda root=ROOT: pairs)
+    monkeypatch.setattr(MODULE, "_load_membership", lambda root: candidate)
+    monkeypatch.setattr(MODULE, "_load_price_panel", lambda root, membership: candidate)
+    monkeypatch.setattr(MODULE, "_load_factor_frame", lambda root: factors)
+    monkeypatch.setattr(MODULE, "_load_macro_frame", lambda root: pl.DataFrame({"date": [day]}))
+    monkeypatch.setattr(
+        MODULE,
+        "_load_module",
+        lambda name: (
+            SimpleNamespace(state_frame=fake_state_frame)
+            if name == "research_r576_macro_conditional_ic"
+            else original_load_module(name)
+        ),
+    )
+
     panel, candidate_panel, coverage = MODULE.build_score_panel(ROOT)
-    assert panel.height > 300_000
-    assert candidate_panel.height > 300_000
-    assert coverage["score_non_null"] > 300_000
-    assert coverage["core_non_null"] > 300_000
-    assert coverage["active_factor_min"] >= 1
-    assert coverage["active_factor_max"] == 13
-    assert "score" in panel.columns and "core_score" in panel.columns
-    assert (
-        panel.filter(pl.col("score").is_not_null()).height
-        == coverage["score_non_null"]
+    ordered = panel.sort("symbol")
+    assert ordered.height == candidate_panel.height == 30
+    assert coverage["score_non_null"] == coverage["core_non_null"] == 30
+    assert coverage["active_factor_min"] == coverage["active_factor_max"] == 2
+    assert MODULE.support_fraction(
+        [1, None, None], ["high_state_better"] * 3
+    ) == pytest.approx(1.0)
+
+    scores = ordered["score"].to_list()
+    core_scores = ordered["core_score"].to_list()
+    for index in (0, 10, 29):
+        shifted_rank = ((index + 15) % len(symbols)) / (len(symbols) - 1)
+        expected_score = (1.0 - index / 29.0 + shifted_rank) / 2.0 * 100.0
+        expected_core = (1.0 + shifted_rank) / 3.0 * 100.0
+        assert scores[index] == pytest.approx(expected_score)
+        assert core_scores[index] == pytest.approx(expected_core)
+
+    states["macro_b"] = 0
+    states["macro_c"] = 0
+    fallback_panel, _, fallback_coverage = MODULE.build_score_panel(ROOT)
+    fallback_ordered = fallback_panel.sort("symbol")
+    assert fallback_coverage["active_factor_max"] == 0
+    assert fallback_coverage["active_factor_min"] == 0
+    assert fallback_ordered["score"].to_list() == pytest.approx(
+        fallback_ordered["core_score"].to_list()
     )
 
 

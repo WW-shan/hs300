@@ -72,8 +72,14 @@ def test_r662a_attempt_contract_is_recognized() -> None:
     assert errors == []
 
 
-def test_r662a_preregistration_preserves_frozen_design() -> None:
+def test_r662a_preregistration_preserves_frozen_design(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(
+        module,
+        "data/factor_research/research/r662r_recovery_preregistration.json",
+    )
     original = json.loads((ROOT / module.ORIGINAL_RESEARCH_PREREGISTRATION).read_text())
     updated = module._preregistration_payload(ROOT)
     assert updated["research_id"] == "R662A"

@@ -135,8 +135,11 @@ def test_r662r4_binds_actual_runner_bytes_for_all_four_rounds() -> None:
         }
 
 
-def test_r662r4_runtime_code_binding_matches_every_base_prereg_file() -> None:
+def test_r662r4_runtime_code_binding_matches_every_base_prereg_file(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
     payload = module._preregistration_payload(ROOT)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
     expected = original["parameters"]["runtime_code_binding"]["files"]
@@ -149,8 +152,11 @@ def test_r662r4_runtime_code_binding_matches_every_base_prereg_file() -> None:
         assert actual[relative]["sha256"] == module.base.sha256(ROOT / "backend" / "app" / relative)
 
 
-def test_r662r4_helper_runner_and_runtime_input_bindings_match_actual_files() -> None:
+def test_r662r4_helper_runner_and_runtime_input_bindings_match_actual_files(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
     payload = module._preregistration_payload(ROOT)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
     verification = payload["parameters"]["runtime_binding_verification"]
@@ -186,8 +192,11 @@ def test_r662r4_helper_runner_and_runtime_input_bindings_match_actual_files() ->
     )
 
 
-def test_r662r4_preregistration_is_construction_only_and_scrubbed() -> None:
+def test_r662r4_preregistration_is_construction_only_and_scrubbed(
+    use_committed_recovery_manifests,
+) -> None:
     module = _module()
+    use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
     payload = module._preregistration_payload(ROOT)
     assert payload["research_id"] == module.RESEARCH_ID
     assert payload["research_type"] == module.RESEARCH_TYPE
