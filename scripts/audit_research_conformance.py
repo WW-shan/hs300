@@ -326,6 +326,10 @@ def main() -> int:
     research_types.update({
         "scripts/research_r520_industry_index_feasibility.py": "external_data_feasibility",
         "scripts/research_r521_industry_index_momentum.py": "external_data_diagnostic_simulation",
+        # R659/R659A reuse R578's guarded _run_window chain; their result is
+        # diagnostic-only execution-budget evidence, not a new project strategy.
+        "scripts/research_r659_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
+        "scripts/research_r659a_cash_quality_execution_budget.py": "diagnostic_custom_simulation",
     })
     research_types.update({
         "scripts/research_alt_factor_ic.py": "statistical_screen",

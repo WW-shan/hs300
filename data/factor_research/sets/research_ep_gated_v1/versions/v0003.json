@@ -1,0 +1,108 @@
+{
+  "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+  "change_reason": "R657A/R659A 结果确认 cash-quality 0.25 与 p15/c3 执行预算，登记 research-only watch v3；active_version=null。",
+  "content_sha256": "sha256:de1b42d7d035091ab0e3826db71e2008c257b812ba10ae064c1814ac78c36256",
+  "created_at": "2026-12-10T03:42:35.369223+00:00",
+  "created_by": "research",
+  "members": [
+    {
+      "definition_fingerprint": "sha256:d56bbc2f5a5689e42c794dcedcedc5ff052117266976db31003994739bac9f26",
+      "direction": "high",
+      "evidence_refs": [
+        {
+          "kind": "risk_reward_source_result",
+          "path": "factor_research/research/r645_ep_injection_boundary_result.json",
+          "sha256": "sha256:baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e"
+        },
+        {
+          "kind": "value_factor_generalization",
+          "path": "factor_research/research/r648b_value_factor_generalization_result.json",
+          "sha256": "sha256:17bd1b367adda2fec4fd5f33150ded79a0fd06c8893f545e74cc9be376c12a84"
+        },
+        {
+          "kind": "subperiod_attribution",
+          "path": "factor_research/research/r647_k6w15_subperiod_robustness_result.json",
+          "sha256": "sha256:a4f54f6481618fa60b20363fa37a2732435e21f9f14a3498552b1ee60d201450"
+        },
+        {
+          "kind": "subperiod_attribution",
+          "path": "factor_research/research/r646_bk6_subperiod_robustness_result.json",
+          "sha256": "sha256:aa82e6ee408931d9bb568c01721cb1764c2f156226339438acd8d7bec5d9704d"
+        },
+        {
+          "kind": "bk6_confirmation",
+          "path": "factor_research/research/r644_bk6_confirmation_result.json",
+          "sha256": "sha256:0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca"
+        },
+        {
+          "kind": "static13_control",
+          "path": "factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+          "sha256": "sha256:76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b"
+        },
+        {
+          "kind": "research_input_bundle",
+          "preregistration_sha256": "sha256:7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5",
+          "sha256": "sha256:2148b0206889160c65eade283bc264c5ea7e28b5cdd20e72a2210de478aae25c"
+        },
+        {
+          "factor_weight_impact": "none; gate is not encoded as a static factor weight",
+          "kind": "strategy_layer_rule",
+          "rule": "n_active_factors >= 6 -> EP research overlay on; otherwise off",
+          "rule_id": "ep_k6_threshold",
+          "source_result_sha256": "sha256:baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e"
+        }
+      ],
+      "factor_id": "uf_ep_roe_pb",
+      "factor_version": 1,
+      "membership_status": "watch",
+      "rationale": "R645 K6/w1.5 是历史研究首选候选；按用户 2026-12-09 风险收益口径，高收益需与 excess Sharpe、Calmar、盈亏比和 MDD 联合展示。K=6 阈值属于 strategy-layer gate，不是静态因子权重。",
+      "reference_kind": "registered_factor",
+      "research_only": true,
+      "role": "alpha",
+      "weight": 1.5
+    },
+    {
+      "definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+      "direction": "high",
+      "evidence_refs": [
+        {
+          "kind": "risk_reward_source_result",
+          "path": "factor_research/research/r652a_factor_reuse_residual_grid_result.json",
+          "sha256": "sha256:1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65"
+        },
+        {
+          "kind": "execution_budget_result",
+          "path": "factor_research/research/r659a_cash_quality_execution_budget_result.json",
+          "sha256": "sha256:f0842b77f3d1646289da0653f3dc4305e14e94781d152f5dcf2cc7fb870cf6ef"
+        }
+      ],
+      "factor_id": "uf_cash_quality",
+      "factor_version": 1,
+      "membership_status": "watch",
+      "rationale": "R657A/R659A research-only cash-quality 高收益候选；R659A train 选择 p15/c3 执行预算，validation 年化超额 -0.95%，full 2x 年化 20.32%、MDD -12.36%，仅 watch。",
+      "reference_kind": "registered_factor",
+      "research_only": true,
+      "role": "alpha",
+      "weight": 0.25
+    }
+  ],
+  "parent_version": 2,
+  "preflight": {
+    "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+    "reference_status": "pass",
+    "role_asset_scale_status": "pass",
+    "weight_status": "pass"
+  },
+  "schema_version": 1,
+  "scope": {
+    "asset_type": "stock",
+    "base_set_id": "core_v1",
+    "base_set_version": "2",
+    "research_only": "true",
+    "strategy_layer_rule": "research_variants: K6 EP primary; K7 cash-quality 0.25 with p15/c3 execution budget; watch only",
+    "universe": "hs300_current",
+    "weight_semantics": "research_overlay_weight_1p5_not_normalized_active_portfolio"
+  },
+  "set_id": "research_ep_gated_v1",
+  "version": 3
+}
