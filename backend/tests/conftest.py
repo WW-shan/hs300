@@ -113,6 +113,7 @@ _LOCAL_RESEARCH_SNAPSHOT_TESTS = frozenset(
         "tests/test_research_r664_factor_set.py::test_build_version_accepts_factor_research_child_root",
         "tests/test_research_r664_factor_set.py::test_generator_reproduces_v7_with_bound_audit",
         "tests/test_research_r664_factor_set.py::test_generator_builds_identical_versions_for_fixed_timestamp",
+        "tests/test_research_r664a_factor_reuse.py::test_source_records_bind_attempt_hashes_and_exact_grid",
     }
 )
 

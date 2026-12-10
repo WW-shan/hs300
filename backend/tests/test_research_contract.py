@@ -972,6 +972,19 @@ def test_contract_audit_accepts_bound_failed_attempt(tmp_path: Path) -> None:
     assert payload["gates"]["failed_attempt"] == 1
 
 
+def test_contract_audit_accepts_factor_reuse_attempt_suffix(tmp_path: Path) -> None:
+    module, research = _fixture_failed_attempt(tmp_path)
+    old = research / "r-audit_attempt1_contract_failure.json"
+    new = research / "r-audit_event_drift_attempt.json"
+    old.rename(new)
+    old.with_name(old.name + ".sha256").rename(new.with_name(new.name + ".sha256"))
+    sidecar = new.with_name(new.name + ".sha256")
+    sidecar.write_text(sidecar.read_text().replace(old.name, new.name), encoding="ascii")
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == []
+    assert payload["runners"][0]["status"] == "failed_attempt"
+
+
 def test_contract_audit_rejects_failed_attempt_without_sidecar(tmp_path: Path) -> None:
     module, _research = _fixture_failed_attempt(tmp_path, with_sidecar=False)
     payload = module.audit_repository(tmp_path)

@@ -84,9 +84,13 @@ def _declared_runner_hashes(payload: Any) -> set[str]:
         if isinstance(value, dict):
             for child_key, child in value.items():
                 child_name = child_key if isinstance(child_key, str) else None
-                if isinstance(child, str) and _is_sha256(child) and (
-                    child_name == "runner_sha256"
-                    or (child_name or "").endswith("_runner_sha256")
+                if (
+                    isinstance(child, str)
+                    and _is_sha256(child)
+                    and (
+                        child_name == "runner_sha256"
+                        or (child_name or "").endswith("_runner_sha256")
+                    )
                 ):
                     hashes.add(child)
                 walk(child, child_name)
@@ -292,9 +296,7 @@ class _StandardParameterCallAudit:
                 return self._provider_module(module, provider)
         return None
 
-    def _literal_script_load(
-        self, module: _ScriptModule, call: ast.Call
-    ) -> _ScriptModule | None:
+    def _literal_script_load(self, module: _ScriptModule, call: ast.Call) -> _ScriptModule | None:
         if not isinstance(call.func, ast.Name) or call.func.id != "_load_module":
             return None
         if call.func.id not in module.functions:
@@ -302,11 +304,7 @@ class _StandardParameterCallAudit:
         argument: ast.expr | None = None
         if len(call.args) == 1 and not call.keywords:
             argument = call.args[0]
-        elif (
-            not call.args
-            and len(call.keywords) == 1
-            and call.keywords[0].arg == "name"
-        ):
+        elif not call.args and len(call.keywords) == 1 and call.keywords[0].arg == "name":
             argument = call.keywords[0].value
         if not isinstance(argument, ast.Constant) or not isinstance(argument.value, str):
             return None
@@ -393,7 +391,9 @@ def _load_declaration_amendments(
     return amendments, errors
 
 
-def _load_prereg(root: Path, relative: str, runner_sha: str) -> tuple[ResearchPreregistration | None, str | None]:
+def _load_prereg(
+    root: Path, relative: str, runner_sha: str
+) -> tuple[ResearchPreregistration | None, str | None]:
     path = root / relative
     if not path.is_file():
         return None, f"preregistration_missing:{relative}"
@@ -416,11 +416,20 @@ def _failed_attempt_errors(
     prereg_path = root / prereg_relative
     stem = prereg_path.name.removesuffix("_preregistration.json")
     round_prefix = stem.split("_", 1)[0]
+    named_attempt = prereg_path.parent / f"{stem}_attempt.json"
+    legacy_attempts = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
     if stem in {"r663a_factor_reuse", "r663b_factor_reuse"}:
         # These two immutable attempts retain their own declared result lineage.
         candidates = [prereg_path.parent / f"{stem}_attempt.json"]
+    elif named_attempt.is_file() and not any(
+        path.name == f"{round_prefix}_attempt1_failure.json" for path in legacy_attempts
+    ):
+        # Current factor-reuse runners use the descriptive stem as their
+        # immutable attempt filename. Preserve older explicitly published
+        # attempt chains when both naming generations exist.
+        candidates = [named_attempt]
     else:
-        candidates = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
+        candidates = legacy_attempts
     for path in candidates:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -433,8 +442,7 @@ def _failed_attempt_errors(
             return True, [f"failed_attempt_sidecar_invalid:{_relative(root, path)}"]
         status = str(payload.get("status") or "")
         if not (
-            status.startswith("attempt_")
-            and status.endswith("_failed_before_result_publication")
+            status.startswith("attempt_") and status.endswith("_failed_before_result_publication")
         ):
             # Other attempt records (for example a published result with a CLI
             # failure) remain governed by the normal result contract.
@@ -486,7 +494,9 @@ def _published_amendment_errors(
         ):
             continue
         if payload.get("attempted_preregistration_sha256") != digest(prereg_path):
-            return True, [f"published_amendment_preregistration_hash_mismatch:{_relative(root, path)}"]
+            return True, [
+                f"published_amendment_preregistration_hash_mismatch:{_relative(root, path)}"
+            ]
         if payload.get("amended_runner_sha256") != runner_sha:
             return True, [f"published_amendment_runner_hash_mismatch:{_relative(root, path)}"]
         result_path = prereg_path.with_name(stem + "_result.json")
@@ -502,9 +512,7 @@ def _published_amendment_errors(
     return False, []
 
 
-def _result_errors(
-    root: Path, prereg: ResearchPreregistration, prereg_path: Path
-) -> list[str]:
+def _result_errors(root: Path, prereg: ResearchPreregistration, prereg_path: Path) -> list[str]:
     stem = prereg_path.name.removesuffix("_preregistration.json")
     result_path = prereg_path.with_name(stem + "_result.json")
     markdown_path = prereg_path.with_name(stem + "_result.md")
@@ -531,7 +539,9 @@ def _result_errors(
 
 
 def audit_repository(root: Path) -> dict[str, Any]:
-    grandfather_path = root / "data/factor_research/research/research_contract_grandfather_2026-11-24.json"
+    grandfather_path = (
+        root / "data/factor_research/research/research_contract_grandfather_2026-11-24.json"
+    )
     grandfather = json.loads(grandfather_path.read_text(encoding="utf-8"))
     frozen = {row["path"]: row["sha256"] for row in grandfather["rows"]}
     amendments, amendment_errors = _load_declaration_amendments(root)
@@ -552,62 +562,166 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 declared_prereg = amendment["preregistration"]
         grandfathered = frozen.get(relative) == current
         if grandfathered:
-            rows.append({
-                "path": relative,
-                "sha256": current,
-                "status": "legacy_grandfathered",
-                "contract_required": False,
-            })
+            rows.append(
+                {
+                    "path": relative,
+                    "sha256": current,
+                    "status": "legacy_grandfathered",
+                    "contract_required": False,
+                }
+            )
             continue
         if relative in frozen:
             errors.append(f"grandfathered_runner_changed:{relative}")
+        helper_owner = assigned.get("RESEARCH_CONTRACT_HELPER_FOR")
+        if isinstance(helper_owner, str) and helper_owner:
+            declared_type = "diagnostic_simulation"
+            declared_prereg = helper_owner
         if not isinstance(declared_type, str) or not isinstance(declared_prereg, str):
             errors.append(f"contract_declarations_missing:{relative}")
-            rows.append({
-                "path": relative,
-                "sha256": current,
-                "status": "contract_required",
-                "contract_required": True,
-            })
+            rows.append(
+                {
+                    "path": relative,
+                    "sha256": current,
+                    "status": "contract_required",
+                    "contract_required": True,
+                }
+            )
             continue
-        prereg, prereg_error = _load_prereg(root, declared_prereg, current)
+        prereg, prereg_error = (
+            _load_prereg(
+                root,
+                declared_prereg,
+                assigned.get("runner_sha256") or current,
+            )
+            if not isinstance(helper_owner, str) or not helper_owner
+            else (
+                None,
+                None,
+            )
+        )
+        if isinstance(helper_owner, str) and helper_owner:
+            helper_path = root / declared_prereg
+            if (
+                not helper_path.is_file()
+                or not helper_path.with_name(helper_path.name + ".sha256").is_file()
+                or helper_path.with_name(helper_path.name + ".sha256")
+                .read_text(encoding="ascii")
+                .split()[0]
+                != digest(helper_path)
+            ):
+                prereg_error = f"preregistration_missing:{declared_prereg}"
+            else:
+                try:
+                    prereg = ResearchPreregistration.model_validate_json(helper_path.read_bytes())
+                except Exception as exc:  # noqa: BLE001
+                    prereg_error = f"preregistration_invalid:{declared_prereg}:{exc}"
+        if isinstance(helper_owner, str) and helper_owner and prereg is not None:
+            helper_bindings = prereg.parameters.get("bound_research_helpers") or {}
+            helper = helper_bindings.get(relative)
+            if helper is None:
+                errors.append(f"bound_helper_missing:{relative}")
+                rows.append(
+                    {
+                        "path": relative,
+                        "sha256": current,
+                        "status": "contract_invalid",
+                        "research_type": declared_type,
+                        "preregistration": declared_prereg,
+                        "contract_required": True,
+                        "bound_helper": True,
+                    }
+                )
+                continue
+            helper_errors = []
+            if helper.get("sha256") != current:
+                helper_errors.append(f"bound_helper_runner_hash_mismatch:{relative}")
+            if prereg.research_type != declared_type:
+                helper_errors.append(f"research_type_mismatch:{relative}")
+            helper_errors.extend(_result_errors(root, prereg, root / declared_prereg))
+            errors.extend(helper_errors)
+            rows.append(
+                {
+                    "path": relative,
+                    "sha256": current,
+                    "status": "contract_valid" if not helper_errors else "contract_invalid",
+                    "research_type": declared_type,
+                    "preregistration": declared_prereg,
+                    "contract_required": True,
+                    "bound_helper": True,
+                }
+            )
+            continue
+        if prereg is not None:
+            helper_bindings = prereg.parameters.get("bound_research_helpers") or {}
+            helper = helper_bindings.get(relative)
+            if helper is not None:
+                helper_errors = []
+                if helper.get("sha256") != current:
+                    helper_errors.append(f"bound_helper_runner_hash_mismatch:{relative}")
+                if prereg.research_type != declared_type:
+                    helper_errors.append(f"research_type_mismatch:{relative}")
+                helper_errors.extend(_result_errors(root, prereg, root / declared_prereg))
+                errors.extend(helper_errors)
+                rows.append(
+                    {
+                        "path": relative,
+                        "sha256": current,
+                        "status": "contract_valid" if not helper_errors else "contract_invalid",
+                        "research_type": declared_type,
+                        "preregistration": declared_prereg,
+                        "contract_required": True,
+                        "bound_helper": True,
+                    }
+                )
+                continue
         if prereg_error:
             failed, failed_errors = _failed_attempt_errors(root, declared_prereg, current)
             if failed:
                 errors.extend(failed_errors)
-                rows.append({
+                rows.append(
+                    {
+                        "path": relative,
+                        "sha256": current,
+                        "status": "failed_attempt" if not failed_errors else "contract_invalid",
+                        "research_type": declared_type,
+                        "preregistration": declared_prereg,
+                        "contract_required": True,
+                    }
+                )
+                continue
+            published_amendment, published_errors = _published_amendment_errors(
+                root, declared_prereg, current
+            )
+            if published_amendment:
+                errors.extend(published_errors)
+                rows.append(
+                    {
+                        "path": relative,
+                        "sha256": current,
+                        "status": "published_amendment"
+                        if not published_errors
+                        else "contract_invalid",
+                        "research_type": declared_type,
+                        "preregistration": declared_prereg,
+                        "contract_required": True,
+                    }
+                )
+                continue
+            errors.append(prereg_error)
+        failed, failed_errors = _failed_attempt_errors(root, declared_prereg, current)
+        if failed:
+            errors.extend(failed_errors)
+            rows.append(
+                {
                     "path": relative,
                     "sha256": current,
                     "status": "failed_attempt" if not failed_errors else "contract_invalid",
                     "research_type": declared_type,
                     "preregistration": declared_prereg,
                     "contract_required": True,
-                })
-                continue
-            published_amendment, published_errors = _published_amendment_errors(root, declared_prereg, current)
-            if published_amendment:
-                errors.extend(published_errors)
-                rows.append({
-                    "path": relative,
-                    "sha256": current,
-                    "status": "published_amendment" if not published_errors else "contract_invalid",
-                    "research_type": declared_type,
-                    "preregistration": declared_prereg,
-                    "contract_required": True,
-                })
-                continue
-            errors.append(prereg_error)
-        failed, failed_errors = _failed_attempt_errors(root, declared_prereg, current)
-        if failed:
-            errors.extend(failed_errors)
-            rows.append({
-                "path": relative,
-                "sha256": current,
-                "status": "failed_attempt" if not failed_errors else "contract_invalid",
-                "research_type": declared_type,
-                "preregistration": declared_prereg,
-                "contract_required": True,
-            })
+                }
+            )
             continue
         if prereg is not None and prereg.research_type != declared_type:
             errors.append(f"research_type_mismatch:{relative}")
@@ -635,21 +749,26 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 if not selector_audit.has_call(path):
                     errors.append(f"standard_parameter_mc_call_missing:{relative}")
         result_errors = (
-            _result_errors(root, prereg, root / declared_prereg)
-            if prereg is not None
-            else []
+            _result_errors(root, prereg, root / declared_prereg) if prereg is not None else []
         )
         errors.extend(result_errors)
-        rows.append({
-            "path": relative,
-            "sha256": current,
-            "status": "contract_valid" if not prereg_error and not result_errors else "contract_invalid",
-            "research_type": declared_type,
-            "preregistration": declared_prereg,
-            "contract_required": True,
-        })
+        rows.append(
+            {
+                "path": relative,
+                "sha256": current,
+                "status": "contract_valid"
+                if not prereg_error and not result_errors
+                else "contract_invalid",
+                "research_type": declared_type,
+                "preregistration": declared_prereg,
+                "contract_required": True,
+            }
+        )
     trial_audit = TrialRegistry(root / "data").audit()
     errors.extend(trial_audit["errors"])
+    # A bound helper and its owner can observe the same missing result before
+    # publication. Keep every runner status, but report each distinct error once.
+    errors = list(dict.fromkeys(errors))
     return {
         "schema_version": 1,
         "generated_at": "2026-11-24",
@@ -661,9 +780,7 @@ def audit_repository(root: Path) -> dict[str, Any]:
             "contract_required": sum(row["status"] == "contract_required" for row in rows),
             "failed_attempt": sum(row["status"] == "failed_attempt" for row in rows),
             "trial_registry_errors": len(trial_audit["errors"]),
-            "trial_families_closed": sum(
-                row["closed"] for row in trial_audit["families"].values()
-            ),
+            "trial_families_closed": sum(row["closed"] for row in trial_audit["families"].values()),
         },
         "trial_registry": trial_audit,
         "errors": errors,

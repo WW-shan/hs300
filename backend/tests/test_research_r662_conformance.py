@@ -123,7 +123,12 @@ def test_r662_contract_registration_covers_every_runner() -> None:
     r4 = contract_rows["scripts/research_r662r4_recovery.py"]
     r4_errors = [error for error in contract["errors"] if "r662r4" in error]
     other_errors = [error for error in contract["errors"] if "r662r4" not in error]
-    assert other_errors == []
+    # A newly frozen R664A recovery is allowed to be pending its result, but
+    # unrelated contract failures must never be hidden behind this R662 test.
+    assert set(other_errors) <= {
+        "result_artifact_missing:data/factor_research/research/r664a_factor_reuse_result.json",
+        "result_artifact_missing:data/factor_research/research/r664a_factor_reuse_result.md",
+    }
     if r4["status"] == "contract_invalid":
         assert r4_errors == [
             "result_artifact_missing:data/factor_research/research/r662r4_recovery_result.json",
@@ -169,7 +174,7 @@ def test_r662_failed_attempt_chain_is_bound_without_rewriting_bytes() -> None:
 
 def test_r662_current_asset_ledger_registers_negative_knowledge() -> None:
     ledger_path = _current_asset_ledger_path()
-    assert ledger_path.name == "research_asset_ledger_2026-12-11_v186.json"
+    assert ledger_path.name == "research_asset_ledger_2026-12-11_v188.json"
     payload = json.loads(ledger_path.read_text(encoding="utf-8"))
     rows = {
         row["path"]: row
