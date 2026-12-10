@@ -340,3 +340,7 @@ R655G 的 36 条 orphan manifests 已做只读归因并与 R653A base 对比。�
 ### 2026-12-10 R657A K6/K7 cash-quality 高收益结果
 
 R657A 新增 24 条、复用 24 条，共 48 条正式证据。K7 cash0.25 被 train Pareto 选中，full 2x 年化收益 22.17%、超额 21.89%、MDD -13.21%、excess Sharpe 1.35；K6 cash0.25 为 21.45% / 21.16% / -15.24% / 1.297。两者 validation 年化超额约 -4.9%，只作为风险披露；不激活、不生成订单，继续 watch/research-only。
+
+### 2026-12-10 R658 高收益归因
+
+6 次确定性 replay 全部匹配 R657A。K6/K7 cash-quality 0.25 全窗收益集中度较低，但 validation 的交易集中度明显升高，且两套候选自 2025 年末开始的回撤到截止日仍未恢复。K7 仍为高收益首选，K6 为平衡替代；不晋升、不激活。

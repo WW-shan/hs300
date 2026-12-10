@@ -1,0 +1,186 @@
+{
+  "created_at": "2026-12-10T10:22:56+08:00",
+  "data_source": "project_historical_frozen_r657a_results",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R657A result/prereg/markdown/runner 或任一 six manifest hash 不一致，则 fail-closed。",
+    "六条 replay 任一 curve_sha256、stats 或 trade_count 不等于 R657A 冻结值，则 fail-closed。",
+    "replay 的 stats.n_trades 与 trades 数量不一致，则 fail-closed。",
+    "full-window yearly 策略/HS300/超额无法与 R657A metrics.comparison.yearly 对账，则 fail-closed。",
+    "trade 缺少 pnl_amount 或 symbol 时，贡献聚合 fail-closed。",
+    "结论出现重新选参、晋升、active version、订单或纸面目标，则 gate fail。"
+  ],
+  "gates": {
+    "all_curve_hashes_match": true,
+    "all_stats_match": true,
+    "all_trade_counts_match": true,
+    "annual_reconciliation_required": true,
+    "diagnostic_only": true,
+    "factor_promoted": false,
+    "output_policy_safe": true,
+    "replay_count": 6,
+    "reselect_performed": false,
+    "source_hashes_verified": true
+  },
+  "hypothesis": "若候选的增量收益主要来自少数 symbol 或行业，且全窗/validation 回撤更深、恢复更慢，则其高收益属于集中度风险补偿而非可晋升的稳定增量。",
+  "input_hashes": {
+    "manifest_base_k6_full_2x_sha256": "254af3a42c08d5b19b26941da8fee7bd238a67362561326c966b25c07fe23250",
+    "manifest_base_k6_validation_2x_sha256": "62e3d51416eb78121b9ded2898a966acd354c31203944798e3649412a627cfd1",
+    "manifest_k6_cq_w0p25_full_2x_sha256": "26d311a4e641c42444a267c0e4165dea1025561915c57772be1c19a809d9791f",
+    "manifest_k6_cq_w0p25_validation_2x_sha256": "4dacfc83814dcc03bbb134eaab55402a1d90d073b7001f2c8bbe237cb968b7a2",
+    "manifest_k7_cq_w0p25_full_2x_sha256": "8bff69629e1e5f133cf1bf20a8eb1d8f5f437a41f3bc9525f410cbfde3ab3379",
+    "manifest_k7_cq_w0p25_validation_2x_sha256": "6e8d82fb32d49bdd1c299cf3a128ae719952cec0336c46afff1935da1e095617",
+    "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "r632b_preregistration_sha256": "8f6af4a797990e69bdfbb9fecd9a2292f0777b5b57fc7795a9a3e4a9caa94444",
+    "r632b_result_sha256": "2c1ac95c4b1ae6fa097a7b869763d676b7f3aabcf14c0f7bf8fe2df5f3d4e66a",
+    "r632b_runner_sha256": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67",
+    "r634a_preregistration_sha256": "8ec93dac5464db3ba101341c04b53499dce75ebb7901331ed58bc51c12caaa19",
+    "r634a_result_sha256": "c24c2d2e989fed1bd63ebc6ad55085f5bf216eaa6a7bfbf5eb93aa82b90d9056",
+    "r634a_runner_sha256": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+    "r644_preregistration_sha256": "db9f6a6f01da2207fe035e6b5b6ab5e753870ffca31e85ff32293e3e27b39e2c",
+    "r644_result_sha256": "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+    "r644_runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+    "r645_preregistration_sha256": "9145f85797fe073c113165388b9700af0165585cd091012be5e7a013bbbb16fc",
+    "r645_result_sha256": "baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e",
+    "r645_runner_sha256": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81",
+    "r649c_preregistration_sha256": "e6678079d08673d236905caa3624832d5c5d65dcab09e537db7cac7bccdf8cdc",
+    "r649c_result_sha256": "22154e3e6d4c6d6c7e1086fbaa7b80bbcd1e21e49ef1834a94eb13670cabff1c",
+    "r649c_runner_sha256": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c",
+    "r651_preregistration_sha256": "7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5",
+    "r651_result_sha256": "7d77069d1e9f9abd153c59649cc96273bd0d77896f0603cb7fb4b34b46def920",
+    "r651_runner_sha256": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+    "r652a_preregistration_sha256": "5c8e39078fa30ab5df8929599cf55f98afce50ac5e40e204d71d9ecd6f3e7d63",
+    "r652a_result_sha256": "1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65",
+    "r652a_runner_sha256": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596",
+    "r654_preregistration_sha256": "2f078ed8aa69a11608d9cbf161997f78398fb7fda95d7ecc803288920e68049a",
+    "r654_result_sha256": "3216c9df6f72c8c8a5616f2c6e7da5ca8ff774641f3cf6c89056170ecf7a3b6f",
+    "r654_runner_sha256": "e0007a0e6b8e8c8fcd7a1c8379bd68443876df9fb8f6dfbc752676ff88b2a137",
+    "r657a_confirmed_pairs_sha256": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "r657a_current_members_sha256": "8ea0289ab66afc589988b42f86dcd29cf26873b72e0611b0ee3c47fef639010c",
+    "r657a_helper_combined_sha256": "d613baf0f8ea2539fe77d35104fe58e76be0da8267566ec9b596355ffe574a82",
+    "r657a_industry_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "r657a_kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "r657a_kline_window_f1_sha256": "1fd1b46ebed688487515fceb66fb5c2d57c62489f2143196694b29d14fe8b02c",
+    "r657a_kline_window_f2_sha256": "3ce95c1499f29223f9d80d38b93a20d4e0f9559d1a39e8073c46d1087c4a7f31",
+    "r657a_kline_window_f3_sha256": "ffa4100d54198e7f12072aceaa023ee6d0157797698b1cefe5827fad0178dab7",
+    "r657a_kline_window_full_sha256": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "r657a_kline_window_recent_sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "r657a_kline_window_train_sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "r657a_kline_window_validation_sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "r657a_markdown_sha256": "c53bf622284e2f147059bc074a29378d54db77865ca6064d71e358960fe1c582",
+    "r657a_matrix_file_sha256": "efbc1ff6a23dc5ab797851b956add3d6a8e13165166159ebd3ba0bac5723e879",
+    "r657a_membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r657a_preregistration_sha256": "03ada3f5ad876b1315acfe7310cf8f79a20cfde6076a99a9dfff1bb0a091e24c",
+    "r657a_result_sha256": "c954fe7dba4b2f2ec150b7b8886d5c3e8edbaa838a4fd0e0648c6bb8c6507d3d",
+    "r657a_runner_sha256": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+    "r657a_score_fingerprint": "46f970197ed9553262f77989b383550878d9165a9a258dc2521ed804bbb62d33",
+    "r657a_selected_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "analysis_methods": {
+      "cash_quality_comparison": "K6 cash-quality 0.25 对 base_k6、K7 cash-quality 0.25 对 base_k6，以及 K7 对 K6 的描述性差分。",
+      "drawdown_episode": "从净值新高开始，到下一次恢复到该高点结束；记录 peak、trough、recovery、交易日和自然日恢复天数。",
+      "period_mdd": "每期从 1.0 重新起算，按期内日收益净值路径计算峰谷最大回撤。",
+      "period_returns": "区间内 strategy/HS300 日收益各自复利；excess = strategy_return - hs300_return。",
+      "trade_contribution": "按 replay trade.pnl_amount 聚合 symbol 与行业净贡献；top1/top5/HHI 仅使用正净贡献归一化。"
+    },
+    "conclusion_policy": "return_concentration_and_risk_compensation_only",
+    "replay_contract": {
+      "cost": "2x",
+      "curve_sha256_required": true,
+      "new_backtests": 0,
+      "new_run_ids": 0,
+      "replay_count": 6,
+      "stats_required": true,
+      "trade_count_required": true,
+      "variants": [
+        "base_k6",
+        "k6_cq_w0p25",
+        "k7_cq_w0p25"
+      ],
+      "windows": [
+        "full",
+        "validation"
+      ]
+    },
+    "source": {
+      "r657a_preregistration": "data/factor_research/research/r657a_k6_cash_quality_preregistration.json",
+      "r657a_result": "data/factor_research/research/r657a_k6_cash_quality_result.json",
+      "r657a_runner": "scripts/research_r657a_k6_cash_quality.py"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "只读派生归因，不产生新的组合路径或交易收益；回放仅校验已发布曲线。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不搜索、不重采样、不重新选参；变体、窗口和成本已由 R657A 冻结。",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "variants": {
+      "base_k6": {
+        "description": "K6/w1.5 baseline",
+        "label": "base_k6",
+        "role": "base"
+      },
+      "k6_cq_w0p25": {
+        "description": "K6/w1.5 + cash-quality residual weight 0.25",
+        "label": "K6 cash-quality 0.25",
+        "role": "k6_cash_quality_w0p25"
+      },
+      "k7_cq_w0p25": {
+        "description": "K7/w1.5 + cash-quality residual weight 0.25",
+        "label": "K7 cash-quality 0.25",
+        "role": "k7_cash_quality_w0p25"
+      }
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "R657A 的两个高收益候选相对 base_k6 的收益，来自普遍选股改善，还是集中在少数交易/行业并以更深回撤换取？",
+  "research_id": "R658",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r658_high_return_attribution.py",
+  "runner_sha256": "829a0375904d47366cd3c91dfc09f02eab21307a3824fee4aa7601e5b60f0fca",
+  "sample": {
+    "end": "2026-11-05",
+    "replay_count": 6,
+    "start": "2022-05-05",
+    "windows": [
+      "full",
+      "validation"
+    ]
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

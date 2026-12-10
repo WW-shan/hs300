@@ -48,3 +48,13 @@ R657A 实际新增 24 条正式回测，复用 R645 K6 base 12 条和 R652A slot
 | K7 cash 0.25 | **22.17%** | **21.89%** | **-13.21%** | **1.351** | -4.90% |
 
 训练三折收益 Pareto 前沿为 K6 cash0.25 和 K7 cash0.25，最终选中 K7 cash0.25；validation confirmation=false，未回选。K6 cash0.25 相对 K6 base 年化超额增加 2.25pp、excess Sharpe +0.111、MDD 改善 4.65pp，保留为高收益候选。因子状态仍为 watch/research_only，active_version=null。
+
+### 2026-12-10 R658 高收益归因
+
+R658 对 R657A 的 `base_k6`、K6 cash-quality 0.25、K7 cash-quality 0.25 做了 6 次确定性曲线 replay，6/6 curve SHA、stats、trade_count 与已发布结果逐位一致；新增正式回测 0 条、run_id 0 个。
+
+- 全窗集中度较低：K6 cash0.25 symbol top1=5.42%、top5=23.51%、HHI=0.0269；K7 cash0.25 top1=5.56%、top5=24.07%、HHI=0.0281。
+- validation 集中度显著升高：K6 cash0.25 symbol top1=20.45%、top5=63.39%、HHI=0.1048；K7 cash0.25 top1=20.42%、top5=63.27%、HHI=0.1045，且只有 40 笔交易。
+- K6 cash0.25 的 2025 全年超额为正（+0.66pp），但 validation 子窗为 -3.35pp；K7 cash0.25 的 2025 全年超额为 -6.95pp、validation 子窗为 -3.62pp。
+- 全窗最大回撤仍未在数据截止前恢复：K6 cash0.25 从 2025-11-19 峰值到 2026-06-30 谷底 -15.24%；K7 cash0.25 从 2025-11-13 到 2026-06-30 -13.21%。
+- 结论：收益分散度合格，但 validation 与当前回撤集中度偏高；保留 K7 为高收益首选、K6 为平衡高收益候选，状态仍 watch/research_only，`active_version=null`。
