@@ -81,6 +81,7 @@ _LOCAL_RESEARCH_SNAPSHOT_TESTS = frozenset({
     "tests/test_research_r662a_recovery.py::test_r662b_restores_real_typed_config_and_matches_signature",
     "tests/test_research_r662r3_recovery.py::test_r662r3_preflight_and_result_boundary_are_frozen",
     "tests/test_research_r663_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
+    "tests/test_research_r663_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
 })
 
 

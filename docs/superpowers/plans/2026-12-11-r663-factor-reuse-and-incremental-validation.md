@@ -85,7 +85,7 @@
 
 ### 无赢家和确认契约
 
-在 train 三折增量超额 Pareto 前沿上，逐点要求 `compounded_incremental_return > 0` **且** `min_incremental_sharpe > 0`；两者任一非正仅排除该点，不连带否决其他点。在所有前沿点都被排除时：
+在 train 三折增量超额 Pareto 前沿上，逐点要求三折年化增量超额的算术均值 `> 0`、复合增量收益 `> 0` **且** `min_incremental_sharpe > 0`；任一非正仅排除该点，不连带否决其他点。在所有前沿点都被排除时：
 
 ```json
 {
@@ -97,6 +97,7 @@
     "selected_variant": null,
     "validation_confirmed": false,
     "not_run_as_confirmation": true,
+    "status": "not_run",
     "reselect_performed": false
   }
 }

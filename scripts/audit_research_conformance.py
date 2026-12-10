@@ -333,6 +333,9 @@ def main() -> int:
         # R662 extends the same guarded R659A -> R578 _run_window chain; it is
         # diagnostic-only incremental evidence, not a project-formal strategy.
         "scripts/research_r662_incremental_factor_injection.py": "diagnostic_custom_simulation",
+        # R663 reuses the same guarded R659A -> R578 evidence chain on a v4-based
+        # research-only branch; it is diagnostic incremental evidence.
+        "scripts/research_r663_factor_reuse.py": "diagnostic_custom_simulation",
         # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
         # negative knowledge. Their declarations live in the sidecar-bound
         # contract amendment so the original failure hashes stay immutable.
