@@ -416,7 +416,11 @@ def _failed_attempt_errors(
     prereg_path = root / prereg_relative
     stem = prereg_path.name.removesuffix("_preregistration.json")
     round_prefix = stem.split("_", 1)[0]
-    candidates = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
+    if stem in {"r663a_factor_reuse", "r663b_factor_reuse"}:
+        # These two immutable attempts retain their own declared result lineage.
+        candidates = [prereg_path.parent / f"{stem}_attempt.json"]
+    else:
+        candidates = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
     for path in candidates:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))

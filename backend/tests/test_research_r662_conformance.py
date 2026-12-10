@@ -169,7 +169,7 @@ def test_r662_failed_attempt_chain_is_bound_without_rewriting_bytes() -> None:
 
 def test_r662_current_asset_ledger_registers_negative_knowledge() -> None:
     ledger_path = _current_asset_ledger_path()
-    assert ledger_path.name == "research_asset_ledger_2026-12-10_v181.json"
+    assert ledger_path.name == "research_asset_ledger_2026-12-11_v185.json"
     payload = json.loads(ledger_path.read_text(encoding="utf-8"))
     rows = {
         row["path"]: row
@@ -208,3 +208,22 @@ def test_previous_asset_ledgers_v176_through_v179_are_preserved() -> None:
         assert sidecar.read_text(encoding="ascii").split()[0] == hashlib.sha256(
             path.read_bytes()
         ).hexdigest()
+
+
+def test_r663_failure_chain_uses_attempt_paths_not_inherited_result_paths() -> None:
+    module_source = (ROOT / "scripts" / "audit_research_contract.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'glob(f"{round_prefix}_attempt*.json")' in module_source
+    assert 'stem in {"r663a_factor_reuse", "r663b_factor_reuse"}' in module_source
+    contract = json.loads(
+        (RESEARCH / "research_contract_audit_2026-11-24.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rows = {row["path"]: row for row in contract["runners"]}
+    assert rows["scripts/research_r663a_factor_reuse.py"]["status"] == "failed_attempt"
+    assert not any("r663a_factor_reuse_result" in error for error in contract["errors"])
+
+    for name in ("r663a_factor_reuse", "r663b_factor_reuse"):
+        assert rows[f"scripts/research_{name}.py"]["status"] == "failed_attempt"

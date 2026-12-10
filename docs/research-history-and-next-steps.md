@@ -402,3 +402,26 @@ train-only 选中 `margin_raw_w0p10`，但 validation 比基准少 5.59pp，未�
 工程复核另发现旧资产台账的三条 attribution 行将文本中的 `run_with_evidence` 误当真实调用。旧 v176–v179 保留，v180 依据 conformance 的实际 `formal_run_with_evidence=false` 修正并连续两次生成一致；不改变回测结果。
 
 下一轮不再重复调这三条轴，而以 R661A 的全库处置为输入，在独立信息轴内按 train-only 方向固定少量直接/反向/残差/行业内增量候选，再验证收益—风险补偿；详情见 `docs/superpowers/plans/2026-12-11-r663-factor-reuse-and-incremental-validation.md`。
+
+### 2026-12-11 R663/R663A/R663B → R663C 因子复用恢复结果
+
+R663 原 runner 在正式网格前的 base sample 缺 start/end；R663A 完成 84 条候选正式回测和 12 条 base replay，但在汇总 recent/3x `excess_sharpe=None` 时执行 `float(None)` 而失败。R663B 冻结后真实 base replay 又暴露原 manifest 的旧评分字段不在恢复矩阵；其预注册与失败 attempt 均保留，未执行完整 `--run`。R663C 是相同冻结科学设计的最后恢复轮，不根据结果重选轴或参数。
+
+R663C 对 96 条原 manifest 全部确定性 replay 通过：84 个候选核对原摘要、成交数和 prepared 签名；12 个 base 另核对已发布曲线 SHA。恢复轮新增正式回测 0，ResearchLedger 为 `lr_0b3763a54a8bced4c1490d6e`，结果 SHA-256 为 `0910eff51a8b1c5ced08ec113437921915ccb3b368cc9938a4fc25ea1944c297`。
+
+| full 2x 变体 | 年化收益 | 年化超额 | 相对基准年化超额 | MDD | 超额 Sharpe |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| K7 cash-quality base | 22.17% | 21.89% | 0 | -13.21% | 1.351 |
+| volume raw low 0.05 | 20.28% | 19.98% | -1.91pp | -13.01% | 1.253 |
+| volume residual low 0.05 | 21.82% | 21.53% | -0.35pp | -11.76% | 1.344 |
+| beta asymmetry raw low 0.05 | 19.38% | 19.07% | -2.82pp | -13.58% | 1.213 |
+| beta asymmetry residual low 0.05 | 19.61% | 19.30% | -2.59pp | -15.97% | 1.213 |
+| holder raw low 0.05 | 21.46% | 21.17% | -0.72pp | -12.90% | 1.315 |
+| holder residual low 0.05 | 19.56% | 19.25% | -2.64pp | -12.20% | 1.178 |
+| blend | 18.90% | 18.58% | -3.31pp | -13.52% | 1.151 |
+
+train 没有满足全部增量收益/最低增量 Sharpe 条件的前沿点，因此 `selected_variant=null`，validation `not_run` 且不回选。beta raw 的 train 平均和复合增量收益为正，但最低折内增量 Sharpe 为负，不能因此晋升；其他变体也不因单月或单期回撤被机械删除。volume residual 和 holder raw 的全窗增量较小，保留为成本后负知识与将来状态/残差审计材料；recent/3x 缺超额 Sharpe 保持 null，不填零。所有变体均为 research-only，`active_version=null`，无订单、纸面目标或生产启用。
+
+下一轮计划见 `docs/superpowers/plans/2026-12-11-r664-independent-factor-increment.md`：优先审计价格延迟、波动状态和核心利润占比三个非基线轴。它们仅是由既有统计结果得到的研究候选，尚无本轮组合收益结论；先验证定义、方向、覆盖和重复性，再冻结与回测。若波动状态与 R663 量趋势轴重复性不可接受，将缩小为两个独立候选，不为跑满网格而保留同轴包装。
+
+结果 `gate_results.published_evidence_records=96` 表示发布记录所引用的恢复证据数，不是 R663C 新增正式证据；其 `new_formal_run_count=0`、每条 `formal_evidence` 均指向 R663A/R659A 的原 manifest。该说明不改已发布 JSON/Markdown 字节。

@@ -148,10 +148,16 @@ def test_candidate_binding_rejects_duplicate_prior_axis():
 ### Task 4：执行、独立复核和不可变发布
 
 - [ ] 所有新正式 manifest 均检查 `persistence=saved`、`lookahead=passed`、`execution_timing=passed`；失败保留不可变 attempt，不覆盖。
-- [ ] 主代理独立复算 train 选择、空结果分支及至少一条真实 manifest 的签名/摘要/成交数；不把子代理“成功”当验证。
-- [ ] 发布 result JSON/Markdown/sidecars、factor set、ResearchLedger 与连续资产台账；保留所有变体的高收益/平衡/成本脆弱/负知识处置。
-- [ ] 在 `docs/research-history-and-next-steps.md` 记录成本后收益—风险增量、validation 是否确认和下一轮依据；不激活、不生成订单、不启用生产。
-- [ ] 运行聚焦 pytest、Ruff、研究合同/conformance/资产审计、`git diff --check`，再运行 clean-checkout 等价的相关测试，确认本机文件缺失不会破坏 CI。
+- [x] 主代理独立复算 train 选择、空结果分支及至少一条真实 manifest 的签名/摘要/成交数；不把子代理“成功”当验证。
+- [x] R663C 发布 result JSON/Markdown/sidecars、factor set、ResearchLedger 与连续资产台账；保留所有变体的高收益/平衡/成本脆弱/负知识处置。
+- [x] 在 `docs/research-history-and-next-steps.md` 记录成本后收益—风险增量、validation 是否确认和下一轮依据；不激活、不生成订单、不启用生产。
+- [x] 运行聚焦 pytest（96 passed）、改动范围 Ruff、研究合同/conformance/资产审计、`git diff --check`；干净检出相关测试 85 passed / 14 skipped。全量后端 7510 passed / 10 skipped / 2 xfailed。
 - [ ] 每阶段 `git commit -s` 并推送；核对 CI 状态，不在 DeepSeek 子代理仍有未复核产物时结束。
 
 Ruling：采用候选审计推荐的 volume/beta-asymmetry/holder-events，而非之前尚未验证的 vol-price/accrual/momentum；理由是前者的字段、train 方向、覆盖、同轴负知识均已逐项核验。代价是弱因子复用可能没有组合增量，空结果必须作为有效结论保留。
+
+## 2026-12-11 恢复执行裁定
+
+R663 原 runner 在正式网格前的 base sample 缺 start/end；R663A 完成 84 条候选正式回测和 12 条 base replay，但 recent/3x `excess_sharpe=None` 被 `float(None)` 阻断。R663B 的冻结后真实 base replay 暴露旧评分字段缺失，保留其预注册和失败 attempt，不执行完整 `--run`。R663C 继承相同科学设计，只修正恢复工程：基线使用 R659A 已验证 typed replay config 和 `p10_c3` source key，候选使用原 manifest；冻结 R663A score array/fingerprint，且回放元数据不作为布尔收益门禁。
+
+R663C 已完成全部 96 条确定性 replay、不可变结果/Markdown/ResearchLedger 和 v185 资产台账。train-only 无赢家，validation `not_run`、不回选；所有 8 个变体保留诊断，负知识不删除。没有数据采集、定时任务、订单、纸面目标或生产启用。

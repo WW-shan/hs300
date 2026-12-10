@@ -82,6 +82,22 @@ _LOCAL_RESEARCH_SNAPSHOT_TESTS = frozenset({
     "tests/test_research_r662r3_recovery.py::test_r662r3_preflight_and_result_boundary_are_frozen",
     "tests/test_research_r663_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
     "tests/test_research_r663_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
+    "tests/test_research_r663a_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
+    "tests/test_research_r663a_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
+    "tests/test_research_r663a_factor_reuse.py::test_sample_only_real_replay_shape_includes_window_bounds",
+    "tests/test_research_r663b_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
+    "tests/test_research_r663b_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
+    "tests/test_research_r663b_factor_reuse.py::test_sample_only_real_replay_shape_includes_window_bounds",
+    "tests/test_research_r663c_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",
+    "tests/test_research_r663c_factor_reuse.py::test_r663_manifest_gate_binds_requested_window_and_real_cost_profile",
+    "tests/test_research_r663c_factor_reuse.py::test_sample_only_real_replay_shape_includes_window_bounds",
+    "tests/test_research_r663c_factor_reuse.py::test_recovery_binding_requires_84_formal_12_base_and_zero_new_runs",
+    "tests/test_research_r663c_factor_reuse.py::test_replay_requires_prepared_signature_without_running_result",
+    "tests/test_research_r663c_factor_reuse.py::test_replay_result_error_fails_closed_without_creating_evidence",
+    "tests/test_research_r663c_factor_reuse.py::test_recovery_report_uses_zero_new_formal_execution_budget",
+    "tests/test_research_r663c_factor_reuse.py::test_predecessor_score_arrays_are_explicitly_rebound",
+    "tests/test_research_r663c_factor_reuse.py::test_frozen_predecessor_preregistration_paths_remain_immutable",
+    "tests/test_research_r663c_factor_reuse.py::test_base_replay_uses_source_alias_config_and_source_key",
 })
 
 

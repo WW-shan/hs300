@@ -336,6 +336,15 @@ def main() -> int:
         # R663 reuses the same guarded R659A -> R578 evidence chain on a v4-based
         # research-only branch; it is diagnostic incremental evidence.
         "scripts/research_r663_factor_reuse.py": "diagnostic_custom_simulation",
+        # R663A is the independent corrected runner after R663's non-evidence
+        # sample preflight failure; the R663 design and sources are unchanged.
+        "scripts/research_r663a_factor_reuse.py": "diagnostic_custom_simulation",
+        # R663B recovers R663A's saved manifests after its recent-3x null
+        # Sharpe prepublication failure; it creates no new formal evidence.
+        "scripts/research_r663b_factor_reuse.py": "diagnostic_custom_simulation",
+        # R663C is the recovery successor after R663B failed before publication
+        # on the original base score-field alias. No returns were reselected.
+        "scripts/research_r663c_factor_reuse.py": "diagnostic_custom_simulation",
         # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
         # negative knowledge. Their declarations live in the sidecar-bound
         # contract amendment so the original failure hashes stay immutable.
