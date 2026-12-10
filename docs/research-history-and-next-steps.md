@@ -435,3 +435,15 @@ R664 从 R661A 的未选/弱候选继续复用研究资产，但不再把“未�
 计划保持 R659A p10/c3 执行和 R657A K7 cash-quality 0.25 prepared baseline；如进入正式执行，将生成 7 个新变体 × 12 = 84 条新正式历史回测，并精确 replay 12 条 base。该预算不同于 R663C 恢复轮的“新增 0”。完成前必须验证 candidate sample、null 不填零、prepared 签名、正式 manifest 和三张标准参数图的真实附件/ledger 绑定。预注册已按当前 runner SHA-256 `764a4e6df16f8c9aa2eddd239e942775448e23c5056897ec279267c506fe8ed9` 冻结；真实 preflight 已通过，但仍没有收益结果、active 版本、订单或生产启用，不联网采集、不向前同步、不新增定时任务。
 
 详见 `docs/superpowers/plans/2026-12-11-r664-independent-factor-increment.md`、`docs/research-audits/2026-12-11-r664-candidate-binding.md` 和 `docs/research-audits/2026-12-11-r664-controller-review.md`。
+
+### 2026-12-11 R664/R664A/R664B 三候选增量结果与下一阶段转向
+
+R664 的 84 条新正式历史回测及 12 条 base 精确复放均已完成；原 runner 在发布前 Markdown 预算键处失败，R664A 在 96 条只读恢复复放后又在布尔聚合处失败。两条不可变 attempt 均已保存并推送。R664B 仅修复报告组装，不改变 R664 的候选、评分、执行参数或 R664A 已冻结的 train-only 收益—风险 Pareto 选择协议；最终发布 `r664b_factor_reuse_result.json` SHA-256 `dba0728b16cc80e379c137d0eb6f9d8da7cf1bc0ff16ba6901305f39013263e5`，96 条 replay 全部精确，ResearchLedger 为 `lr_8b4e74da77380e066a33ff3f`，active=null，无订单或生产启用。
+
+**结果不是“因子绝对收益都差”，而是相对既有高收益 K7 基线没有增量。** 基线 full 2x 年化收益 22.17%、年化超额 21.89%、MDD -13.21%、盈亏比 1.622、profit factor 2.606。price-delay raw/residual 年化 19.46%/20.25%，core-earnings 两者均为 21.57%，payables raw/residual 为 18.38%/19.62%，blend 为 20.55%；全部低于基线。train F1/F2/F3 的七个候选均同时为非正平均增量超额、非正 compounded incremental return 和负 min incremental Sharpe，因此无 eligible、`selected_variant=null`；validation 不作赢家确认，也没有回选参数。core-earnings 相对基线 full 年化超额仅 -0.61pp，但 MDD 扩至 -15.25%，validation 超额 -5.60%，不足以替代基线；payables 的负增量更大。它们保留为负知识/状态化候选，不删除，不凭单月、最低 MDD 或 bootstrap 一票否决；当前证据也不支持立刻把同一组合负增量机械反向再包装成 alpha。
+
+R664A 预冻结审查发现的 return-only Pareto 潜在漏选、增量指标 null 崩溃、validation 未确认标签和真实 0 排序问题已在 R664A 纯函数及合成边界测试中修正；R664B 的最终选择没有赢家并非沿用旧 return-only 过滤造成。恢复轮新增正式回测为 0，所有新正式身份属于 R664，不能重复计为 R664A/R664B 新证据。
+
+**下一阶段不再继续股票横截面 0.05/0.10、残差、blend 轮换。** R661A 的 258 因子与后续 R662–R664 已覆盖最后一批可测试轴；同轴包装没有创造新信息。优先考虑 R665 单一市场状态统计筛选：`ext_alt_hs300_credit_spread_5y_low` 只作为市场级风险状态，不冒充选股 alpha。必须先审查 PIT/vintage、T-1 rolling 状态、覆盖、ERP/成交额控制与陈旧度；若采用，仅固定过去 252 交易日中位数状态，先对既有 K7/R659A 曲线做 train-only 条件收益统计，validation/recent 只披露。只有训练期存在经控制变量和成本仍值得研究的风险补偿，才另预注册一个固定 `state_gate_0p5` 组合诊断，不搜索阈值或权重。ETF 份额 1 个月变化仅列第二优先级，需先控制换手/成交额；若状态轴也不能提供增量，则转回 K7 高收益候选的归因与独立确认，而非继续堆叠后缀。
+
+所有后续工作仍只使用截至 2026-11-05 的本地历史数据，不向前采集、不联网同步、不新增定时任务。现有固定当前成分有幸存者偏差；任何 diagnostic/统计结果都不等于前向 OOS 或可生产交易结论。
