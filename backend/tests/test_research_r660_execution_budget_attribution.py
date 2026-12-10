@@ -188,3 +188,44 @@ def test_r659a_month_label_amendment_preserves_original_bytes() -> None:
     assert payload["verification"]["json_month_periods_are_correct"] is True
     assert payload["disposition"] == "documentation_only_no_original_byte_change"
     assert payload["output_policy"]["active_version"] is None
+
+
+def test_published_r660_result_and_ledger_are_bound() -> None:
+    import hashlib
+
+    from app.factor_research.ledger import ResearchLedger
+
+    result = (
+        ROOT
+        / "data"
+        / "factor_research"
+        / "research"
+        / "r660_execution_budget_attribution_result.json"
+    )
+    markdown = result.with_suffix(".md")
+    assert result.is_file() and markdown.is_file()
+    for path in (result, markdown):
+        sidecar = path.with_name(path.name + ".sha256")
+        parts = sidecar.read_text(encoding="ascii").strip().split()
+        assert parts == [hashlib.sha256(path.read_bytes()).hexdigest(), path.name]
+    payload = json.loads(result.read_text(encoding="utf-8"))
+    assert payload["research_id"] == "R660"
+    assert payload["research_type"] == "derived_analysis_only"
+    assert payload["output_policy"]["active_version"] is None
+    assert payload["gate_results"]["new_backtests_executed"] == 0
+    assert payload["gate_results"]["source_manifest_count"] == 48
+    ledger = ResearchLedger(ROOT / "data")
+    ledger.verify()
+    rows = [
+        row
+        for row in ledger.records()
+        if row.operation == "r660_execution_budget_attribution_published"
+    ]
+    assert len(rows) == 1
+    assert rows[0].verdict == "diagnostic_only"
+    assert {
+        ref["path"] for ref in rows[0].evidence_refs
+    } == {
+        "factor_research/research/r660_execution_budget_attribution_result.json",
+        "factor_research/research/r660_execution_budget_attribution_result.md",
+    }
