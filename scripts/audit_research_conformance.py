@@ -343,6 +343,7 @@ def main() -> int:
             "scripts/research_r664_factor_reuse.py": "diagnostic_custom_simulation",
             # R664A replays the same saved R664 evidence with zero new formal runs.
             "scripts/research_r664a_factor_reuse.py": "diagnostic_custom_simulation",
+            "scripts/research_r664b_factor_reuse.py": "diagnostic_custom_simulation",
             "scripts/research_r664a_analysis.py": "diagnostic_custom_simulation",
             "scripts/research_r664a_recovery.py": "diagnostic_custom_simulation",
             # R662A/R662B/R662R are byte-bound recovery attempts retained as failed

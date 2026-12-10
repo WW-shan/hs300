@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 # Bound component of R664A, not an independent research result runner.
-RESEARCH_CONTRACT_HELPER_FOR = "data/factor_research/research/r664a_factor_reuse_preregistration.json"
+RESEARCH_CONTRACT_HELPER_FOR = "data/factor_research/research/r664b_factor_reuse_preregistration.json"
 
 
 BASE_EXCESS_SHARPE_IS_PROXY = True

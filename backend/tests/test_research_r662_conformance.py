@@ -128,6 +128,8 @@ def test_r662_contract_registration_covers_every_runner() -> None:
     assert set(other_errors) <= {
         "result_artifact_missing:data/factor_research/research/r664a_factor_reuse_result.json",
         "result_artifact_missing:data/factor_research/research/r664a_factor_reuse_result.md",
+        "result_artifact_missing:data/factor_research/research/r664b_factor_reuse_result.json",
+        "result_artifact_missing:data/factor_research/research/r664b_factor_reuse_result.md",
     }
     if r4["status"] == "contract_invalid":
         assert r4_errors == [
@@ -174,7 +176,7 @@ def test_r662_failed_attempt_chain_is_bound_without_rewriting_bytes() -> None:
 
 def test_r662_current_asset_ledger_registers_negative_knowledge() -> None:
     ledger_path = _current_asset_ledger_path()
-    assert ledger_path.name == "research_asset_ledger_2026-12-11_v188.json"
+    assert ledger_path.name == "research_asset_ledger_2026-12-11_v189.json"
     payload = json.loads(ledger_path.read_text(encoding="utf-8"))
     rows = {
         row["path"]: row
