@@ -412,10 +412,6 @@ def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
     research = tmp_path / "data/factor_research/research"
     runner_hash = hashlib.sha256(runner.read_bytes()).hexdigest()
     prereg = research / "helper_failure_preregistration.json"
-    prereg.with_name(prereg.name + ".sha256").write_text(
-        hashlib.sha256(prereg.read_bytes()).hexdigest() + "  " + prereg.name + "\n",
-        encoding="ascii",
-    )
     prereg_payload = _prereg(
         research_id="HELPER-FAILURE",
         research_type="statistical_screen",
@@ -440,6 +436,10 @@ def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
         "scripts/research_contract_fixture.py"
     ] = "malformed-helper-metadata"
     prereg.write_text(json.dumps(prereg_payload), encoding="utf-8")
+    prereg.with_name(prereg.name + ".sha256").write_text(
+        hashlib.sha256(prereg.read_bytes()).hexdigest() + "  " + prereg.name + "\n",
+        encoding="ascii",
+    )
     attempt = research / "helper_failure_attempt.json"
     attempt.write_text(
         json.dumps(
