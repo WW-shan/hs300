@@ -46,8 +46,8 @@ min incremental Sharpe, worst-fold MDD)` 构造 risk-return Pareto（均最大�
 compounded incremental return、mean incremental Sharpe，最后以冻结 variant 顺序打破平局。
 不得用 return-only frontier 提前删除候选，也不声称沿用 R664B 参数/gates 不一致的旧合同。
 无赢家则 `selected_variant=null`，validation 为 `not_run_as_confirmation`，完整网格只作
-诊断披露；`not_run` 指没有实际运行的情形。先逐点资格，再在合格点的收益 Pareto 前沿
-排序；不得复用 R664 冻结实现中已被 R664B 纠正的全点风险 gate。
+诊断披露；`not_run` 指没有实际运行的情形。不得复用 R664 冻结实现中的
+return-only 预筛，也不得复用 R664B `parameters`/`gates` 不一致的旧选择合同。
 有 train winner 时 validation 只作确认，recent 只披露；不能回选另一变体。
 
 至少报告 full/train/validation/recent 的绝对/年化超额收益、累计超额、Sharpe、

@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-11_v192.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-11_v199.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -99,6 +99,21 @@ def runner_row(path: Path) -> dict[str, Any]:
             "research_type": "external_data_diagnostic_simulation",
         }
     text = path.read_text(encoding="utf-8")
+    relative = rel(path)
+    if relative == "scripts/research_r668_revenue_growth_increment.py":
+        return {
+            "kind": "runner", "path": relative, "sha256": sha(path),
+            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
+            "project_engine": True, "project_data": True, "formal_evidence": True,
+            "external_data": False, "research_type": "diagnostic_simulation",
+        }
+    if relative == "scripts/research_r668_scoring.py":
+        return {
+            "kind": "runner", "path": relative, "sha256": sha(path),
+            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
+            "project_engine": False, "project_data": True, "formal_evidence": False,
+            "external_data": False, "research_type": "diagnostic_simulation",
+        }
     imports: set[str] = set()
     try:
         tree = ast.parse(text)

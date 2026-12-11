@@ -365,6 +365,8 @@ def main() -> int:
             "scripts/research_r667a_financial_increment_recovery.py": "statistical_screen",
             "scripts/research_r667b_financial_increment_recovery.py": "statistical_screen",
             "scripts/research_r667c_financial_increment_recovery.py": "statistical_screen",
+            "scripts/research_r668_revenue_growth_increment.py": "diagnostic_custom_simulation",
+            "scripts/research_r668_scoring.py": "diagnostic_custom_simulation",
             # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
             # negative knowledge. Their declarations live in the sidecar-bound
             # contract amendment so the original failure hashes stay immutable.
