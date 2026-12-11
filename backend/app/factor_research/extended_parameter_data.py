@@ -485,9 +485,13 @@ def load_existing_ext_factors(
 def load_existing_market_factors(
     data_dir: Path,
     factor_fields: Mapping[str, str],
+    *,
+    dataset_id: str | None = None,
 ) -> pl.DataFrame:
     """Load market-level extension fields once per date."""
-    wide = load_existing_ext_factors(data_dir, factor_fields)
+    wide = load_existing_ext_factors(
+        data_dir, factor_fields, dataset_id=dataset_id
+    )
     expressions = []
     for factor_id in factor_fields:
         expressions.append(pl.col(factor_id).drop_nulls().first().alias(factor_id))

@@ -13,6 +13,7 @@ import pytest
 from app.factor_research.extended_parameter_data import (
     CUTOFF_EXT_DATASET_2026_11_05,
     load_existing_ext_factors,
+    load_existing_market_factors,
 )
 from app.factor_research.parameters import ParameterFamily
 
@@ -229,6 +230,39 @@ def test_primary_block_ci_uses_block_twenty_only() -> None:
     }
 
     assert scan.primary_block_ci(trial) == 0.02
+
+
+def test_market_factor_loader_forwards_explicit_dataset_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, object] = {}
+
+    def fake_loader(data_dir, factor_fields, *, dataset_id=None):
+        seen.update(data_dir=data_dir, factor_fields=factor_fields, dataset_id=dataset_id)
+        return pl.DataFrame(
+            {
+                "symbol": ["HS300", "OTHER"],
+                "date": [date(2024, 1, 2), date(2024, 1, 2)],
+                "credit": [0.2, None],
+            }
+        )
+
+    monkeypatch.setattr(
+        "app.factor_research.extended_parameter_data.load_existing_ext_factors",
+        fake_loader,
+    )
+    result = load_existing_market_factors(
+        Path("unused"),
+        {"credit": "credit_spread_5y_low"},
+        dataset_id=CUTOFF_EXT_DATASET_2026_11_05,
+    )
+
+    assert seen == {
+        "data_dir": Path("unused"),
+        "factor_fields": {"credit": "credit_spread_5y_low"},
+        "dataset_id": CUTOFF_EXT_DATASET_2026_11_05,
+    }
+    assert result.to_dicts() == [{"date": date(2024, 1, 2), "credit": 0.2}]
 
 
 def test_p3_registry_fingerprint_is_isolated_from_other_batches() -> None:
