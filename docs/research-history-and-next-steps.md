@@ -447,3 +447,23 @@ R664A 预冻结审查发现的 return-only Pareto 潜在漏选、增量指标 nu
 **下一阶段不再继续股票横截面 0.05/0.10、残差、blend 轮换。** R661A 的 258 因子与后续 R662–R664 已覆盖最后一批可测试轴；同轴包装没有创造新信息。优先考虑 R665 单一市场状态统计筛选：`ext_alt_hs300_credit_spread_5y_low` 只作为市场级风险状态，不冒充选股 alpha。必须先审查 PIT/vintage、T-1 rolling 状态、覆盖、ERP/成交额控制与陈旧度；若采用，仅固定过去 252 交易日中位数状态，先对既有 K7/R659A 曲线做 train-only 条件收益统计，validation/recent 只披露。只有训练期存在经控制变量和成本仍值得研究的风险补偿，才另预注册一个固定 `state_gate_0p5` 组合诊断，不搜索阈值或权重。ETF 份额 1 个月变化仅列第二优先级，需先控制换手/成交额；若状态轴也不能提供增量，则转回 K7 高收益候选的归因与独立确认，而非继续堆叠后缀。
 
 所有后续工作仍只使用截至 2026-11-05 的本地历史数据，不向前采集、不联网同步、不新增定时任务。现有固定当前成分有幸存者偏差；任何 diagnostic/统计结果都不等于前向 OOS 或可生产交易结论。
+
+### 2026-12-11 R665/R665A 单一信用利差状态统计
+
+R665 在条件收益计算前因 helper 绑定元数据不符合审计器 schema 而失败，原 runner/预注册和
+不可变 attempt 均保留。审计器对 malformed helper 的失败谱系崩溃与同文件 owner/helper 的
+哈希混淆已修复并覆盖回归。R665A 在不改变统计 helper、T-1 状态、20/60 标签或 train-only
+处置的前提下重新冻结，并发布 `r665a_credit_state_screen_result.json`，SHA-256
+`11dfcce4079f22cf14679e66534427ac92164bd10988cc95cd205fceaf56122a`，ledger
+`lr_b9fedf11d97eaf631055cdf9`。详见 `docs/research-audits/2026-12-11-r665a-credit-state-results.md`。
+
+原 K7 full 2x manifest `24ac4ccc15.json` 的唯一只读 replay 精确匹配曲线、统计和 209 笔
+交易；新增正式回测 0。train 20 日 high−low 累计差 +0.00447、控制后日系数 +0.000580，
+但 HAC/置换仅描述性弱支持；60 日条件差 -0.00956、控制后日系数 -0.000202，转负。
+因此 `conclusion=rejected`、不支持后续 overlay，而不是按 validation/recent 选方向。
+信用状态保留为负知识，不做同轴反向或阈值后缀。recent low 组只有 27 个，低于预注册 30，
+保留 null。PIT/vintage、固定当前成分幸存者偏差与非独立重叠样本限制仍成立。
+
+下一轮按既定第二优先级检验 ETF 份额月度变化的市场状态：单独预注册 T-1、20/60 日
+条件超额和 ERP/换手控制；不先执行仓位或动态 gate。若市场状态仍不支持，回到 K7 的
+归因与独立确认，不再重复横截面或市场状态后缀。全部继续只使用本地历史数据。

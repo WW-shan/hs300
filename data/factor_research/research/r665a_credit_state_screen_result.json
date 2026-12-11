@@ -1,0 +1,1438 @@
+{
+  "conclusion": "rejected",
+  "formal_evidence": null,
+  "gate_results": {
+    "active_version": null,
+    "followup_authorized": false,
+    "formal_evidence": null,
+    "new_formal_runs": 0,
+    "readonly_replay_exact": true,
+    "selection_scope": "train_only",
+    "source_manifest_valid": true,
+    "train_supported_for_watch_only": false
+  },
+  "generated_at": "2026-12-11T08:42:33+08:00",
+  "known_limits": [
+    "R665 是 statistical_screen；只解释既有 K7 日超额的条件统计，不是新选股 alpha、组合回测或生产证据。",
+    "固定当前 283 只 HS300 成分池存在幸存者偏差；historical_pit_claim=false。",
+    "信用利差以日期向后填充，manifest 仅 pit_status=declared，无发布 vintage；T-1 对齐不等于历史可得性或无前视复原。",
+    "日度超额为策略与 HS300 简单日收益之差；20/60 日标签为算术和，年化差为日均差乘 252，均不是复利组合收益。",
+    "OLS-HAC 与连续块置换为描述性诊断，不证明因果或前向 OOS；缺失控制变量的行按完整样本剔除，不填零。",
+    "validation/recent/full 仅披露，不回选状态方向、阈值、控制变量、horizon 或组合参数。",
+    "GBM 与参数 Monte Carlo 不适用：本轮没有新组合路径或参数搜索，receipt 标记 not_applicable。",
+    "仅使用截至 2026-11-05 的本地历史数据；不联网、不采集、不同步、不新增定时任务。"
+  ],
+  "metrics": {
+    "design": {
+      "candidate": "ext_alt_hs300_credit_spread_5y_low",
+      "controls": {
+        "fields": {
+          "erp": "equity_risk_premium",
+          "hs300_turnover_z": "hs300_turnover_z",
+          "turnover_hhi_z": "turnover_hhi_z"
+        },
+        "lag": 1,
+        "missing": "complete_case_no_zero_fill",
+        "regression": "OLS_on_full_ordered_state_series_with_Bartlett_HAC_lag_h_minus_1"
+      },
+      "definition": "-(AAA 5Y - treasury 5Y); high means tighter spread than trailing median",
+      "followup": {
+        "broad_vetoes_forbidden": [
+          "monthly_profit",
+          "single_window_mdd",
+          "bootstrap",
+          "concentration"
+        ],
+        "supported": "watch_candidate_only; separate preregistration required for at most one fixed state_gate_0p5 diagnostic",
+        "unsupported": "retain_negative_knowledge; no overlay run"
+      },
+      "hypothesis": "信用利差状态可能含有未被既有股票横截面轴占用的市场状态信息；若不成立，直接保留负知识。",
+      "labels": {
+        "definition": "sum(daily_excess[t+1:t+h+1]); excludes t; all h finite required",
+        "horizons": [
+          20,
+          60
+        ],
+        "window_rule": "t and label_end both within window"
+      },
+      "method": "single_credit_state_conditional_forward_excess_statistics",
+      "selection": {
+        "computable_uncertainty_required": true,
+        "full_used_for_selection": false,
+        "p_value_gate": null,
+        "p_values": "descriptive_not_causal_or_portfolio_gate",
+        "positive_condition_difference_required": true,
+        "positive_controlled_high_coefficient_required": true,
+        "scope": "train_only",
+        "validation_recent_used_for_selection": false
+      },
+      "source_execution_note": "execution.max_exposure_pct=1.0 is the frozen source K7 bound; R665 creates no portfolio path or exposure.",
+      "standard_validation": {
+        "gbm": {
+          "reason": "R665 reuses one frozen curve and creates no portfolio path.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "parameter_mc": {
+          "reason": "The state, horizons and statistical methods are fixed; no parameter search.",
+          "required": false,
+          "status": "not_applicable"
+        },
+        "suite_version": "v1"
+      },
+      "state": {
+        "lag": 1,
+        "min_samples": 252,
+        "rolling_window": 252,
+        "threshold": "trailing_median_through_t_minus_1",
+        "ties": "unknown"
+      },
+      "uncertainty": {
+        "block_permutation": {
+          "block_size": "equals_horizon",
+          "count": 1000,
+          "row_grid": "unchanged_including_missing_labels",
+          "seed": 20261211,
+          "tail": "two_sided"
+        },
+        "newey_west": "ordered_state_indicator_regression_including_transition_covariance"
+      }
+    },
+    "disposition": {
+      "conclusion": "rejected",
+      "details": {
+        "20": {
+          "condition_difference": 0.004466533276745493,
+          "condition_positive": true,
+          "controlled_high_daily_coefficient": 0.000580325965113696,
+          "controlled_positive": true,
+          "hac_computable": true,
+          "hac_two_sided_p": 0.5018030638163246,
+          "p_value_role": "descriptive_only_not_a_hard_gate",
+          "permutation_computable": true,
+          "permutation_two_sided_p": 0.6903096903096904
+        },
+        "60": {
+          "condition_difference": -0.009558767859061602,
+          "condition_positive": false,
+          "controlled_high_daily_coefficient": -0.00020247974310962612,
+          "controlled_positive": false,
+          "hac_computable": true,
+          "hac_two_sided_p": 0.28741561133374044,
+          "p_value_role": "descriptive_only_not_a_hard_gate",
+          "permutation_computable": true,
+          "permutation_two_sided_p": 0.6163836163836164
+        }
+      },
+      "followup_authorized": false,
+      "followup_requirement": "Separate design and preregistration; this run does not execute an overlay.",
+      "selection_scope": "train_only",
+      "train_supported_for_watch_only": false,
+      "validation_recent_full_used_for_selection": false
+    },
+    "extension_data": {
+      "catalog_fields": {
+        "ext_alt_hs300_credit_spread_5y_low": {
+          "definition_fingerprint": "sha256:9139490564e8e679f9e55d13bd08371ed62c6e5e9bd987d271990e5c6599dffc",
+          "direction": "high",
+          "factor_id": "ext_alt_hs300_credit_spread_5y_low",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        },
+        "ext_alt_hs300_equity_risk_premium": {
+          "definition_fingerprint": "sha256:18cff3af564fbc23fb3641b8e5cf614f8e8a7df73631d2b835e0cd0af2861ad9",
+          "direction": "high",
+          "factor_id": "ext_alt_hs300_equity_risk_premium",
+          "future_data_status": "clear",
+          "pit_status": "not_applicable"
+        },
+        "ext_alt_hs300_hs300_turnover_z": {
+          "definition_fingerprint": "sha256:ef1e23dcc56c4547fe9595532f6ee9bc2db1442ab4d80ae0e0093f05b27e6124",
+          "direction": "low",
+          "factor_id": "ext_alt_hs300_hs300_turnover_z",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        },
+        "ext_alt_hs300_turnover_hhi_z": {
+          "definition_fingerprint": "sha256:68c440b4fb09a3a6d77b7d70fd45f79dd6071202fcb4217d58dd52cc6bb103d5",
+          "direction": "low",
+          "factor_id": "ext_alt_hs300_turnover_hhi_z",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        }
+      },
+      "catalog_sha256": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+      "config_sha256": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+      "dataset_id": "alt_hs300_v8_cutoff_2026_11_05",
+      "loader": "load_existing_market_factors_with_explicit_dataset_id",
+      "tree": {
+        "end": "2026-11-05",
+        "partition_count": 2143,
+        "sha256": "fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f",
+        "start": null
+      }
+    },
+    "macro_coverage_and_staleness": {
+      "credit_coverage_ratio": 1.0,
+      "credit_observed_sessions": 1092,
+      "missing_by_field": {
+        "credit": 0,
+        "erp": 0,
+        "hs300_turnover_z": 14,
+        "turnover_hhi_z": 14
+      },
+      "nonfinite_rejected_by_field": {
+        "credit": 0,
+        "erp": 0,
+        "hs300_turnover_z": 0,
+        "turnover_hhi_z": 0
+      },
+      "session_count": 1092,
+      "unchanged_value_run_length": {
+        "max": 2,
+        "median": 1.0,
+        "note": "Stored-value diagnostic only; cannot distinguish true stable values from backward-filled observations or establish release vintages."
+      }
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "recovery_lineage": {
+      "conditional_statistics_computed_by_predecessor": false,
+      "correction": "bound_research_helpers values now contain the required sha256 object",
+      "design_unchanged": true,
+      "failed_attempt": "data/factor_research/research/r665_credit_state_screen_attempt.json",
+      "failed_attempt_sha256": "50a166d79fd80cba75d8344f3638f5c5e2b50bcbfd4a9d2f63e624176cfa31e3",
+      "failure_stage": "contract_audit_before_conditional_statistics",
+      "new_formal_runs": 0,
+      "predecessor_preregistration": "data/factor_research/research/r665_credit_state_screen_preregistration.json",
+      "predecessor_preregistration_sha256": "3efa0b24652f93a4a812db087d759f0b1bd0423a039fc02926d8ccc90c2eeff5",
+      "predecessor_research_id": "R665",
+      "predecessor_runner_sha256": "0535dd9883ceb57af3e9bd285f9f00b4416594dddbc53105e1d81f8370ab80d1",
+      "result_published": false,
+      "statistics_helper_unchanged": true
+    },
+    "source": {
+      "benchmark_source": "service.engine.repo.get_index_daily(000300.SH, date, close)",
+      "daily_excess_sessions": 1092,
+      "daily_excess_sha256": "207085864e2dfb2160d9f05c935897efd3d80de89ad1d877dc8a353e9b1a8592",
+      "manifest": {
+        "config_sha256": "63285654669246104afe99a8dcc80b34cb87be1272a924a0de06436c3d3ad011",
+        "cost": "2x",
+        "evidence_origin": "r657a_reuse_replayed",
+        "industry_cap": 3,
+        "manifest_evidence_checks": {
+          "config_end": true,
+          "execution_timing": true,
+          "lookahead": true,
+          "no_leverage": true,
+          "persistence": true,
+          "run_id": true
+        },
+        "manifest_path": "backtest_runs/24ac4ccc15.json",
+        "manifest_sha256": "8bff69629e1e5f133cf1bf20a8eb1d8f5f437a41f3bc9525f410cbfde3ab3379",
+        "max_positions": 10,
+        "phase": "outer",
+        "reproducibility_sha256": "3fc7c3953e2705683542a3ac3abde7b203852f575949ef32f1389d29d797f102",
+        "run_id": "24ac4ccc15",
+        "variant": "p10_c3",
+        "window": "full"
+      },
+      "replay": {
+        "checks": {
+          "curve_sha256": true,
+          "source_curve_sha256": true,
+          "stats": true,
+          "trade_count": true
+        },
+        "evidence_kind": "nonevidence_deterministic_readonly_replay",
+        "new_formal_runs": 0,
+        "stats": {
+          "annual_return": 0.2217,
+          "avg_exposure": 0.9857,
+          "max_drawdown": -0.1321,
+          "n_trades": 209.0,
+          "profit_factor": 1.62,
+          "sharpe": 1.41,
+          "sortino": 2.18,
+          "total_return": 1.3834,
+          "win_rate": 0.6459,
+          "worst": -0.1241
+        },
+        "trade_count": 209
+      }
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "R665 reuses one frozen curve and creates no portfolio path.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "The state, horizons and statistical methods are fixed; no parameter search.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "full": {
+        "20": {
+          "adjusted_hac": {
+            "coef": {
+              "const": -0.004163565577112784,
+              "erp": 0.0006949220557863329,
+              "high": 0.0004008973706808752,
+              "hs300_turnover_z": 2.2718881475697144e-05,
+              "turnover_hhi_z": 0.00024222879752922917
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 819,
+            "ok": true,
+            "p": {
+              "const": 0.31559358776331486,
+              "erp": 0.2655130729932099,
+              "high": 0.3938923803421389,
+              "hs300_turnover_z": 0.9394106433591936,
+              "turnover_hhi_z": 0.3967071202696058
+            },
+            "r2": 0.020199584066346588,
+            "reason": null,
+            "se": {
+              "const": 0.004148820252703593,
+              "erp": 0.0006241132940175746,
+              "high": 0.0004702168415972885,
+              "hs300_turnover_z": 0.00029889085652795285,
+              "turnover_hhi_z": 0.0002858100206104614
+            },
+            "t": {
+              "const": -1.0035541005661988,
+              "erp": 1.1134549807663034,
+              "high": 0.8525797785529317,
+              "hs300_turnover_z": 0.07601062722228985,
+              "turnover_hhi_z": 0.8475168120832602
+            }
+          },
+          "complete_forward_label_rows": 1072,
+          "conditional": {
+            "annualized_difference": 0.048343162323355296,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": 0.00019183794572760039,
+            "mean_high_label": 0.011546896300967873,
+            "mean_low_label": 0.007710137386415865,
+            "min_samples": 30,
+            "n_high": 594,
+            "n_low": 225,
+            "n_obs_with_label": 1072,
+            "ok": true,
+            "raw_difference": 0.003836758914552008,
+            "reason": null
+          },
+          "hac": {
+            "difference_annualized": 0.048343162323355636,
+            "difference_daily": 0.00019183794572760174,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "mean_high_daily": 0.0005773448150483937,
+            "mean_high_label": 0.011546896300967875,
+            "mean_low_daily": 0.00038550686932079333,
+            "mean_low_label": 0.007710137386415867,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 594,
+            "n_low": 225,
+            "n_obs_with_label": 1072,
+            "nw_t": 0.4884425331719301,
+            "ok": true,
+            "one_sided_positive_p": 0.3126182105480997,
+            "p_value": 0.6252364210961994,
+            "reason": null,
+            "se_difference": 0.00039275438296049344
+          },
+          "horizon": 20,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 54,
+            "block_size": 20,
+            "block_sizes": [
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              12
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 594,
+            "n_low": 225,
+            "n_obs_with_label": 1072,
+            "n_permutations": 1000,
+            "n_rows": 1072,
+            "n_valid_permutations": 1000,
+            "observed_difference_annualized": 0.048343162323355296,
+            "observed_difference_daily": 0.00019183794572760039,
+            "ok": true,
+            "one_sided_positive_p": 0.3676323676323676,
+            "p_value": 0.6933066933066933,
+            "p_value_valid": 0.6933066933066933,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": null,
+            "seed": 20261211
+          },
+          "regression_complete_rows": 819,
+          "rows_in_window": 1092,
+          "state_unknown_rows": 253,
+          "window": {
+            "end": "2026-11-05",
+            "start": "2022-05-05"
+          }
+        },
+        "60": {
+          "adjusted_hac": {
+            "coef": {
+              "const": 0.0011225317887400377,
+              "erp": -8.206045903807612e-05,
+              "high": -0.00012961752006008446,
+              "hs300_turnover_z": -0.00015060678584022543,
+              "turnover_hhi_z": -3.4819563623791146e-05
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 779,
+            "ok": true,
+            "p": {
+              "const": 0.5425712432530434,
+              "erp": 0.7736123173723886,
+              "high": 0.74323235790142,
+              "hs300_turnover_z": 0.2968620268127752,
+              "turnover_hhi_z": 0.853878594683162
+            },
+            "r2": 0.02646979916669845,
+            "reason": null,
+            "se": {
+              "const": 0.0018434514889656625,
+              "erp": 0.0002852757983727845,
+              "high": 0.0003956870028903529,
+              "hs300_turnover_z": 0.00014437190059718945,
+              "turnover_hhi_z": 0.00018906012064595962
+            },
+            "t": {
+              "const": 0.6089293889528258,
+              "erp": -0.28765306943718905,
+              "high": -0.3275758847606177,
+              "hs300_turnover_z": -1.0431862794438918,
+              "turnover_hhi_z": -0.18417191052678655
+            }
+          },
+          "complete_forward_label_rows": 1032,
+          "conditional": {
+            "annualized_difference": -0.006413381520325651,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": -2.5449926667958933e-05,
+            "mean_high_label": 0.026138808540487894,
+            "mean_low_label": 0.02766580414056543,
+            "min_samples": 30,
+            "n_high": 554,
+            "n_low": 225,
+            "n_obs_with_label": 1032,
+            "ok": true,
+            "raw_difference": -0.001526995600077536,
+            "reason": null
+          },
+          "hac": {
+            "difference_annualized": -0.006413381520326059,
+            "difference_daily": -2.5449926667960553e-05,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "mean_high_daily": 0.0004356468090081317,
+            "mean_high_label": 0.0261388085404879,
+            "mean_low_daily": 0.00046109673567609045,
+            "mean_low_label": 0.027665804140565426,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 554,
+            "n_low": 225,
+            "n_obs_with_label": 1032,
+            "nw_t": -0.07653238617219155,
+            "ok": true,
+            "one_sided_positive_p": 0.5305022254581182,
+            "p_value": 0.9389955490837636,
+            "reason": null,
+            "se_difference": 0.00033253800045774507
+          },
+          "horizon": 60,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 18,
+            "block_size": 60,
+            "block_sizes": [
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              12
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 554,
+            "n_low": 225,
+            "n_obs_with_label": 1032,
+            "n_permutations": 1000,
+            "n_rows": 1032,
+            "n_valid_permutations": 1000,
+            "observed_difference_annualized": -0.006413381520325608,
+            "observed_difference_daily": -2.5449926667958764e-05,
+            "ok": true,
+            "one_sided_positive_p": 0.4935064935064935,
+            "p_value": 0.9630369630369631,
+            "p_value_valid": 0.9630369630369631,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": null,
+            "seed": 20261211
+          },
+          "regression_complete_rows": 779,
+          "rows_in_window": 1092,
+          "state_unknown_rows": 253,
+          "window": {
+            "end": "2026-11-05",
+            "start": "2022-05-05"
+          }
+        }
+      },
+      "recent": {
+        "20": {
+          "adjusted_hac": {
+            "coef": {
+              "const": -0.04723582945662137,
+              "erp": 0.007406117728630104,
+              "high": 0.0002487058014265719,
+              "hs300_turnover_z": 0.0019557996172670745,
+              "turnover_hhi_z": 0.0014080424107518214
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 238,
+            "ok": true,
+            "p": {
+              "const": 0.01784848694415159,
+              "erp": 0.03289601662406929,
+              "high": 0.8071408111408604,
+              "hs300_turnover_z": 0.00011995969629773645,
+              "turnover_hhi_z": 0.005485134163846273
+            },
+            "r2": 0.34451734751738805,
+            "reason": null,
+            "se": {
+              "const": 0.019941277549641402,
+              "erp": 0.0034715903887207215,
+              "high": 0.0010188008069533603,
+              "hs300_turnover_z": 0.0005085006753894533,
+              "turnover_hhi_z": 0.0005070244329925956
+            },
+            "t": {
+              "const": -2.3687464024826634,
+              "erp": 2.1333501074011365,
+              "high": 0.24411621950939172,
+              "hs300_turnover_z": 3.8462084947461594,
+              "turnover_hhi_z": 2.7770701353407636
+            }
+          },
+          "complete_forward_label_rows": 238,
+          "conditional": {
+            "annualized_difference": null,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": null,
+            "mean_high_label": null,
+            "mean_low_label": null,
+            "min_samples": 30,
+            "n_high": 211,
+            "n_low": 27,
+            "n_obs_with_label": 238,
+            "ok": false,
+            "raw_difference": null,
+            "reason": "insufficient_sample"
+          },
+          "hac": {
+            "difference_annualized": null,
+            "difference_daily": null,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "mean_high_daily": null,
+            "mean_high_label": null,
+            "mean_low_daily": null,
+            "mean_low_label": null,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 211,
+            "n_low": 27,
+            "n_obs_with_label": 238,
+            "nw_t": null,
+            "ok": false,
+            "one_sided_positive_p": null,
+            "p_value": null,
+            "reason": "insufficient_sample",
+            "se_difference": null
+          },
+          "horizon": 20,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 12,
+            "block_size": 20,
+            "block_sizes": [
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              18
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 211,
+            "n_low": 27,
+            "n_obs_with_label": 238,
+            "n_permutations": 1000,
+            "n_rows": 238,
+            "n_valid_permutations": 0,
+            "observed_difference_annualized": null,
+            "observed_difference_daily": null,
+            "ok": false,
+            "one_sided_positive_p": null,
+            "p_value": null,
+            "p_value_valid": null,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": "insufficient_sample",
+            "seed": 20261211
+          },
+          "regression_complete_rows": 238,
+          "rows_in_window": 258,
+          "state_unknown_rows": 0,
+          "window": {
+            "end": "2026-11-05",
+            "start": "2025-10-14"
+          }
+        },
+        "60": {
+          "adjusted_hac": {
+            "coef": {
+              "const": 0.027697163912968212,
+              "erp": -0.005180683314195023,
+              "high": 0.00025896164656914614,
+              "hs300_turnover_z": 0.00025335555006044384,
+              "turnover_hhi_z": 0.0007466056486120907
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 198,
+            "ok": true,
+            "p": {
+              "const": 0.041689122339831845,
+              "erp": 0.025087614009740765,
+              "high": 0.4974173605010066,
+              "hs300_turnover_z": 0.4035041033203348,
+              "turnover_hhi_z": 0.003014482364522714
+            },
+            "r2": 0.6189258981136478,
+            "reason": null,
+            "se": {
+              "const": 0.01359963936857388,
+              "erp": 0.002312752424717289,
+              "high": 0.0003816347079925658,
+              "hs300_turnover_z": 0.00030328200402030144,
+              "turnover_hhi_z": 0.0002516995620902391
+            },
+            "t": {
+              "const": 2.0366101748970613,
+              "erp": -2.2400509707943814,
+              "high": 0.6785589495549517,
+              "hs300_turnover_z": 0.8353794379553243,
+              "turnover_hhi_z": 2.966257241021414
+            }
+          },
+          "complete_forward_label_rows": 198,
+          "conditional": {
+            "annualized_difference": null,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": null,
+            "mean_high_label": null,
+            "mean_low_label": null,
+            "min_samples": 30,
+            "n_high": 171,
+            "n_low": 27,
+            "n_obs_with_label": 198,
+            "ok": false,
+            "raw_difference": null,
+            "reason": "insufficient_sample"
+          },
+          "hac": {
+            "difference_annualized": null,
+            "difference_daily": null,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "mean_high_daily": null,
+            "mean_high_label": null,
+            "mean_low_daily": null,
+            "mean_low_label": null,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 171,
+            "n_low": 27,
+            "n_obs_with_label": 198,
+            "nw_t": null,
+            "ok": false,
+            "one_sided_positive_p": null,
+            "p_value": null,
+            "reason": "insufficient_sample",
+            "se_difference": null
+          },
+          "horizon": 60,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 4,
+            "block_size": 60,
+            "block_sizes": [
+              60,
+              60,
+              60,
+              18
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 171,
+            "n_low": 27,
+            "n_obs_with_label": 198,
+            "n_permutations": 1000,
+            "n_rows": 198,
+            "n_valid_permutations": 0,
+            "observed_difference_annualized": null,
+            "observed_difference_daily": null,
+            "ok": false,
+            "one_sided_positive_p": null,
+            "p_value": null,
+            "p_value_valid": null,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": "insufficient_sample",
+            "seed": 20261211
+          },
+          "regression_complete_rows": 198,
+          "rows_in_window": 258,
+          "state_unknown_rows": 0,
+          "window": {
+            "end": "2026-11-05",
+            "start": "2025-10-14"
+          }
+        }
+      },
+      "train": {
+        "20": {
+          "adjusted_hac": {
+            "coef": {
+              "const": 0.004916558426707439,
+              "erp": -0.0005618579996662177,
+              "high": 0.000580325965113696,
+              "hs300_turnover_z": -0.0002861761223007975,
+              "turnover_hhi_z": 0.0006880002458577849
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 375,
+            "ok": true,
+            "p": {
+              "const": 0.2637658318593252,
+              "erp": 0.41075478161860896,
+              "high": 0.07555915083200182,
+              "hs300_turnover_z": 0.1268696155700803,
+              "turnover_hhi_z": 0.016150047429775514
+            },
+            "r2": 0.11887081197525506,
+            "reason": null,
+            "se": {
+              "const": 0.004399468802693966,
+              "erp": 0.0006830551341651901,
+              "high": 0.0003265660799758158,
+              "hs300_turnover_z": 0.00018746428975046,
+              "turnover_hhi_z": 0.0002860105073111491
+            },
+            "t": {
+              "const": 1.1175345586487258,
+              "erp": -0.8225661027391353,
+              "high": 1.7770552445516468,
+              "hs300_turnover_z": -1.5265633933894085,
+              "turnover_hhi_z": 2.405506889679803
+            }
+          },
+          "complete_forward_label_rows": 628,
+          "conditional": {
+            "annualized_difference": 0.05627831928699321,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": 0.00022332666383727463,
+            "mean_high_label": 0.020301259940379224,
+            "mean_low_label": 0.01583472666363373,
+            "min_samples": 30,
+            "n_high": 296,
+            "n_low": 79,
+            "n_obs_with_label": 628,
+            "ok": true,
+            "raw_difference": 0.004466533276745493,
+            "reason": null
+          },
+          "hac": {
+            "difference_annualized": 0.0562783192869936,
+            "difference_daily": 0.0002233266638372762,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "mean_high_daily": 0.0010150629970189613,
+            "mean_high_label": 0.020301259940379224,
+            "mean_low_daily": 0.0007917363331816869,
+            "mean_low_label": 0.01583472666363374,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 296,
+            "n_low": 79,
+            "n_obs_with_label": 628,
+            "nw_t": 0.6716554580019412,
+            "ok": true,
+            "one_sided_positive_p": 0.2509015319081623,
+            "p_value": 0.5018030638163246,
+            "reason": null,
+            "se_difference": 0.00033250182243978844
+          },
+          "horizon": 20,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 32,
+            "block_size": 20,
+            "block_sizes": [
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              8
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 296,
+            "n_low": 79,
+            "n_obs_with_label": 628,
+            "n_permutations": 1000,
+            "n_rows": 628,
+            "n_valid_permutations": 1000,
+            "observed_difference_annualized": 0.05627831928699314,
+            "observed_difference_daily": 0.00022332666383727436,
+            "ok": true,
+            "one_sided_positive_p": 0.3336663336663337,
+            "p_value": 0.6903096903096904,
+            "p_value_valid": 0.6903096903096904,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": null,
+            "seed": 20261211
+          },
+          "regression_complete_rows": 375,
+          "rows_in_window": 648,
+          "state_unknown_rows": 253,
+          "window": {
+            "end": "2024-12-31",
+            "start": "2022-05-05"
+          }
+        },
+        "60": {
+          "adjusted_hac": {
+            "coef": {
+              "const": 0.0028286650054662817,
+              "erp": -0.0001895641314576444,
+              "high": -0.00020247974310962612,
+              "hs300_turnover_z": 0.0003889107014186013,
+              "turnover_hhi_z": 0.0001546490876151189
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 335,
+            "ok": true,
+            "p": {
+              "const": 0.04647387452786385,
+              "erp": 0.3533147592289707,
+              "high": 0.12398186213084395,
+              "hs300_turnover_z": 0.03637337340296534,
+              "turnover_hhi_z": 0.32200104328205914
+            },
+            "r2": 0.17433136690562145,
+            "reason": null,
+            "se": {
+              "const": 0.0014206802501460563,
+              "erp": 0.0002042323136444735,
+              "high": 0.0001316279582907281,
+              "hs300_turnover_z": 0.0001858390379066779,
+              "turnover_hhi_z": 0.00015615533716807116
+            },
+            "t": {
+              "const": 1.9910637915713083,
+              "erp": -0.9281789354236891,
+              "high": -1.5382730670516587,
+              "hs300_turnover_z": 2.0927287710879083,
+              "turnover_hhi_z": 0.9903541590043057
+            }
+          },
+          "complete_forward_label_rows": 588,
+          "conditional": {
+            "annualized_difference": -0.04014682500805873,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": -0.0001593127976510267,
+            "mean_high_label": 0.06032101243052313,
+            "mean_low_label": 0.06987978028958473,
+            "min_samples": 30,
+            "n_high": 296,
+            "n_low": 39,
+            "n_obs_with_label": 588,
+            "ok": true,
+            "raw_difference": -0.009558767859061602,
+            "reason": null
+          },
+          "hac": {
+            "difference_annualized": -0.040146825008057885,
+            "difference_daily": -0.00015931279765102335,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "mean_high_daily": 0.001005350207175386,
+            "mean_high_label": 0.06032101243052315,
+            "mean_low_daily": 0.0011646630048264125,
+            "mean_low_label": 0.06987978028958475,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 296,
+            "n_low": 39,
+            "n_obs_with_label": 588,
+            "nw_t": -1.0638081658880887,
+            "ok": true,
+            "one_sided_positive_p": 0.8562921943331298,
+            "p_value": 0.28741561133374044,
+            "reason": null,
+            "se_difference": 0.0001497570734644867
+          },
+          "horizon": 60,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 10,
+            "block_size": 60,
+            "block_sizes": [
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              48
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 296,
+            "n_low": 39,
+            "n_obs_with_label": 588,
+            "n_permutations": 1000,
+            "n_rows": 588,
+            "n_valid_permutations": 1000,
+            "observed_difference_annualized": -0.040146825008058704,
+            "observed_difference_daily": -0.0001593127976510266,
+            "ok": true,
+            "one_sided_positive_p": 0.6873126873126874,
+            "p_value": 0.6163836163836164,
+            "p_value_valid": 0.6163836163836164,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": null,
+            "seed": 20261211
+          },
+          "regression_complete_rows": 335,
+          "rows_in_window": 648,
+          "state_unknown_rows": 253,
+          "window": {
+            "end": "2024-12-31",
+            "start": "2022-05-05"
+          }
+        }
+      },
+      "validation": {
+        "20": {
+          "adjusted_hac": {
+            "coef": {
+              "const": -0.027311836739012024,
+              "erp": 0.004102610735294098,
+              "high": -0.00077630956983796,
+              "hs300_turnover_z": -5.5522842888408065e-05,
+              "turnover_hhi_z": -0.0002620115642915212
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 166,
+            "ok": true,
+            "p": {
+              "const": 7.83158218161897e-06,
+              "erp": 5.435511540568318e-06,
+              "high": 0.07244821447401723,
+              "hs300_turnover_z": 0.9045594960971183,
+              "turnover_hhi_z": 0.3659826541388155
+            },
+            "r2": 0.648681219605374,
+            "reason": null,
+            "se": {
+              "const": 0.006110390049544871,
+              "erp": 0.0009022208237315441,
+              "high": 0.00043217356062998005,
+              "hs300_turnover_z": 0.00046306227005295773,
+              "turnover_hhi_z": 0.00028982809378032357
+            },
+            "t": {
+              "const": -4.469737040935109,
+              "erp": 4.547235695941806,
+              "high": -1.7962912138964087,
+              "hs300_turnover_z": -0.11990362091486798,
+              "turnover_hhi_z": -0.904024040161248
+            }
+          },
+          "complete_forward_label_rows": 166,
+          "conditional": {
+            "annualized_difference": -0.3379370187479281,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": -0.0013410199156663812,
+            "mean_high_label": -0.020456539331742817,
+            "mean_low_label": 0.006363858981584806,
+            "min_samples": 30,
+            "n_high": 82,
+            "n_low": 84,
+            "n_obs_with_label": 166,
+            "ok": true,
+            "raw_difference": -0.026820398313327623,
+            "reason": null
+          },
+          "hac": {
+            "difference_annualized": -0.3379370187479279,
+            "difference_daily": -0.0013410199156663805,
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 19,
+            "mean_high_daily": -0.0010228269665871407,
+            "mean_high_label": -0.020456539331742817,
+            "mean_low_daily": 0.00031819294907924035,
+            "mean_low_label": 0.0063638589815848065,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 82,
+            "n_low": 84,
+            "n_obs_with_label": 166,
+            "nw_t": -1.727767861601811,
+            "ok": true,
+            "one_sided_positive_p": 0.9579850742704845,
+            "p_value": 0.08402985145903104,
+            "reason": null,
+            "se_difference": 0.000776157460425918
+          },
+          "horizon": 20,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 9,
+            "block_size": 20,
+            "block_sizes": [
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              6
+            ],
+            "horizon": 20,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 82,
+            "n_low": 84,
+            "n_obs_with_label": 166,
+            "n_permutations": 1000,
+            "n_rows": 166,
+            "n_valid_permutations": 1000,
+            "observed_difference_annualized": -0.33793701874792803,
+            "observed_difference_daily": -0.001341019915666381,
+            "ok": true,
+            "one_sided_positive_p": 0.8941058941058941,
+            "p_value": 0.22577422577422576,
+            "p_value_valid": 0.22577422577422576,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": null,
+            "seed": 20261211
+          },
+          "regression_complete_rows": 166,
+          "rows_in_window": 186,
+          "state_unknown_rows": 0,
+          "window": {
+            "end": "2025-10-13",
+            "start": "2025-01-01"
+          }
+        },
+        "60": {
+          "adjusted_hac": {
+            "coef": {
+              "const": -0.014469319348836348,
+              "erp": 0.0021845343247819476,
+              "high": -0.0012690855523590228,
+              "hs300_turnover_z": 0.0013115004003803458,
+              "turnover_hhi_z": -2.366560653190647e-05
+            },
+            "coefficients": [
+              "const",
+              "high",
+              "erp",
+              "turnover_hhi_z",
+              "hs300_turnover_z"
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "method": "ols_newey_west_bartlett_lag_h_minus_1_descriptive",
+            "min_samples": 60,
+            "n_obs": 126,
+            "ok": true,
+            "p": {
+              "const": 6.1171100519274574e-06,
+              "erp": 2.29983334361593e-06,
+              "high": 3.3036215253303145e-14,
+              "hs300_turnover_z": 4.494141545639359e-05,
+              "turnover_hhi_z": 0.7974627608770071
+            },
+            "r2": 0.8131920986047743,
+            "reason": null,
+            "se": {
+              "const": 0.0031995483270182926,
+              "erp": 0.0004623238959788573,
+              "high": 0.0001672968340551544,
+              "hs300_turnover_z": 0.00032140780127670824,
+              "turnover_hhi_z": 9.221606633561358e-05
+            },
+            "t": {
+              "const": -4.522300609323981,
+              "erp": 4.725116620149458,
+              "high": -7.585831253331613,
+              "hs300_turnover_z": 4.080487141789198,
+              "turnover_hhi_z": -0.25663214093059705
+            }
+          },
+          "complete_forward_label_rows": 126,
+          "conditional": {
+            "annualized_difference": -0.4268318879908611,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "mean_daily_difference": -0.0016937773332970677,
+            "mean_high_label": -0.06076681317385294,
+            "mean_low_label": 0.040859826823971115,
+            "min_samples": 30,
+            "n_high": 43,
+            "n_low": 83,
+            "n_obs_with_label": 126,
+            "ok": true,
+            "raw_difference": -0.10162663999782406,
+            "reason": null
+          },
+          "hac": {
+            "difference_annualized": -0.42683188799086097,
+            "difference_daily": -0.0016937773332970673,
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "lag": 59,
+            "mean_high_daily": -0.0010127802195642156,
+            "mean_high_label": -0.060766813173852935,
+            "mean_low_daily": 0.0006809971137328519,
+            "mean_low_label": 0.040859826823971115,
+            "method": "ols_full_ordered_state_newey_west_bartlett_descriptive",
+            "min_samples": 30,
+            "n_high": 43,
+            "n_low": 83,
+            "n_obs_with_label": 126,
+            "nw_t": -5.095867417056099,
+            "ok": true,
+            "one_sided_positive_p": 0.9999998264259863,
+            "p_value": 3.4714802746362737e-07,
+            "reason": null,
+            "se_difference": 0.00033238253562640146
+          },
+          "horizon": 60,
+          "inference_scope": "historical_conditional_statistics_only_no_portfolio_claim",
+          "missing_controls_among_known_states": {
+            "erp": 0,
+            "hs300_turnover_z": 0,
+            "turnover_hhi_z": 0
+          },
+          "permutation": {
+            "block_count": 3,
+            "block_size": 60,
+            "block_sizes": [
+              60,
+              60,
+              6
+            ],
+            "horizon": 60,
+            "inference_scope": "diagnostic_descriptive_only_no_portfolio_claim",
+            "n_high": 43,
+            "n_low": 83,
+            "n_obs_with_label": 126,
+            "n_permutations": 1000,
+            "n_rows": 126,
+            "n_valid_permutations": 1000,
+            "observed_difference_annualized": -0.426831887990861,
+            "observed_difference_daily": -0.0016937773332970675,
+            "ok": true,
+            "one_sided_positive_p": 0.8531468531468531,
+            "p_value": 0.3156843156843157,
+            "p_value_valid": 0.3156843156843157,
+            "permutation_unit": "contiguous_state_blocks",
+            "reason": null,
+            "seed": 20261211
+          },
+          "regression_complete_rows": 126,
+          "rows_in_window": 186,
+          "state_unknown_rows": 0,
+          "window": {
+            "end": "2025-10-13",
+            "start": "2025-01-01"
+          }
+        }
+      }
+    }
+  },
+  "negative_knowledge": [
+    "Frozen credit-state condition did not establish the preregistered train-only positive conditional and controlled descriptive support; retain this diagnostic without deleting the factor or running a posthoc reverse overlay."
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "c06d872dc56b3ca3c065db9202d048618fd0eec87f6b128e83d498008e1ddc75",
+  "research_id": "R665A",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r665a_credit_state_screen.py",
+  "runner_sha256": "3c095341d7160dc6978a6c886d8fd74e527ba77933c7c8c97e7e237fbca3fca9",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "f0842b77f3d1646289da0653f3dc4305e14e94781d152f5dcf2cc7fb870cf6ef"
+  ]
+}
