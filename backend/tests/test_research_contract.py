@@ -10,10 +10,8 @@ def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
 ) -> None:
     audit_repository = _load_audit_module().audit_repository
 
-    research = tmp_path / "data/factor_research/research"
-    research.mkdir(parents=True)
     _fixture_root(tmp_path, "# helper failure fixture\n")
-    (tmp_path / "scripts").mkdir()
+    research = tmp_path / "data/factor_research/research"
     runner = tmp_path / "scripts/research_helper_failure.py"
     runner.write_text(
         'RESEARCH_TYPE = "statistical_screen"\n'
