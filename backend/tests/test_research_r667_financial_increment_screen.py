@@ -87,16 +87,21 @@ def test_design_forbids_broad_vetoes_and_parameter_search() -> None:
     assert design["label_protocol"]["not_portfolio_return"] is True
 
 
-@pytest.mark.skipif(not PREREG.is_file(), reason="supervisor has not frozen R667 yet")
-def test_frozen_preregistration_roundtrip() -> None:
-    binding = runner._verify_preregistration()
-    assert binding["preregistration"].research_id == "R667"
-    assert (
-        binding["preregistration"].input_hashes == runner._preregistration_payload()["input_hashes"]
+def test_r667_retains_failed_execution_comparison_before_recovery() -> None:
+    frozen = runner.ResearchPreregistration.model_validate_json(PREREG.read_bytes())
+    expected = runner.ResearchPreregistration.model_validate(
+        runner._preregistration_payload()
     )
-    assert binding["preregistration"].parameters["bound_research_helpers"][
-        "scripts/research_r667_financial_increment_stats.py"
-    ]["sha256"] == runner.sha256(ROOT / "scripts/research_r667_financial_increment_stats.py")
+    # R667 retained the old typed/dict comparison; this exact false mismatch
+    # is fixed only by the separately bound R667A recovery runner.
+    assert frozen.execution != expected.model_dump(mode="json")["execution"]
+    assert frozen.model_dump(mode="json")["execution"] == expected.model_dump(mode="json")["execution"]
+    assert frozen.parameters == expected.parameters
+    attempt = json.loads(runner.ATTEMPT_PATH.read_text())
+    assert attempt["status"] == "attempt_1_failed_before_result_publication"
+    assert attempt["impact"]["statistics_computed"] is False
+    assert attempt["impact"]["result_published"] is False
+    assert not runner.RESULT_PATH.exists()
 
 
 def test_missing_frozen_preregistration_stops_before_statistics(
