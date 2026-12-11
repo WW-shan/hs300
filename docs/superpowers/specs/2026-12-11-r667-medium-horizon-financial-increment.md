@@ -26,14 +26,16 @@ inventory、volume/beta/holder、price-delay、payables/core-earnings，也不�
 - 复用 R661A 的真实项目数据加载、因子构建、固定 283 只当前成分和 R657A K7 基线评分。
 - 基线字段按冻结评分数组 SHA-256 定位，不凭名称猜测；所有输入树、运行时与 helper 字节
   在预注册中绑定。复现绑定不成立则 fail-closed，不将新计算面板冒充冻结复现。
-- 每只股票用 `close.shift(-h)/close-1`，h=20/60 个交易日；`label_end=date.shift(-h)`。
-  t 与 label_end 均须落入窗口，窗口边界 purge；标签不是 t+1 开盘可交易收益。
+- 标签以全局不重复交易日历定位第 h=20/60 个交易日；按 `(symbol,label_end)` 取该日 close。
+  目标日缺价或非正值时 label/label_end 置空，不顺延至下一可用行；t 与 label_end 均须落入窗口，
+  窗口边界 purge；标签不是 t+1 开盘可交易收益。
 - 因子、基线分数、标签必须有限；每日有效横截面至少 30，不填零。报告全窗、train、
   validation、recent 的覆盖率和 raw rank IC；validation/recent/full 仅披露。
 - 每日 raw Spearman IC；partial IC 为因子 rank 与前瞻收益 rank 分别对基线 rank 回归后的
   Pearson 相关（与 R634A/R661A 相同双残差语义）。方向符号只使用上表冻结方向。
 - 汇总窗口要求有效日至少 60；使用 `stats_v2.newey_west_t`，lag=h。列 directional mean、
-  IR、win rate、双侧/单侧描述 p 值、平均横截面。年度符号、重叠标签、财报向后携带仅披露。
+  IR、win rate、双侧/单侧描述 p 值、平均横截面。所有 gate 和排序使用未舍入原值，JSON 展示值舍入；
+  年度符号、重叠标签、财报向后携带仅披露。
 
 ## train-only 处置
 
@@ -58,3 +60,8 @@ t 都 >= 1.0。1.0 只是本轮是否值得组合复核的宽松预检，不是�
 4. 主代理用独立小样本/公式复算核心统计，DeepSeek 独立复核输出；运行聚焦 pytest、Ruff、
    三研究审计与 `git diff --check`。无 active、订单、纸面目标、生产启用或新正式回测。
 5. 每阶段 signed commit 并推送；发布时升级资产清单和研究历史，保留失败谱系。
+
+## 冻结前审查处置
+
+- DeepSeek 血缘审查确认两项都是已有轴，K7×20/60 双残差只是新口径复验；管理费用率 high 为弱且与旧证据冲突的 falsification 假设，禁止再按 validation 改向。
+- 冻结前统计审查发现每股行数顺延标签与舍入后 gate 两个 P1；冻结暂停，待 helper 修正、独立复核与测试通过后再冻结。

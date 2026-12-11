@@ -16,19 +16,19 @@
 
 ### Task 1: 候选血缘与独立设计审查
 - [x] 主代理阅读整个项目近期主线、研究规范及 K7 基线。
-- [ ] 两名 DeepSeek 分别审查候选血缘、同轴历史与统计独立性。
-- [ ] 主代理裁定并记录设计；不得用 validation 选方向。
+- [x] 两名 DeepSeek 分别审查候选血缘、同轴历史与统计独立性。
+- [x] 主代理裁定并记录设计；不得用 validation 选方向。
 
 ### Task 2: 纯统计 helper 与聚焦测试
 **Files:** Create `scripts/research_r667_financial_increment_stats.py`、Create `backend/tests/test_research_r667_financial_increment_stats.py`。
-- [ ] 先写小样本失败测试：20/60 日标签、purge、无零填、方向固定、partial IC、train-only 处置。
-- [ ] 实现最小 helper，不读文件、不运行组合、不发布结果。
-- [ ] 运行测试、Ruff，报告具体命令与结果，由主代理复核。
+- [x] 先写小样本失败测试：全局交易日历的 20/60 日标签、purge、无零填、方向固定、partial IC、train-only 处置、未舍入 gate。
+- [x] 实现最小 helper，不读文件、不运行组合、不发布结果。
+- [x] 运行测试、Ruff，报告具体命令与结果，由主代理复核。
 
 ### Task 3: runner、预注册和失败留痕
 **Files:** Create `scripts/research_r667_financial_increment_screen.py`、Create `backend/tests/test_research_r667_financial_increment_screen.py`；最小修改 `scripts/audit_research_conformance.py`。
-- [ ] 绑定 R661A、R657A/R659A、面板构建器、数据树、运行时、helper/测试。
-- [ ] 测试冻结后 runner/输入变更拒绝、方向与期限固定、无输出策略。
+- [x] 绑定 R661A、R657A/R659A、面板构建器、数据树、运行时、helper/测试。
+- [x] 测试冻结后 runner/输入变更拒绝、方向与期限固定、无输出策略。
 - [ ] 先 design-check/preflight，独立审查后冻结预注册；真实统计只能 `--run-and-publish`。
 - [ ] 失败产生不可变非证据 attempt，不改预注册，不生成结果。
 
