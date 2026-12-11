@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import Any
 
 FROZEN_CURRENT_MEMBERS_SHA256 = "b4133d56af822e5193be63a55c3418cc623056daabbe0615169f427f3c0d76eb"
-OBSERVED_CURRENT_MEMBERS_SHA256 = "45b6540f44e49708a79593a98ada97c9af1bbc4b3efed50d9e26502bd8897b66"
+# Post-R671A2 local observation: the current official 300-member cache is a
+# strict superset of the frozen 283-symbol research subset. Historical results
+# remain bound to the original 283-symbol hash; tests must not rewrite it.
+OBSERVED_CURRENT_MEMBERS_SHA256 = "af3553e828a500ffe3ac618685615f9fbde89dbe7986d5164a80c4a56b9a5ea2"
 FROZEN_R667_RUNNER_TEST_SHA256 = "145ff8aaaa8bbfc1c77ba675f6f23a52e7839535c9b9e059eef42cf3574b4565"
 
 

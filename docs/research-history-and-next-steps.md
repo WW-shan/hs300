@@ -571,3 +571,25 @@ clear、低核心相关，但 train partial NW t 约 1.802、validation 约 0.37
 外 weak diagnostic；先复算 train-only 方向、PIT、同轴和残差增量，再决定是否允许
 一次固定小权重组合诊断。继续只用截至 2026-11-05 的本地历史数据，不联网采集、
 不新增定时任务、不生成订单或生产目标。DeepSeek 401 未提供复核，详见 R670 审计。
+
+### 2026-12-11 R671/R671A2 低偏度储备血缘
+
+R671 首次发布因窗口审计错误为 `inconclusive`，结果 SHA-256
+`0dc74b4579aea363d2bbf0264845e2eb0b92c63ac7bc0025cdea3d18b5411be5`、ledger
+sequence 336；其审计误把已按终点 purge 的 validation 序列中 train 历史当作越界。
+R671A 在执行前因继承旧结果路径被不可变保护拒绝，原预注册、attempt 与 runner drift
+均保留。R671A2 是干净替代，结果 SHA-256
+`3cb0b01173258af3f6fbe22b77e2391238aba956f1b3a5a3a3af66d9555ca345`、ledger 337，
+显式 supersede 原记录，未覆盖任何冻结证据。
+
+R671A2 对 `ret_skew_20d low` 的 train raw directional mean/NW t 为 0.017406/2.592815，
+K7-partial 为 0.011041/1.802051，均 644 日，完整性、重算、标签审计通过，结论
+`watch_only`。validation partial t=0.378553，近期/full 不回选；与 max_ret_20d
+的 train rank 相关均值 0.569223，彩票形态重叠仍需披露。主代理从原始行独立重算四窗口
+raw/partial 日数、均值、NW t、p 值，全部精确一致。
+
+下一轮仅允许另写固定小权重 K7 组合诊断，不自动创建因子集、订单或 active。若进行，
+预先固定少量 raw/residual 权重与 train 收益—风险选择协议，validation 只确认，禁止
+根据 validation 回选；月度亏损、单窗 MDD、bootstrap 或集中度不单独否决，重点看
+成本后相对 K7 的收益增量是否有足额风险补偿。继续只使用截至 2026-11-05 的本地历史
+数据，不联网采集或创建定时任务。
