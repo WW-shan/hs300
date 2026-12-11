@@ -894,7 +894,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
     )
     payload = json.loads(amendment_path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
-    assert payload["count"] == len(payload["rows"]) == 6
+    assert payload["count"] == len(payload["rows"]) == 7
     row = payload["rows"][0]
     runner = root / row["path"]
     prereg = root / row["preregistration"]
@@ -911,6 +911,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
         "scripts/research_r662b_incremental_factor_recovery.py",
         "scripts/research_r666_etf_share_state_stats.py",
         "scripts/research_r666b_etf_share_state_recovery.py",
+        "scripts/research_r667_financial_increment_stats.py",
     }
     for runner_path in (
         "scripts/research_r662_final_recovery.py",

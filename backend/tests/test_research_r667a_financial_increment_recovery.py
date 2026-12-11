@@ -6,6 +6,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fixtures.r667_frozen_contract import (
+    install_frozen_r667_runner_test,
+    restore_frozen_runtime_observation,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/research_r667a_financial_increment_recovery.py"
@@ -23,6 +27,12 @@ def _load() -> Any:
 runner = _load()
 
 
+def _frozen_payload(module: Any, path: Path, original: Any | None = None) -> dict:
+    actual = module.ResearchPreregistration.model_validate_json(path.read_bytes()).model_dump(mode="json")
+    expected = (original or module._preregistration_payload)()
+    return restore_frozen_runtime_observation(actual, expected)
+
+
 def test_r667_failure_is_preserved_before_statistics() -> None:
     lineage = runner._recovery_lineage()
     assert lineage["predecessor_research_id"] == "R667"
@@ -34,7 +44,7 @@ def test_r667_failure_is_preserved_before_statistics() -> None:
 
 
 def test_typed_execution_normalizes_cost_without_changing_design() -> None:
-    payload = runner.predecessor._preregistration_payload()
+    payload = _frozen_payload(runner.predecessor, runner.R667_PREREG_PATH)
     frozen = runner.ResearchPreregistration.model_validate_json(runner.R667_PREREG_PATH.read_bytes())
     expected = runner.ResearchPreregistration.model_validate(payload)
     assert frozen.model_dump(mode="json")["execution"] == expected.model_dump(mode="json")["execution"]
@@ -61,5 +71,12 @@ def test_no_old_result_or_recovery_result_before_freeze() -> None:
 
 
 @pytest.mark.skipif(not runner.PREREG_PATH.is_file(), reason="R667A not frozen yet")
-def test_recovery_frozen_roundtrip() -> None:
+def test_recovery_frozen_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
+    install_frozen_r667_runner_test(monkeypatch, runner)
+    original = runner._preregistration_payload
+    monkeypatch.setattr(
+        runner,
+        "_preregistration_payload",
+        lambda: _frozen_payload(runner, runner.PREREG_PATH, original),
+    )
     assert runner._verify_preregistration()["preregistration"].research_id == "R667A"

@@ -484,6 +484,18 @@ def _failed_attempt_errors(
     return False, []
 
 
+def _explicitly_no_statistics(impact: Any) -> bool:
+    """Accept equivalent explicit pre-statistics flags, never an omitted field."""
+    if not isinstance(impact, dict):
+        return False
+    present = [
+        impact.get(key)
+        for key in ("statistics_computed", "conditional_statistics_computed")
+        if key in impact
+    ]
+    return bool(present) and all(value is False for value in present)
+
+
 def _retained_failed_runner_drift_errors(
     root: Path, prereg_relative: str, current: str
 ) -> tuple[bool, list[str]]:
@@ -513,7 +525,7 @@ def _retained_failed_runner_drift_errors(
         != drift.get("attempted_runner_sha256")
         or attempt.get("attempted_preregistration_sha256") != digest(prereg_path)
         or attempt.get("impact", {}).get("result_published") is not False
-        or attempt.get("impact", {}).get("conditional_statistics_computed") is not False
+        or not _explicitly_no_statistics(attempt.get("impact"))
         or attempt.get("impact", {}).get("new_formal_runs") != 0
         or attempt_path.with_name(attempt_path.name + ".sha256").read_text(
             encoding="ascii"
@@ -759,10 +771,20 @@ def audit_repository(root: Path) -> dict[str, Any]:
                     }
                 )
                 continue
-            helper_errors = []
             helper_errors, failed_attempt = _bound_helper_errors(
                 root, relative, current, helper, prereg, declared_prereg, declared_type
             )
+            if failed_attempt and not helper_errors and relative == prereg.runner:
+                drift, drift_errors = _retained_failed_runner_drift_errors(
+                    root, declared_prereg, current
+                )
+                if drift:
+                    helper_errors = drift_errors
+                else:
+                    helper_errors = [f"failed_attempt_drift_missing:{declared_prereg}"]
+                    failed_attempt = False
+            if prereg.research_type != declared_type and not failed_attempt:
+                helper_errors.append(f"research_type_mismatch:{relative}")
             if isinstance(helper, dict) and not failed_attempt:
                 helper_errors.extend(_result_errors(root, prereg, root / declared_prereg))
             status = (

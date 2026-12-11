@@ -12,6 +12,27 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 
+
+@pytest.fixture(autouse=True)
+def historical_research_cache_is_read_only(monkeypatch: pytest.MonkeyPatch):
+    """Do not let historical evidence tests refresh the mutable current-member cache."""
+    from app.hs300 import current
+
+    original = current.load_current_members
+
+    def read_only_current_members(**kwargs):
+        if kwargs.get("cache_path") is None and not kwargs.get("refresh", False):
+            cached = current._read_cache(current.default_cache_path())
+            if cached is None:
+                raise current.CurrentMembersError(
+                    "historical research tests require an existing local current-member cache"
+                )
+            return cached
+        return original(**kwargs)
+
+    monkeypatch.setattr(current, "load_current_members", read_only_current_members)
+
+
 # These tests compare fingerprints/manifests or reconstruct values from the
 # complete local research snapshot. The snapshot is intentionally too large
 # for git (raw daily bars, alternative-data partitions and prior research

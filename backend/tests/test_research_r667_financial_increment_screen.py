@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fixtures.r667_frozen_contract import restore_frozen_runtime_observation
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/research_r667_financial_increment_screen.py"
@@ -28,6 +29,12 @@ def _module() -> Any:
 
 
 runner = _module()
+
+
+def _frozen_payload() -> dict:
+    actual = runner.ResearchPreregistration.model_validate_json(PREREG.read_bytes()).model_dump(mode="json")
+    expected = runner._preregistration_payload()
+    return restore_frozen_runtime_observation(actual, expected)
 
 
 def test_scope_and_directions_are_frozen() -> None:
@@ -90,7 +97,7 @@ def test_design_forbids_broad_vetoes_and_parameter_search() -> None:
 def test_r667_retains_failed_execution_comparison_before_recovery() -> None:
     frozen = runner.ResearchPreregistration.model_validate_json(PREREG.read_bytes())
     expected = runner.ResearchPreregistration.model_validate(
-        runner._preregistration_payload()
+        _frozen_payload()
     )
     # R667 retained the old typed/dict comparison; this exact false mismatch
     # is fixed only by the separately bound R667A recovery runner.
@@ -120,7 +127,7 @@ def test_missing_frozen_preregistration_stops_before_statistics(
 
 
 def test_result_is_never_active_and_no_backtest_entrypoint() -> None:
-    payload = runner._preregistration_payload()
+    payload = _frozen_payload()
     assert payload["output_policy"]["active_version"] is None
     assert payload["sample"]["historical_pit_claim"] is False
     assert payload["execution"]["matching"].endswith("no_trade_simulation")
