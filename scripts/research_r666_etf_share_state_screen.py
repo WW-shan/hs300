@@ -21,10 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import research_r665_credit_state_screen as base  # noqa: E402
+import research_r666_etf_share_state_stats as etf_stats  # noqa: E402
 
 from app.factor_research.extended_parameter_data import (  # noqa: E402
     load_existing_ext_factors,
-    load_existing_market_factors,
 )
 
 RESEARCH_ID = "R666"
@@ -51,6 +51,8 @@ PLAN_PATH = (
 BUILDER_PATH = ROOT / "scripts/build_alt_factor_data.py"
 LOADER_PATH = ROOT / "backend/app/factor_research/extended_parameter_data.py"
 STATS_TEST_PATH = ROOT / "backend/tests/test_research_r666_etf_share_state_screen.py"
+ETF_STATS_PATH = ROOT / "scripts/research_r666_etf_share_state_stats.py"
+ETF_STATS_TEST_PATH = ROOT / "backend/tests/test_research_r666_etf_share_state_stats.py"
 R665A_RESULT_PATH = (
     ROOT / "data/factor_research/research/r665a_credit_state_screen_result.json"
 )
@@ -145,6 +147,8 @@ def _preregistration_payload() -> dict[str, Any]:
         "v8_timeseries_through_cutoff": data["tree"]["sha256"],
         "factor_catalog": base.sha256(base.CATALOG_PATH),
         "statistics_helper": base.sha256(ROOT / base.STATS_RUNNER),
+        "etf_statistics_helper": base.sha256(ETF_STATS_PATH),
+        "etf_statistics_tests": base.sha256(ETF_STATS_TEST_PATH),
         "etf_builder": base.sha256(BUILDER_PATH),
         "extension_loader": base.sha256(LOADER_PATH),
         "r666_spec": base.sha256(SPEC_PATH),
@@ -172,7 +176,12 @@ def _preregistration_payload() -> dict[str, Any]:
                     "owner_research_id": RESEARCH_ID,
                     "role": "unchanged_pure_t1_forward_label_hac_block_permutation",
                     "sha256": inputs["statistics_helper"],
-                }
+                },
+                str(ETF_STATS_PATH.relative_to(ROOT)): {
+                    "owner_research_id": RESEARCH_ID,
+                    "role": "monthly_carry_staleness_and_consistent_market_collapse",
+                    "sha256": inputs["etf_statistics_helper"],
+                },
             },
             "source": {
                 "research_id": "R659A",
@@ -270,22 +279,16 @@ def _load_macro(dates: list[date]) -> tuple[list[dict[str, Any]], dict[str, Any]
     wide = load_existing_ext_factors(
         ROOT / "data", MARKET_FIELDS, dataset_id=base.DATASET_ID
     )
-    conflicts: dict[str, Any] = {}
-    for name in MARKET_FIELDS:
-        rows = (
-            wide.filter(pl.col(name).is_not_null() & pl.col(name).is_finite())
-            .group_by("date")
-            .agg(pl.col(name).n_unique().alias("n_unique"))
+    collapsed = [
+        etf_stats.collapse_market_factor_rows(
+            wide.select("date", pl.col(field).alias(name)).to_dicts(), name
         )
-        bad = rows.filter(pl.col("n_unique") > 1)
-        if bad.height:
-            conflicts[name] = [str(row["date"]) for row in bad.iter_rows(named=True)]
-    if conflicts:
-        raise RuntimeError(f"R666 same-date market values conflict: {conflicts}")
-    frame = load_existing_market_factors(
-        ROOT / "data", MARKET_FIELDS, dataset_id=base.DATASET_ID
-    )
-    if frame.is_empty() or frame["date"].max() > base.CUTOFF:
+        for name, field in MARKET_FIELDS.items()
+    ]
+    frame = pl.DataFrame(collapsed[0])
+    for other in collapsed[1:]:
+        frame = frame.join(pl.DataFrame(other), on="date", how="inner")
+    if not frame.is_empty() and frame["date"].max() > base.CUTOFF:
         raise RuntimeError("R666 macro data is empty or exceeds cutoff")
     joined = pl.DataFrame({"date": dates}).join(frame, on="date", how="left")
     if joined.height != len(dates):
@@ -315,6 +318,9 @@ def _load_macro(dates: list[date]) -> tuple[list[dict[str, Any]], dict[str, Any]
     if current:
         runs.append(current)
     states = base._stats().rolling_t1_state(dates, [row["etf_share"] for row in rows])
+    persistence = etf_stats.persistence_and_staleness(
+        dates, [row["etf_share"] for row in rows], states
+    )
     return rows, {
         "session_count": len(dates),
         "missing_by_field": missing,
@@ -332,11 +338,12 @@ def _load_macro(dates: list[date]) -> tuple[list[dict[str, Any]], dict[str, Any]
         "state_unknown_count": sum(row["high"] is None for row in states),
         "state_switch_count": sum(
             1
-            for left, right in zip(states, states[1:])
-            if left["high"] is not None
-            and right["high"] is not None
-            and left["high"] != right["high"]
+            for index in range(1, len(states))
+            if states[index - 1]["high"] is not None
+            and states[index]["high"] is not None
+            and states[index - 1]["high"] != states[index]["high"]
         ),
+        "persistence": persistence,
         "independent_monthly_observation_claim": False,
         "publication_vintage_available": False,
     }
