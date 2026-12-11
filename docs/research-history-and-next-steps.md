@@ -620,3 +620,34 @@ R672 若继续，只关闭 ret_skew low 的组合 reserve 问题：raw 0.05 与 
 无赢家停止低偏度同轴；之后以收益/交易归因提出新的经济或持有机制，不重复 258 因子
 大扫库或 raw/residual/blend/期限/状态大网格。仍只读截止 2026-11-05 的本地历史，
 不联网、不向前采集、不创建定时任务、订单、纸面目标或 active。
+
+### 2026-12-12 R672 低偏度储备组合诊断
+
+R672 按统一规范只检验 `ret_skew_20d low` 的 raw 0.05 与 ranked-core-residual
+0.05，完成 24 条新历史正式回测和 12 条 K7/R659A base replay。结果 SHA-256
+`40c57f0919a40455c9835668196fb4af00e01ccffea683cdc83b5059f41bfa8b`，ledger
+`lr_25241ceedbfb99a8f8a4e7ca`，预注册 SHA
+`a2c2993fc46922cf7a7a28ce7673740c2222f41a74918ec0997aa35fad5bc30f`。
+
+两个变体 train 平均增量年化超额均为 -2.340528pp、复合增量 -8.808946%，
+资格为空、Pareto 前沿为空，`selected_variant=null`，validation 不进入确认。
+full 2x 年化超额 raw 20.8140%、residual 20.6373%，均低于 base 21.8867%；
+full 增量为 -1.0727/-1.2495pp。validation 增量虽为 +0.4414pp，但绝对超额仍为
+-4.4559%，recent 增量为 -2.5306pp，只作披露。月度、单窗 MDD、bootstrap 和
+集中度没有作为独立否决条件，淘汰依据是成本后 train 收益增量不成立。
+
+raw 与 residual 分数和成交记录不同，但每日 top20 完全相同的日期占 92.79%，
+持仓集合相同，故组合曲线相同；这不是运行时未切换变体。独立复算选择、36 个
+manifest 和非证据 F1 replay 均通过。结果发布后才由 DeepSeek 指出的 R668
+result/preregistration 固定哈希遗漏，已用 amendment
+`r672_r668_lineage_amendment_2026-12-12.json`（SHA `553fd7a4…a6ce`、ledger
+`lr_6f447a8c6f24f72f0e4f0285`）补录，未修改冻结预注册/结果。
+
+低偏度同轴至此停止：不扩 high、60 日、0.10、blend、止损/持有期/状态后缀。
+下一轮转向已有收益—交易归因提出的新经济或持有机制，只做少量预注册备择；继续
+本地历史-only，不联网、不向前采集、不建定时任务、不生成订单或 active。
+
+最终验证为全量后端 `7955 passed, 12 skipped, 2 xfailed`（1330.70 秒）。首次全量
+6 个失败均来自 current-members 缓存再次刷新后测试夹具的旧 observed SHA；仅更新测试
+观察值后，R667 系列聚焦回归与全量均通过。R672 历史回测继续绑定固定 283 prepared
+matrix，不受当前 300 只缓存影响。

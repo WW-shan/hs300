@@ -367,6 +367,10 @@ def main() -> int:
             "scripts/research_r667c_financial_increment_recovery.py": "statistical_screen",
             "scripts/research_r668_revenue_growth_increment.py": "diagnostic_custom_simulation",
             "scripts/research_r668_scoring.py": "diagnostic_custom_simulation",
+            # R672 reuses the same frozen K7/R659A diagnostic chain through an
+            # in-memory study adapter; config remains non-return.
+            "scripts/research_r672_skew_reserve_increment.py": "diagnostic_custom_simulation",
+            "scripts/research_r672_scoring.py": "diagnostic_custom_simulation",
             # R670 runs formal project manifests but remains a bounded historical diagnostic.
             "scripts/research_r670_k7_holding_period.py": "diagnostic_custom_simulation",
             # R671 only recomputes row-purged historical cross-sectional statistics.

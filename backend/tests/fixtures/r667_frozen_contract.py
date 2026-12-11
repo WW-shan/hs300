@@ -10,7 +10,8 @@ FROZEN_CURRENT_MEMBERS_SHA256 = "b4133d56af822e5193be63a55c3418cc623056daabbe061
 # Post-R671A2 local observation: the current official 300-member cache is a
 # strict superset of the frozen 283-symbol research subset. Historical results
 # remain bound to the original 283-symbol hash; tests must not rewrite it.
-OBSERVED_CURRENT_MEMBERS_SHA256 = "af3553e828a500ffe3ac618685615f9fbde89dbe7986d5164a80c4a56b9a5ea2"
+# Later official cache refresh does not alter the frozen R661A/R667 inputs.
+OBSERVED_CURRENT_MEMBERS_SHA256 = "4d3c02a75a92273d160a61517f33d16a45f41eb0cb2e50d1b6f6f5f18709d4a7"
 FROZEN_R667_RUNNER_TEST_SHA256 = "145ff8aaaa8bbfc1c77ba675f6f23a52e7839535c9b9e059eef42cf3574b4565"
 
 
