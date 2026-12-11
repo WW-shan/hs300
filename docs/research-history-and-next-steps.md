@@ -593,3 +593,30 @@ raw/partial 日数、均值、NW t、p 值，全部精确一致。
 根据 validation 回选；月度亏损、单窗 MDD、bootstrap 或集中度不单独否决，重点看
 成本后相对 K7 的收益增量是否有足额风险补偿。继续只使用截至 2026-11-05 的本地历史
 数据，不联网采集或创建定时任务。
+
+### 2026-12-12 R656–R671A2 研究规范复核与统一路线
+
+对前一日研究的复核结论是“不能称全部符合”，而不是“测试与合同通过所以研究都合规”。
+R662 的选择器在收益 Pareto 后只最大化最低折增量 Sharpe，选中平均增量年化超额
+-2.218190pp、复合增量 -8.694320% 的 margin raw；R663/R664/R668/R670 则把最低折
+Sharpe 作为单折硬资格。R667/R668 还将 R661A 明确标为 posthoc/not-validated 的
+state_candidate 营收增长用作普通固定组合候选；R671 存在冻结前统计 smoke。以上只追加
+审计，不改旧 runner、预注册、结果或标签，也不把历史候选重新包装成赢家。
+
+已有候选按完整收益—风险重新处置：R663 beta raw train 微正但 full 增量 -2.816770pp，
+不放大；R668 revenue raw full 微正、MDD 增幅有限，但 train/validation 不成立且原处置
+为 posthoc state，不回选；R662 industry low 的低回撤和 R663 volume residual 的残差/
+状态用途保留，均不代替高收益基线。详细逐轮证据见
+`research-audits/2026-12-12-r656-r671a2-research-direction-audit.md`。
+
+后续统一 `docs/research-standard.md` §1.2/§1.3：只有现有评分、回测、因子登记、因子集
+和证据发布链，每轮仅薄 runner 与必要测试，不另建工作台或通用门禁。train 先要求平均
+增量年化超额与复合增量同时为正，再以平均收益/平均增量 Sharpe/最差折 MDD 做 Pareto；
+最低折 Sharpe、月亏损、单窗 MDD、bootstrap 和集中度只披露。validation 仅确认、recent
+仅披露，rank-core residual 与 R661A/R671A2 血缘对齐。冻结前禁止正式收益统计 smoke。
+
+R672 若继续，只关闭 ret_skew low 的组合 reserve 问题：raw 0.05 与 rank-core-residual
+0.05，24 条新历史回测+12 条 base replay，不再复制 min-Sharpe 门槛或 raw-core 语义。
+无赢家停止低偏度同轴；之后以收益/交易归因提出新的经济或持有机制，不重复 258 因子
+大扫库或 raw/residual/blend/期限/状态大网格。仍只读截止 2026-11-05 的本地历史，
+不联网、不向前采集、不创建定时任务、订单、纸面目标或 active。
