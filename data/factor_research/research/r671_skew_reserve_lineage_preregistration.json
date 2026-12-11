@@ -1,0 +1,579 @@
+{
+  "created_at": "2026-12-11T19:35:12+08:00",
+  "data_source": "project_local_R661A_R249_R261_R663_R670_fixed_283_cutoff_2026_11_05_no_network",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "statistical_close_to_close_forward_labels_no_trade_simulation",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R661A, R249, R261 and R670 evidence sidecars match; R663 exact SHA matches",
+    "20-day low direction and h=5 are frozen; no high/window/weight grid",
+    "independent close-return skew recomputation matches the factor column within 1e-10",
+    "K7 score resolves uniquely and partial labels purge label_end beyond each window",
+    "minimum cross-section is 30 and missing/nonfinite values are never zero-filled",
+    "no portfolio return or new formal backtest; no automatic followup or active version",
+    "a missing DeepSeek review is not counted as passed; any returned review is read-only and does not replace independent statistical recomputation"
+  ],
+  "gates": {
+    "data_integrity": "20-return recompute exact, PIT clear, full coverage>=0.99, label purge",
+    "known_limits": [
+      "R671 is statistical_screen only, not portfolio alpha, tradable execution, causal inference or production readiness.",
+      "Fixed current 283-symbol pool has survivorship/selection bias; historical_pit_claim=false.",
+      "R661A already computed K7-partial statistics; R671 is independent lineage/recompute, not a first-ever K7 control.",
+      "R661A used per-date max(label_end) before purging; R671 correctly purges individual symbol labels first, so numerical equality is not required or claimed.",
+      "The two R661A prefix-invariance dates are sampled historical checks, not an all-date PIT proof; the fixed current pool retains survivorship bias.",
+      "R249 is 60-day nonfinancial low-skew failure; R261 is quality plus low max_ret_20d composite failure; neither is an identical current 20-day K7 test.",
+      "R663 exclusion and cf_tail_risk_low tested composite remain negative knowledge, not erased evidence.",
+      "Only low/20d/h5 are tested; no high direction, window, weight, stop, holding-period or state grid.",
+      "Close-to-close forward labels with purge are not T+1 executable returns; validation/recent/full do not select.",
+      "Train NW t>=1 is a permissive watch precheck, not statistical or production proof; no automatic R672.",
+      "No forward OOS, network collection, scheduled task, active version, order, paper target or production enablement.",
+      "DeepSeek read-only reviews and primary-agent recomputation remain distinct; a missing review is not counted as passed."
+    ],
+    "selection": {
+      "broad_vetoes_forbidden": [
+        "monthly_profit",
+        "single_window_mdd",
+        "bootstrap",
+        "concentration",
+        "validation_sign"
+      ],
+      "direction": "frozen_low_no_reorientation",
+      "p_values": "descriptive_no_threshold_fishing",
+      "scope": "train_only",
+      "train_rule": "raw and partial mean>0, n_dates>=100, directional NW t>=1.0",
+      "validation_recent_full_used_for_selection": false
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "No portfolio path is created.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Fixed factor, direction, horizon and statistics; no parameter search.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "coverage_minimum": 0.99,
+      "historical_comparison": "R661A values disclosed as lineage only; row-purged R671 need not reproduce them",
+      "minimum_cross_section": 30,
+      "minimum_train_dates": 100,
+      "multiple_testing": "single fixed factor, direction, horizon and control; no multiplicity-based promotion or additional threshold search",
+      "newey_west_lag": 20,
+      "no_zero_fill": true,
+      "partial": "daily double-residual Pearson on K7 rank",
+      "raw": "daily Spearman rank IC",
+      "recompute": "20 valid close-to-close returns rolling skew bias=True",
+      "recompute_tolerance": 1e-10
+    }
+  },
+  "hypothesis": "R249/R261 是有差异的历史负知识，不能删除候选，也不能以高 train t 绕过当前 K7 增量检验。",
+  "input_hashes": {
+    "baseline_score_binding": "46f970197ed9553262f77989b383550878d9165a9a258dc2521ed804bbb62d33",
+    "baseline_score_field": "r657_k7_cq_w0p25_source_score",
+    "baseline_score_full_sha256": "1ae2e09dd346f3a54fc42553d7a5f3abc3d522c8fea4a1384b59666ba9b57a06",
+    "catalog_snapshot": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+    "current_members": "45b6540f44e49708a79593a98ada97c9af1bbc4b3efed50d9e26502bd8897b66",
+    "ext_v8_cutoff_timeseries_bound_end": "2026-11-05",
+    "ext_v8_cutoff_timeseries_full": "fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f",
+    "ext_v8_cutoff_timeseries_partition_count": "2143",
+    "factor_definitions": "a516610b0baffbb6e7883b99b955ecf25e7ef25c1df8e3fdeb2fb9e3bae3b76b",
+    "fixed_universe_coverage_table": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+    "fixed_universe_exclusion_table": "102b33b10e37df346280f8aacd8e15e4775fcf00b85ef599e92ce826f2b90210",
+    "fixed_universe_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "kline_daily_enriched_bound_end": "2026-11-05",
+    "kline_daily_enriched_partition_count": "2144",
+    "kline_daily_enriched_through_2026_11_05": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+    "library_manifest": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+    "method_code": "6dd2c245b1544b083e7c85ae1f1c7edeeb7d423af9d046505a255a94454cf801",
+    "r249_preregistration_sha256": "8353b0cc841b8cf337f9ef6f8fff98c01031b4cfaaac33c7bfd969adaa1ef9b4",
+    "r249_result_sha256": "1ca6b833104d6ac51281f0879ab0108556260ba7784471a7126a2ceefeb8f8a5",
+    "r261_preregistration_sha256": "46b56009c6be6c9121923042df7c824d5141923c6d37149e4ada57fc536cf630",
+    "r261_result_sha256": "35330d9a8ea4ac7baaa41fab15da5b37a57158890610e763057a4ed3da55a633",
+    "r657a_source_markdown": "c53bf622284e2f147059bc074a29378d54db77865ca6064d71e358960fe1c582",
+    "r657a_source_markdown_sidecar": "f5c3ea958364e8d969104258d67933d8d366c7353f6dc44f5e8311e4d4e17f9c",
+    "r657a_source_preregistration": "03ada3f5ad876b1315acfe7310cf8f79a20cfde6076a99a9dfff1bb0a091e24c",
+    "r657a_source_preregistration_sidecar": "45d44506c7c11b497f89c75d2d86bb4927af68ab2ffe52b3d7f7d66e92087a90",
+    "r657a_source_result": "c954fe7dba4b2f2ec150b7b8886d5c3e8edbaa838a4fd0e0648c6bb8c6507d3d",
+    "r657a_source_result_sidecar": "efa2dadf740686eafaac274bf0a2186702af01132c157b2908e16ef818fa55e8",
+    "r657a_source_runner": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+    "r659a_corrected_markdown": "639b1f4b6ada6b6c0bd2bb8e857e7faffba58dd8d4750beea2ff9b9ef4179ae3",
+    "r659a_corrected_markdown_sidecar": "918f964b7365f407e1358c340dfde723bafb742c6762a0b6f783c73a7dd63c4a",
+    "r659a_markdown_correction": "2ae64e9467fa9660ab434ed42719c28be691c3bde1e065ef3223d9aa67b217b9",
+    "r659a_markdown_correction_sidecar": "93016ae3cd36260283cd5c2a9a87b6d4a0ab8123686248126eb623c70370fdd5",
+    "r661_invalidation_amendment": "03088cbbd9d8d2e11fa57fa1daf412bd88e4cec49b095d413e4b28f36b1098b2",
+    "r661_invalidation_amendment_sidecar": "b261d22f1ca013eeb7440a3365bdab04ec8a80a1b57829101db592d55847857d",
+    "r661_original_markdown": "8d1d85aa688d4aeb3c66a29cdcd98f7f9e0ef159419857d10d2b727c1cd29468",
+    "r661_original_preregistration": "b64f9507dad570be1eb2cabe18f753502ac68ccc2451aa5154cb7188f4f47fbb",
+    "r661_original_result": "a055fc85ea985e6f9ac90aebab036e882d89b7c810fc985a9d4ec47622d43ca8",
+    "r661_original_runner": "1d3f4cc95cc1d583d86a9642862c2d6b3c89496a47262473fcd5374249891309",
+    "r663_review_sha256": "80d8635aa5d01b0ad8c019d2687156a2765c3167b5d1275e08f9f778694eb5b7",
+    "r670_result_sha256": "689efb3b990863993c45ab73704677fcbadd9d7dc39e9db74c3b1c121da290da",
+    "r671_candidate_binding_sha256": "6a1b66cb2c1d6e1c2ccaa80ab7c0245f73fb0bf1589a09ac3c2e712bbd97f1bb",
+    "r671_method_code_binding_sha256": "6d4c2b75cc121e7c420fe73e10d9eac18622e7481d813cb1f1c8cc7a3984e4bc",
+    "r671_plan_sha256": "900639fb3a8e3985b6213956222d0adc9556d1fe1990155780220a60b3654f5c",
+    "r671_prior_lineage_sha256": "5d1c5be5af6e28b6d06593b3090de96b8ac5136f9ba71041661c696f3c294e15",
+    "r671_run_design_sha256": "e720044dc3a2c35caf944c7727d1ea3a2ebb9d51188d3a3b5653eb077cc7831b",
+    "r671_spec_sha256": "e3e06531b90238f14cdbc8614ba70cb6b03aed73c067dc2e20c944849a1f827b",
+    "r671_tests_sha256": "0d5f965037b2dfc0ffc531272413afcfef515e84be377198d802f0e026d38d98",
+    "runtime.backend.app.backtest.fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+    "runtime.backend.app.backtest.stats_v2.py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+    "runtime.backend.app.data_quality.kline_partitions.py": "34ffee4c6a2aca7e2a16b874bfaa91a0acaa097fc2e4b368d79a796eaf13e43f",
+    "runtime.backend.app.factor_research.extended_parameter_data.py": "a166e6ec7078e9f2b3b1cb7e6cd25417bfa86d8129ee7c25efbc2afd99ae3aac",
+    "runtime.backend.app.factor_research.research_contract.py": "bee7ca66c93d104ad6603199291a966d138a05da2bd39daab90ef7cd7219f8ef",
+    "runtime.backend.app.factor_research.signal_scan.py": "fd1a7f2624f2e2a53792608b142db4e10d645793079714001b5d2a6080268925",
+    "runtime.backend.app.factor_research.standard_validation.py": "144c647435e4736b06e792f3faa3ebd69504b9326f4d2791771e080b31aded37",
+    "runtime.backend.app.factors.dsl.py": "44698df11dd28c421a27ad9685b74587e30018ddb07821481cb136819b53b57b",
+    "runtime.backend.app.factors.ext_factors.py": "1e9ffd97840e1bb9dcd4a84218d9c943aabd32aebdda35851736c9534f6b30c2",
+    "runtime.backend.app.factors.materialize_cache.py": "568899acc33b5fd70c0f53d65363d3763ae538946a5033042925198f26144a94",
+    "runtime.backend.app.factors.py_expr.py": "6edc3409b634543d2310ab68d687d67726243609bbe06d4c484ec919324156ba",
+    "runtime.backend.app.factors.registry.py": "5c4e6d871b4835547a2ccfebe690246c4e520d095c0c9e7c6b53c0c518ee3195",
+    "runtime.backend.app.factors.store.py": "f8949ba101418912d76263a33a9bb17582f66bb1373ab572cfc6de5ccdb253e8",
+    "runtime.backend.app.indicators.pipeline.py": "7f564572952cf7414804df18e9cb88702e193677db656ea3b4da077b392d78e5",
+    "runtime.backend.app.strategy.scoring.py": "d7619d8434d3dca4a7100f9127d9787598098c8030fa6cd7360ded805f0c7d96",
+    "runtime.scripts.research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "runtime.scripts.research_r632b_untested_factor_screen.py": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67",
+    "runtime.scripts.research_r634a_core_orthogonality_screen.py": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+    "runtime.scripts.research_r657a_k6_cash_quality.py": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+    "source.r632b_result": "2c1ac95c4b1ae6fa097a7b869763d676b7f3aabcf14c0f7bf8fe2df5f3d4e66a",
+    "source.r632b_result_sidecar": "310d08975cbe2636434ef832594ee24f0e5789c1f8913bcaf8377b5ee99e2de5"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "baseline": {
+      "expected_full_array_sha256": "1ae2e09dd346f3a54fc42553d7a5f3abc3d522c8fea4a1384b59666ba9b57a06",
+      "field": "r657_k7_cq_w0p25_source_score",
+      "role": "cross_sectional_rank_control_only",
+      "source": "R657A K7 via R661A"
+    },
+    "candidate_binding": {
+      "definition_fingerprint": "sha256:8af4dea72315e40dee73b52fbd58b111b9bc87b8ff391702f4c9e6555bb7fda6",
+      "dependencies": [
+        "close"
+      ],
+      "direction": "low",
+      "factor_id": "ret_skew_20d",
+      "future_data_status": "clear",
+      "lookahead_blocked": false,
+      "source_baseline_correlation": {
+        "abs_mean_signed": 0.106352,
+        "mean_abs_daily": 0.148145,
+        "mean_signed": -0.106352,
+        "n_dates": 649
+      },
+      "source_computable": true,
+      "source_coverage_ratio_full": 1.0,
+      "source_decision_reason": "candidate_cap_reached",
+      "source_disposition": "weak_diagnostic",
+      "source_orientation": {
+        "base_orientation_source": "train_raw_ic",
+        "original_sign": -1,
+        "original_train_partial_nw_t": 1.802051,
+        "original_train_raw_nw_t": 2.592815,
+        "recent_used": false,
+        "reversed_sign": 1,
+        "reversed_train_partial_nw_t": -1.802051,
+        "reversed_train_raw_nw_t": -2.592815,
+        "selected_orientation": "train_raw_ic",
+        "selected_sign": -1,
+        "selection_basis": "train_only_partial_nw_t",
+        "validation_used": false
+      },
+      "source_prefix_invariance": {
+        "2024-06-28": {
+          "mismatches": 0,
+          "null_mismatches": 0,
+          "pass": true
+        },
+        "2025-10-13": {
+          "mismatches": 0,
+          "null_mismatches": 0,
+          "pass": true
+        }
+      },
+      "source_prior_research": {
+        "incremental_status": "statistical_rejected",
+        "r632b": null,
+        "source": null,
+        "statistical_pass": false
+      },
+      "source_result_sha256": "972e2e54ec2e716f4f969a3545b63174a60f18cbf2adfaabbdc38438160b74b6",
+      "source_train_partial_nw_t": 1.802051,
+      "source_train_raw_nw_t": 2.592815,
+      "source_validation_partial_nw_t": 0.378553
+    },
+    "data_policy": {
+      "cutoff": "2026-11-05",
+      "fixed_symbols": 283,
+      "historical_pit_claim": false,
+      "local_only": true,
+      "network_collection": false,
+      "scheduled_tasks": false,
+      "survivorship_bias": "acknowledged",
+      "universe_policy": "fixed_current_constituents"
+    },
+    "factor": {
+      "alternative_directions_or_windows": "not_tested",
+      "definition_fingerprint": "sha256:8af4dea72315e40dee73b52fbd58b111b9bc87b8ff391702f4c9e6555bb7fda6",
+      "dependencies": [
+        "close"
+      ],
+      "direction": "low",
+      "factor_id": "ret_skew_20d",
+      "sign": -1,
+      "window": 20
+    },
+    "followup": {
+      "automatic_r672": false,
+      "automatic_weight_or_factor_set": false,
+      "inconclusive": "data or nonfinite evidence; no portfolio test",
+      "rejected": "retain negative knowledge; no portfolio test",
+      "watch_only": "only authorize a separately preregistered fixed small-weight K7 diagnostic"
+    },
+    "hypothesis": "R249/R261 是有差异的历史负知识，不能删除候选，也不能以高 train t 绕过当前 K7 增量检验。",
+    "known_limits": [
+      "R671 is statistical_screen only, not portfolio alpha, tradable execution, causal inference or production readiness.",
+      "Fixed current 283-symbol pool has survivorship/selection bias; historical_pit_claim=false.",
+      "R661A already computed K7-partial statistics; R671 is independent lineage/recompute, not a first-ever K7 control.",
+      "R661A used per-date max(label_end) before purging; R671 correctly purges individual symbol labels first, so numerical equality is not required or claimed.",
+      "The two R661A prefix-invariance dates are sampled historical checks, not an all-date PIT proof; the fixed current pool retains survivorship bias.",
+      "R249 is 60-day nonfinancial low-skew failure; R261 is quality plus low max_ret_20d composite failure; neither is an identical current 20-day K7 test.",
+      "R663 exclusion and cf_tail_risk_low tested composite remain negative knowledge, not erased evidence.",
+      "Only low/20d/h5 are tested; no high direction, window, weight, stop, holding-period or state grid.",
+      "Close-to-close forward labels with purge are not T+1 executable returns; validation/recent/full do not select.",
+      "Train NW t>=1 is a permissive watch precheck, not statistical or production proof; no automatic R672.",
+      "No forward OOS, network collection, scheduled task, active version, order, paper target or production enablement.",
+      "DeepSeek read-only reviews and primary-agent recomputation remain distinct; a missing review is not counted as passed."
+    ],
+    "label_protocol": {
+      "definition": "R661A close-to-close forward_return_5d",
+      "horizon": 5,
+      "label_end": "R661A fifth later observed row for the same symbol; no forward fill or global-calendar substitution",
+      "not_tradable_portfolio_return": true,
+      "purge": "row-level label_end <= evaluation window end before each daily cross-sectional statistic; do not discard a whole date for one suspended symbol"
+    },
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "prepared_matrix_binding": {
+      "score_binding": {
+        "f1": {
+          "r630_score": "784f30983a1daf8c83ed9caadc7964939587d9a9a09a71a128ed494447f8685c",
+          "r657_base_k6_source_score": "2bb8f5ac176ac1c3973983a1faba94d808601e5429e2af61ab0be2324989e18b",
+          "r657_k6_cq_w0p10_score": "189c404e49745ac7ca3b18e718c597d82b38b8bf7a284d876b0419c85b0590be",
+          "r657_k6_cq_w0p25_score": "d3c85666c00b67ec4d5044febecc93518cf62c2842afb782ee7d2b6fd1ca2a50",
+          "r657_k7_cq_w0p25_source_score": "253b0fda0a6943fd44ff56cd2c6d1720b654056f1091376e5e2693eb026fb475"
+        },
+        "f2": {
+          "r630_score": "d8cfbefaf672eeb1d6ae62d6896a6cbbc251fd6b530a080ae8f1c9e1ca322e7a",
+          "r657_base_k6_source_score": "07dce386a29ca060628c0e7df94fddacb23a11a339ec8ea5986b209b0672a105",
+          "r657_k6_cq_w0p10_score": "d376f42adc7bf5f9c6e1d8dfe9fe360b2308d941591d9c2b278fe2eb4f411cbd",
+          "r657_k6_cq_w0p25_score": "6e8176fc5224d249a58c11774bff16a52d773171b56e33bb736087c2fbdbe1b8",
+          "r657_k7_cq_w0p25_source_score": "e1f3ed5ce370d1c4b7239c4ded2efb3b0c7a0391147a35620282d12e40776821"
+        },
+        "f3": {
+          "r630_score": "af50624b3888a63006fea4ca2940893a25ec87b938b3253d83eefa9b82bed89c",
+          "r657_base_k6_source_score": "a4705ee30660a4c42ba9cdb596f1a85c7dfde0a8960dbd40eca8b0fd13a499fa",
+          "r657_k6_cq_w0p10_score": "0e98aa767dba7778aba8b0a99b3ab88bfcb16289e05339b9e3babea591978fde",
+          "r657_k6_cq_w0p25_score": "a0c0d2ef65d9a9a77ce1ee8396812767dc8b6806148a523be5a8a67d4d4bc5d1",
+          "r657_k7_cq_w0p25_source_score": "416f066c11d5e8848d3dc9a02d3e583490cf93c6f4a8c051ecfe5ad8d641315b"
+        },
+        "full": {
+          "r630_score": "f58c93cb2b98cebc32663297a390249c1745bada00b37972a856071b52fa5eb6",
+          "r657_base_k6_source_score": "363bb37aeb43e1a8a51e8c29e8bc934297752493b1aff2aa8cae24bdf247c5fa",
+          "r657_k6_cq_w0p10_score": "ddcc2f1f061794df400473cc287338cefb264d19ba2579e277cc3cc5ff16adce",
+          "r657_k6_cq_w0p25_score": "8ec1fe52823b10b6eb4336d0415295dfd716af375657af708b7e7d44c353b079",
+          "r657_k7_cq_w0p25_source_score": "1ae2e09dd346f3a54fc42553d7a5f3abc3d522c8fea4a1384b59666ba9b57a06"
+        },
+        "recent": {
+          "r630_score": "3fda4fad823b84dfec8493439d267f6f0b082995966d6278bb0c8a976ea73659",
+          "r657_base_k6_source_score": "1777958ba92a7d7d3008df0d82019c6465e22579d60167bc911ea196f5a537db",
+          "r657_k6_cq_w0p10_score": "35b0584a4c055cb809a0ec87f1b0a2527d2d62915904f7719dae00a6b6ec718f",
+          "r657_k6_cq_w0p25_score": "da14d6f30fea8236cc476568f6259788a75864007dbef9925e74912e342fb370",
+          "r657_k7_cq_w0p25_source_score": "f21b1c55bd445f503a521860569da7237890bda3707993281d19718f39d9f306"
+        },
+        "train": {
+          "r630_score": "ec6a4d181fafebf0fe8dd6752c33fbe021deadf65c0651f849a3674d507c4006",
+          "r657_base_k6_source_score": "7bd598af0d2e33d59e4746923c2b775ba9c7611c01d3a4a2a7e2cba6e9fdf816",
+          "r657_k6_cq_w0p10_score": "366773f017b353052fa0a1be697125979b7bc5e273dbf4ae45d74317507495ee",
+          "r657_k6_cq_w0p25_score": "a7eb26bfc527ddd818df73f9c06eba0169c517ccd14bb8ce336e952b6eb646d5",
+          "r657_k7_cq_w0p25_source_score": "cb60256943a042dd5d6f0f55c1aa34f41d19aba2f5bf5691ef4af2da6bbbad2a"
+        },
+        "validation": {
+          "r630_score": "cb2fbcc7773ff1c107bf2e1f778d9ea7fdc0e061e368fbf43be1b21100c5e39f",
+          "r657_base_k6_source_score": "1e5270d9b17d5259d6db842c7b98db1e9c6c3e593fc63f583005ecd6ec1e87c0",
+          "r657_k6_cq_w0p10_score": "8287a91c698569baf0678bbdca143779fb7929a86d98a97aaf2d8923d36843dd",
+          "r657_k6_cq_w0p25_score": "3c668e06c8128d5f1331712b61f99a005cc184a8165bc79bb801842975a1de0b",
+          "r657_k7_cq_w0p25_source_score": "11b432f35a24c3ddc730a69df720a3bfaa87f217f327a4517e83fb856c5ca23a"
+        }
+      },
+      "score_binding_sha256": "46f970197ed9553262f77989b383550878d9165a9a258dc2521ed804bbb62d33",
+      "windows": {
+        "f1": {
+          "close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 68203,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f2": {
+          "close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 90843,
+          "start": "2022-09-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f3": {
+          "close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 90843,
+          "start": "2023-09-04",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "prior_lineage": {
+      "cf_tail_risk_low": "already tested composite; not a new independent factor",
+      "r249": {
+        "execution_failed": true,
+        "factor_id": "ext_alt_hs300_skew_stock_skew_60d_low",
+        "interpretation": "important negative evidence, not an identical 20-day K7 factor test",
+        "same_as_ret_skew_20d_k7": false,
+        "universe": "historical_nonfinancial_hs300",
+        "window": 60
+      },
+      "r261": {
+        "execution_failed": true,
+        "factor_id": "ext_alt_hs300_qlot_quality_low_lottery_min_rank",
+        "formula_summary": "min(quality_relative_strength_min_rank, -max_ret_20d rank)",
+        "interpretation": "low-lottery composite failure, not skew plus maximum-return composite",
+        "same_as_ret_skew_20d_k7": false
+      },
+      "r663": {
+        "disposition": "excluded due to R249/R261; R671 independently distinguishes horizon/factor/portfolio semantics",
+        "path": "docs/research-audits/2026-12-11-r663-candidate-review.md",
+        "retained_negative_knowledge": true,
+        "sha256": "80d8635aa5d01b0ad8c019d2687156a2765c3167b5d1275e08f9f778694eb5b7"
+      }
+    },
+    "question": "固定 20 日 ret_skew low 在 K7 控制下的 train-only 横截面残差信息是否值得另写固定小权重组合诊断？",
+    "research_id": "R671",
+    "runtime_code_binding": {
+      "aggregate_sha256": "6d4c2b75cc121e7c420fe73e10d9eac18622e7481d813cb1f1c8cc7a3984e4bc",
+      "files": {
+        "backend/app/backtest/stats_v2.py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+        "scripts/research_r634a_core_orthogonality_screen.py": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+        "scripts/research_r657a_k6_cash_quality.py": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+        "scripts/research_r661a_full_library_incremental_screen.py": "81cf6ebf10028e3b2e37ef676f423d10c7f0a143dba6845d5bae42b0c569ce46"
+      },
+      "imported_functions": {
+        "r634a._partial_daily_series": "789e4ef5a26c2594305dd7e0924a7557891bcff15e842b046d0008512c7b1305",
+        "r634a._partial_window_stats": "33f9377fd614fd81169ad6323ae46f134f285e50fbe9235dfd9c7a85087bdf71",
+        "r661a._partial_window_stats_purged": "6a3c04f667e0047ffc750430c3ae239d6af6df8b51eec5b4b44cb3c063dde0b2",
+        "r661a._raw_ic_window_stats": "e37e5f68c55b648494893844ee13e21b8976f6f0a87d1db8b95151b987923172",
+        "r661a.stats_v2.newey_west_t": "b6832f8b1ee13bb278e2fed4366552c5d2ca0cd0ac4406227e7f05120299d6fa"
+      },
+      "input_file_hashes": {
+        "catalog_snapshot": "e60d0533fbab643a7f75af55439012c12d91337b753098416f35e8913cfdc3f1",
+        "current_members": "45b6540f44e49708a79593a98ada97c9af1bbc4b3efed50d9e26502bd8897b66",
+        "extension_config": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+        "factor_manifest": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc"
+      },
+      "input_paths": {
+        "catalog_snapshot": "data/factor_research/catalog/snapshots/dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83.json",
+        "current_members": "data/hs300/current_members.json",
+        "extension": "data/ext_data/alt_hs300_v8_cutoff_2026_11_05/timeseries",
+        "extension_config": "data/ext_data/alt_hs300_v8_cutoff_2026_11_05/config.json",
+        "factor_manifest": "data/factor_research/catalog/library_manifest_2026-12-03_v2.json",
+        "kline": "data/kline_daily_enriched"
+      },
+      "local_functions": {
+        "_candidate_binding": "b7d5001efa186ef8cb910988b66c9b39f07ad4dc0e22b168877354ddb370d1dd",
+        "_label_purge_audit": "f67aa63c050b286cb1c3e07eb8bfd33dca172126df0a896abbc154db3f6123af",
+        "_partial_ic_with_label_end": "6ac9eb2b6ab6131622c80782a533f4b74cfa10479f74a25fbea479d585e3bb42",
+        "_purged_daily_frame": "6810bd3ddad4d2a8aaa803cce9e53406136aff694bc0ed1b6ad113a352aae3a8",
+        "_raw_ic_with_label_end": "87d27137adf5d1aa9b069733cd554cc9fec5b73fb6be61b55f6d6d7977a7ee42",
+        "_source_statistic_comparison": "88c6476a908846f824dfcc75b81add097ef0031ceddc0b792a698db33847cbca",
+        "_window_stats": "58fe705458bc5cdcb15f7e13ffdd1260a2f85a176abe6ea7a35ddf18133d485b",
+        "compare_recomputed_factor": "dcd576b84d769aef339db2dc1b163c28cf4d1396fd18a83efa7b81e84eb26363",
+        "pit_clear": "abf76b3c715912191711f4f2d5072acdd61e34747e954396ac2306076853f46f",
+        "purge_label_window": "a72db1f12b6ba0b24643241968029ca0ad3f67b50f747defc2fb92ec52883edf",
+        "recompute_skew_20d": "ab490b5bd8f5edb2353f8895c50a144c2fcb4d129f7fd9fce8ed95a492514d05",
+        "watch_disposition": "bcf008d3b3b0abe7c1728f85940d03b3c1385494c00ca2d9ae2363c4ddc5b5f2"
+      },
+      "runtime": {
+        "numpy": "2.4.6",
+        "polars": "1.44.1",
+        "python": "3.12.13"
+      },
+      "schema_version": 1
+    },
+    "runtime_receipt": {
+      "published_receipt_used": false,
+      "workspace_runtime_gate_pass": true
+    },
+    "selection": {
+      "broad_vetoes_forbidden": [
+        "monthly_profit",
+        "single_window_mdd",
+        "bootstrap",
+        "concentration",
+        "validation_sign"
+      ],
+      "direction": "frozen_low_no_reorientation",
+      "p_values": "descriptive_no_threshold_fishing",
+      "scope": "train_only",
+      "train_rule": "raw and partial mean>0, n_dates>=100, directional NW t>=1.0",
+      "validation_recent_full_used_for_selection": false
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "No portfolio path is created.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Fixed factor, direction, horizon and statistics; no parameter search.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "statistics": {
+      "coverage_minimum": 0.99,
+      "historical_comparison": "R661A values disclosed as lineage only; row-purged R671 need not reproduce them",
+      "minimum_cross_section": 30,
+      "minimum_train_dates": 100,
+      "multiple_testing": "single fixed factor, direction, horizon and control; no multiplicity-based promotion or additional threshold search",
+      "newey_west_lag": 20,
+      "no_zero_fill": true,
+      "partial": "daily double-residual Pearson on K7 rank",
+      "raw": "daily Spearman rank IC",
+      "recompute": "20 valid close-to-close returns rolling skew bias=True",
+      "recompute_tolerance": 1e-10
+    },
+    "universe": {
+      "count": 283,
+      "historical_pit_claim": false,
+      "policy": "fixed_current_constituents",
+      "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+    },
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "固定 20 日 ret_skew low 在 K7 控制下的 train-only 横截面残差信息是否值得另写固定小权重组合诊断？",
+  "research_id": "R671",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r671_skew_reserve_lineage.py",
+  "runner_sha256": "c1a89179fff0bd1801da0006af8afec21a6396274956d665781562ea0b6f3f38",
+  "sample": {
+    "end": "2026-11-05",
+    "historical_pit_claim": false,
+    "label_end_purge": true,
+    "start": "2022-05-05",
+    "survivorship_bias": "acknowledged",
+    "universe_policy": "fixed_current_constituents",
+    "windows": {
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
