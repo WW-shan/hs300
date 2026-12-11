@@ -47,4 +47,8 @@ def test_r665a_train_disposition_and_recent_nulls_follow_frozen_rules() -> None:
         assert row["conditional"]["n_low"] == 27
         assert row["conditional"]["min_samples"] == 30
         assert row["conditional"]["raw_difference"] is None
-        assert row["adjusted_hac"]["coef"] is None
+        # Group summaries fail closed below 30 low-state observations, while
+        # the separately frozen full ordered control regression remains valid.
+        assert row["hac"]["p_value"] is None
+        assert row["adjusted_hac"]["ok"] is True
+        assert row["regression_complete_rows"] >= 60

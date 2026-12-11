@@ -29,7 +29,8 @@ timing 均通过。唯一只读 replay 的曲线 SHA、stats 和 209 笔交易�
 
 信用覆盖 1092/1092，ERP 无缺失，turnover HHI 和 HS300 turnover z 各缺 14 个日期；
 控制回归只用完整样本、不填零。recent 的 low 组仅 27，低于预注册的 30，因此条件差及
-HAC/控制回归保留为 null；没有按 validation/recent 回选。
+未控制 HAC 保留为 null；完整有序控制回归仍有足够样本，但其披露不参与选择。
+没有按 validation/recent 回选。
 
 结论为 `rejected`：20 日正向但 60 日转负，且统计支持弱。它不证明该因子永久无效，
 但不能支持现在的动态敞口。保留负知识，不继续信用阈值、反向或 gate 后缀。
