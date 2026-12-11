@@ -97,7 +97,7 @@ def _frozen_runtime_root(module, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     target = root / relative
     target.parent.mkdir(parents=True)
     historical = subprocess.run(
-        ["git", "show", f"70ebc124^:{relative}"],
+        ["git", "show", f"284c3e3e:{relative}"],
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -112,7 +112,7 @@ def _frozen_runtime_root(module, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     target.write_bytes(historical)
     contract_relative = "backend/app/factor_research/research_contract.py"
     contract = subprocess.run(
-        ["git", "show", f"70ebc124^:{contract_relative}"],
+        ["git", "show", f"284c3e3e:{contract_relative}"],
         cwd=ROOT,
         check=True,
         capture_output=True,

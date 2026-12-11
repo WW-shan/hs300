@@ -12,6 +12,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import research_r666f_etf_share_state_recovery as runner  # noqa: E402
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_result_assembly_reaches_manifest_before_publication(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -33,6 +37,10 @@ def test_result_assembly_reaches_manifest_before_publication(
         runner.run_and_publish()
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_frozen_payload_binds_all_recovery_and_preserves_design() -> None:
     payload = runner._preregistration_payload()
     lineage = payload["parameters"]["recovery_lineage"]
@@ -48,6 +56,10 @@ def test_frozen_payload_binds_all_recovery_and_preserves_design() -> None:
     assert payload["output_policy"]["active_version"] is None
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_frozen_roundtrip_and_predecessor_failure() -> None:
     if not runner.PREREG_PATH.exists():
         pytest.skip("run after supervisor freeze")

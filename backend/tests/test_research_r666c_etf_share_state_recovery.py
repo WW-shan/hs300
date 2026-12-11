@@ -44,6 +44,10 @@ def test_typed_macro_loading_preserves_late_floats_and_nulls(
     assert audit["persistence"]["monthly_carry_is_independent_sample"] is False
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_r666c_binds_r666b_failure_and_unchanged_design() -> None:
     payload = runner._preregistration_payload()
     lineage = payload["parameters"]["recovery_lineage"]

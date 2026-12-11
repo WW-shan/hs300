@@ -52,6 +52,10 @@ def test_preflight_routes_replay_and_excess_through_r665(
     assert runner.main() == 0
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_recovery_binds_both_predecessor_failures_without_new_outputs() -> None:
     payload = runner._preregistration_payload()
     lineage = payload["parameters"]["recovery_lineage"]
@@ -66,6 +70,10 @@ def test_recovery_binds_both_predecessor_failures_without_new_outputs() -> None:
     assert payload["output_policy"]["active_version"] is None
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_recovery_preserves_frozen_design_inputs_and_helper_bytes() -> None:
     payload = runner._preregistration_payload()
     frozen = json.loads(runner.R666A_PREREG_PATH.read_text(encoding="utf-8"))

@@ -73,6 +73,10 @@ def test_logical_alias_adapter_recovers_frozen_physical_column_failure(
     assert audit["persistence"]["monthly_carry_is_independent_sample"] is False
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_recovery_binds_frozen_prereg_runner_and_failed_attempt() -> None:
     lineage = runner._recovery_lineage()
     attempt = json.loads(runner.R666_ATTEMPT_PATH.read_text(encoding="utf-8"))
@@ -109,6 +113,10 @@ def test_recovery_rejects_predecessor_attempt_without_failed_status(
         runner._load_failed_attempt()
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_recovery_preregistration_changes_only_identity_and_adapter_lineage() -> None:
     payload = runner._preregistration_payload()
     frozen = json.loads(runner.R666_PREREG_PATH.read_text(encoding="utf-8"))

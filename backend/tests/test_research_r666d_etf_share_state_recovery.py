@@ -12,6 +12,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import research_r666d_etf_share_state_recovery as runner  # noqa: E402
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_frozen_roundtrip_retains_all_inputs_and_recovery_lineage() -> None:
     if not runner.PREREG_PATH.exists():
         pytest.skip("run after the supervisor freezes the reviewed R666D payload")
@@ -32,6 +36,10 @@ def test_frozen_roundtrip_retains_all_inputs_and_recovery_lineage() -> None:
     assert payload["parameters"]["new_formal_runs"] == 0
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_changed_input_binding_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     if not runner.PREREG_PATH.exists():
         pytest.skip("run after the supervisor freezes the reviewed R666D payload")
@@ -42,6 +50,10 @@ def test_changed_input_binding_fails_closed(monkeypatch: pytest.MonkeyPatch) -> 
         runner._verify_preregistration()
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_changed_helper_binding_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     if not runner.PREREG_PATH.exists():
         pytest.skip("run after the supervisor freezes the reviewed R666D payload")

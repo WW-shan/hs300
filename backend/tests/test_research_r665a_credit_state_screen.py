@@ -3,12 +3,18 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import research_r665a_credit_state_screen as runner  # noqa: E402
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_recovery_preserves_frozen_statistics_and_binds_failed_attempt() -> None:
     lineage = runner._recovery_lineage()
     payload = runner._preregistration_payload()
@@ -26,6 +32,10 @@ def test_recovery_preserves_frozen_statistics_and_binds_failed_attempt() -> None
     assert payload["output_policy"]["active_version"] is None
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_recovery_fingerprint_only_binds_metadata_not_new_research_outputs() -> None:
     payload = runner._preregistration_payload()
     assert payload["parameters"]["new_formal_runs"] == 0

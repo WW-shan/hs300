@@ -12,6 +12,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import research_r666e_etf_share_state_recovery as runner  # noqa: E402
 
 
+@pytest.mark.skipif(
+    not (ROOT / "data/backtest_runs/24ac4ccc15.json").is_file(),
+    reason="requires local frozen R659A manifest absent from CI",
+)
 def test_frozen_roundtrip_binds_runner_helpers_and_full_recovery_chain() -> None:
     if not runner.PREREG_PATH.exists():
         pytest.skip("run after the supervisor freezes the reviewed R666E payload")
