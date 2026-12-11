@@ -548,6 +548,73 @@ def test_malformed_helper_with_distinct_file_resolves_owner_attempt(
     assert "failed_attempt_runner_hash_mismatch:" + module._relative(tmp_path, attempt) in drift["errors"]
 
 
+def test_malformed_helper_without_retained_attempt_stays_invalid(
+    tmp_path: Path,
+) -> None:
+    module = _load_audit_module()
+    runner = _fixture_root(
+        tmp_path,
+        'RESEARCH_TYPE = "statistical_screen"\n'
+        'RESEARCH_PREREGISTRATION = "data/factor_research/research/helper_failure_preregistration.json"\n',
+    )
+    research = tmp_path / "data/factor_research/research"
+    prereg = research / "helper_failure_preregistration.json"
+    prereg.write_text(
+        json.dumps(
+            _prereg(
+                research_id="HELPER-FAILURE",
+                research_type="statistical_screen",
+                runner="scripts/research_contract_fixture.py",
+                runner_sha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+                data_source="project_fixture",
+                input_hashes={"fixture": "0" * 64},
+                parameters={
+                    "standard_validation": {
+                        "suite_version": "v1",
+                        "gbm": {"status": "not_applicable", "required": False},
+                        "parameter_mc": {"status": "not_applicable", "required": False},
+                    },
+                    "bound_research_helpers": {
+                        "scripts/research_contract_fixture.py": "malformed-helper-metadata",
+                    },
+                },
+            )
+        ),
+        encoding="utf-8",
+    )
+    prereg.with_name(prereg.name + ".sha256").write_text(
+        hashlib.sha256(prereg.read_bytes()).hexdigest() + "  " + prereg.name + "\n",
+        encoding="ascii",
+    )
+
+    payload = module.audit_repository(tmp_path)
+
+    assert payload["errors"] == [
+        "bound_helper_invalid:scripts/research_contract_fixture.py"
+    ]
+    assert payload["runners"][0]["status"] == "contract_invalid"
+
+
+def test_r666_helper_amendment_preserves_statistical_screen_type() -> None:
+    module = _load_audit_module()
+
+    payload = module.audit_repository(Path(__file__).resolve().parents[2])
+
+    rows = {row["path"]: row for row in payload["runners"]}
+    helper = rows["scripts/research_r666_etf_share_state_stats.py"]
+    assert helper["research_type"] == "statistical_screen"
+    assert helper["preregistration"] == (
+        "data/factor_research/research/r666_etf_share_state_screen_preregistration.json"
+    )
+    assert helper["status"] == "failed_attempt"
+    r666_errors = [
+        error
+        for error in payload["errors"]
+        if "r666" in error and not error.startswith("preregistration_missing:")
+    ]
+    assert r666_errors == []
+
+
 def test_contract_audit_accepts_exact_grandfather_and_rejects_drift(tmp_path: Path) -> None:
     module = _load_audit_module()
     runner = _fixture_root(tmp_path, "# frozen runner\n")
