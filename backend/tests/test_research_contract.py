@@ -5,71 +5,6 @@ import json
 from pathlib import Path
 
 
-def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
-    tmp_path: Path,
-) -> None:
-    audit_repository = _load_audit_module().audit_repository
-
-    _fixture_root(tmp_path, "# helper failure fixture\n")
-    research = tmp_path / "data/factor_research/research"
-    runner = tmp_path / "scripts/research_helper_failure.py"
-    runner.write_text(
-        'RESEARCH_TYPE = "statistical_screen"\n'
-        'RESEARCH_PREREGISTRATION = "data/factor_research/research/helper_failure_preregistration.json"\n',
-        encoding="utf-8",
-    )
-    runner_hash = hashlib.sha256(runner.read_bytes()).hexdigest()
-    prereg = research / "helper_failure_preregistration.json"
-    prereg_payload = _prereg(
-        research_id="HELPER-FAILURE",
-        research_type="statistical_screen",
-        runner="scripts/research_helper_failure.py",
-        runner_sha256=runner_hash,
-        data_source="project_fixture",
-        input_hashes={"fixture": "0" * 64},
-        parameters={
-            "standard_validation": {
-                "suite_version": "v1",
-                "gbm": {"status": "not_applicable", "required": False},
-                "parameter_mc": {"status": "not_applicable", "required": False},
-            },
-            "bound_research_helpers": {
-                "scripts/research_helper_failure.py": runner_hash,
-            },
-        },
-    )
-    prereg.write_text(json.dumps(prereg_payload), encoding="utf-8")
-    attempt = research / "helper_failure_attempt.json"
-    attempt.write_text(
-        json.dumps(
-            {
-                "status": "attempt_1_failed_before_result_publication",
-                "attempted_preregistration": (
-                    "data/factor_research/research/helper_failure_preregistration.json"
-                ),
-                "attempted_preregistration_sha256": hashlib.sha256(
-                    prereg.read_bytes()
-                ).hexdigest(),
-                "attempted_runner_sha256": runner_hash,
-                "impact": {"result_published": False},
-            }
-        ),
-        encoding="utf-8",
-    )
-    attempt.with_name(attempt.name + ".sha256").write_text(
-        hashlib.sha256(attempt.read_bytes()).hexdigest() + "  " + attempt.name + "\n",
-        encoding="ascii",
-    )
-    (research / "research_contract_grandfather_2026-11-24.json").write_text(
-        json.dumps({"rows": []}), encoding="utf-8"
-    )
-
-    payload = audit_repository(tmp_path)
-
-    assert payload["errors"] == []
-    assert payload["summary"]["failed_attempt"] == 1
-
-
 def test_grandfather_manifest_matches_frozen_runner_hashes() -> None:
     root = Path(__file__).resolve().parents[2]
     path = root / "data/factor_research/research/research_contract_grandfather_2026-11-24.json"
@@ -463,6 +398,65 @@ def test_contract_audit_rejects_new_undeclared_runner(tmp_path: Path) -> None:
     _fixture_root(tmp_path, "# fresh runner\n")
     payload = module.audit_repository(tmp_path)
     assert payload["errors"] == ["contract_declarations_missing:scripts/research_contract_fixture.py"]
+
+
+def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
+    tmp_path: Path,
+) -> None:
+    module = _load_audit_module()
+    runner = _fixture_root(
+        tmp_path,
+        'RESEARCH_TYPE = "statistical_screen"\n'
+        'RESEARCH_PREREGISTRATION = "data/factor_research/research/helper_failure_preregistration.json"\n',
+    )
+    research = tmp_path / "data/factor_research/research"
+    runner_hash = hashlib.sha256(runner.read_bytes()).hexdigest()
+    prereg = research / "helper_failure_preregistration.json"
+    prereg_payload = _prereg(
+        research_id="HELPER-FAILURE",
+        research_type="statistical_screen",
+        runner="scripts/research_contract_fixture.py",
+        runner_sha256=runner_hash,
+        data_source="project_fixture",
+        input_hashes={"fixture": "0" * 64},
+        parameters={
+            "standard_validation": {
+                "suite_version": "v1",
+                "gbm": {"status": "not_applicable", "required": False},
+                "parameter_mc": {"status": "not_applicable", "required": False},
+            },
+            "bound_research_helpers": {
+                "scripts/research_contract_fixture.py": runner_hash,
+            },
+        },
+    )
+    prereg.write_text(json.dumps(prereg_payload), encoding="utf-8")
+    attempt = research / "helper_failure_attempt.json"
+    attempt.write_text(
+        json.dumps(
+            {
+                "status": "attempt_1_failed_before_result_publication",
+                "attempted_preregistration": (
+                    "data/factor_research/research/helper_failure_preregistration.json"
+                ),
+                "attempted_preregistration_sha256": hashlib.sha256(
+                    prereg.read_bytes()
+                ).hexdigest(),
+                "attempted_runner_sha256": runner_hash,
+                "impact": {"result_published": False},
+            }
+        ),
+        encoding="utf-8",
+    )
+    attempt.with_name(attempt.name + ".sha256").write_text(
+        hashlib.sha256(attempt.read_bytes()).hexdigest() + "  " + attempt.name + "\n",
+        encoding="ascii",
+    )
+
+    payload = module.audit_repository(tmp_path)
+
+    assert payload["errors"] == []
+    assert payload["gates"]["failed_attempt"] == 1
 
 
 def test_contract_audit_accepts_exact_grandfather_and_rejects_drift(tmp_path: Path) -> None:
