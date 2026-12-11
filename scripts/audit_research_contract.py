@@ -634,17 +634,43 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 )
                 continue
             helper_errors = []
-            if helper.get("sha256") != current:
-                helper_errors.append(f"bound_helper_runner_hash_mismatch:{relative}")
-            if prereg.research_type != declared_type:
-                helper_errors.append(f"research_type_mismatch:{relative}")
-            helper_errors.extend(_result_errors(root, prereg, root / declared_prereg))
+            failed_attempt, failed_attempt_errors = _failed_attempt_errors(
+                root, declared_prereg, current
+            )
+            if not isinstance(helper, dict) and failed_attempt:
+                errors.extend(failed_attempt_errors)
+                status = "failed_attempt" if not failed_attempt_errors else "contract_invalid"
+            elif not isinstance(helper, dict):
+                helper_errors.append(f"bound_helper_invalid:{relative}")
+                status = "contract_invalid"
+            else:
+                if helper.get("sha256") != current:
+                    helper_errors.append(
+                        f"bound_helper_runner_hash_mismatch:{relative}"
+                    )
+                if prereg.research_type != declared_type:
+                    helper_errors.append(f"research_type_mismatch:{relative}")
+                helper_errors.extend(_result_errors(root, prereg, root / declared_prereg))
+                status = "contract_valid" if not helper_errors else "contract_invalid"
+            if failed_attempt:
+                rows.append(
+                    {
+                        "path": relative,
+                        "sha256": current,
+                        "status": status,
+                        "research_type": declared_type,
+                        "preregistration": declared_prereg,
+                        "contract_required": True,
+                        "bound_helper": True,
+                    }
+                )
+                continue
             errors.extend(helper_errors)
             rows.append(
                 {
                     "path": relative,
                     "sha256": current,
-                    "status": "contract_valid" if not helper_errors else "contract_invalid",
+                    "status": status,
                     "research_type": declared_type,
                     "preregistration": declared_prereg,
                     "contract_required": True,
