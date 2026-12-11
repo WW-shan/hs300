@@ -551,3 +551,23 @@ MDD/bootstrap/集中度一票否决。
 少量机制控制，train-only 选择、validation 只确认、recent 只披露。若无 train 增量，再审计
 `ret_skew_20d low` 等储备血缘，不启动宽泛因子/权重/期限网格。DeepSeek 最终调用受 OfficeAce
 401 限制，最终数值、合同和 334 条 ledger 由主代理独立复核；详见 R669 结果审计。
+
+### 2026-12-11 R670 K7 单轴持有期诊断
+
+R670 固定 K7 评分、p10/c3、283 固定池、止损与成本，仅比较 `max_hold_days=40/60/80`。
+40/80 各 12 条新正式历史回测，共 24 条；60 日仅 replay 12 条基线。结果 SHA-256
+`689efb3b990863993c45ab73704677fcbadd9d7dc39e9db74c3b1c121da290da`，ledger
+`lr_78cb8f2560281bf2ad4f8db8`，sequence 335。所有 manifest、曲线、统计、
+交易数与三折逐日增量均由主代理独立重放复算，active=null。
+
+40/80 train 平均增量年化超额为 -12.9002/-2.5189pp，复合增量 -46.5997/-4.9561pp，
+最低折内增量 Sharpe -2.6387/-2.0162，均无资格；h80 只有 F2 为正，不当作稳定改善。
+无 train winner，validation `not_run_as_confirmation`，停止期限扩展。full 2x 年化超额
+h40/h60/h80 为 17.91%/21.89%/20.05%，绝对跑赢基准不等于相对 60 日有增量；h80
+较高 PF 2.7332 也不能用于事后回选。R397/R539/R544 负知识保留，不再叠止损/期限网格。
+
+下一轮先做 `ret_skew_20d low` 独立血缘/负知识审查。R661A 虽覆盖全、前视检查
+clear、低核心相关，但 train partial NW t 约 1.802、validation 约 0.379，只是 cap
+外 weak diagnostic；先复算 train-only 方向、PIT、同轴和残差增量，再决定是否允许
+一次固定小权重组合诊断。继续只用截至 2026-11-05 的本地历史数据，不联网采集、
+不新增定时任务、不生成订单或生产目标。DeepSeek 401 未提供复核，详见 R670 审计。
