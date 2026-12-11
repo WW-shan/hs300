@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-11_v200.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-11_v201.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -173,6 +173,13 @@ def runner_row(path: Path) -> dict[str, Any]:
             "convert_or_quarantine"
         ),
     }
+    if relative == "scripts/research_r670_k7_holding_period.py":
+        return {
+            "kind": "runner", "path": relative, "sha256": sha(path),
+            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
+            "project_engine": True, "project_data": True, "formal_evidence": True,
+            "external_data": False, "research_type": "diagnostic_simulation",
+        }
 
 
 def tracked_files(
