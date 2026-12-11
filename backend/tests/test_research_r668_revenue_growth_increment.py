@@ -15,19 +15,6 @@ BACKEND = ROOT / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-# Test imports must never start the default HS300 background member refresh.
-import app.hs300.current as hs300_current  # noqa: E402
-
-_ORIGINAL_LOAD_CURRENT_MEMBERS = hs300_current.load_current_members
-
-
-def _load_members_without_background_refresh(*args: Any, **kwargs: Any) -> Any:
-    kwargs.setdefault("background_refresh", False)
-    return _ORIGINAL_LOAD_CURRENT_MEMBERS(*args, **kwargs)
-
-
-hs300_current.load_current_members = _load_members_without_background_refresh
-
 PATH = ROOT / "scripts/research_r668_revenue_growth_increment.py"
 
 
