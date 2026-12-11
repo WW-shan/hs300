@@ -277,8 +277,10 @@ def test_original_r671_is_preserved_and_superseded_only_in_audit_scope() -> None
         "v2_preregistration_reason": payload["parameters"]["supersedes"]["v2_preregistration_reason"],
     }
     assert runner.RESULT_PATH != runner.R671_RESULT
-    assert runner.RESULT_PATH.name == "r671a_skew_reserve_lineage_result_v2.json"
-    assert runner.MARKDOWN_PATH.name == "r671a_skew_reserve_lineage_result_v2.md"
+    assert runner.RESULT_PATH.name == "r671a_skew_reserve_lineage_result.json"
+    assert runner.MARKDOWN_PATH.name == "r671a_skew_reserve_lineage_result.md"
+    from app.factor_research.research_contract import _result_targets
+    assert _result_targets(runner.PREREG_PATH) == (runner.RESULT_PATH, runner.MARKDOWN_PATH)
 
 
 def test_preregistration_binds_actual_inputs_and_statistical_code() -> None:
