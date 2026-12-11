@@ -46,10 +46,10 @@ RESEARCH_ID = "R671A"
 RESEARCH_TYPE = "statistical_screen"
 RUNNER = "scripts/research_r671a_skew_reserve_lineage.py"
 RESEARCH_PREREGISTRATION = (
-    "data/factor_research/research/r671a_skew_reserve_lineage_preregistration.json"
+    "data/factor_research/research/r671a_skew_reserve_lineage_preregistration_v2.json"
 )
 PREREG_PATH = ROOT / RESEARCH_PREREGISTRATION
-RESULT_PATH = PREREG_PATH.with_name("r671_skew_reserve_lineage_result.json")
+RESULT_PATH = PREREG_PATH.with_name("r671a_skew_reserve_lineage_result_v2.json")
 MARKDOWN_PATH = RESULT_PATH.with_suffix(".md")
 ATTEMPT_PATH = RESULT_PATH.with_name("r671_skew_reserve_lineage_attempt.json")
 SPEC_PATH = ROOT / "docs/superpowers/specs/2026-12-11-r671a-skew-reserve-lineage.md"
@@ -827,6 +827,7 @@ def _preregistration_payload() -> dict[str, Any]:
                 "result_sha256": verify_sidecar(R671_RESULT),
                 "scope": "audit_window_slicing_only",
                 "original_conclusion_preserved": "inconclusive",
+                "v2_preregistration_reason": "The first R671A preregistration was frozen before execution with an inherited R671 output filename. No R671A result or ledger record was created; v2 corrects only artifact paths.",
             },
             "universe": {
                 "policy": "fixed_current_constituents", "count": universe["summary"]["selected_count"],

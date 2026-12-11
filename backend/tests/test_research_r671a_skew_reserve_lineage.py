@@ -274,7 +274,11 @@ def test_original_r671_is_preserved_and_superseded_only_in_audit_scope() -> None
         "result_sha256": runner.verify_sidecar(runner.R671_RESULT),
         "scope": "audit_window_slicing_only",
         "original_conclusion_preserved": "inconclusive",
+        "v2_preregistration_reason": payload["parameters"]["supersedes"]["v2_preregistration_reason"],
     }
+    assert runner.RESULT_PATH != runner.R671_RESULT
+    assert runner.RESULT_PATH.name == "r671a_skew_reserve_lineage_result_v2.json"
+    assert runner.MARKDOWN_PATH.name == "r671a_skew_reserve_lineage_result_v2.md"
 
 
 def test_preregistration_binds_actual_inputs_and_statistical_code() -> None:
