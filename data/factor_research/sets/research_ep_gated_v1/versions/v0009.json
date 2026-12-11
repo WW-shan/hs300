@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "set_id": "research_ep_gated_v1",
+  "version": 9,
+  "parent_version": 4,
+  "created_at": "2026-12-11T17:01:43Z",
+  "created_by": "research",
+  "change_reason": "R672 low-skew reserve fixed 0.05 raw/rank-core-residual research watch v9; parent v4; fixed 283; no head/active change.",
+  "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83",
+  "scope": {
+    "active_version": "null",
+    "asset_type": "stock",
+    "base_set_id": "core_v1",
+    "base_set_version": "2",
+    "historical_pit_claim": "false",
+    "research_only": "true",
+    "survivorship_bias": "acknowledged",
+    "universe": "fixed_r661a_283",
+    "weight_semantics": "research_overlay_weight_1p5_not_normalized_active_portfolio",
+    "strategy_layer_rule": "R659A p10/c3; R657A K7 cash-quality 0.25; R672 fixed 0.05 raw/rank-core-residual watch",
+    "r672_candidate_factor_id": "ret_skew_20d",
+    "r672_candidate_direction": "low",
+    "r672_candidate_weight": "0.05",
+    "r672_candidate_catalog_definition_fingerprint": "sha256:8af4dea72315e40dee73b52fbd58b111b9bc87b8ff391702f4c9e6555bb7fda6",
+    "r672_candidate_resolver_fingerprint": "sha256:e6683ab1403751c7596791eaec53397a91826f44de4eb1d21c027917fa434534",
+    "r672_variant_families": "raw_w0p05;rank_core_residual_w0p05",
+    "r672_missing_policy": "no_zero_fill",
+    "r672_execution_budget": "2 variants x 12 formal runs = 24; 12 base replay; top_rank=20 hold=60 stop=-0.12 equal open_t+1 p10/c3",
+    "r672_selection_protocol": "mean_and_compounded_train_increment_positive_then_return_risk_pareto_no_single_fold_veto",
+    "r672_validation_disclosure": "absolute_excess_and_candidate_minus_base_both_positive_required_for_confirmed_positive",
+    "r672_max_ret_train_rank_corr": "0.569223",
+    "r672_prior_negative_knowledge": "R249,R261,R663",
+    "r672_source_result_sha256": "sha256:3cb0b01173258af3f6fbe22b77e2391238aba956f1b3a5a3a3af66d9555ca345",
+    "r672_source_train_partial_nw_t": "1.802051",
+    "r672_source_validation_partial_nw_t": "0.378553",
+    "r672_resolver_taxonomy_sha256": "sha256:cef875a73d6303dfd78748d6cfe14acef79c33734c7fe70b497965ef021d6afb",
+    "r672_resolver_manifest_sha256": "sha256:3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+    "r672_r661a_kline_daily_enriched_tree_sha256": "sha256:f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+    "r672_r661a_ext_v8_cutoff_tree_sha256": "sha256:fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f",
+    "r672_r661a_baseline_score_full_sha256": "sha256:1ae2e09dd346f3a54fc42553d7a5f3abc3d522c8fea4a1384b59666ba9b57a06"
+  },
+  "members": [
+    {
+      "factor_id": "uf_ep_roe_pb",
+      "factor_version": 1,
+      "definition_fingerprint": "sha256:d56bbc2f5a5689e42c794dcedcedc5ff052117266976db31003994739bac9f26",
+      "reference_kind": "registered_factor",
+      "role": "alpha",
+      "membership_status": "watch",
+      "direction": "high",
+      "weight": 1.5,
+      "research_only": true,
+      "rationale": "R645 K6/w1.5 是历史研究首选候选；按用户 2026-12-09 风险收益口径，高收益需与 excess Sharpe、Calmar、盈亏比和 MDD 联合展示。K=6 阈值属于 strategy-layer gate，不是静态因子权重。",
+      "evidence_refs": [
+        {
+          "kind": "risk_reward_source_result",
+          "path": "factor_research/research/r645_ep_injection_boundary_result.json",
+          "sha256": "sha256:baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e"
+        },
+        {
+          "kind": "value_factor_generalization",
+          "path": "factor_research/research/r648b_value_factor_generalization_result.json",
+          "sha256": "sha256:17bd1b367adda2fec4fd5f33150ded79a0fd06c8893f545e74cc9be376c12a84"
+        },
+        {
+          "kind": "subperiod_attribution",
+          "path": "factor_research/research/r647_k6w15_subperiod_robustness_result.json",
+          "sha256": "sha256:a4f54f6481618fa60b20363fa37a2732435e21f9f14a3498552b1ee60d201450"
+        },
+        {
+          "kind": "subperiod_attribution",
+          "path": "factor_research/research/r646_bk6_subperiod_robustness_result.json",
+          "sha256": "sha256:aa82e6ee408931d9bb568c01721cb1764c2f156226339438acd8d7bec5d9704d"
+        },
+        {
+          "kind": "bk6_confirmation",
+          "path": "factor_research/research/r644_bk6_confirmation_result.json",
+          "sha256": "sha256:0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca"
+        },
+        {
+          "kind": "static13_control",
+          "path": "factor_research/research/r630_fixed_current_universe_evaluation_result.json",
+          "sha256": "sha256:76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b"
+        },
+        {
+          "kind": "research_input_bundle",
+          "preregistration_sha256": "sha256:7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5",
+          "sha256": "sha256:2148b0206889160c65eade283bc264c5ea7e28b5cdd20e72a2210de478aae25c"
+        },
+        {
+          "factor_weight_impact": "none; gate is not encoded as a static factor weight",
+          "kind": "strategy_layer_rule",
+          "rule": "n_active_factors >= 6 -> EP research overlay on; otherwise off",
+          "rule_id": "ep_k6_threshold",
+          "source_result_sha256": "sha256:baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e"
+        }
+      ]
+    },
+    {
+      "factor_id": "uf_cash_quality",
+      "factor_version": 1,
+      "definition_fingerprint": "sha256:70fea9fc7374b3a414e4a0c9bcbe4cf6bc9937776f8b719e223540c6abb0378d",
+      "reference_kind": "registered_factor",
+      "role": "alpha",
+      "membership_status": "watch",
+      "direction": "high",
+      "weight": 0.25,
+      "research_only": true,
+      "rationale": "R657A/R659A research-only cash-quality 高收益候选；R659A train 选择 p15/c3 执行预算，validation 年化超额 -0.95%，full 2x 年化 20.32%、MDD -12.36%，仅 watch。",
+      "evidence_refs": [
+        {
+          "kind": "risk_reward_source_result",
+          "path": "factor_research/research/r652a_factor_reuse_residual_grid_result.json",
+          "sha256": "sha256:1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65"
+        },
+        {
+          "kind": "execution_budget_result",
+          "path": "factor_research/research/r659a_cash_quality_execution_budget_result.json",
+          "sha256": "sha256:f0842b77f3d1646289da0653f3dc4305e14e94781d152f5dcf2cc7fb870cf6ef"
+        }
+      ]
+    },
+    {
+      "factor_id": "ret_skew_20d",
+      "factor_version": 1,
+      "definition_fingerprint": "sha256:e6683ab1403751c7596791eaec53397a91826f44de4eb1d21c027917fa434534",
+      "reference_kind": "registered_factor",
+      "role": "alpha",
+      "membership_status": "watch",
+      "direction": "low",
+      "weight": 0.05,
+      "research_only": true,
+      "rationale": "R672 ret_skew_20d low: R661A weak reserve and R671A2 watch only; train partial NW t=1.802051, validation t=0.378553, max-ret rank corr=0.569223. Raw/rank-core-residual fixed 0.05, no zero fill, no active or production claim.",
+      "evidence_refs": [
+        {
+          "kind": "statistical_screen_result",
+          "path": "factor_research/research/r671a2_skew_reserve_lineage_result.json",
+          "sha256": "sha256:3cb0b01173258af3f6fbe22b77e2391238aba956f1b3a5a3a3af66d9555ca345"
+        },
+        {
+          "kind": "statistical_screen_preregistration",
+          "path": "factor_research/research/r671a2_skew_reserve_lineage_preregistration.json",
+          "sha256": "sha256:4fc361462fd91616b76d05fe2cd2cb77636dd81d75a9e6b76d6e86158f0d88ab"
+        },
+        {
+          "kind": "statistical_screen_markdown",
+          "path": "factor_research/research/r671a2_skew_reserve_lineage_result.md",
+          "sha256": "sha256:f5aa7d85241ef3b0870802dae94b9618df10266aa6c18f38597b13d3102ecc67"
+        },
+        {
+          "kind": "upstream_runner_source",
+          "path": "../scripts/research_r671a2_skew_reserve_lineage.py",
+          "sha256": "sha256:a16744e7c4b541417f3195bc4ecdfe19cbe5f61401448b40abf2359cf7696818"
+        },
+        {
+          "kind": "manifest_definition",
+          "path": "factor_research/catalog/library_manifest_2026-12-03_v2.json",
+          "sha256": "sha256:3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+          "factor_id": "ret_skew_20d",
+          "definition_fingerprint": "sha256:8af4dea72315e40dee73b52fbd58b111b9bc87b8ff391702f4c9e6555bb7fda6"
+        },
+        {
+          "kind": "resolver_taxonomy",
+          "path": "factor_research/catalog/field_taxonomy.json",
+          "sha256": "sha256:cef875a73d6303dfd78748d6cfe14acef79c33734c7fe70b497965ef021d6afb"
+        },
+        {
+          "kind": "prior_negative_knowledge",
+          "path": "../docs/research-audits/2026-12-11-r663-candidate-review.md",
+          "sha256": "sha256:80d8635aa5d01b0ad8c019d2687156a2765c3167b5d1275e08f9f778694eb5b7"
+        },
+        {
+          "kind": "research_direction_audit",
+          "path": "../docs/research-audits/2026-12-12-r656-r671a2-research-direction-audit.md",
+          "sha256": "sha256:b8b168460c45ed0635a2a3c4aa16be242480cbbfc8f1a05cc4c37f01786421f7"
+        },
+        {
+          "kind": "prior_negative_knowledge",
+          "path": "strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r249_low_stock_skew.json",
+          "sha256": "sha256:1ca6b833104d6ac51281f0879ab0108556260ba7784471a7126a2ceefeb8f8a5"
+        },
+        {
+          "kind": "prior_negative_knowledge",
+          "path": "strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r261_quality_low_lottery.json",
+          "sha256": "sha256:35330d9a8ea4ac7baaa41fab15da5b37a57158890610e763057a4ed3da55a633"
+        }
+      ]
+    }
+  ],
+  "preflight": {
+    "reference_status": "pass",
+    "role_asset_scale_status": "pass",
+    "weight_status": "pass",
+    "catalog_snapshot_id": "sha256:dbd6402def42df5d1ba6dba509e72493e54db401ea7acad6a13cc6edee418f83"
+  },
+  "content_sha256": "sha256:3bdf5ca71531ab2f4ff14e53159acb0e519b81b68ac5453ae1cb9778981943ef"
+}
