@@ -412,6 +412,10 @@ def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
     research = tmp_path / "data/factor_research/research"
     runner_hash = hashlib.sha256(runner.read_bytes()).hexdigest()
     prereg = research / "helper_failure_preregistration.json"
+    prereg.with_name(prereg.name + ".sha256").write_text(
+        hashlib.sha256(prereg.read_bytes()).hexdigest() + "  " + prereg.name + "\n",
+        encoding="ascii",
+    )
     prereg_payload = _prereg(
         research_id="HELPER-FAILURE",
         research_type="statistical_screen",
@@ -462,6 +466,86 @@ def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
 
     assert payload["errors"] == []
     assert payload["gates"]["failed_attempt"] == 1
+
+
+def test_malformed_helper_with_distinct_file_resolves_owner_attempt(
+    tmp_path: Path,
+) -> None:
+    module = _load_audit_module()
+    owner = _fixture_root(
+        tmp_path,
+        'RESEARCH_TYPE = "statistical_screen"\n'
+        'RESEARCH_PREREGISTRATION = "data/factor_research/research/helper_failure_preregistration.json"\n',
+    )
+    helper = tmp_path / "scripts/research_distinct_helper.py"
+    helper.write_text(
+        'RESEARCH_CONTRACT_HELPER_FOR = "data/factor_research/research/helper_failure_preregistration.json"\n',
+        encoding="utf-8",
+    )
+    owner_hash = hashlib.sha256(owner.read_bytes()).hexdigest()
+    research = tmp_path / "data/factor_research/research"
+    prereg = research / "helper_failure_preregistration.json"
+    prereg.write_text(
+        json.dumps(
+            _prereg(
+                research_id="HELPER-FAILURE",
+                research_type="statistical_screen",
+                runner="scripts/research_contract_fixture.py",
+                runner_sha256=owner_hash,
+                data_source="project_fixture",
+                input_hashes={"fixture": "0" * 64},
+                parameters={
+                    "standard_validation": {
+                        "suite_version": "v1",
+                        "gbm": {"status": "not_applicable", "required": False},
+                        "parameter_mc": {"status": "not_applicable", "required": False},
+                    },
+                    "bound_research_helpers": {module._relative(tmp_path, helper): "malformed"},
+                },
+            )
+        ),
+        encoding="utf-8",
+    )
+    attempt = research / "helper_failure_attempt.json"
+    attempt.write_text(
+        json.dumps(
+            {
+                "status": "attempt_1_failed_before_result_publication",
+                "attempted_preregistration": (
+                    "data/factor_research/research/helper_failure_preregistration.json"
+                ),
+                "attempted_preregistration_sha256": hashlib.sha256(prereg.read_bytes()).hexdigest(),
+                "attempted_runner_sha256": owner_hash,
+                "impact": {"result_published": False},
+            }
+        ),
+        encoding="utf-8",
+    )
+    attempt.with_name(attempt.name + ".sha256").write_text(
+        hashlib.sha256(attempt.read_bytes()).hexdigest() + "  " + attempt.name + "\n",
+        encoding="ascii",
+    )
+    prereg.with_name(prereg.name + ".sha256").write_text(
+        hashlib.sha256(prereg.read_bytes()).hexdigest() + "  " + prereg.name + "\n",
+        encoding="ascii",
+    )
+    payload = module.audit_repository(tmp_path)
+    assert payload["errors"] == []
+    rows = {row["path"]: row for row in payload["runners"]}
+    assert rows["scripts/research_contract_fixture.py"]["status"] == "failed_attempt"
+    assert rows["scripts/research_distinct_helper.py"]["status"] == "failed_attempt"
+
+    # Break only the retained attempt's owner hash. A fresh malformed helper
+    # may not silently discard this other integrity error during fallback.
+    attempt_payload = json.loads(attempt.read_text(encoding="utf-8"))
+    attempt_payload["attempted_runner_sha256"] = "f" * 64
+    attempt.write_text(json.dumps(attempt_payload), encoding="utf-8")
+    attempt.with_name(attempt.name + ".sha256").write_text(
+        hashlib.sha256(attempt.read_bytes()).hexdigest() + "  " + attempt.name + "\n",
+        encoding="ascii",
+    )
+    drift = module.audit_repository(tmp_path)
+    assert "failed_attempt_runner_hash_mismatch:" + module._relative(tmp_path, attempt) in drift["errors"]
 
 
 def test_contract_audit_accepts_exact_grandfather_and_rejects_drift(tmp_path: Path) -> None:
@@ -627,7 +711,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
     )
     payload = json.loads(amendment_path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
-    assert payload["count"] == len(payload["rows"]) == 4
+    assert payload["count"] == len(payload["rows"]) == 5
     row = payload["rows"][0]
     runner = root / row["path"]
     prereg = root / row["preregistration"]
@@ -642,6 +726,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
         "scripts/research_r662_final_recovery.py",
         "scripts/research_r662a_incremental_factor_recovery.py",
         "scripts/research_r662b_incremental_factor_recovery.py",
+        "scripts/research_r666_etf_share_state_stats.py",
     }
     for runner_path in (
         "scripts/research_r662_final_recovery.py",

@@ -39,6 +39,10 @@ def test_r665a_train_disposition_and_recent_nulls_follow_frozen_rules() -> None:
     disposition = metrics["disposition"]
     assert disposition["train_supported_for_watch_only"] is False
     assert disposition["details"]["20"]["condition_positive"] is True
+    assert metrics["statistics"]["train"]["20"]["conditional"]["n_high"] == 296
+    assert metrics["statistics"]["train"]["20"]["conditional"]["n_low"] == 79
+    assert metrics["statistics"]["train"]["60"]["conditional"]["n_high"] == 296
+    assert metrics["statistics"]["train"]["60"]["conditional"]["n_low"] == 39
     assert disposition["details"]["60"]["condition_positive"] is False
     assert disposition["details"]["60"]["controlled_positive"] is False
     assert disposition["validation_recent_full_used_for_selection"] is False

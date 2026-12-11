@@ -637,14 +637,26 @@ def audit_repository(root: Path) -> dict[str, Any]:
             failed_attempt, failed_attempt_errors = _failed_attempt_errors(
                 root, declared_prereg, current
             )
-            if not isinstance(helper, dict) and not failed_attempt:
+            if (
+                not isinstance(helper, dict)
+                and len(failed_attempt_errors) == 1
+                and failed_attempt_errors[0].startswith(
+                    "failed_attempt_runner_hash_mismatch:"
+                )
+            ):
                 failed_attempt, failed_attempt_errors = _failed_attempt_errors(
                     root, declared_prereg, prereg.runner_sha256
                 )
-            if failed_attempt:
-                # The owner and its helper must resolve to the same retained
-                # attempt once. Report the actual owner/runner row's errors;
-                # this branch must not replay a malformed helper's mismatch.
+            if failed_attempt and not isinstance(helper, dict):
+                if failed_attempt_errors == [
+                    f"failed_attempt_runner_hash_mismatch:{declared_prereg}"
+                ]:
+                    owner_attempt, owner_errors = _failed_attempt_errors(
+                        root, declared_prereg, prereg.runner_sha256
+                    )
+                    if owner_attempt and not owner_errors:
+                        failed_attempt_errors = []
+                errors.extend(failed_attempt_errors)
                 status = "failed_attempt" if not failed_attempt_errors else "contract_invalid"
             elif not isinstance(helper, dict):
                 helper_errors.append(f"bound_helper_invalid:{relative}")
