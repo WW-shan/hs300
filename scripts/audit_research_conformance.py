@@ -369,6 +369,8 @@ def main() -> int:
             "scripts/research_r668_scoring.py": "diagnostic_custom_simulation",
             # R670 runs formal project manifests but remains a bounded historical diagnostic.
             "scripts/research_r670_k7_holding_period.py": "diagnostic_custom_simulation",
+            # R671 only recomputes row-purged historical cross-sectional statistics.
+            "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
             # negative knowledge. Their declarations live in the sidecar-bound
             # contract amendment so the original failure hashes stay immutable.
