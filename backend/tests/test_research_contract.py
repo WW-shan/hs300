@@ -430,6 +430,11 @@ def test_contract_audit_malformed_helper_reaches_retained_failed_attempt(
             },
         },
     )
+    # The owner retains its failed-attempt digest; the malformed helper can
+    # share the same script path without replacing that digest with its own.
+    prereg_payload["parameters"]["bound_research_helpers"][
+        "scripts/research_contract_fixture.py"
+    ] = "malformed-helper-metadata"
     prereg.write_text(json.dumps(prereg_payload), encoding="utf-8")
     attempt = research / "helper_failure_attempt.json"
     attempt.write_text(

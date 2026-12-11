@@ -1,0 +1,321 @@
+{
+  "created_at": "2026-12-11T08:39:57+08:00",
+  "data_source": "project_frozen_r659a_replay_plus_explicit_local_v8_extension",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": null,
+    "leverage": "none",
+    "matching": "none",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "source manifest SHA, saved/lookahead/execution timing and cutoff match",
+    "readonly replay curve SHA, stats and trade count match published R659A evidence",
+    "state uses only t-1 value and trailing 252 observations",
+    "labels exclude t and cannot extend beyond their evaluation window",
+    "credit and controls come only from explicit v8 cutoff dataset",
+    "missing, boolean and non-finite values are never zero-filled",
+    "HAC uses the full ordered state series; permutation blocks equal horizon",
+    "only train determines followup support; validation/recent/full never reselect",
+    "new formal runs=0 and no portfolio overlay or active output"
+  ],
+  "gates": {
+    "controls": {
+      "fields": {
+        "erp": "equity_risk_premium",
+        "hs300_turnover_z": "hs300_turnover_z",
+        "turnover_hhi_z": "turnover_hhi_z"
+      },
+      "lag": 1,
+      "missing": "complete_case_no_zero_fill",
+      "regression": "OLS_on_full_ordered_state_series_with_Bartlett_HAC_lag_h_minus_1"
+    },
+    "diagnostic_only": true,
+    "known_limits": [
+      "R665 是 statistical_screen；只解释既有 K7 日超额的条件统计，不是新选股 alpha、组合回测或生产证据。",
+      "固定当前 283 只 HS300 成分池存在幸存者偏差；historical_pit_claim=false。",
+      "信用利差以日期向后填充，manifest 仅 pit_status=declared，无发布 vintage；T-1 对齐不等于历史可得性或无前视复原。",
+      "日度超额为策略与 HS300 简单日收益之差；20/60 日标签为算术和，年化差为日均差乘 252，均不是复利组合收益。",
+      "OLS-HAC 与连续块置换为描述性诊断，不证明因果或前向 OOS；缺失控制变量的行按完整样本剔除，不填零。",
+      "validation/recent/full 仅披露，不回选状态方向、阈值、控制变量、horizon 或组合参数。",
+      "GBM 与参数 Monte Carlo 不适用：本轮没有新组合路径或参数搜索，receipt 标记 not_applicable。",
+      "仅使用截至 2026-11-05 的本地历史数据；不联网、不采集、不同步、不新增定时任务。"
+    ],
+    "labels": {
+      "definition": "sum(daily_excess[t+1:t+h+1]); excludes t; all h finite required",
+      "horizons": [
+        20,
+        60
+      ],
+      "window_rule": "t and label_end both within window"
+    },
+    "method": "single_credit_state_conditional_forward_excess_statistics",
+    "multiple_testing": "one candidate with two predeclared horizons; no BH family claim or threshold fishing",
+    "selection": {
+      "computable_uncertainty_required": true,
+      "full_used_for_selection": false,
+      "p_value_gate": null,
+      "p_values": "descriptive_not_causal_or_portfolio_gate",
+      "positive_condition_difference_required": true,
+      "positive_controlled_high_coefficient_required": true,
+      "scope": "train_only",
+      "validation_recent_used_for_selection": false
+    },
+    "source_manifest_and_replay_required": true,
+    "state": {
+      "lag": 1,
+      "min_samples": 252,
+      "rolling_window": 252,
+      "threshold": "trailing_median_through_t_minus_1",
+      "ties": "unknown"
+    },
+    "uncertainty": {
+      "block_permutation": {
+        "block_size": "equals_horizon",
+        "count": 1000,
+        "row_grid": "unchanged_including_missing_labels",
+        "seed": 20261211,
+        "tail": "two_sided"
+      },
+      "newey_west": "ordered_state_indicator_regression_including_transition_covariance"
+    }
+  },
+  "hypothesis": "信用利差状态可能含有未被既有股票横截面轴占用的市场状态信息；若不成立，直接保留负知识。",
+  "input_hashes": {
+    "factor_catalog": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+    "r665_failed_attempt": "50a166d79fd80cba75d8344f3638f5c5e2b50bcbfd4a9d2f63e624176cfa31e3",
+    "r665_preregistration": "3efa0b24652f93a4a812db087d759f0b1bd0423a039fc02926d8ccc90c2eeff5",
+    "research_plan": "e2cb569cd1be03471912614ba65fbb7a174c2adbb96a4402d8a79863c5c4baff",
+    "research_spec": "bb65961c4f401bc6893a8f4979e4553807dfa8d3d1fdedfa03addc07d03940df",
+    "source_curve": "670145bd5c24a2441f87092fd8ba38dd4277b2c0c3a2a6cfa854e33f6589ab48",
+    "source_manifest": "8bff69629e1e5f133cf1bf20a8eb1d8f5f437a41f3bc9525f410cbfde3ab3379",
+    "source_r659a_result": "f0842b77f3d1646289da0653f3dc4305e14e94781d152f5dcf2cc7fb870cf6ef",
+    "statistics_helper": "d7d5f10ff7760e22dd6a6e46f4376a7671ae7fcf0a456b79de0dfbff9a4ff2a8",
+    "statistics_tests": "afee1aa45666869f5bf5c252c7003ec2873d4421f9a5999d0eb18ef80532e418",
+    "v8_config": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+    "v8_timeseries_through_cutoff": "fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "bound_research_helpers": {
+      "scripts/research_r665_credit_state_stats.py": {
+        "owner_research_id": "R665A",
+        "role": "pure_t1_state_forward_label_hac_block_permutation",
+        "sha256": "d7d5f10ff7760e22dd6a6e46f4376a7671ae7fcf0a456b79de0dfbff9a4ff2a8"
+      }
+    },
+    "candidate": "ext_alt_hs300_credit_spread_5y_low",
+    "controls": {
+      "fields": {
+        "erp": "equity_risk_premium",
+        "hs300_turnover_z": "hs300_turnover_z",
+        "turnover_hhi_z": "turnover_hhi_z"
+      },
+      "lag": 1,
+      "missing": "complete_case_no_zero_fill",
+      "regression": "OLS_on_full_ordered_state_series_with_Bartlett_HAC_lag_h_minus_1"
+    },
+    "definition": "-(AAA 5Y - treasury 5Y); high means tighter spread than trailing median",
+    "extension_data": {
+      "catalog_fields": {
+        "ext_alt_hs300_credit_spread_5y_low": {
+          "definition_fingerprint": "sha256:9139490564e8e679f9e55d13bd08371ed62c6e5e9bd987d271990e5c6599dffc",
+          "direction": "high",
+          "factor_id": "ext_alt_hs300_credit_spread_5y_low",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        },
+        "ext_alt_hs300_equity_risk_premium": {
+          "definition_fingerprint": "sha256:18cff3af564fbc23fb3641b8e5cf614f8e8a7df73631d2b835e0cd0af2861ad9",
+          "direction": "high",
+          "factor_id": "ext_alt_hs300_equity_risk_premium",
+          "future_data_status": "clear",
+          "pit_status": "not_applicable"
+        },
+        "ext_alt_hs300_hs300_turnover_z": {
+          "definition_fingerprint": "sha256:ef1e23dcc56c4547fe9595532f6ee9bc2db1442ab4d80ae0e0093f05b27e6124",
+          "direction": "low",
+          "factor_id": "ext_alt_hs300_hs300_turnover_z",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        },
+        "ext_alt_hs300_turnover_hhi_z": {
+          "definition_fingerprint": "sha256:68c440b4fb09a3a6d77b7d70fd45f79dd6071202fcb4217d58dd52cc6bb103d5",
+          "direction": "low",
+          "factor_id": "ext_alt_hs300_turnover_hhi_z",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        }
+      },
+      "catalog_sha256": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+      "config_sha256": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+      "dataset_id": "alt_hs300_v8_cutoff_2026_11_05",
+      "loader": "load_existing_market_factors_with_explicit_dataset_id",
+      "tree": {
+        "end": "2026-11-05",
+        "partition_count": 2143,
+        "sha256": "fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f",
+        "start": null
+      }
+    },
+    "followup": {
+      "broad_vetoes_forbidden": [
+        "monthly_profit",
+        "single_window_mdd",
+        "bootstrap",
+        "concentration"
+      ],
+      "supported": "watch_candidate_only; separate preregistration required for at most one fixed state_gate_0p5 diagnostic",
+      "unsupported": "retain_negative_knowledge; no overlay run"
+    },
+    "historical_pit_claim": false,
+    "hypothesis": "信用利差状态可能含有未被既有股票横截面轴占用的市场状态信息；若不成立，直接保留负知识。",
+    "known_limits": [
+      "R665 是 statistical_screen；只解释既有 K7 日超额的条件统计，不是新选股 alpha、组合回测或生产证据。",
+      "固定当前 283 只 HS300 成分池存在幸存者偏差；historical_pit_claim=false。",
+      "信用利差以日期向后填充，manifest 仅 pit_status=declared，无发布 vintage；T-1 对齐不等于历史可得性或无前视复原。",
+      "日度超额为策略与 HS300 简单日收益之差；20/60 日标签为算术和，年化差为日均差乘 252，均不是复利组合收益。",
+      "OLS-HAC 与连续块置换为描述性诊断，不证明因果或前向 OOS；缺失控制变量的行按完整样本剔除，不填零。",
+      "validation/recent/full 仅披露，不回选状态方向、阈值、控制变量、horizon 或组合参数。",
+      "GBM 与参数 Monte Carlo 不适用：本轮没有新组合路径或参数搜索，receipt 标记 not_applicable。",
+      "仅使用截至 2026-11-05 的本地历史数据；不联网、不采集、不同步、不新增定时任务。"
+    ],
+    "labels": {
+      "definition": "sum(daily_excess[t+1:t+h+1]); excludes t; all h finite required",
+      "horizons": [
+        20,
+        60
+      ],
+      "window_rule": "t and label_end both within window"
+    },
+    "method": "single_credit_state_conditional_forward_excess_statistics",
+    "new_formal_runs": 0,
+    "output_policy": {
+      "active_version": null,
+      "orders_generated": false,
+      "paper_target_generated": false,
+      "production_enabled": false
+    },
+    "recovery_lineage": {
+      "conditional_statistics_computed_by_predecessor": false,
+      "correction": "bound_research_helpers values now contain the required sha256 object",
+      "design_unchanged": true,
+      "failed_attempt": "data/factor_research/research/r665_credit_state_screen_attempt.json",
+      "failed_attempt_sha256": "50a166d79fd80cba75d8344f3638f5c5e2b50bcbfd4a9d2f63e624176cfa31e3",
+      "failure_stage": "contract_audit_before_conditional_statistics",
+      "new_formal_runs": 0,
+      "predecessor_preregistration": "data/factor_research/research/r665_credit_state_screen_preregistration.json",
+      "predecessor_preregistration_sha256": "3efa0b24652f93a4a812db087d759f0b1bd0423a039fc02926d8ccc90c2eeff5",
+      "predecessor_research_id": "R665",
+      "predecessor_runner_sha256": "0535dd9883ceb57af3e9bd285f9f00b4416594dddbc53105e1d81f8370ab80d1",
+      "result_published": false,
+      "statistics_helper_unchanged": true
+    },
+    "selection": {
+      "computable_uncertainty_required": true,
+      "full_used_for_selection": false,
+      "p_value_gate": null,
+      "p_values": "descriptive_not_causal_or_portfolio_gate",
+      "positive_condition_difference_required": true,
+      "positive_controlled_high_coefficient_required": true,
+      "scope": "train_only",
+      "validation_recent_used_for_selection": false
+    },
+    "source": {
+      "cost": "2x",
+      "expected_curve_sha256": "670145bd5c24a2441f87092fd8ba38dd4277b2c0c3a2a6cfa854e33f6589ab48",
+      "manifest": {
+        "config_sha256": "63285654669246104afe99a8dcc80b34cb87be1272a924a0de06436c3d3ad011",
+        "cost": "2x",
+        "evidence_origin": "r657a_reuse_replayed",
+        "industry_cap": 3,
+        "manifest_evidence_checks": {
+          "config_end": true,
+          "execution_timing": true,
+          "lookahead": true,
+          "no_leverage": true,
+          "persistence": true,
+          "run_id": true
+        },
+        "manifest_path": "backtest_runs/24ac4ccc15.json",
+        "manifest_sha256": "8bff69629e1e5f133cf1bf20a8eb1d8f5f437a41f3bc9525f410cbfde3ab3379",
+        "max_positions": 10,
+        "phase": "outer",
+        "reproducibility_sha256": "3fc7c3953e2705683542a3ac3abde7b203852f575949ef32f1389d29d797f102",
+        "run_id": "24ac4ccc15",
+        "variant": "p10_c3",
+        "window": "full"
+      },
+      "replay": "service.run_with_prepared_nonevidence",
+      "research_id": "R659A",
+      "variant": "p10_c3",
+      "window": "full"
+    },
+    "source_execution_note": "execution.max_exposure_pct=1.0 is the frozen source K7 bound; R665 creates no portfolio path or exposure.",
+    "standard_validation": {
+      "gbm": {
+        "reason": "R665 reuses one frozen curve and creates no portfolio path.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "The state, horizons and statistical methods are fixed; no parameter search.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "state": {
+      "lag": 1,
+      "min_samples": 252,
+      "rolling_window": 252,
+      "threshold": "trailing_median_through_t_minus_1",
+      "ties": "unknown"
+    },
+    "uncertainty": {
+      "block_permutation": {
+        "block_size": "equals_horizon",
+        "count": 1000,
+        "row_grid": "unchanged_including_missing_labels",
+        "seed": 20261211,
+        "tail": "two_sided"
+      },
+      "newey_west": "ordered_state_indicator_regression_including_transition_covariance"
+    }
+  },
+  "question": "在固定 K7/R659A 曲线上，T-1 信用利差收紧状态是否对应更高的未来 20/60 日超额，并能在冻结 ERP/换手控制后保留正的 train 描述性增量？",
+  "research_id": "R665A",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r665a_credit_state_screen.py",
+  "runner_sha256": "3c095341d7160dc6978a6c886d8fd74e527ba77933c7c8c97e7e237fbca3fca9",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "daily_excess": "strategy_daily_return_minus_hs300_daily_return",
+    "survivorship_bias": "fixed_current_constituents_acknowledged",
+    "windows": {
+      "full": [
+        "2022-05-05",
+        "2026-11-05"
+      ],
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
