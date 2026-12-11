@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+import test_research_r662r4_recovery as r4_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/research_r662r5_recovery.py"
@@ -179,10 +180,13 @@ def test_r662r5_known_limits_remove_stale_new_84_budget_sentence() -> None:
 
 def test_r662r5_preregistration_has_explicit_original_and_recovery_budget_semantics(
     use_committed_recovery_manifests,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     module = _module()
     use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
-    payload = module._preregistration_payload(ROOT)
+    frozen_root = r4_fixture._frozen_runtime_root(module.r4, monkeypatch, tmp_path)
+    payload = module._preregistration_payload(frozen_root)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
     assert payload["research_id"] == module.RESEARCH_ID
     assert payload["research_type"] == module.RESEARCH_TYPE
@@ -228,7 +232,7 @@ def test_r662r5_preregistration_has_explicit_original_and_recovery_budget_semant
         assert payload["parameters"][key] == original["parameters"][key]
 
     runtime = payload["parameters"]["runtime_binding_verification"]
-    assert runtime == module.collect_binding_manifest(ROOT)
+    assert runtime == module.collect_binding_manifest(frozen_root)
     assert runtime["verified_before_freeze"] is True
     assert runtime["verified_every_preflight"] is True
     assert len(runtime["runtime_code_files"]) == 10

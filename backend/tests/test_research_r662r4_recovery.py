@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -87,6 +90,42 @@ def _has_key(value, key: str) -> bool:
     return False
 
 
+def _frozen_runtime_root(module, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Reproduce the historical byte-bound loader without changing live code."""
+    root = tmp_path / "r662_frozen_runtime"
+    relative = "backend/app/factor_research/extended_parameter_data.py"
+    target = root / relative
+    target.parent.mkdir(parents=True)
+    historical = subprocess.run(
+        ["git", "show", f"70ebc124^:{relative}"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout
+    assert hashlib.sha256(historical).hexdigest() == (
+        "8e4d2f47a4b784e6b389c5629d9ab731df12e7138efa4e9f7bf2b8b39d95f205"
+    )
+    target.write_bytes(historical)
+    for name in ("data", "scripts"):
+        (root / name).symlink_to(ROOT / name, target_is_directory=True)
+    shutil.copytree(ROOT / "backend/app", root / "backend/app", dirs_exist_ok=True)
+    target.write_bytes(historical)
+    contract_relative = "backend/app/factor_research/research_contract.py"
+    contract = subprocess.run(
+        ["git", "show", f"70ebc124^:{contract_relative}"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout
+    declared_contract = json.loads(
+        (ROOT / module.base.RESEARCH_PREREGISTRATION).read_text(encoding="utf-8")
+    )["input_hashes"]["runtime.backend.app.factor_research.research_contract.py"]
+    assert hashlib.sha256(contract).hexdigest() == declared_contract
+    (root / contract_relative).write_bytes(contract)
+    monkeypatch.setattr(module, "ROOT", root)
+    return root
+
+
 def test_r662r4_identity_paths_and_evidence_counts_are_new_round() -> None:
     module = _module()
     assert module.RESEARCH_ID == "R662R4"
@@ -137,10 +176,13 @@ def test_r662r4_binds_actual_runner_bytes_for_all_four_rounds() -> None:
 
 def test_r662r4_runtime_code_binding_matches_every_base_prereg_file(
     use_committed_recovery_manifests,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     module = _module()
     use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
-    payload = module._preregistration_payload(ROOT)
+    frozen_root = _frozen_runtime_root(module, monkeypatch, tmp_path)
+    payload = module._preregistration_payload(frozen_root)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
     expected = original["parameters"]["runtime_code_binding"]["files"]
     actual = payload["parameters"]["runtime_binding_verification"]["runtime_code_files"]
@@ -149,15 +191,20 @@ def test_r662r4_runtime_code_binding_matches_every_base_prereg_file(
     for relative, declared in expected.items():
         assert actual[relative]["path"] == f"backend/app/{relative}"
         assert actual[relative]["sha256"] == declared
-        assert actual[relative]["sha256"] == module.base.sha256(ROOT / "backend" / "app" / relative)
+        assert actual[relative]["sha256"] == module.base.sha256(
+            frozen_root / "backend" / "app" / relative
+        )
 
 
 def test_r662r4_helper_runner_and_runtime_input_bindings_match_actual_files(
     use_committed_recovery_manifests,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     module = _module()
     use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
-    payload = module._preregistration_payload(ROOT)
+    frozen_root = _frozen_runtime_root(module, monkeypatch, tmp_path)
+    payload = module._preregistration_payload(frozen_root)
     original = json.loads((ROOT / module.base.RESEARCH_PREREGISTRATION).read_text())
     verification = payload["parameters"]["runtime_binding_verification"]
 
@@ -182,7 +229,7 @@ def test_r662r4_helper_runner_and_runtime_input_bindings_match_actual_files(
         relative = module._runtime_input_path(key)
         assert runtime_inputs[key]["path"] == str(relative)
         assert runtime_inputs[key]["sha256"] == declared
-        assert runtime_inputs[key]["sha256"] == module.base.sha256(ROOT / relative)
+        assert runtime_inputs[key]["sha256"] == module.base.sha256(frozen_root / relative)
 
     actual_helper = module.actual_helper_binding()
     assert verification["helper_binding"] == actual_helper
@@ -194,10 +241,13 @@ def test_r662r4_helper_runner_and_runtime_input_bindings_match_actual_files(
 
 def test_r662r4_preregistration_is_construction_only_and_scrubbed(
     use_committed_recovery_manifests,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     module = _module()
     use_committed_recovery_manifests(module, module.PREDECESSOR_PREREGISTRATION)
-    payload = module._preregistration_payload(ROOT)
+    frozen_root = _frozen_runtime_root(module, monkeypatch, tmp_path)
+    payload = module._preregistration_payload(frozen_root)
     assert payload["research_id"] == module.RESEARCH_ID
     assert payload["research_type"] == module.RESEARCH_TYPE
     assert payload["runner"] == module.RUNNER

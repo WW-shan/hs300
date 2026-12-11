@@ -351,6 +351,14 @@ def main() -> int:
             "scripts/research_r665_credit_state_screen.py": "statistical_screen",
             "scripts/research_r665_credit_state_stats.py": "statistical_screen",
             "scripts/research_r665a_credit_state_screen.py": "statistical_screen",
+            "scripts/research_r666_etf_share_state_screen.py": "statistical_screen",
+            "scripts/research_r666_etf_share_state_stats.py": "statistical_screen",
+            "scripts/research_r666a_etf_share_state_recovery.py": "statistical_screen",
+            "scripts/research_r666b_etf_share_state_recovery.py": "statistical_screen",
+            "scripts/research_r666c_etf_share_state_recovery.py": "statistical_screen",
+            "scripts/research_r666d_etf_share_state_recovery.py": "statistical_screen",
+            "scripts/research_r666e_etf_share_state_recovery.py": "statistical_screen",
+            "scripts/research_r666f_etf_share_state_recovery.py": "statistical_screen",
             # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
             # negative knowledge. Their declarations live in the sidecar-bound
             # contract amendment so the original failure hashes stay immutable.
