@@ -4,7 +4,6 @@ import hashlib
 import importlib.util
 import json
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -90,20 +89,26 @@ def _has_key(value, key: str) -> bool:
     return False
 
 
+def _historical_bytes(relative: str, expected_sha256: str) -> bytes:
+    """Load a digest-pinned source fixture instead of requiring Git history in CI."""
+    fixture = ROOT / "backend/tests/fixtures" / (
+        "r662_extended_parameter_data_284c3e3e.py"
+        if relative.endswith("extended_parameter_data.py")
+        else "r662_research_contract_284c3e3e.py"
+    )
+    raw = fixture.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == expected_sha256
+    return raw
+
+
 def _frozen_runtime_root(module, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Reproduce the historical byte-bound loader without changing live code."""
     root = tmp_path / "r662_frozen_runtime"
     relative = "backend/app/factor_research/extended_parameter_data.py"
     target = root / relative
     target.parent.mkdir(parents=True)
-    historical = subprocess.run(
-        ["git", "show", f"284c3e3e:{relative}"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-    ).stdout
-    assert hashlib.sha256(historical).hexdigest() == (
-        "8e4d2f47a4b784e6b389c5629d9ab731df12e7138efa4e9f7bf2b8b39d95f205"
+    historical = _historical_bytes(
+        relative, "8e4d2f47a4b784e6b389c5629d9ab731df12e7138efa4e9f7bf2b8b39d95f205"
     )
     target.write_bytes(historical)
     for name in ("data", "scripts"):
@@ -111,15 +116,10 @@ def _frozen_runtime_root(module, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     shutil.copytree(ROOT / "backend/app", root / "backend/app", dirs_exist_ok=True)
     target.write_bytes(historical)
     contract_relative = "backend/app/factor_research/research_contract.py"
-    contract = subprocess.run(
-        ["git", "show", f"284c3e3e:{contract_relative}"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-    ).stdout
     declared_contract = json.loads(
         (ROOT / module.base.RESEARCH_PREREGISTRATION).read_text(encoding="utf-8")
     )["input_hashes"]["runtime.backend.app.factor_research.research_contract.py"]
+    contract = _historical_bytes(contract_relative, declared_contract)
     assert hashlib.sha256(contract).hexdigest() == declared_contract
     (root / contract_relative).write_bytes(contract)
     monkeypatch.setattr(module, "ROOT", root)
