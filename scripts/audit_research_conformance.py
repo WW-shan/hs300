@@ -346,6 +346,11 @@ def main() -> int:
             "scripts/research_r664b_factor_reuse.py": "diagnostic_custom_simulation",
             "scripts/research_r664a_analysis.py": "diagnostic_custom_simulation",
             "scripts/research_r664a_recovery.py": "diagnostic_custom_simulation",
+            # R665/R665A perform conditional statistics on one frozen replay;
+            # neither produces a new portfolio or formal strategy claim.
+            "scripts/research_r665_credit_state_screen.py": "statistical_screen",
+            "scripts/research_r665_credit_state_stats.py": "statistical_screen",
+            "scripts/research_r665a_credit_state_screen.py": "statistical_screen",
             # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
             # negative knowledge. Their declarations live in the sidecar-bound
             # contract amendment so the original failure hashes stay immutable.

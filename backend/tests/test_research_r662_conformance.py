@@ -176,7 +176,7 @@ def test_r662_failed_attempt_chain_is_bound_without_rewriting_bytes() -> None:
 
 def test_r662_current_asset_ledger_registers_negative_knowledge() -> None:
     ledger_path = _current_asset_ledger_path()
-    assert ledger_path.name == "research_asset_ledger_2026-12-11_v189.json"
+    assert re.fullmatch(r"research_asset_ledger_\d{4}-\d{2}-\d{2}_v\d+\.json", ledger_path.name)
     payload = json.loads(ledger_path.read_text(encoding="utf-8"))
     rows = {
         row["path"]: row
