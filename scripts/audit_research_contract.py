@@ -726,18 +726,37 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 }
             )
             continue
-        prereg, prereg_error = (
-            _load_prereg(
-                root,
-                declared_prereg,
-                assigned.get("runner_sha256") or current,
-            )
-            if not isinstance(helper_owner, str) or not helper_owner
-            else (
-                None,
-                None,
-            )
-        )
+        prereg = None
+        prereg_error = None
+        if not isinstance(helper_owner, str) or not helper_owner:
+            # A helper may point at its owner's preregistration directly by
+            # declaring RESEARCH_TYPE + RESEARCH_PREREGISTRATION and appearing
+            # in that preregistration's bound_research_helpers.  It is not the
+            # owner runner, so its own bytes must never be compared with
+            # runner_sha256.
+            implicit_path = root / declared_prereg
+            if implicit_path.is_file() and implicit_path.with_name(
+                implicit_path.name + ".sha256"
+            ).is_file():
+                try:
+                    candidate = ResearchPreregistration.model_validate_json(
+                        implicit_path.read_bytes()
+                    )
+                except Exception:  # noqa: BLE001
+                    candidate = None
+                if candidate is not None:
+                    bound = (candidate.parameters or {}).get(
+                        "bound_research_helpers"
+                    ) or {}
+                    if relative != candidate.runner and relative in bound:
+                        helper_owner = declared_prereg
+                        prereg = candidate
+            if prereg is None:
+                prereg, prereg_error = _load_prereg(
+                    root,
+                    declared_prereg,
+                    assigned.get("runner_sha256") or current,
+                )
         if isinstance(helper_owner, str) and helper_owner:
             helper_path = root / declared_prereg
             if (

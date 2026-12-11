@@ -1109,6 +1109,56 @@ _parameter_mc_diagnostic([])
     assert module.audit_repository(tmp_path)["errors"] == []
 
 
+def test_contract_audit_accepts_declared_bound_helper_without_marker(
+    tmp_path: Path,
+) -> None:
+    module, helper_paths = _fixture_standard_contract(
+        tmp_path,
+        runner_source=(
+            "from app.factor_research.standard_parameter_mc import select_standard_parameter\n"
+            "def _parameter_mc_diagnostic(points):\n"
+            "    return select_standard_parameter(points, {})\n"
+            "_parameter_mc_diagnostic([])\n"
+        ),
+        helper_sources={
+            "research_contract_audit_config": (
+                'RESEARCH_TYPE = "non_return_research"\n'
+                'RESEARCH_PREREGISTRATION = "data/factor_research/research/r-audit_preregistration.json"\n'
+                "VALUE = 2\n"
+            )
+        },
+    )
+    helper = helper_paths["research_contract_audit_config"]
+    prereg_path = tmp_path / "data/factor_research/research/r-audit_preregistration.json"
+    payload = json.loads(prereg_path.read_text(encoding="utf-8"))
+    payload["parameters"]["bound_research_helpers"] = {
+        helper.relative_to(tmp_path).as_posix(): {
+            "owner_research_id": payload["research_id"],
+            "role": "fixed study configuration",
+            "sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+        }
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    prereg_path.write_text(raw, encoding="utf-8")
+    prereg_path.with_name(prereg_path.name + ".sha256").write_text(
+        hashlib.sha256(raw.encode()).hexdigest() + "  " + prereg_path.name + "\n",
+        encoding="ascii",
+    )
+    result_path = tmp_path / "data/factor_research/research/r-audit_result.json"
+    result_payload = json.loads(result_path.read_text(encoding="utf-8"))
+    result_payload["preregistration_sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+    result_raw = json.dumps(result_payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    result_path.write_text(result_raw, encoding="utf-8")
+    result_path.with_name(result_path.name + ".sha256").write_text(
+        hashlib.sha256(result_raw.encode()).hexdigest() + "  " + result_path.name + "\n",
+        encoding="ascii",
+    )
+    result = module.audit_repository(tmp_path)
+    assert result["errors"] == []
+    rows = {row["path"]: row for row in result["runners"]}
+    assert rows["scripts/research_contract_audit_config.py"]["status"] == "contract_valid"
+
+
 def test_contract_audit_accepts_hash_bound_script_helper_delegation(tmp_path: Path) -> None:
     module, _helper_paths = _fixture_standard_contract(
         tmp_path,
