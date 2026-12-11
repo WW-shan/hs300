@@ -1,0 +1,404 @@
+{
+  "created_at": "2026-12-11T10:00:32+08:00",
+  "data_source": "project_frozen_r659a_replay_plus_explicit_local_v8_etf_share_snapshot",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": null,
+    "leverage": "none",
+    "matching": "none",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "source saved/lookahead/execution timing and exact replay must match",
+    "ETF and controls must come from explicit v8 cutoff dataset",
+    "conflicting same-date nonnull market values fail closed",
+    "T-1 state and controls; t+1..t+h complete labels cannot cross windows",
+    "252 daily observations are not independent monthly samples; ties remain unknown",
+    "HAC retains ordered state transitions and permutation blocks equal horizon",
+    "only train determines disposition; no validation/recent/full selection",
+    "new formal runs=0 and no gate/order/paper/active/production output"
+  ],
+  "gates": {
+    "controls": {
+      "fields": {
+        "erp": "equity_risk_premium",
+        "hs300_turnover_z": "hs300_turnover_z",
+        "turnover_hhi_z": "turnover_hhi_z"
+      },
+      "lag": 1,
+      "missing": "complete_case_no_zero_fill",
+      "regression": "OLS_on_full_ordered_state_series_with_Bartlett_HAC_lag_h_minus_1"
+    },
+    "diagnostic_only": true,
+    "known_limits": [
+      "R666 是 statistical_screen；只解释冻结 K7 日超额的条件统计，不是新选股 alpha、组合回测或生产证据。",
+      "固定当前 283 只 HS300 成分有幸存者偏差；historical_pit_claim=false。",
+      "ETF 份额为月度快照向后携带，快照日+1生效与45天有效期只是冻结工程口径；没有发布 vintage，T-1 不等于完整历史可得性证明。",
+      "252 个日级状态观测包含大量重复月值，不是 252 个独立月度样本；HAC/块置换不证明独立、因果或前向 OOS。",
+      "20/60 日标签为算术和；条件差和年化差都不是新组合收益或成本后可交易结果。",
+      "完整样本控制回归不填零；recent 的换手字段缺失只缩短披露样本，不改变 train-only 处置。",
+      "仅使用截至 2026-11-05 的本地历史数据；不联网、不采集、不同步、不新增定时任务。",
+      "GBM 和参数 Monte Carlo 不适用，因为没有新组合路径或参数搜索。"
+    ],
+    "labels": {
+      "definition": "sum(daily_excess[t+1:t+h+1]); excludes t; all h finite required",
+      "horizons": [
+        20,
+        60
+      ],
+      "window_rule": "t and label_end both within window"
+    },
+    "method": "single_etf_share_state_conditional_forward_excess_statistics",
+    "multiple_testing": "one candidate and two fixed horizons; no BH claim or threshold fishing",
+    "selection": {
+      "computable_uncertainty_required": true,
+      "full_used_for_selection": false,
+      "p_value_gate": null,
+      "p_values": "descriptive_not_causal_or_portfolio_gate",
+      "positive_condition_difference_required": true,
+      "positive_controlled_high_coefficient_required": true,
+      "scope": "train_only",
+      "validation_recent_used_for_selection": false
+    },
+    "state": {
+      "lag": 1,
+      "min_samples": 252,
+      "rolling_window": 252,
+      "threshold": "trailing_median_through_t_minus_1",
+      "ties": "unknown"
+    },
+    "uncertainty": {
+      "block_permutation": {
+        "block_size": "equals_horizon",
+        "count": 1000,
+        "row_grid": "unchanged_including_missing_labels",
+        "seed": 20261211,
+        "tail": "two_sided"
+      },
+      "newey_west": "ordered_state_indicator_regression_including_transition_covariance"
+    }
+  },
+  "hypothesis": "510300 月度份额扩张可能表征权益配置状态；若 train 不支持，则保留负知识，不反向或扩展份额期限。",
+  "input_hashes": {
+    "etf_builder": "6cea1e5686026b94a9fb32296d3813821fa1afa1cc71e09e7b2d208e65be9e0e",
+    "etf_statistics_helper": "9ff1a9994e5f8582b6646f5b7ab7a8f58fe06508ce98bf8dfc2b03b02d11eede",
+    "etf_statistics_tests": "d370e63ff850b8fc684d2ac223086754d120c86e7f24cfee590bb66d16c83571",
+    "extension_loader": "a166e6ec7078e9f2b3b1cb7e6cd25417bfa86d8129ee7c25efbc2afd99ae3aac",
+    "factor_catalog": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+    "r587c_prior_conditioner_screen": "ef277bc551b55ebffe2ff06f1f9932727598f0300c0303fac65b3c8dcd40c6e0",
+    "r661a_library_disposition": "972e2e54ec2e716f4f969a3545b63174a60f18cbf2adfaabbdc38438160b74b6",
+    "r665a_negative_knowledge": "11dfcce4079f22cf14679e66534427ac92164bd10988cc95cd205fceaf56122a",
+    "r666_failed_attempt": "0d73cd8a8758968a607e31dc910776b8608fa4a73136912327c2d2ac3ed3f537",
+    "r666_plan": "37b4899b638915dedd653d8d4302009da610ea8fd8299586b065d20bbbabc830",
+    "r666_preregistration": "46e7ea47e9ddb54cf4b297428b4f7545e025e22c03d3ea2de62ae3e7f95ad926",
+    "r666_runner": "0cf4228259d4d9542851ede42e4fc540e07421349da8b660ebdcdc5a68da5eb3",
+    "r666_spec": "096dac246b38065f1f0edda67652420cc5ff0acf97642e5c27e0a76335808eb5",
+    "r666_tests": "fb407d9017c22c93b0596454c6f2465e4ca99367d972acccc98055fecc67bac0",
+    "r666a_failed_attempt": "fe98393b428dd7b357b58353d190bcf93f3b889a855ca6fa23496efb51799968",
+    "r666a_preregistration": "1340ed6a8eaf8e970a498bcd278541b8e238d2077d415ead94632e7f366e42bf",
+    "r666a_runner": "6ef56b82d6a968d905591a6d6cd895038efe80b73906f8f5c2acb6fdc072b267",
+    "r666b_failed_attempt": "e6c703836f4bdd188f1ccd95c735c5fe4719adf99f225a700b1180096972d707",
+    "r666b_preregistration": "d050ff8c2bcba3c39845adbbecba8c8f636b80916f84d263bb77a575b7e2729b",
+    "r666b_runner": "229307fc152ad82e3e51968ba760ef6fb7cb9d05cfa7383368c303c6c8a23454",
+    "r666c_failed_attempt": "69e8aaddd25151ac445133ac1d4af9ea807dd51c6335b53ee1206f25828a3fc3",
+    "r666c_preregistration": "7950e9566e9c558d415a4e3f8d1cec16950f9d7273d38ef5dead9333de2e3ab1",
+    "r666c_runner": "3ff17522126c34cd01f456292743de40d9f3d1ddb0dedf0eb644c2585bf6de69",
+    "source_curve": "670145bd5c24a2441f87092fd8ba38dd4277b2c0c3a2a6cfa854e33f6589ab48",
+    "source_manifest": "8bff69629e1e5f133cf1bf20a8eb1d8f5f437a41f3bc9525f410cbfde3ab3379",
+    "source_r659a_result": "f0842b77f3d1646289da0653f3dc4305e14e94781d152f5dcf2cc7fb870cf6ef",
+    "statistics_helper": "d7d5f10ff7760e22dd6a6e46f4376a7671ae7fcf0a456b79de0dfbff9a4ff2a8",
+    "v8_config": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+    "v8_timeseries_through_cutoff": "fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "bound_research_helpers": {
+      "scripts/research_r665_credit_state_stats.py": {
+        "owner_research_id": "R666D",
+        "role": "unchanged_pure_t1_forward_label_hac_block_permutation",
+        "sha256": "d7d5f10ff7760e22dd6a6e46f4376a7671ae7fcf0a456b79de0dfbff9a4ff2a8"
+      },
+      "scripts/research_r666_etf_share_state_stats.py": {
+        "owner_research_id": "R666D",
+        "role": "monthly_carry_staleness_and_consistent_market_collapse",
+        "sha256": "9ff1a9994e5f8582b6646f5b7ab7a8f58fe06508ce98bf8dfc2b03b02d11eede"
+      }
+    },
+    "candidate": "ext_alt_hs300_etf_share_chg_1m",
+    "controls": {
+      "fields": {
+        "erp": "equity_risk_premium",
+        "hs300_turnover_z": "hs300_turnover_z",
+        "turnover_hhi_z": "turnover_hhi_z"
+      },
+      "lag": 1,
+      "missing": "complete_case_no_zero_fill",
+      "regression": "OLS_on_full_ordered_state_series_with_Bartlett_HAC_lag_h_minus_1"
+    },
+    "definition": "510300 current monthly share snapshot / previous monthly snapshot - 1; high means above its trailing median",
+    "extension_data": {
+      "catalog_fields": {
+        "ext_alt_hs300_credit_spread_5y_low": {
+          "definition_fingerprint": "sha256:9139490564e8e679f9e55d13bd08371ed62c6e5e9bd987d271990e5c6599dffc",
+          "direction": "high",
+          "factor_id": "ext_alt_hs300_credit_spread_5y_low",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        },
+        "ext_alt_hs300_equity_risk_premium": {
+          "definition_fingerprint": "sha256:18cff3af564fbc23fb3641b8e5cf614f8e8a7df73631d2b835e0cd0af2861ad9",
+          "direction": "high",
+          "factor_id": "ext_alt_hs300_equity_risk_premium",
+          "future_data_status": "clear",
+          "pit_status": "not_applicable"
+        },
+        "ext_alt_hs300_hs300_turnover_z": {
+          "definition_fingerprint": "sha256:ef1e23dcc56c4547fe9595532f6ee9bc2db1442ab4d80ae0e0093f05b27e6124",
+          "direction": "low",
+          "factor_id": "ext_alt_hs300_hs300_turnover_z",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        },
+        "ext_alt_hs300_turnover_hhi_z": {
+          "definition_fingerprint": "sha256:68c440b4fb09a3a6d77b7d70fd45f79dd6071202fcb4217d58dd52cc6bb103d5",
+          "direction": "low",
+          "factor_id": "ext_alt_hs300_turnover_hhi_z",
+          "future_data_status": "clear",
+          "pit_status": "declared"
+        }
+      },
+      "catalog_sha256": "3b6a63368dbf21db3a5e85a18e5f1fbd09f5c22ebb8bc55df04af83732e19ddc",
+      "config_sha256": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+      "dataset_id": "alt_hs300_v8_cutoff_2026_11_05",
+      "etf_catalog": {
+        "definition_fingerprint": "sha256:1b183f5470573bfbd2317cdf32518cbc3d489e93224435453c48f3865edd384a",
+        "direction": "high",
+        "factor_id": "ext_alt_hs300_etf_share_chg_1m",
+        "future_data_status": "clear",
+        "pit_status": "declared"
+      },
+      "loader": "load_existing_market_factors_with_explicit_dataset_id",
+      "tree": {
+        "end": "2026-11-05",
+        "partition_count": 2143,
+        "sha256": "fe414a92c5ed3aab806c46315bb27cfb6808e7266d963413869939c42d0ec59f",
+        "start": null
+      }
+    },
+    "followup": {
+      "broad_vetoes_forbidden": [
+        "monthly_profit",
+        "single_window_mdd",
+        "bootstrap",
+        "concentration"
+      ],
+      "supported": "watch_candidate_only; separate preregistration required for at most one fixed state_gate_0p5 diagnostic",
+      "unsupported": "retain_negative_knowledge; no reverse or etf_share_chg_3m posthoc suffix"
+    },
+    "historical_pit_claim": false,
+    "hypothesis": "510300 月度份额扩张可能表征权益配置状态；若 train 不支持，则保留负知识，不反向或扩展份额期限。",
+    "known_limits": [
+      "R666 是 statistical_screen；只解释冻结 K7 日超额的条件统计，不是新选股 alpha、组合回测或生产证据。",
+      "固定当前 283 只 HS300 成分有幸存者偏差；historical_pit_claim=false。",
+      "ETF 份额为月度快照向后携带，快照日+1生效与45天有效期只是冻结工程口径；没有发布 vintage，T-1 不等于完整历史可得性证明。",
+      "252 个日级状态观测包含大量重复月值，不是 252 个独立月度样本；HAC/块置换不证明独立、因果或前向 OOS。",
+      "20/60 日标签为算术和；条件差和年化差都不是新组合收益或成本后可交易结果。",
+      "完整样本控制回归不填零；recent 的换手字段缺失只缩短披露样本，不改变 train-only 处置。",
+      "仅使用截至 2026-11-05 的本地历史数据；不联网、不采集、不同步、不新增定时任务。",
+      "GBM 和参数 Monte Carlo 不适用，因为没有新组合路径或参数搜索。"
+    ],
+    "labels": {
+      "definition": "sum(daily_excess[t+1:t+h+1]); excludes t; all h finite required",
+      "horizons": [
+        20,
+        60
+      ],
+      "window_rule": "t and label_end both within window"
+    },
+    "market_consistency": "all_nonnull_same_date_values_must_agree_before_grouping",
+    "method": "single_etf_share_state_conditional_forward_excess_statistics",
+    "new_formal_runs": 0,
+    "recovery_lineage": {
+      "conditional_statistics_computed_by_predecessor": false,
+      "correction": "verify serialized preregistration dictionaries with key access; retain R666C typed loader",
+      "design_unchanged": true,
+      "failed_attempt": "data/factor_research/research/r666c_etf_share_state_screen_attempt.json",
+      "failed_attempt_sha256": "69e8aaddd25151ac445133ac1d4af9ea807dd51c6335b53ee1206f25828a3fc3",
+      "failure_stage": "frozen_preregistration_verification_before_preflight_replay",
+      "new_formal_runs": 0,
+      "predecessor_preregistration": "data/factor_research/research/r666c_etf_share_state_screen_preregistration.json",
+      "predecessor_preregistration_sha256": "7950e9566e9c558d415a4e3f8d1cec16950f9d7273d38ef5dead9333de2e3ab1",
+      "predecessor_research_id": "R666C",
+      "predecessor_runner": "scripts/research_r666c_etf_share_state_recovery.py",
+      "predecessor_runner_sha256": "3ff17522126c34cd01f456292743de40d9f3d1ddb0dedf0eb644c2585bf6de69",
+      "r666_r666b_recovery": {
+        "conditional_statistics_computed_by_predecessor": false,
+        "correction": "construct collapsed macro frames with explicit Date and Float64 schema; missing values remain null",
+        "design_unchanged": true,
+        "failed_attempt": "data/factor_research/research/r666b_etf_share_state_screen_attempt.json",
+        "failed_attempt_sha256": "e6c703836f4bdd188f1ccd95c735c5fe4719adf99f225a700b1180096972d707",
+        "failure_stage": "collapsed_macro_frame_after_readonly_replay_before_conditional_statistics",
+        "new_formal_runs": 0,
+        "predecessor_preregistration": "data/factor_research/research/r666b_etf_share_state_screen_preregistration.json",
+        "predecessor_preregistration_sha256": "d050ff8c2bcba3c39845adbbecba8c8f636b80916f84d263bb77a575b7e2729b",
+        "predecessor_research_id": "R666B",
+        "predecessor_runner": "scripts/research_r666b_etf_share_state_recovery.py",
+        "predecessor_runner_sha256": "229307fc152ad82e3e51968ba760ef6fb7cb9d05cfa7383368c303c6c8a23454",
+        "r666_r666a_recovery": {
+          "conditional_statistics_computed_by_predecessor": false,
+          "correction": "resolve inherited replay and statistics entry points through the frozen R665 namespace",
+          "design_unchanged": true,
+          "failed_attempt": "data/factor_research/research/r666a_etf_share_state_screen_attempt.json",
+          "failed_attempt_sha256": "fe98393b428dd7b357b58353d190bcf93f3b889a855ca6fa23496efb51799968",
+          "failure_stage": "preflight_before_readonly_baseline_replay_and_conditional_statistics",
+          "new_formal_runs": 0,
+          "original_r666_recovery": {
+            "conditional_statistics_computed_by_predecessor": false,
+            "correction": "market factors are read through the logical MARKET_FIELDS aliases returned by load_existing_ext_factors",
+            "design_unchanged": true,
+            "failed_attempt": "data/factor_research/research/r666_etf_share_state_screen_attempt.json",
+            "failed_attempt_sha256": "0d73cd8a8758968a607e31dc910776b8608fa4a73136912327c2d2ac3ed3f537",
+            "failure_stage": "macro_loading_after_readonly_baseline_replay_before_conditional_statistics",
+            "new_formal_runs": 0,
+            "predecessor_preregistration": "data/factor_research/research/r666_etf_share_state_screen_preregistration.json",
+            "predecessor_preregistration_sha256": "46e7ea47e9ddb54cf4b297428b4f7545e025e22c03d3ea2de62ae3e7f95ad926",
+            "predecessor_research_id": "R666",
+            "predecessor_runner": "scripts/research_r666_etf_share_state_screen.py",
+            "predecessor_runner_sha256": "0cf4228259d4d9542851ede42e4fc540e07421349da8b660ebdcdc5a68da5eb3",
+            "readonly_replay_completed_by_predecessor": true,
+            "result_published": false,
+            "statistics_helper_unchanged": true
+          },
+          "predecessor_preregistration": "data/factor_research/research/r666a_etf_share_state_screen_preregistration.json",
+          "predecessor_preregistration_sha256": "1340ed6a8eaf8e970a498bcd278541b8e238d2077d415ead94632e7f366e42bf",
+          "predecessor_research_id": "R666A",
+          "predecessor_runner": "scripts/research_r666a_etf_share_state_recovery.py",
+          "predecessor_runner_sha256": "6ef56b82d6a968d905591a6d6cd895038efe80b73906f8f5c2acb6fdc072b267",
+          "readonly_replay_completed_by_predecessor": false,
+          "result_published": false,
+          "statistics_helper_unchanged": true
+        },
+        "readonly_replay_completed_by_predecessor": true,
+        "result_published": false,
+        "statistics_helper_unchanged": true
+      },
+      "readonly_replay_completed_by_predecessor": false,
+      "result_published": false,
+      "statistics_helper_unchanged": true
+    },
+    "selection": {
+      "computable_uncertainty_required": true,
+      "full_used_for_selection": false,
+      "p_value_gate": null,
+      "p_values": "descriptive_not_causal_or_portfolio_gate",
+      "positive_condition_difference_required": true,
+      "positive_controlled_high_coefficient_required": true,
+      "scope": "train_only",
+      "validation_recent_used_for_selection": false
+    },
+    "snapshot_semantics": {
+      "252_sessions": "not_252_independent_monthly_observations",
+      "effective_date": "snapshot_date_plus_one_calendar_day",
+      "history": "monthly_snapshot_carried_over_trading_sessions",
+      "instrument": "510300",
+      "maximum_backward_carry_days": 45,
+      "publication_vintage_available": false
+    },
+    "source": {
+      "cost": "2x",
+      "expected_curve_sha256": "670145bd5c24a2441f87092fd8ba38dd4277b2c0c3a2a6cfa854e33f6589ab48",
+      "manifest": {
+        "config_sha256": "63285654669246104afe99a8dcc80b34cb87be1272a924a0de06436c3d3ad011",
+        "cost": "2x",
+        "evidence_origin": "r657a_reuse_replayed",
+        "industry_cap": 3,
+        "manifest_evidence_checks": {
+          "config_end": true,
+          "execution_timing": true,
+          "lookahead": true,
+          "no_leverage": true,
+          "persistence": true,
+          "run_id": true
+        },
+        "manifest_path": "backtest_runs/24ac4ccc15.json",
+        "manifest_sha256": "8bff69629e1e5f133cf1bf20a8eb1d8f5f437a41f3bc9525f410cbfde3ab3379",
+        "max_positions": 10,
+        "phase": "outer",
+        "reproducibility_sha256": "3fc7c3953e2705683542a3ac3abde7b203852f575949ef32f1389d29d797f102",
+        "run_id": "24ac4ccc15",
+        "variant": "p10_c3",
+        "window": "full"
+      },
+      "research_id": "R659A",
+      "variant": "p10_c3",
+      "window": "full"
+    },
+    "source_execution_note": "execution.max_exposure_pct=1.0 is the frozen source K7 bound; R665 creates no portfolio path or exposure.",
+    "staleness_policy": "disclose_complete_unchanged_runs_latest_run_distinct_values_and_state_switches_no_posthoc_change",
+    "standard_validation": {
+      "gbm": {
+        "reason": "R665 reuses one frozen curve and creates no portfolio path.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "The state, horizons and statistical methods are fixed; no parameter search.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "state": {
+      "lag": 1,
+      "min_samples": 252,
+      "rolling_window": 252,
+      "threshold": "trailing_median_through_t_minus_1",
+      "ties": "unknown"
+    },
+    "uncertainty": {
+      "block_permutation": {
+        "block_size": "equals_horizon",
+        "count": 1000,
+        "row_grid": "unchanged_including_missing_labels",
+        "seed": 20261211,
+        "tail": "two_sided"
+      },
+      "newey_west": "ordered_state_indicator_regression_including_transition_covariance"
+    }
+  },
+  "question": "T-1 的 510300 月度份额扩张状态是否对应更高的未来 20/60 日 K7 超额，并在冻结 ERP/换手控制后保留正的 train 描述性增量？",
+  "research_id": "R666D",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r666d_etf_share_state_recovery.py",
+  "runner_sha256": "2835ae81de77bab7b1c88ef05769f78a6ef00357e13b5a157784cded9c739323",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "daily_excess": "strategy_daily_return_minus_hs300_daily_return",
+    "survivorship_bias": "fixed_current_constituents_acknowledged",
+    "windows": {
+      "full": [
+        "2022-05-05",
+        "2026-11-05"
+      ],
+      "recent": [
+        "2025-10-14",
+        "2026-11-05"
+      ],
+      "train": [
+        "2022-05-05",
+        "2024-12-31"
+      ],
+      "validation": [
+        "2025-01-01",
+        "2025-10-13"
+      ]
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

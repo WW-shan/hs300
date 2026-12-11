@@ -644,9 +644,11 @@ def publish_research_artifacts(
         raise ValueError("research Markdown report must not be empty")
 
     result_path, markdown_path = _result_targets(preregistration_path)
+    # The immutable result and ledger payload must share one JSON representation.
+    result_json = result.model_dump(mode="json")
     result_raw = (
         json.dumps(
-            result.model_dump(mode="json"),
+            result_json,
             ensure_ascii=False,
             sort_keys=True,
             indent=2,
@@ -710,7 +712,7 @@ def publish_research_artifacts(
                         (result.formal_evidence or {}).get("manifest_sha256")
                     ),
                 },
-                "metrics": result.metrics,
+                "metrics": result_json["metrics"],
             },
         )
         return PublishedResearch(
@@ -782,7 +784,7 @@ def publish_research_artifacts(
                         (result.formal_evidence or {}).get("manifest_sha256")
                     ),
                 },
-                "metrics": result.metrics,
+                "metrics": result_json["metrics"],
             },
         )
     except Exception:

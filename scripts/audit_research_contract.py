@@ -419,15 +419,16 @@ def _failed_attempt_errors(
     named_attempt = prereg_path.parent / f"{stem}_attempt.json"
     legacy_attempts = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
     if stem in {"r663a_factor_reuse", "r663b_factor_reuse"}:
-        # These two immutable attempts retain their own declared result lineage.
-        candidates = [prereg_path.parent / f"{stem}_attempt.json"]
-    elif named_attempt.is_file() and not any(
-        path.name == f"{round_prefix}_attempt1_failure.json" for path in legacy_attempts
-    ):
-        # Current factor-reuse runners use the descriptive stem as their
-        # immutable attempt filename. Preserve older explicitly published
-        # attempt chains when both naming generations exist.
         candidates = [named_attempt]
+    elif any(
+        path.name == f"{round_prefix}_attempt1_failure.json"
+        for path in legacy_attempts
+    ):
+        candidates = legacy_attempts
+    elif named_attempt.is_file():
+        # A descriptive attempt is an exact lineage path, never a prefix glob
+        # over later recovery attempts (for example r666 -> r666a/r666b).
+        candidates = [prereg_path.parent / f"{stem}_attempt.json"]
     else:
         candidates = legacy_attempts
     for path in candidates:
@@ -437,10 +438,32 @@ def _failed_attempt_errors(
             continue
         if payload.get("attempted_preregistration") != prereg_relative:
             continue
+        if (
+            payload.get("status")
+            == "attempt_ledger_rollback_before_same_frozen_runner_publication"
+        ):
+            # This is an event, not a terminal failed research attempt. The
+            # result envelope and ledger binding are validated below instead.
+            continue
         side = path.with_name(path.name + ".sha256")
         if not side.is_file() or side.read_text(encoding="ascii").split()[0] != digest(path):
             return True, [f"failed_attempt_sidecar_invalid:{_relative(root, path)}"]
         status = str(payload.get("status") or "")
+        if status == "attempt_ledger_rollback_before_same_frozen_runner_publication":
+            if payload.get("amended_runner_sha256") != runner_sha:
+                return True, [
+                    f"published_amendment_runner_hash_mismatch:{_relative(root, path)}"
+                ]
+            result_path = prereg_path.with_name(stem + "_result.json")
+            if not result_path.is_file():
+                return True, [
+                    f"published_amendment_result_missing:{_relative(root, path)}"
+                ]
+            if payload.get("published_result_sha256") != digest(result_path):
+                return True, [
+                    f"published_amendment_result_hash_mismatch:{_relative(root, path)}"
+                ]
+            continue
         if not (
             status.startswith("attempt_") and status.endswith("_failed_before_result_publication")
         ):
@@ -461,6 +484,51 @@ def _failed_attempt_errors(
     return False, []
 
 
+def _retained_failed_runner_drift_errors(
+    root: Path, prereg_relative: str, current: str
+) -> tuple[bool, list[str]]:
+    """Validate a disclosed pre-result runner drift without waiving its lineage."""
+    prereg_path = root / prereg_relative
+    stem = prereg_path.name.removesuffix("_preregistration.json")
+    attempt_path = prereg_path.with_name(f"{stem}_attempt.json")
+    drift_path = prereg_path.with_name(f"{stem.removesuffix('_screen')}_runner_drift.json")
+    if not drift_path.is_file():
+        return False, []
+    relative = _relative(root, drift_path)
+    side = drift_path.with_name(drift_path.name + ".sha256")
+    if not side.is_file() or side.read_text(encoding="ascii").split()[0] != digest(drift_path):
+        return True, [f"failed_attempt_drift_sidecar_invalid:{relative}"]
+    try:
+        drift = json.loads(drift_path.read_text(encoding="utf-8"))
+        attempt = json.loads(attempt_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return True, [f"failed_attempt_drift_invalid:{relative}"]
+    if (
+        drift.get("disposition") != "failed_pre_result_with_explicit_runner_drift"
+        or drift.get("delivered_runner_sha256") != current
+        or drift.get("preregistration") != prereg_relative
+        or drift.get("preregistration_sha256") != digest(prereg_path)
+        or attempt.get("attempted_preregistration") != prereg_relative
+        or attempt.get("attempted_runner_sha256")
+        != drift.get("attempted_runner_sha256")
+        or attempt.get("attempted_preregistration_sha256") != digest(prereg_path)
+        or attempt.get("impact", {}).get("result_published") is not False
+        or attempt.get("impact", {}).get("conditional_statistics_computed") is not False
+        or attempt.get("impact", {}).get("new_formal_runs") != 0
+        or attempt_path.with_name(attempt_path.name + ".sha256").read_text(
+            encoding="ascii"
+        ).split()[0]
+        != digest(attempt_path)
+    ):
+        return True, [f"failed_attempt_drift_invalid:{relative}"]
+    if (
+        prereg_path.with_name(stem + "_result.json").exists()
+        or prereg_path.with_name(stem + "_result.md").exists()
+    ):
+        return True, [f"failed_attempt_drift_has_published_result:{relative}"]
+    return True, []
+
+
 def _bound_helper_errors(
     root: Path,
     relative: str,
@@ -471,6 +539,20 @@ def _bound_helper_errors(
     declared_type: Any,
 ) -> tuple[list[str], bool]:
     """Validate a helper or bind it to its owner's pre-result failed attempt."""
+    if relative == prereg.runner:
+        attempt, errors = _failed_attempt_errors(root, declared_prereg, current)
+        if not attempt and not isinstance(helper, dict):
+            return [f"bound_helper_invalid:{relative}"], False
+        if len(errors) == 1 and errors[0].startswith(
+            "failed_attempt_runner_hash_mismatch:"
+        ):
+            drift, drift_errors = _retained_failed_runner_drift_errors(
+                root, declared_prereg, current
+            )
+            if drift:
+                return drift_errors, not drift_errors
+        return errors, attempt and not errors
+
     attempt, attempt_errors = _failed_attempt_errors(
         root, declared_prereg, prereg.runner_sha256
     )
@@ -484,7 +566,8 @@ def _bound_helper_errors(
             errors.append(f"bound_helper_runner_hash_mismatch:{relative}")
         if prereg.research_type != declared_type:
             errors.append(f"research_type_mismatch:{relative}")
-        errors.extend(attempt_errors)
+        if relative == prereg.runner:
+            errors.extend(attempt_errors)
         return errors, False
 
     if not isinstance(helper, dict) and (
@@ -749,6 +832,23 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 continue
         if prereg_error:
             failed, failed_errors = _failed_attempt_errors(root, declared_prereg, current)
+            if len(failed_errors) == 1 and failed_errors[0].startswith(
+                "failed_attempt_runner_hash_mismatch:"
+            ):
+                drift, drift_errors = _retained_failed_runner_drift_errors(
+                    root, declared_prereg, current
+                )
+                if drift:
+                    errors.extend(drift_errors)
+                    rows.append({
+                        "path": relative,
+                        "sha256": current,
+                        "status": "failed_attempt" if not drift_errors else "contract_invalid",
+                        "research_type": declared_type,
+                        "preregistration": declared_prereg,
+                        "contract_required": True,
+                    })
+                    continue
             if failed:
                 errors.extend(failed_errors)
                 rows.append(

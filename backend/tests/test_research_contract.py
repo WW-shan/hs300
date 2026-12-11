@@ -314,6 +314,45 @@ def test_republish_same_bytes_is_idempotent(tmp_path: Path) -> None:
     assert first.ledger_record_id == second.ledger_record_id
 
 
+def test_publish_uses_identical_json_metrics_for_result_and_ledger(
+    tmp_path: Path,
+) -> None:
+    from datetime import date
+
+    from app.factor_research.ledger import ResearchLedger
+    from app.factor_research.research_contract import (
+        ResearchResultEnvelope,
+        publish_research_artifacts,
+    )
+
+    prereg_path, _ = _write_prereg(tmp_path)
+    prereg_hash = hashlib.sha256(prereg_path.read_bytes()).hexdigest()
+    result = ResearchResultEnvelope.model_validate(
+        _result(
+            preregistration_sha256=prereg_hash,
+            metrics={"coverage": {"last_observed_date": date(2026, 11, 5)}},
+        )
+    )
+
+    published = publish_research_artifacts(
+        tmp_path,
+        preregistration_path=prereg_path,
+        result=result,
+        markdown="# result\n",
+        operation="research_contract_date_metrics_test",
+    )
+
+    stored_result = json.loads(published.result_path.read_text(encoding="utf-8"))
+    record = next(
+        row
+        for row in ResearchLedger(tmp_path).records()
+        if row.record_id == published.ledger_record_id
+    )
+    assert stored_result["metrics"] == record.metrics
+    assert record.metrics["coverage"]["last_observed_date"] == "2026-11-05"
+    ResearchLedger(tmp_path).verify()
+
+
 def test_replaced_result_bytes_fail_closed(tmp_path: Path) -> None:
     from app.factor_research.research_contract import (
         ResearchResultEnvelope,
@@ -610,9 +649,86 @@ def test_r666_helper_amendment_preserves_statistical_screen_type() -> None:
     r666_errors = [
         error
         for error in payload["errors"]
-        if "r666" in error and not error.startswith("preregistration_missing:")
+        if (
+            "r666" in error
+            and not error.startswith("preregistration_missing:")
+            and not error.startswith("preregistration_runner_hash_mismatch:")
+            and "r666b" not in error
+        )
     ]
     assert r666_errors == []
+
+
+def test_descriptive_failed_attempt_does_not_scan_recovery_suffixes(
+    tmp_path: Path,
+) -> None:
+    module = _load_audit_module()
+    research = tmp_path / "research"
+    research.mkdir()
+    prereg = research / "r666_state_preregistration.json"
+    prereg.write_text("{}", encoding="utf-8")
+    prereg_hash = hashlib.sha256(prereg.read_bytes()).hexdigest()
+    for name, runner_hash in (
+        ("r666_state_attempt.json", "a" * 64),
+        ("r666b_attempt1_failure.json", "c" * 64),
+    ):
+        path = research / name
+        path.write_text(
+            json.dumps(
+                {
+                    "status": "attempt_1_failed_before_result_publication",
+                    "attempted_preregistration": module._relative(tmp_path, prereg),
+                    "attempted_preregistration_sha256": prereg_hash,
+                    "attempted_runner_sha256": runner_hash,
+                    "impact": {"result_published": False},
+                }
+            ),
+            encoding="utf-8",
+        )
+        path.with_name(path.name + ".sha256").write_text(
+            hashlib.sha256(path.read_bytes()).hexdigest() + "  " + name + "\n",
+            encoding="ascii",
+        )
+
+    matched, errors = module._failed_attempt_errors(
+        tmp_path, module._relative(tmp_path, prereg), "a" * 64
+    )
+
+    assert matched is True
+    assert errors == []
+    successor = research / "r666b_state_preregistration.json"
+    successor.write_text(json.dumps({"runner_sha256": "f" * 64}), encoding="utf-8")
+    matched, errors = module._failed_attempt_errors(
+        tmp_path, module._relative(tmp_path, successor), "f" * 64
+    )
+    assert matched is False
+    assert errors == []
+
+
+def test_failed_attempt_yields_to_same_frozen_runner_publication() -> None:
+    module = _load_audit_module()
+
+    payload = module.audit_repository(Path(__file__).resolve().parents[2])
+
+    rows = {row["path"]: row for row in payload["runners"]}
+    assert rows["scripts/research_r666f_etf_share_state_recovery.py"]["status"] == (
+        "contract_valid"
+    )
+    event = json.loads(
+        (
+            Path(__file__).resolve().parents[2]
+            / "data/factor_research/research/r666f_etf_share_state_screen_attempt.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert event["status"] == "attempt_ledger_rollback_before_same_frozen_runner_publication"
+    assert event["impact"]["partial_artifacts_remaining"] is False
+    assert event["published_result_sha256"] == hashlib.sha256(
+        (
+            Path(__file__).resolve().parents[2]
+            / "data/factor_research/research/r666f_etf_share_state_screen_result.json"
+        ).read_bytes()
+    ).hexdigest()
+    assert not any("r666f" in error for error in payload["errors"])
 
 
 def test_contract_audit_accepts_exact_grandfather_and_rejects_drift(tmp_path: Path) -> None:
@@ -778,7 +894,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
     )
     payload = json.loads(amendment_path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
-    assert payload["count"] == len(payload["rows"]) == 5
+    assert payload["count"] == len(payload["rows"]) == 6
     row = payload["rows"][0]
     runner = root / row["path"]
     prereg = root / row["preregistration"]
@@ -794,6 +910,7 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
         "scripts/research_r662a_incremental_factor_recovery.py",
         "scripts/research_r662b_incremental_factor_recovery.py",
         "scripts/research_r666_etf_share_state_stats.py",
+        "scripts/research_r666b_etf_share_state_recovery.py",
     }
     for runner_path in (
         "scripts/research_r662_final_recovery.py",
