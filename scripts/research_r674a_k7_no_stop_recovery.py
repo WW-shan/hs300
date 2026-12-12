@@ -27,7 +27,10 @@ from app.factor_research.research_contract import (  # noqa: E402
     ResearchResultEnvelope,
     publish_research_artifacts,
 )
-from app.factor_research.standard_parameter_mc import bootstrap_equity_curve  # noqa: E402
+from app.factor_research.standard_parameter_mc import (  # noqa: E402
+    bootstrap_equity_curve,
+    build_standard_parameter_artifacts,
+)
 from app.factor_research.standard_validation import (  # noqa: E402
     build_standard_validation_receipt,
     check_standard_validation_constraints,
@@ -204,6 +207,26 @@ def replay_candidate(binding: Mapping[str, Any], record: Mapping[str, Any]) -> d
     return run
 
 
+def _parameter_artifacts(parameter_mc: Mapping[str, Any], output: Path) -> tuple[list[dict[str, str]], list[tuple[str, bytes]]]:
+    points = parameter_mc.get("grid") or []
+    display, _risk_unknown = base.base._parameter_display_points(points)
+    plot_points = [
+        {
+            "parameter": row.get("parameter"),
+            "train_return": ((row.get("train") or {}).get("stats") or {}).get("annual_return") or 0.0,
+            "validation_return": ((row.get("validation") or {}).get("stats") or {}).get("annual_return") or 0.0,
+            "mdd": ((row.get("train") or {}).get("stats") or {}).get("max_drawdown") or 0.0,
+        }
+        for row in display
+    ]
+    built = build_standard_parameter_artifacts({"points": plot_points, "bootstrap": parameter_mc.get("bootstrap") or {}}, output, prefix="r674a_k7_no_stop")
+    if len(built) != 3:
+        raise RuntimeError("R674A requires exactly three parameter PNGs")
+    paths = [output / str(item["path"]) for item in built]
+    manifest = [{"kind": str(item["kind"]), "path": path.name, "sha256": sha256(path)} for item, path in zip(built, paths, strict=True)]
+    return manifest, [(str(item["path"]), path.read_bytes()) for item, path in zip(manifest, paths, strict=True)]
+
+
 def standard_analysis(all_runs: Mapping[str, Mapping[str, Any]], selection: Mapping[str, Any], validation: Mapping[str, Any], artifact_directory: Path | None = None) -> Any:
     selected = selection.get("selected_variant")
     if selected is None:
@@ -219,9 +242,9 @@ def standard_analysis(all_runs: Mapping[str, Mapping[str, Any]], selection: Mapp
     if artifact_directory is None:
         import tempfile
         with tempfile.TemporaryDirectory(prefix="r674a_parameter_plots_") as raw:
-            manifest, attachments = base.base._build_parameter_validation_artifacts(parameter_mc, Path(raw))
+            manifest, attachments = _parameter_artifacts(parameter_mc, Path(raw))
     else:
-        manifest, attachments = base.base._build_parameter_validation_artifacts(parameter_mc, Path(artifact_directory))
+        manifest, attachments = _parameter_artifacts(parameter_mc, Path(artifact_directory))
     parameter_mc["artifacts"] = manifest
     receipt = build_standard_validation_receipt({"required": False, "status": "not_applicable", "reason": "R674A is a fixed historical diagnostic_simulation."}, parameter_mc, artifacts=manifest)
     checked = check_standard_validation_constraints(receipt, research_type=RESEARCH_TYPE)
