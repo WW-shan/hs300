@@ -135,6 +135,13 @@ def runner_row(path: Path) -> dict[str, Any]:
             "project_engine": True, "project_data": True, "formal_evidence": True,
             "external_data": False, "research_type": "diagnostic_simulation",
         }
+    if relative == "scripts/research_r676_vol_price_corr_residual_v2.py":
+        return {
+            "kind": "runner", "path": relative, "sha256": sha(path),
+            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
+            "project_engine": True, "project_data": True, "formal_evidence": True,
+            "external_data": False, "research_type": "diagnostic_simulation",
+        }
     imports: set[str] = set()
     try:
         tree = ast.parse(text)
