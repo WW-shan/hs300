@@ -373,8 +373,8 @@ def preflight(root: Path | None = None) -> dict[str, Any]:
 def _publish(root: Path | None = None) -> dict[str, Any]:
     root = Path(root or ROOT)
     paths = _paths(root)
-    if paths["result"].exists() or paths["markdown"].exists() or paths["attempt"].exists():
-        raise FileExistsError("R673A result or recovery attempt already exists")
+    if paths["result"].exists() or paths["markdown"].exists():
+        raise FileExistsError("R673A result already exists")
     binding = _verify_binding(root)
     original = original_attempt(root)
     loaded = base._load_prepared(root)
