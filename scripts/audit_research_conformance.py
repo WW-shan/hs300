@@ -373,6 +373,10 @@ def main() -> int:
             "scripts/research_r672_scoring.py": "diagnostic_custom_simulation",
             # R670 runs formal project manifests but remains a bounded historical diagnostic.
             "scripts/research_r670_k7_holding_period.py": "diagnostic_custom_simulation",
+            # R673/R673A compare equal versus native score_weight on the current v0.4.4
+            # runtime; R673A replays R673's saved manifests after prepublication failure.
+            "scripts/research_r673_runtime_score_weight.py": "diagnostic_custom_simulation",
+            "scripts/research_r673a_runtime_score_weight_recovery.py": "diagnostic_custom_simulation",
             # R671 only recomputes row-purged historical cross-sectional statistics.
             "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a_skew_reserve_lineage.py": "statistical_screen",

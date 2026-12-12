@@ -651,3 +651,25 @@ result/preregistration 固定哈希遗漏，已用 amendment
 6 个失败均来自 current-members 缓存再次刷新后测试夹具的旧 observed SHA；仅更新测试
 观察值后，R667 系列聚焦回归与全量均通过。R672 历史回测继续绑定固定 283 prepared
 matrix，不受当前 300 只缓存影响。
+
+### 2026-12-12 R673/R673A score_weight 执行倾斜恢复
+
+R673 按统一规范在当前 v0.4.4 runtime 固定 283 池上比较 equal 与原生
+`score_weight`，使用 24 条新正式历史回测。24 条 run 完成后，runner-local Sharpe
+检查使用了与引擎不同的年化口径，导致在发布前失败；原 attempt 与全部 manifest
+保留，未改写。R673A 从这 24 个 manifest 的 config 做确定性非证据 replay，
+逐条匹配 `result_summary`、stats、trade count 和 hash，不创建新 run_id/manifest，
+不重选参数。两次恢复实现失败 attempt 均保留。
+
+R673A 结果 SHA-256
+`0b33acdb49ea097ba0a5b8538eaf0841d2dd718721a31bb60bd5179d7b9d8a88`，ledger
+`lr_3a62e11120b9dbf3d1a68532`，conclusion=`diagnostic_only`。full 2x equal 的
+年化收益/超额/Sharpe/MDD 为 22.1701%/21.8867%/1.4066/-13.2072%，score_weight 为
+22.1460%/21.8625%/1.4079/-13.1553%。train 平均增量年化超额 `-0.3575pp`、复合
+增量 `-1.4081%`，收益资格为空，`selected_variant=null`，validation 不进入确认。
+score_weight 的略浅 MDD 和略高 Sharpe 不抵消收益下降，不晋升 active。
+
+执行轴同轴到此停止，不再扩 weight 强度、持仓数、行业 cap、止损/持有期或状态门控。
+后续优先把 R669 已观察到的 `stop_loss` 负贡献做一次固定 no-stop 机制消融，或转向
+新的经济信息轴；仍只读截至 2026-11-05 的本地历史数据，不采集、不定时、不生成
+订单/纸面目标/active。资产台账升级为 v211。
