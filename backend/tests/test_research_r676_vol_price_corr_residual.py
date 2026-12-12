@@ -154,18 +154,36 @@ def test_known_limits_and_design_disclose_state_candidate_lineage() -> None:
     assert "not an independent confirmation sample" in limits
 
 
+def test_preregistration_overrides_inherited_r673_mechanism_fields() -> None:
+    payload = runner._preregistration_payload(ROOT)
+    params = payload["parameters"]
+    assert params["hypothesis"] == runner.MECHANISM_HYPOTHESIS
+    assert params["selection"] == runner.selection_protocol()
+    assert params["selection_protocol"] == runner.selection_protocol()
+    assert params["standard_validation"] == runner.standard_validation_declaration()
+    assert params["score_weight_semantics"] == "not_applicable_equal_position_sizing"
+    assert params["candidate_score_field"] == runner.SCORE_FIELD
+    assert params["baseline_score_field"] == runner.BASELINE_SCORE_FIELD
+
+
 def _residual_loaded(
     *,
     status_counts: dict[str, int] | None = None,
     coverage: float = 1.0,
+    insufficient_date: date = date(2019, 1, 2),
 ) -> dict[str, Any]:
     counts = status_counts or {"ok": 1880, "insufficient_cross_section": 20}
+    dates = [{"date": date(2024, 1, 2).isoformat(), "status": "ok"} for _ in range(1880)] + [
+        {"date": insufficient_date.isoformat(), "status": "insufficient_cross_section"}
+        for _ in range(20)
+    ]
     return {
         "residual_diagnostics_summary": {
             "status_counts": counts,
             "n_dates": 1900,
             "valid_dates": 1880,
         },
+        "residual_diagnostics": {"dates": dates},
         "score_diagnostics": {
             "windows": {
                 "full": {
@@ -180,6 +198,12 @@ def _residual_loaded(
 def test_residual_preflight_allows_only_prewindow_insufficient_dates() -> None:
     checks = runner._residual_preflight_checks(_residual_loaded())
     assert all(checks.values())
+
+
+def test_residual_preflight_rejects_insufficient_date_inside_research_window() -> None:
+    checks = runner._residual_preflight_checks(_residual_loaded(insufficient_date=date(2024, 1, 2)))
+    assert checks["residual_insufficient_dates_outside_research"] is False
+    assert not all(checks.values())
 
 
 def test_residual_preflight_fails_closed_on_unknown_status_or_low_coverage() -> None:

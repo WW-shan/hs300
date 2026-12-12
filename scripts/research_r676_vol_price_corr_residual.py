@@ -19,7 +19,7 @@ import math
 import sys
 import tempfile
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -592,6 +592,23 @@ def select_candidate_increment(point: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def standard_validation_declaration() -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "suite_version": "v1",
+        "gbm": {
+            "required": False,
+            "status": "not_applicable",
+            "reason": "R676 is a fixed historical diagnostic_simulation, not project_formal or synthetic_market_stress.",
+        },
+        "parameter_mc": {
+            "required": False,
+            "status": "fixed_frozen",
+            "reason": "Exactly one fixed residual mechanism candidate plus the R673 equal control replay; no parameter search.",
+        },
+    }
+
+
 def scientific_design() -> dict[str, Any]:
     return {
         "research_id": RESEARCH_ID,
@@ -624,7 +641,7 @@ def scientific_design() -> dict[str, Any]:
             "selection_uses_validation": False,
             "selection_uses_recent": False,
         },
-        "standard_validation": runtime_base.standard_validation_declaration(),
+        "standard_validation": standard_validation_declaration(),
         "data_policy": {
             "cutoff": str(runtime_base.base.CUTOFF),
             "local_only": True,
@@ -681,7 +698,6 @@ def _source_result_hashes(root: Path) -> list[str]:
     names = [
         "r661a_full_library_incremental_screen_result.json",
         "r673a_runtime_score_weight_recovery_result.json",
-        "r675a_vwap_bias_recovery_result.json",
         "r657a_k6_cash_quality_result.json",
     ]
     return [verify_sidecar(root / "data/factor_research/research" / name) for name in names]
@@ -733,12 +749,6 @@ def _preregistration_payload(root: Path | None = None) -> dict[str, Any]:
         "r673_attempt_sha256": verify_sidecar(
             root / "data/factor_research/research/r673_runtime_score_weight_attempt.json"
         ),
-        "r675a_result_sha256": verify_sidecar(
-            root / "data/factor_research/research/r675a_vwap_bias_recovery_result.json"
-        ),
-        "r675a_preregistration_sha256": verify_sidecar(
-            root / "data/factor_research/research/r675a_vwap_bias_recovery_preregistration.json"
-        ),
         "r675_runner_sha256": sha256(root / "scripts/research_r675_vwap_bias_reverse.py"),
         "r672_scoring_helper_sha256": sha256(root / "scripts/research_r672_scoring.py"),
         "r676_control_subset_sha256": canonical_sha256(control_subset),
@@ -785,6 +795,17 @@ def _preregistration_payload(root: Path | None = None) -> dict[str, Any]:
         "candidate_score_fingerprint": loaded["score_fingerprint"],
         "candidate_factor_binding": loaded["candidate_binding"],
         "candidate_policy": candidate_policy(),
+        "candidate_score_field": SCORE_FIELD,
+        "baseline_score_field": BASELINE_SCORE_FIELD,
+        "score_weight_semantics": "not_applicable_equal_position_sizing",
+        "selection": selection_protocol(),
+        "standard_validation": standard_validation_declaration(),
+        "data_policy": design["data_policy"],
+        "published_runtime_receipt": {
+            **(payload["parameters"].get("published_runtime_receipt") or {}),
+            "applies_to_research_id": RESEARCH_ID,
+            "score_integrity_note": "R676 candidate residual score binding is separately bound; baseline source score remains exact-match checked.",
+        },
         "residual_binding": {
             "semantics": RESIDUAL_SEMANTICS,
             "candidate_direction": FACTOR_DIRECTION,
@@ -918,6 +939,7 @@ def _residual_preflight_checks(loaded: Mapping[str, Any]) -> dict[str, bool]:
     n_dates = summary.get("n_dates")
     valid_dates = summary.get("valid_dates")
     windows = (loaded.get("score_diagnostics") or {}).get("windows") or {}
+    date_rows = (loaded.get("residual_diagnostics") or {}).get("dates")
     taxonomy = {"ok", "insufficient_cross_section"}
     counts_valid = isinstance(counts, Mapping) and all(
         isinstance(value, int) and not isinstance(value, bool) and value >= 0
@@ -932,6 +954,40 @@ def _residual_preflight_checks(loaded: Mapping[str, Any]) -> dict[str, bool]:
         )
     except (KeyError, TypeError, ValueError):
         windows_valid = False
+
+    dates_present = isinstance(date_rows, list) and len(date_rows) == n_dates
+    date_status_counts: dict[str, int] = {}
+    invalid_insufficient_dates: list[Any] = []
+    if dates_present:
+        for row in date_rows:
+            if not isinstance(row, Mapping):
+                invalid_insufficient_dates.append(row)
+                continue
+            status = row.get("status")
+            if isinstance(status, str):
+                date_status_counts[status] = date_status_counts.get(status, 0) + 1
+            raw_date = row.get("date")
+            try:
+                parsed_date = date.fromisoformat(str(raw_date))
+            except (TypeError, ValueError):
+                parsed_date = None
+            if status == "insufficient_cross_section":
+                in_research_window = parsed_date is not None and any(
+                    start <= parsed_date <= end
+                    for start, end in (
+                        *OUTER_WINDOWS.values(),
+                        *((fold["start"], fold["end"]) for fold in FOLDS),
+                    )
+                )
+                if parsed_date is None or in_research_window:
+                    invalid_insufficient_dates.append(row)
+
+    date_counts_match = (
+        dates_present
+        and counts_valid
+        and all(date_status_counts.get(status, 0) == counts.get(status, 0) for status in taxonomy)
+        and set(date_status_counts).issubset(taxonomy)
+    )
     return {
         "residual_status_taxonomy_closed": (
             isinstance(n_dates, int)
@@ -945,6 +1001,9 @@ def _residual_preflight_checks(loaded: Mapping[str, Any]) -> dict[str, bool]:
             and counts.get("ok") == valid_dates
             and status_total == n_dates
         ),
+        "residual_date_status_counts_match": date_counts_match,
+        "residual_insufficient_dates_outside_research": dates_present
+        and not invalid_insufficient_dates,
         "residual_research_windows_valid": windows_valid,
     }
 
