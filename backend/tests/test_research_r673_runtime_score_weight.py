@@ -32,6 +32,20 @@ def _point(**updates: Any) -> dict[str, Any]:
     return point
 
 
+def _synthetic_stats(step: float) -> dict[str, float]:
+    returns = (step, step / (1.0 + step))
+    mean = sum(returns) / len(returns)
+    variance = sum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
+    sharpe = mean / (variance**0.5) * (252.0**0.5)
+    total_return = step * 2.0
+    return {
+        "annual_return": (1.0 + total_return) ** (252.0 / 2.0) - 1.0,
+        "max_drawdown": -0.05,
+        "total_return": total_return,
+        "sharpe": sharpe,
+    }
+
+
 def test_r673_has_exactly_two_fixed_variants_and_24_new_runs() -> None:
     runner = _runner()
     assert runner.RESEARCH_ID == "R673"
@@ -221,12 +235,7 @@ def test_independent_recalculation_recomputes_selection_and_metrics() -> None:
             run = {
                 "start": "2022-01-01",
                 "end": "2022-01-03",
-                "stats": {
-                    "annual_return": step,
-                    "max_drawdown": -0.05,
-                    "total_return": step * 2,
-                    "sharpe": 1.0,
-                },
+                "stats": _synthetic_stats(step),
                 "curve": [
                     {"date": f"2022-01-0{index + 1}", "value": 1.0 + step * index}
                     for index in range(3)
@@ -279,7 +288,7 @@ def test_independent_recalculation_fails_on_metric_tampering() -> None:
             run = {
                 "start": "2022-01-01",
                 "end": "2022-01-03",
-                "stats": {"annual_return": step, "max_drawdown": -0.05, "total_return": step * 2, "sharpe": 1.0},
+                "stats": _synthetic_stats(step),
                 "curve": [{"date": f"2022-01-0{index + 1}", "value": 1.0 + step * index} for index in range(3)],
                 "trades": [],
                 "trade_count": 1,
@@ -426,3 +435,36 @@ def test_train_mdd_unknown_reasons_are_explicit() -> None:
     assert runner._train_mdd_unknown_reasons(runs) == {
         f"{runner.FOLDS[2]['id']}.stats.max_drawdown": "missing_or_nonfinite"
     }
+
+
+def test_independent_metrics_reject_nonfinite_or_partial_benchmark() -> None:
+    runner = _runner()
+    run = {
+        "start": "2022-01-01",
+        "end": "2022-01-03",
+        "stats": _synthetic_stats(0.01),
+        "curve": [{"date": f"2022-01-0{index + 1}", "value": 1.0 + 0.01 * index} for index in range(3)],
+    }
+    with pytest.raises(RuntimeError, match="benchmark"):
+        runner._independent_run_metrics(
+            run,
+            {"2022-01-02": bool(0), "2022-01-03": 0.0},
+            {"2022-01-02": 0.0, "2022-01-03": 0.0},
+        )
+    with pytest.raises(RuntimeError, match="benchmark"):
+        runner._independent_run_metrics(run, {"2022-01-02": float("nan"), "2022-01-03": 0.0}, {"2022-01-02": 0.0, "2022-01-03": 0.0})
+    with pytest.raises(RuntimeError, match="benchmark observations"):
+        runner._independent_run_metrics(run, {"2022-01-02": 0.0}, {"2022-01-02": 0.0, "2022-01-03": 0.0})
+
+
+def test_independent_metrics_fail_closed_on_tampered_stats() -> None:
+    runner = _runner()
+    run = {
+        "start": "2022-01-01",
+        "end": "2022-01-03",
+        "stats": _synthetic_stats(0.01),
+        "curve": [{"date": f"2022-01-0{index + 1}", "value": 1.0 + 0.01 * index} for index in range(3)],
+    }
+    run["stats"]["total_return"] += 0.1
+    with pytest.raises(RuntimeError, match="total_return"):
+        runner._independent_run_metrics(run, {"2022-01-02": 0.0, "2022-01-03": 0.0}, {"2022-01-02": 0.0, "2022-01-03": 0.0})

@@ -520,17 +520,28 @@ def _aggregate_fold_point(all_runs: dict[str, dict[str, Any]]) -> dict[str, Any]
 def _independent_curve_returns(curve: Sequence[Mapping[str, Any]]) -> dict[str, float]:
     result: dict[str, float] = {}
     for index in range(1, len(curve)):
-        previous = float(curve[index - 1]["value"])
-        current = float(curve[index]["value"])
-        if previous > 0.0:
-            result[str(curve[index]["date"])[:10]] = current / previous - 1.0
+        previous = _number(curve[index - 1].get("value"))
+        current = _number(curve[index].get("value"))
+        if previous is None or current is None or previous <= 0.0 or current <= 0.0:
+            raise RuntimeError("R673 independent metrics require positive finite curve values")
+        day = str(curve[index].get("date") or "")[:10]
+        date.fromisoformat(day)
+        result[day] = current / previous - 1.0
     return result
 
 
 def _independent_period_return(returns: Mapping[str, float], start: date, end: date) -> float:
-    values = [float(returns[day]) for day in sorted(returns) if start < date.fromisoformat(day) <= end]
-    if not values:
-        raise RuntimeError("R673 independent metrics require benchmark observations in the study window")
+    values: list[float] = []
+    for day in sorted(returns):
+        parsed = date.fromisoformat(day)
+        if not (start < parsed <= end):
+            continue
+        value = _number(returns[day])
+        if value is None:
+            raise RuntimeError("R673 independent metrics require finite benchmark values")
+        values.append(float(value))
+    if len(values) < 2:
+        raise RuntimeError("R673 independent metrics require at least two benchmark observations in the study window")
     return round(float(np.prod([1.0 + value for value in values]) - 1.0), 8)
 
 
@@ -548,10 +559,26 @@ def _independent_run_metrics(
     strategy_sharpe = _number(stats.get("sharpe"))
     if total_return is None or strategy_annual is None or strategy_sharpe is None:
         raise RuntimeError("R673 independent metrics require finite total_return, annual_return and sharpe")
-    strategy_return = float(total_return)
+    curve_values = np.asarray([row.get("value") for row in run["curve"]], dtype=np.float64)
+    if curve_values.size < 3 or not np.isfinite(curve_values).all() or np.any(curve_values <= 0.0):
+        raise RuntimeError("R673 independent metrics require at least three positive finite curve values")
+    curve_total = float(curve_values[-1] / curve_values[0] - 1.0)
+    observations = len(curve_returns)
+    if observations <= 0:
+        raise RuntimeError("R673 independent metrics require at least one curve return")
+    curve_annual = float((1.0 + curve_total) ** (252.0 / observations) - 1.0)
+    curve_daily = np.asarray(list(curve_returns.values()), dtype=np.float64)
+    curve_std = float(np.std(curve_daily, ddof=1)) if curve_daily.size >= 2 else 0.0
+    curve_sharpe = float(np.mean(curve_daily) / curve_std * np.sqrt(252.0)) if curve_std > 0.0 else 0.0
+    if abs(curve_total - float(total_return)) > 1e-3:
+        raise RuntimeError("R673 independent stats total_return differs from the equity curve")
+    if abs(curve_sharpe - float(strategy_sharpe)) > 1e-3:
+        raise RuntimeError("R673 independent stats sharpe differs from the equity curve")
+    strategy_return = curve_total
+    strategy_annual = curve_annual
+    strategy_sharpe = curve_sharpe
     hs_return = _independent_period_return(hs300, start, end)
     equal_return = _independent_period_return(equal_weight, start, end)
-    observations = len(curve_returns)
 
     def annualize(excess: float) -> float:
         if observations <= 0 or excess <= -1.0:
@@ -560,8 +587,6 @@ def _independent_run_metrics(
 
     raw_annual_excess = annualize(round(strategy_return - hs_return, 8))
     annual_equal = round(annualize(round(strategy_return - equal_return, 8)), 8)
-    strategy_annual = float(strategy_annual)
-    strategy_sharpe = float(strategy_sharpe)
     vol_proxy = strategy_annual / strategy_sharpe if strategy_sharpe > 0.0 else None
     excess_sharpe = round(raw_annual_excess / vol_proxy, 8) if vol_proxy and vol_proxy > 0.0 else None
     annual_excess = round(raw_annual_excess, 8)
