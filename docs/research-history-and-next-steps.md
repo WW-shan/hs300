@@ -703,3 +703,25 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 增量 `-14.8074%`，无 winner，validation 不进入确认。停止 vwap_bias 轴，不扩
 high、0.10、残差、blend 或状态后缀；下一步转向未占用的 `vol_price_corr_20d`
 负向/残差固定候选。
+
+### 2026-12-13 R676–R676V5 vol_price_corr_20d residual 0.05
+
+R676 固定检验 `vol_price_corr_20d direction=low rank-core-residual weight=0.05`
+在 K7/R659A equal p10/c3 基线上的组合增量。原 runner 与 V2–V4 恢复层先后暴露
+private R675 `_formal_run` 递归、R673 `_cost_view` 缺失、prereg 文件名后缀不合法、
+R673 parameter artifact prefix 与既有产物冲突四个 runtime/contract 错误；所有
+attempt、冻结 prereg 和 runner 均保留，均未产生 result 或可晋升证据。V5 只修
+runtime/contract 适配，不重选因子、方向、残差模式、权重、窗口、执行或选择口径。
+
+R676V5 结果 SHA-256
+`e39226ab2591f63b067115d16d04fd5b30810e9c7357e3ec51162d83f586973d`，ledger
+`lr_7b40e3f5916dda7189045808`，conclusion=`diagnostic_only`。full 2x equal
+control 年化收益/超额/Sharpe/MDD 为 22.1701%/21.8867%/1.4066/-13.2072%，
+residual 候选为 18.0795%/17.7547%/1.1952/-17.5692%；train 平均增量年化超额
+`-2.3182pp`、复合增量 `-8.7459%`，F1/F2/F3 增量全负，无 winner，validation
+不进入确认。residual 与 raw rank 日均相关约 0.9766，不能当作独立确认样本。
+
+停止 `vol_price_corr_20d` residual 轴，不扩 raw、high、0.10、blend、state gate、
+期限或权重网格；不新增因子集版本、active、订单或纸面目标。下一步转向
+`net_debt_to_equity_improvement_yoy low raw 0.05` 或
+`ext_alt_hs300_cash_flow_stability_4q_low high residual 0.05` 的固定小权重检验。

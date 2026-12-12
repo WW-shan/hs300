@@ -27,6 +27,15 @@ GRANDFATHER = RESEARCH / "research_contract_grandfather_2026-11-24.json"
 DECLARATION_AMENDMENT = RESEARCH / "research_contract_declaration_amendment.json"
 OUTPUT = RESEARCH / "research_contract_audit_2026-11-24.json"
 
+RECOVERY_ATTEMPT_ALIASES = {
+    "data/factor_research/research/r676_vol_price_corr_residual_preregistration_v2.json": (
+        "data/factor_research/research/r676_vol_price_corr_residual_v2_attempt.json"
+    ),
+    "data/factor_research/research/r676_vol_price_corr_residual_preregistration_v3.json": (
+        "data/factor_research/research/r676_vol_price_corr_residual_v3_attempt.json"
+    ),
+}
+
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -418,7 +427,10 @@ def _failed_attempt_errors(
     round_prefix = stem.split("_", 1)[0]
     named_attempt = prereg_path.parent / f"{stem}_attempt.json"
     legacy_attempts = sorted(prereg_path.parent.glob(f"{round_prefix}_attempt*.json"))
-    if stem in {"r663a_factor_reuse", "r663b_factor_reuse"}:
+    alias_attempt = RECOVERY_ATTEMPT_ALIASES.get(prereg_relative)
+    if alias_attempt is not None:
+        candidates = [root / alias_attempt]
+    elif stem in {"r663a_factor_reuse", "r663b_factor_reuse"}:
         candidates = [named_attempt]
     elif any(
         path.name == f"{round_prefix}_attempt1_failure.json"
@@ -450,6 +462,20 @@ def _failed_attempt_errors(
         attempted_preregistration = payload.get("attempted_preregistration")
         if attempted_preregistration is None and str(payload.get("research_id") or "").casefold() == round_prefix:
             attempted_preregistration = prereg_relative
+        if attempted_preregistration is None:
+            # Recovery attempts may bind by exact hashes rather than descriptive paths.
+            attempted_preregistration_sha256 = (
+                payload.get("attempted_preregistration_sha256")
+                or payload.get("preregistration_sha256")
+            )
+            attempted_runner_sha256 = (
+                payload.get("attempted_runner_sha256") or payload.get("runner_sha256")
+            )
+            if (
+                attempted_preregistration_sha256 == digest(prereg_path)
+                and attempted_runner_sha256 == runner_sha
+            ):
+                attempted_preregistration = prereg_relative
         if attempted_preregistration != prereg_relative:
             continue
         if (

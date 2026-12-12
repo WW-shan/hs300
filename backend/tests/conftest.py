@@ -3,15 +3,41 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
+import sys
 from collections.abc import Collection
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 collect_ignore = ["fixtures/r667_frozen_screen_test.py"]
+
+
+@pytest.fixture(autouse=True)
+def isolate_r676_recovery_runner_modules(request: pytest.FixtureRequest):
+    """Reload a frozen R676-family runner per test so later recovery imports cannot leak state."""
+    test_name = request.module.__name__.rsplit(".", 1)[-1]
+    if not test_name.startswith("test_research_r676_vol_price_corr_residual"):
+        yield
+        return
+    runner_name = test_name.removeprefix("test_")
+    runner_path = ROOT / "scripts" / f"{runner_name}.py"
+    if not runner_path.is_file():
+        yield
+        return
+    isolated_name = f"_isolated_{runner_name}_{uuid4().hex}"
+    spec = importlib.util.spec_from_file_location(isolated_name, runner_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load isolated runner: {runner_path}")
+    isolated = importlib.util.module_from_spec(spec)
+    sys.modules[isolated_name] = isolated
+    spec.loader.exec_module(isolated)
+    request.module.runner = isolated
+    yield
 
 
 @pytest.fixture(autouse=True)
