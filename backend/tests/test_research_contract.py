@@ -259,14 +259,51 @@ def _write_prereg(tmp_path: Path):
     return prereg_path, ResearchPreregistration.model_validate(payload)
 
 
-def test_publish_refuses_existing_result(tmp_path: Path) -> None:
+def _result_for_prereg(prereg_path: Path, **updates):
+    from app.factor_research.research_contract import ResearchResultEnvelope
+
+    prereg_payload = json.loads(prereg_path.read_text(encoding="utf-8"))
+    result_payload = _result(**updates)
+    result_payload["preregistration_sha256"] = hashlib.sha256(
+        prereg_path.read_bytes()
+    ).hexdigest()
+    result_payload["runner_sha256"] = prereg_payload["runner_sha256"]
+    return ResearchResultEnvelope.model_validate(result_payload)
+
+
+def test_publish_rejects_cross_document_mismatch_without_artifacts(tmp_path: Path) -> None:
     from app.factor_research.research_contract import (
         ResearchResultEnvelope,
         publish_research_artifacts,
     )
 
+    prereg_path, _ = _write_prereg(tmp_path)
+    result = ResearchResultEnvelope.model_validate(_result(preregistration_sha256="b" * 64))
+    target = tmp_path / "data/factor_research/research/r-gbm-test-001_result.json"
+    try:
+        publish_research_artifacts(
+            tmp_path,
+            preregistration_path=prereg_path,
+            result=result,
+            markdown="# result\n",
+            operation="research_contract_test",
+        )
+    except ValueError as exc:
+        assert "preregistration_sha256 mismatch" in str(exc)
+    else:
+        raise AssertionError("cross-document mismatch must fail closed")
+    assert not target.exists()
+    assert not target.with_name(target.name + ".sha256").exists()
+    assert not target.with_name("r-gbm-test-001_result.md").exists()
+
+
+def test_publish_refuses_existing_result(tmp_path: Path) -> None:
+    from app.factor_research.research_contract import (
+        publish_research_artifacts,
+    )
+
     prereg_path, _prereg_model = _write_prereg(tmp_path)
-    result = ResearchResultEnvelope.model_validate(_result())
+    result = _result_for_prereg(prereg_path)
     target = tmp_path / "data/factor_research/research/r-gbm-test-001_result.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("{}\n", encoding="utf-8")
@@ -284,18 +321,13 @@ def test_publish_refuses_existing_result(tmp_path: Path) -> None:
 
 
 def test_republish_same_bytes_is_idempotent(tmp_path: Path) -> None:
-    import hashlib
 
     from app.factor_research.research_contract import (
-        ResearchResultEnvelope,
         publish_research_artifacts,
     )
 
     prereg_path, _prereg_model = _write_prereg(tmp_path)
-    prereg_hash = hashlib.sha256(prereg_path.read_bytes()).hexdigest()
-    result = ResearchResultEnvelope.model_validate(
-        _result(preregistration_sha256=prereg_hash)
-    )
+    result = _result_for_prereg(prereg_path)
     first = publish_research_artifacts(
         tmp_path,
         preregistration_path=prereg_path,
@@ -321,17 +353,13 @@ def test_publish_uses_identical_json_metrics_for_result_and_ledger(
 
     from app.factor_research.ledger import ResearchLedger
     from app.factor_research.research_contract import (
-        ResearchResultEnvelope,
         publish_research_artifacts,
     )
 
     prereg_path, _ = _write_prereg(tmp_path)
-    prereg_hash = hashlib.sha256(prereg_path.read_bytes()).hexdigest()
-    result = ResearchResultEnvelope.model_validate(
-        _result(
-            preregistration_sha256=prereg_hash,
-            metrics={"coverage": {"last_observed_date": date(2026, 11, 5)}},
-        )
+    result = _result_for_prereg(
+        prereg_path,
+        metrics={"coverage": {"last_observed_date": date(2026, 11, 5)}},
     )
 
     published = publish_research_artifacts(
@@ -355,14 +383,11 @@ def test_publish_uses_identical_json_metrics_for_result_and_ledger(
 
 def test_replaced_result_bytes_fail_closed(tmp_path: Path) -> None:
     from app.factor_research.research_contract import (
-        ResearchResultEnvelope,
         publish_research_artifacts,
     )
 
     prereg_path, _ = _write_prereg(tmp_path)
-    result = ResearchResultEnvelope.model_validate(
-        _result(preregistration_sha256=__import__("hashlib").sha256(prereg_path.read_bytes()).hexdigest())
-    )
+    result = _result_for_prereg(prereg_path)
     first = publish_research_artifacts(
         tmp_path,
         preregistration_path=prereg_path,
@@ -1577,16 +1602,11 @@ def test_new_project_formal_preregistration_accepts_standard_suite_declaration()
 
 def test_publish_attachments_are_sidecar_bound(tmp_path: Path) -> None:
     from app.factor_research.research_contract import (
-        ResearchResultEnvelope,
         publish_research_artifacts,
     )
 
     prereg_path, _ = _write_prereg(tmp_path)
-    result = ResearchResultEnvelope.model_validate(
-        _result(
-            preregistration_sha256=hashlib.sha256(prereg_path.read_bytes()).hexdigest()
-        )
-    )
+    result = _result_for_prereg(prereg_path)
     published = publish_research_artifacts(
         tmp_path,
         preregistration_path=prereg_path,

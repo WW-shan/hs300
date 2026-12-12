@@ -634,6 +634,10 @@ def publish_research_artifacts(
     errors = validate_result_for_preregistration(
         prereg, result, preregistration_sha256=prereg_hash
     )
+    if errors:
+        raise ValueError(
+            "research result does not match preregistration: " + "; ".join(errors)
+        )
     repository_root = preregistration_path.parents[3]
     runner_path = repository_root / prereg.runner
     if not runner_path.is_file():
