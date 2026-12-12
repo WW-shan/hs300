@@ -673,3 +673,18 @@ score_weight 的略浅 MDD 和略高 Sharpe 不抵消收益下降，不晋升 ac
 后续优先把 R669 已观察到的 `stop_loss` 负贡献做一次固定 no-stop 机制消融，或转向
 新的经济信息轴；仍只读截至 2026-11-05 的本地历史数据，不采集、不定时、不生成
 订单/纸面目标/active。资产台账升级为 v211。
+
+### 2026-12-12 R674/R674A K7 no-stop 机制消融
+
+R674 在 R673 equal p10/c3 固定 K7 基线上只移除 `stop_loss=-0.12`，完成 12 条
+no-stop 正式历史 run；发布前标准分析路径因 `_cost_view` 引用错误失败，attempt
+与 manifest 保留。R674A 对 12 条 candidate manifest 和 12 条 R673 equal control
+manifest 做确定性非证据 replay，不新增正式 run，结果 SHA-256
+`9a564a44827f6193e46f0df65cbdfa576dd01e14f362a5b3470e47674c9672c2`，ledger
+`lr_e05d1011c9e444c69223fb51`，conclusion=`diagnostic_only`。
+
+full 2x equal stop-12% 的年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，no-stop 为
+20.8380%/20.5418%/1.3109/-17.0832%。train 平均增量年化超额 `-0.1903pp`、复合
+增量 `-0.9289%`，无 winner，validation 不进入确认。R669 止损负贡献假说未能
+转化为可接受的高收益/风险补偿；停止 no-stop 同轴，不再扩止损或机制网格。

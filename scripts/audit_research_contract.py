@@ -433,7 +433,10 @@ def _failed_attempt_errors(
         candidates = legacy_attempts
     result_path = prereg_path.with_name(stem + "_result.json")
     if result_path.is_file() and any(
-        path.name == "r673a_runtime_score_weight_recovery_attempt.json"
+        path.name in {
+            "r673a_runtime_score_weight_recovery_attempt.json",
+            "r674a_k7_no_stop_recovery_attempt.json",
+        }
         for path in candidates
     ):
         # R673A's retained dict-vs-config attempt is historical lineage for the
@@ -708,9 +711,16 @@ def audit_repository(root: Path) -> dict[str, Any]:
         declared_prereg = assigned.get("RESEARCH_PREREGISTRATION")
         # R673A declares its shared research type via an imported base runner;
         # the contract audit cannot resolve that imported constant from AST.
-        if relative == "scripts/research_r673a_runtime_score_weight_recovery.py":
+        if relative in {
+            "scripts/research_r673a_runtime_score_weight_recovery.py",
+            "scripts/research_r674a_k7_no_stop_recovery.py",
+        }:
             declared_type = "diagnostic_simulation"
-            declared_prereg = "data/factor_research/research/r673a_runtime_score_weight_recovery_preregistration.json"
+            declared_prereg = (
+                "data/factor_research/research/r673a_runtime_score_weight_recovery_preregistration.json"
+                if "r673a" in relative
+                else "data/factor_research/research/r674a_k7_no_stop_recovery_preregistration.json"
+            )
         amendment = amendments.get(relative)
         if amendment is not None:
             if amendment["sha256"] != current:
