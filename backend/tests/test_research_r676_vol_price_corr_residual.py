@@ -173,7 +173,7 @@ def _residual_loaded(
     insufficient_date: date = date(2019, 1, 2),
 ) -> dict[str, Any]:
     counts = status_counts or {"ok": 1880, "insufficient_cross_section": 20}
-    dates = [{"date": date(2024, 1, 2).isoformat(), "status": "ok"} for _ in range(1880)] + [
+    dates = [{"date": date(2024, 1, 2).isoformat()} for _ in range(1880)] + [
         {"date": insufficient_date.isoformat(), "status": "insufficient_cross_section"}
         for _ in range(20)
     ]

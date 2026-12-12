@@ -963,7 +963,7 @@ def _residual_preflight_checks(loaded: Mapping[str, Any]) -> dict[str, bool]:
             if not isinstance(row, Mapping):
                 invalid_insufficient_dates.append(row)
                 continue
-            status = row.get("status")
+            status = row.get("status") or "ok"
             if isinstance(status, str):
                 date_status_counts[status] = date_status_counts.get(status, 0) + 1
             raw_date = row.get("date")
