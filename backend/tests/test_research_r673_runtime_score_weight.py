@@ -468,3 +468,18 @@ def test_independent_metrics_fail_closed_on_tampered_stats() -> None:
     run["stats"]["total_return"] += 0.1
     with pytest.raises(RuntimeError, match="total_return"):
         runner._independent_run_metrics(run, {"2022-01-02": 0.0, "2022-01-03": 0.0}, {"2022-01-02": 0.0, "2022-01-03": 0.0})
+
+
+def test_formal_stats_guard_rejects_zero_fill_inputs() -> None:
+    runner = _runner()
+    with pytest.raises(RuntimeError, match="annual_return"):
+        runner._require_formal_stats({"total_return": 0.1, "sharpe": 1.0}, label="x")
+
+
+def test_manifest_result_summary_must_match_run_stats() -> None:
+    runner = _runner()
+    stats = {"total_return": 0.2, "annual_return": 0.1, "max_drawdown": -0.12, "sharpe": 1.2, "win_rate": 0.6, "n_trades": 20}
+    manifest = {"result_summary": {"total_return": 0.2, "annual_return": 0.1, "max_drawdown": -0.12, "sharpe": 1.2, "win_rate": 0.6, "n_trades": 20}}
+    assert all(runner._manifest_result_checks(manifest, stats).values())
+    manifest["result_summary"]["sharpe"] = 0.9
+    assert runner._manifest_result_checks(manifest, stats)["result_summary_sharpe"] is False

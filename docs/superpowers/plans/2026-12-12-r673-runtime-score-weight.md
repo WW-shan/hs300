@@ -22,9 +22,10 @@
 - 每条 run 写入 phase/start/end/run_id/metrics；typed config 与 manifest config
   双重核对分权、成交、退出和成本。
 - 发布前用 runner-local 公式/Bootstrap 独立复算 train 选择、validation、
-  manifest/config/metrics spotcheck 与 bootstrap；缺失 stats/基准或负向篡改
-  必须阻断。断言 24 个 run_id/manifest hash/path 唯一且不复用旧 manifest。
-  确认双正也只发布 `diagnostic_only`。
+  manifest/config/result_summary/metrics spotcheck 与 bootstrap；任何 run 缺失
+  total_return/annual_return/sharpe、基准观测或负向篡改必须阻断。断言 24 个
+  run_id/manifest hash/path 唯一且不复用旧 manifest；预注册启用
+  `portfolio_binding_required`。确认双正也只发布 `diagnostic_only`。
 
 ## Task 3：冻结与执行
 

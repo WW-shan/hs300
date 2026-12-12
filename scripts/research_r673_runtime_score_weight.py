@@ -403,6 +403,38 @@ def _manifest_execution_checks(manifest: Mapping[str, Any], spec: Mapping[str, A
     }
 
 
+def _require_formal_stats(stats: Mapping[str, Any], *, label: str) -> dict[str, float]:
+    values: dict[str, float] = {}
+    for field in ("total_return", "annual_return", "sharpe"):
+        value = _number(stats.get(field))
+        if value is None:
+            raise RuntimeError(f"R673:{label}: formal stats missing finite {field}")
+        values[field] = value
+    return values
+
+
+def _manifest_result_checks(manifest: Mapping[str, Any], stats: Mapping[str, Any]) -> dict[str, bool]:
+    summary = manifest.get("result_summary") or {}
+    checks: dict[str, bool] = {}
+    for field in ("total_return", "annual_return", "sharpe"):
+        actual = _number(stats.get(field))
+        expected = _number(summary.get(field))
+        checks[f"result_summary_{field}"] = (
+            actual is not None and expected is not None and math.isclose(actual, expected, rel_tol=0.0, abs_tol=1e-4)
+        )
+    for field in ("max_drawdown", "win_rate"):
+        actual = _number(stats.get(field))
+        expected = _number(summary.get(field))
+        if actual is not None or expected is not None:
+            checks[f"result_summary_{field}"] = (
+                actual is not None and expected is not None and math.isclose(actual, expected, rel_tol=0.0, abs_tol=1e-4)
+            )
+    actual_trades = _number(stats.get("n_trades"))
+    expected_trades = _number(summary.get("n_trades"))
+    checks["result_summary_n_trades"] = actual_trades is not None and expected_trades is not None and int(actual_trades) == int(expected_trades)
+    return checks
+
+
 def _run_formal(loaded: dict[str, Any], *, variant: str, window: str, cost: str,
                 observed_manifests: list[dict[str, Any]], runtime_binding: Mapping[str, Any],
                 hs300: Mapping[str, float], equal_weight: Mapping[str, float]) -> dict[str, Any]:
@@ -429,6 +461,7 @@ def _run_formal(loaded: dict[str, Any], *, variant: str, window: str, cost: str,
         raise RuntimeError(f"R673:{label}: score_weight implementation changed during run")
     if result.error:
         raise RuntimeError(f"R673:{label}: {result.error}")
+    _require_formal_stats(getattr(result, "stats", None) or {}, label=label)
     formal = require_formal_evidence(result, label=f"R673:{label}")["formal_status"]
     manifest_path = str(formal.get("manifest_path") or "")
     manifest_file = loaded["root"] / "data" / manifest_path
@@ -451,16 +484,21 @@ def _run_formal(loaded: dict[str, Any], *, variant: str, window: str, cost: str,
         if manifest_runtime.get(runtime_field) != runtime_binding.get(runtime_field):
             raise RuntimeError(f"R673:{label}: manifest runtime {runtime_field} differs from frozen current runtime")
     manifest_checks = _manifest_execution_checks(manifest, spec, window, cost)
-    if not all(manifest_checks.values()):
-        raise RuntimeError(f"R673:{label}: manifest execution checks failed: {manifest_checks}")
+    stats = loaded["p5"]._select_stats(result.stats)
+    manifest_result_checks = _manifest_result_checks(manifest, stats)
+    if not all(manifest_result_checks.values()):
+        raise RuntimeError(f"R673:{label}: manifest result_summary checks failed: {manifest_result_checks}")
     bunny = list(result.equity_curve)
     trades = [trade if isinstance(trade, dict) else loaded["service"]._trade_to_dict(trade) for trade in result.trades]
-    stats = loaded["p5"]._select_stats(result.stats)
     run = {"label": label, "phase": phase, "variant": variant, "window": window, "cost": cost,
            "start": str(start), "end": str(end), "run_id": formal["run_id"],
            "stats": stats, "trade_count": len(trades), "curve": bunny,
            "trades": trades, "formal_evidence": formal, "typed_config_checks": checks,
-           "execution_checks": {**checks, **{f"manifest_{key}": value for key, value in manifest_checks.items()}},
+           "execution_checks": {
+               **checks,
+               **{f"manifest_{key}": value for key, value in manifest_checks.items()},
+               **{f"manifest_{key}": value for key, value in manifest_result_checks.items()},
+           },
            "manifest_path": manifest_path, "manifest_sha256": manifest_sha,
            "runtime_code_sha256": manifest_runtime["code_sha256"],
            "score_weight_implementation": dict(runtime_binding["score_weight_implementation"])}
@@ -1085,6 +1123,7 @@ def _preregistration_payload(root: Path | None = None) -> dict[str, Any]:
                            "scripts/research_r533_core_formal_portfolio.py": {"owner_research_id": RESEARCH_ID, "role": "shared formal config builder", "sha256": sha256(ROOT / "scripts/research_r533_core_formal_portfolio.py")},
                            "scripts/research_r664_factor_reuse.py": {"owner_research_id": RESEARCH_ID, "role": "shared risk and return helpers", "sha256": sha256(ROOT / "scripts/research_r664_factor_reuse.py")},
                        },
+                       "portfolio_binding_required": True,
                        "runtime_code_binding": current_runtime,
                        "published_runtime_receipt": loaded["runtime_receipt"],
                        "prepared_matrix_binding": {"windows": loaded["prepared_matrix"], "score_binding": loaded["score_binding"]},

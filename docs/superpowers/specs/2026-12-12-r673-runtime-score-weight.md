@@ -36,6 +36,8 @@ active=null，不生成订单、纸面目标或生产启用。
 - R657A 发布 receipt/preregistration/result/markdown 的 sidecar 必须逐一验证；
   old runtime digest 除 score exact-match 外还必须与硬编码
   `e150c5f3...13ec` 相等。
+- 预注册必须显式设置 `portfolio_binding_required=true`，让研究合同真正校验
+  K-line tree、prepared matrix 和 backend runtime。
 
 ## 两个固定执行变体
 
@@ -90,12 +92,14 @@ hs300=false。
 每条 run 记录必须包含 phase/start/end/run_id/metrics/score_weight_implementation，
 并在发布前用 runner 内独立公式重算一次 train 选择、validation 状态，用独立
 moving-block 实现重算 selected full 的确定性 bootstrap，同时核对至少一条 equal
-与一条 score_weight 的 manifest hash、run id、config 和 metrics。独立复算不复用
-产生原始数值的共享函数，也不重新选样或生成新 run；任何缺失 total_return、
-annual_return、sharpe 或基准观测必须 fail-closed，不得先填零。发布前还必须断言
-24 个 run_id、manifest sha256 和 manifest path 各自唯一，且与 R657A 旧 manifest
-集零交集。即使 validation 双正，研究结论仍只能是 `diagnostic_only`；不得使用
-`diagnostic_simulation` 不允许的 `watch_only`。
+与一条 score_weight 的 manifest hash、run id、config、result_summary 和 metrics。
+每条 run 在调用共享 metrics 前必须确认原始 formal stats 的 total_return、
+annual_return、sharpe 均为有限值；manifest result_summary 必须与 run stats 对齐。
+独立复算不复用产生原始数值的共享函数，也不重新选样或生成新 run；任何缺失
+total_return、annual_return、sharpe 或基准观测必须 fail-closed，不得先填零。
+发布前还必须断言 24 个 run_id、manifest sha256 和 manifest path 各自唯一，且与
+R657A 旧 manifest 集零交集。即使 validation 双正，研究结论仍只能是
+`diagnostic_only`；不得使用 `diagnostic_simulation` 不允许的 `watch_only`。
 
 ## 停止规则
 
