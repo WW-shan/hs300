@@ -26,6 +26,7 @@ for directory in (ROOT / "scripts", ROOT / "backend"):
     if str(directory) not in sys.path:
         sys.path.insert(0, str(directory))
 
+import research_r664_factor_reuse as shared  # noqa: E402
 import research_r673_runtime_score_weight as base  # noqa: E402
 
 from app.backtest.strategy import BacktestResultPolicy  # noqa: E402
@@ -44,6 +45,7 @@ RESULT_PATH = ROOT / "data/factor_research/research/r673a_runtime_score_weight_r
 MARKDOWN_PATH = RESULT_PATH.with_suffix(".md")
 ATTEMPT_PATH = RESULT_PATH.with_name("r673a_runtime_score_weight_recovery_attempt.json")
 ORIGINAL_ATTEMPT_PATH = ROOT / "data/factor_research/research/r673_runtime_score_weight_attempt.json"
+RECOVERY_ATTEMPT1_PATH = ROOT / "data/factor_research/research/r673a_runtime_score_weight_recovery_attempt1.json"
 ORIGINAL_PREREGISTRATION_SHA256 = "c5bfba5f3d629bd184e6bf1166ac83429db7e37fb28464d4da0cd5838252e87f"
 ORIGINAL_RUNNER_SHA256 = "16b5bcde458c376474fc08ba2b806b15fa55a0e7b1ae9f5fede5eeb469ca9f2b"
 SPEC_PATH = ROOT / "docs/superpowers/specs/2026-12-12-r673a-runtime-score-weight-recovery.md"
@@ -100,6 +102,15 @@ def _formal_evidence(manifest: Mapping[str, Any], path: Path) -> dict[str, Any]:
         "lookahead": ((manifest.get("lookahead") or {}).get("status")),
         "execution_timing": ((manifest.get("execution_timing") or {}).get("status")),
     }
+
+
+def recovery_attempt1(root: Path | None = None) -> dict[str, Any]:
+    path = Path(root or ROOT) / RECOVERY_ATTEMPT1_PATH.relative_to(ROOT)
+    digest = base.verify_sidecar(path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("research_id") != RESEARCH_ID or payload.get("status") != "attempt_1_failed_before_result_publication":
+        raise RuntimeError("R673A attempt1 record is invalid")
+    return {"sha256": digest, "payload": payload}
 
 
 def original_attempt(root: Path | None = None) -> dict[str, Any]:
@@ -207,13 +218,14 @@ def _replay_one(binding: Mapping[str, Any], record: Mapping[str, Any]) -> dict[s
         "score_weight_implementation": binding["current_runtime_binding"]["score_weight_implementation"],
         "source": "R673 saved formal manifest deterministic non-evidence replay",
     }
-    run["metrics"] = base._r644()._r630()._run_metrics(run, binding["hs300"], binding["equal_weight"])
+    run["metrics"] = shared._r644()._r630()._run_metrics(run, binding["hs300"], binding["equal_weight"])
     return run
 
 
 def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
     root = Path(root or ROOT)
     original = original_attempt(root)
+    attempt1 = recovery_attempt1(root)
     payload = base._preregistration_payload(root)
     payload["research_id"] = RESEARCH_ID
     payload["runner"] = RUNNER
@@ -225,6 +237,7 @@ def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
     payload["input_hashes"] = {
         **payload["input_hashes"],
         "r673_original_attempt_sha256": original["sha256"],
+        "r673a_attempt1_sha256": attempt1["sha256"],
         "r673_original_preregistration_sha256": ORIGINAL_PREREGISTRATION_SHA256,
         "r673_original_runner_sha256": ORIGINAL_RUNNER_SHA256,
         "r673a_spec_sha256": sha256(SPEC_PATH),
@@ -250,6 +263,8 @@ def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
     recovery = {
         "original_research_id": ORIGINAL_RESEARCH_ID,
         "original_attempt_sha256": original["sha256"],
+        "attempt1_sha256": attempt1["sha256"],
+        "attempt1_failure": attempt1["payload"]["failure"],
         "original_preregistration_sha256": ORIGINAL_PREREGISTRATION_SHA256,
         "original_runner_sha256": ORIGINAL_RUNNER_SHA256,
         "manifest_records": record_rows,
@@ -346,8 +361,8 @@ def _publish(root: Path | None = None) -> dict[str, Any]:
     loaded = base._load_prepared(root)
     loaded = {
         **loaded,
-        "hs300": base._r644()._r554()._load_hs300_returns(loaded["service"]),
-        "equal_weight": base._r644()._r554()._load_equal_weight_returns(loaded["candidate_panel"]),
+        "hs300": shared._r644()._r554()._load_hs300_returns(loaded["service"]),
+        "equal_weight": shared._r644()._r554()._load_equal_weight_returns(loaded["candidate_panel"]),
     }
     replay: dict[str, dict[str, Any]] = {}
     for record in original["records"]:
@@ -411,11 +426,11 @@ def _publish(root: Path | None = None) -> dict[str, Any]:
             "run_budget": {"new": 0, "replay": 24, "total": 24},
             "runs": [base._public_run(replay[key]) for key in sorted(replay)],
         },
-        "source_result_hashes": [original["sha256"], base.verify_sidecar(ROOT / "data/factor_research/research/r657a_k6_cash_quality_result.json"), base.verify_sidecar(ROOT / "data/factor_research/research/r672_skew_reserve_increment_result.json")],
+        "source_result_hashes": [original["sha256"], recovery_attempt1()["sha256"], base.verify_sidecar(ROOT / "data/factor_research/research/r657a_k6_cash_quality_result.json"), base.verify_sidecar(ROOT / "data/factor_research/research/r672_skew_reserve_increment_result.json")],
         "formal_evidence": None,
         "known_limits": [
             "R673A recovers 24 saved R673 formal manifests; it does not create a new independent sample.",
-            "R673 original failed after all 24 saved formal runs but before publication due to a runner-local Sharpe convention check.",
+            "R673 original failed after all 24 saved formal runs but before publication due to a runner-local Sharpe convention check; R673A attempt 1 is also retained as a runner-import failure before replay.",
             "The fixed 283 current-symbol pool retains historical survivorship and selection bias.",
             "Replay is deterministic non-evidence reconstruction from the original manifest configs; no new run_id or formal manifest is created.",
             "No active version, orders, paper targets, production enablement, network collection or scheduled task is generated.",
@@ -467,7 +482,27 @@ def main(argv: list[str] | None = None) -> int:
     elif args.preflight:
         print(json.dumps(preflight(), ensure_ascii=False, indent=2, default=str))
     elif args.run:
-        print(json.dumps(_publish(), ensure_ascii=False, indent=2))
+        try:
+            print(json.dumps(_publish(), ensure_ascii=False, indent=2))
+        except BaseException as exc:
+            paths = _paths()
+            if paths["prereg"].is_file() and not paths["result"].exists() and not paths["attempt"].exists():
+                payload = {
+                    "schema_version": 1,
+                    "research_id": RESEARCH_ID,
+                    "round": RESEARCH_ID,
+                    "attempt": 1,
+                    "status": "attempt_1_failed_before_result_publication",
+                    "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                    "failed_stage": "recovery_replay_analysis_or_publication",
+                    "failure": f"{type(exc).__name__}: {exc}",
+                    "attempted_preregistration": RESEARCH_PREREGISTRATION,
+                    "attempted_preregistration_sha256": base.verify_sidecar(paths["prereg"]),
+                    "attempted_runner_sha256": sha256(Path(__file__).resolve()),
+                    "impact": {"result_published": False},
+                }
+                _write_immutable(paths["attempt"], (json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode())
+            raise
     else:
         parser.error("choose --design-check, --freeze-preregistration, --preflight or --run")
     return 0

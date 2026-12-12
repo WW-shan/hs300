@@ -35,6 +35,7 @@ def test_recovery_pre_registration_is_portfolio_bound_and_replay_only() -> None:
     assert payload["parameters"]["recovery_binding"]["new_formal_run_count"] == 0
     assert payload["parameters"]["recovery_binding"]["replay_count"] == 24
     assert len(payload["parameters"]["recovery_binding"]["manifest_records"]) == 24
+    assert payload["parameters"]["recovery_binding"]["attempt1_sha256"] == runner.base.verify_sidecar(runner.RECOVERY_ATTEMPT1_PATH)
 
 
 def test_replay_check_requires_summary_and_trade_count_match() -> None:
