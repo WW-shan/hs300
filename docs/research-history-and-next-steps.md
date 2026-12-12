@@ -688,3 +688,18 @@ full 2x equal stop-12% 的年化收益/超额/Sharpe/MDD 为
 20.8380%/20.5418%/1.3109/-17.0832%。train 平均增量年化超额 `-0.1903pp`、复合
 增量 `-0.9289%`，无 winner，validation 不进入确认。R669 止损负贡献假说未能
 转化为可接受的高收益/风险补偿；停止 no-stop 同轴，不再扩止损或机制网格。
+
+### 2026-12-12 R675/R675A vwap_bias low raw 0.05
+
+R675 完成 12 条 vwap_bias low raw 0.05 正式历史 run 后，发布前标准分析路径因
+共享 helper 引用错误失败；R675A 从保存的 12 条候选 manifest 和 12 条 R673 equal
+control manifest 做确定性非证据 replay，结果 SHA-256
+`827a075efeab8a7646e82d1be8f2250dd9c23084806c11577b0324dfcbc789c7`，ledger
+`lr_0db07ace0780466ea974a354`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，vwap_bias low raw 0.05 为
+21.0278%/20.7334%/1.3546/-13.7525%；train 平均增量年化超额 `-4.0207pp`、复合
+增量 `-14.8074%`，无 winner，validation 不进入确认。停止 vwap_bias 轴，不扩
+high、0.10、残差、blend 或状态后缀；下一步转向未占用的 `vol_price_corr_20d`
+负向/残差固定候选。

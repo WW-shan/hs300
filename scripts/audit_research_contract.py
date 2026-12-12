@@ -714,12 +714,15 @@ def audit_repository(root: Path) -> dict[str, Any]:
         if relative in {
             "scripts/research_r673a_runtime_score_weight_recovery.py",
             "scripts/research_r674a_k7_no_stop_recovery.py",
+            "scripts/research_r675a_vwap_bias_recovery.py",
         }:
             declared_type = "diagnostic_simulation"
             declared_prereg = (
                 "data/factor_research/research/r673a_runtime_score_weight_recovery_preregistration.json"
                 if "r673a" in relative
                 else "data/factor_research/research/r674a_k7_no_stop_recovery_preregistration.json"
+                if "r674a" in relative
+                else "data/factor_research/research/r675a_vwap_bias_recovery_preregistration.json"
             )
         amendment = amendments.get(relative)
         if amendment is not None:

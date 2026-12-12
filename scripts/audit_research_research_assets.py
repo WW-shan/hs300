@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-12_v212.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-12_v213.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -112,6 +112,20 @@ def runner_row(path: Path) -> dict[str, Any]:
             "kind": "runner", "path": relative, "sha256": sha(path),
             "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
             "project_engine": False, "project_data": True, "formal_evidence": False,
+            "external_data": False, "research_type": "diagnostic_simulation",
+        }
+    if relative == "scripts/research_r675_vwap_bias_reverse.py":
+        return {
+            "kind": "runner", "path": relative, "sha256": sha(path),
+            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
+            "project_engine": True, "project_data": True, "formal_evidence": True,
+            "external_data": False, "research_type": "diagnostic_simulation",
+        }
+    if relative == "scripts/research_r675a_vwap_bias_recovery.py":
+        return {
+            "kind": "runner", "path": relative, "sha256": sha(path),
+            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
+            "project_engine": False, "project_data": False, "formal_evidence": False,
             "external_data": False, "research_type": "diagnostic_simulation",
         }
     imports: set[str] = set()

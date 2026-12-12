@@ -379,6 +379,8 @@ def main() -> int:
             "scripts/research_r673a_runtime_score_weight_recovery.py": "diagnostic_custom_simulation",
             "scripts/research_r674_k7_no_stop_ablation.py": "diagnostic_custom_simulation",
             "scripts/research_r674a_k7_no_stop_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r675_vwap_bias_reverse.py": "diagnostic_custom_simulation",
+            "scripts/research_r675a_vwap_bias_recovery.py": "diagnostic_custom_simulation",
             # R671 only recomputes row-purged historical cross-sectional statistics.
             "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a_skew_reserve_lineage.py": "statistical_screen",
