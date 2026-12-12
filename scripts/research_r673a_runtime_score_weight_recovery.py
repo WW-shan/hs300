@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Mapping
 from datetime import date, datetime
@@ -269,11 +270,29 @@ def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
     return ResearchPreregistration.model_validate(payload).model_dump(mode="json")
 
 
+def _write_immutable(path: Path, raw: bytes) -> None:
+    path = Path(path)
+    if path.exists() or path.with_name(path.name + ".sha256").exists():
+        raise FileExistsError(f"immutable artifact already exists: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with temporary.open("xb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    digest = hashlib.sha256(raw).hexdigest()
+    path.with_name(path.name + ".sha256").write_text(f"{digest}  {path.name}\n", encoding="ascii")
+
+
 def freeze_preregistration(root: Path | None = None) -> Path:
     path = _paths(root)["prereg"]
     payload = preregistration_payload(root)
     raw = (json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
-    base._write_immutable(path, raw)
+    _write_immutable(path, raw)
     return path
 
 
