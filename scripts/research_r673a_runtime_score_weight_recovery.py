@@ -113,6 +113,15 @@ def recovery_attempt1(root: Path | None = None) -> dict[str, Any]:
     return {"sha256": digest, "payload": payload}
 
 
+def recovery_replay_attempt(root: Path | None = None) -> dict[str, Any]:
+    path = _paths(root)["attempt"]
+    digest = base.verify_sidecar(path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("research_id") != RESEARCH_ID or payload.get("status") != "attempt_1_failed_before_result_publication":
+        raise RuntimeError("R673A replay attempt record is invalid")
+    return {"sha256": digest, "payload": payload}
+
+
 def original_attempt(root: Path | None = None) -> dict[str, Any]:
     path = _paths(root)["original_attempt"]
     attempt_sha = base.verify_sidecar(path)
@@ -184,8 +193,14 @@ def _replay_one(binding: Mapping[str, Any], record: Mapping[str, Any]) -> dict[s
     typed = base._manifest_execution_checks(manifest, spec, str(record["window"]), str(record["cost"]))
     if not all(typed.values()):
         raise RuntimeError(f"R673A config gate failed: {record['key']}: {typed}")
+    config = base._config_for(
+        binding,
+        str(record["variant"]),
+        str(record["window"]),
+        str(record["cost"]),
+    )
     result = binding["service"].run(
-        manifest["config"],
+        config,
         prepared=binding["prepared_by_window"][str(record["window"])],
         result_policy=BacktestResultPolicy(include_monte_carlo=False),
     )
@@ -226,6 +241,7 @@ def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
     root = Path(root or ROOT)
     original = original_attempt(root)
     attempt1 = recovery_attempt1(root)
+    replay_attempt = recovery_replay_attempt(root)
     payload = base._preregistration_payload(root)
     payload["research_id"] = RESEARCH_ID
     payload["runner"] = RUNNER
@@ -238,6 +254,7 @@ def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
         **payload["input_hashes"],
         "r673_original_attempt_sha256": original["sha256"],
         "r673a_attempt1_sha256": attempt1["sha256"],
+        "r673a_replay_attempt_sha256": replay_attempt["sha256"],
         "r673_original_preregistration_sha256": ORIGINAL_PREREGISTRATION_SHA256,
         "r673_original_runner_sha256": ORIGINAL_RUNNER_SHA256,
         "r673a_spec_sha256": sha256(SPEC_PATH),
@@ -265,6 +282,8 @@ def preregistration_payload(root: Path | None = None) -> dict[str, Any]:
         "original_attempt_sha256": original["sha256"],
         "attempt1_sha256": attempt1["sha256"],
         "attempt1_failure": attempt1["payload"]["failure"],
+        "replay_attempt_sha256": replay_attempt["sha256"],
+        "replay_attempt_failure": replay_attempt["payload"]["failure"],
         "original_preregistration_sha256": ORIGINAL_PREREGISTRATION_SHA256,
         "original_runner_sha256": ORIGINAL_RUNNER_SHA256,
         "manifest_records": record_rows,
@@ -426,11 +445,11 @@ def _publish(root: Path | None = None) -> dict[str, Any]:
             "run_budget": {"new": 0, "replay": 24, "total": 24},
             "runs": [base._public_run(replay[key]) for key in sorted(replay)],
         },
-        "source_result_hashes": [original["sha256"], recovery_attempt1()["sha256"], base.verify_sidecar(ROOT / "data/factor_research/research/r657a_k6_cash_quality_result.json"), base.verify_sidecar(ROOT / "data/factor_research/research/r672_skew_reserve_increment_result.json")],
+        "source_result_hashes": [original["sha256"], recovery_attempt1()["sha256"], recovery_replay_attempt()["sha256"], base.verify_sidecar(ROOT / "data/factor_research/research/r657a_k6_cash_quality_result.json"), base.verify_sidecar(ROOT / "data/factor_research/research/r672_skew_reserve_increment_result.json")],
         "formal_evidence": None,
         "known_limits": [
             "R673A recovers 24 saved R673 formal manifests; it does not create a new independent sample.",
-            "R673 original failed after all 24 saved formal runs but before publication due to a runner-local Sharpe convention check; R673A attempt 1 is also retained as a runner-import failure before replay.",
+            "R673 original failed after all 24 saved formal runs but before publication due to a runner-local Sharpe convention check; R673A attempt 1 (runner import) and replay attempt 1 (dict-vs-config replay) are retained before publication.",
             "The fixed 283 current-symbol pool retains historical survivorship and selection bias.",
             "Replay is deterministic non-evidence reconstruction from the original manifest configs; no new run_id or formal manifest is created.",
             "No active version, orders, paper targets, production enablement, network collection or scheduled task is generated.",
