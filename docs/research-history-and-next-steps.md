@@ -725,3 +725,20 @@ residual 候选为 18.0795%/17.7547%/1.1952/-17.5692%；train 平均增量年化
 期限或权重网格；不新增因子集版本、active、订单或纸面目标。下一步转向
 `net_debt_to_equity_improvement_yoy low raw 0.05` 或
 `ext_alt_hs300_cash_flow_stability_4q_low high residual 0.05` 的固定小权重检验。
+
+### 2026-12-13 R677/R677A turnover_z_60d residual 0.05
+
+R677 固定检验 `turnover_z_60d direction=low rank-core-residual weight=0.05`。首次
+preflight 因 `prepare_candidate_bindings` 从 R676 base 而非私有 R675 runner
+取函数而失败，未产生正式 run；R677A 只修该 adapter，preflight 通过后完成 12 条
+候选正式 run + 12 条 R673 equal control replay。结果 SHA-256
+`eda383e28bf9d1e3044de4e1b510b70f867bed50bbbc61c9097f023a4b4912ff`，ledger
+`lr_db5e7f8cb430bcf066dbe6e4`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，turnover residual 候选为
+20.8822%/20.5864%/1.3377/-13.6431%；train 平均增量年化超额 `-0.7248pp`、复合
+增量 `-2.9867%`，F1 略正、F2/F3 为负，无 train winner，validation 不进入确认。
+residual 与 raw rank 日均相关约 0.9815，且与已测 vol_trend_5_60 相关约 0.6636。
+停止 turnover_z_60d residual 轴，不扩 raw/high/0.10/vol_trend blend/state suffix；
+不新增因子集版本、active、订单或纸面目标。
