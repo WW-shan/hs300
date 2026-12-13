@@ -18,3 +18,4 @@
 - [2026-12-14 R695 分窗重启诊断](../../data/factor_research/research/r695_window_reset_result.md) 早期十二组里连续全期领先的三组，重启后均落后。2x 与 3x 一致。仅解释路径，不重选。
 - [2026-12-14 R696–R697 跳空收复与毛利资金效率](2026-12-14-r696-r697-results.md) 对比胜率、盈亏比、回撤、成本和训练增量，记录财务日期重建限制。
 - [2026-12-14 R698 同股持仓时段重合](../../data/factor_research/research/r698_holding_overlap_result.md) 四组中仅一组的多数移除盈利对应同股持有日重合至少一半。
+- [2026-12-14 R699 月初相对表现的跨月重复性](../../data/factor_research/research/r699_month_open_result.md) 第二折、验证和近期改善，三折平均超额差、复合收益差及连续训练落后。
