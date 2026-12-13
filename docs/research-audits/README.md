@@ -9,7 +9,8 @@
 - [2026-12-13 R679 经营现金流稳定性残差结果](2026-12-13-r679-cash-flow-stability-results.md)：记录 full 与 train 均负增量的无 winner 结果、raw/residual 高相关与同轴 `uf_cash_quality` 披露、停止 cash-flow-stability 同轴处置。
 - [2026-12-13 R680 20日动量低向反转结果](2026-12-13-r680-momentum-20d-results.md)：记录 train 平均与复合增量均为负（F1/F2 正、F3 显著负）的无 winner 结果、raw 全窗弱于控制与停止 momentum_20d 同轴处置。
 - [2026-12-13 R681 净负债权益比改善反向结果](2026-12-13-r681-net-debt-improvement-results.md)：记录 coverage-limited 财务因子的无 winner 结果、F1 零增量/低覆盖、R570 旧负知识绑定与停止净负债改善同轴处置。
-- [2026-12-13 R682 成交额对数低向残差结果](2026-12-13-r682-log-amount-results.md)：记录 F1/F2 正、F3 显著负导致 train 平均与复合增量为负的无 winner 结果，以及低相关残差、MDD 小幅改善与停止 log_amount 同轴处置。
+- [2026-12-13 R682 成交额对数低向残差结果](2026-12-13-r682-log-amount-results.md)：记录 F1/F2 正、F3 显著负导致 train 平均与复合增量为负的无 winner 结果，以及原值与残差高相关（0.935468）、MDD 小幅改善与停止 log_amount 同轴处置。
 - [2026-12-13 R683 应计项低向残差结果](2026-12-13-r683-accrual-results.md)：记录首个 train winner（full 收益/Sharpe/MDD 改善）、validation not_confirmed、raw/residual 高相关与结果 JSON 静态文案缺陷。
 - [2026-12-13 R684 经营现金流/净利润高向残差结果](2026-12-13-r684-ocf-ni-results.md)：记录 full 收益/Sharpe 改善但 train F2/F3 负增量的无 winner 结果、coverage-limited 与 R683 watch 血缘披露。
 - [2026-12-14 R685 股息 TTM 低向残差结果](2026-12-14-r685-dividend-ttm-cash-results.md)：记录股息家族 prior-negative 复用的无 winner 结果、F2/F3 负增量、coverage-limited 与 MDD 小幅改善披露。
+- [2026-12-14 R686–R689 收益与交易路径复盘](2026-12-14-r686-r689-results.md) 记录盈亏比与整体回报、跨年持仓、首 60 日归因和 12 轮图表勘误。
