@@ -742,3 +742,19 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 residual 与 raw rank 日均相关约 0.9815，且与已测 vol_trend_5_60 相关约 0.6636。
 停止 turnover_z_60d residual 轴，不扩 raw/high/0.10/vol_trend blend/state suffix；
 不新增因子集版本、active、订单或纸面目标。
+
+### 2026-12-13 R678 analyst rating change residual 0.05
+
+R678 固定检验 `ext_alt_hs300_analyst_rating_change_20d direction=high
+rank-core-residual weight=0.05`。R661A 的 `state_candidate / not_validated` 只作
+血缘披露，R678 是新的预声明机制假设。结果 SHA-256
+`6a84e1d026dee02ea3bd668cf377c14469f0df3a007084014f1c9dfe4242bb40`，ledger
+`lr_29d3efa6600517ba593eafac`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，analyst rating residual 候选为
+22.7519%/22.4740%/1.4247/-12.8802%，full 增量略正；但 train 平均增量年化超额
+`-2.1582pp`、复合增量 `-8.3421%`，三折全负，无 train winner，validation 不进入
+确认。residual/raw 日均相关约 0.3805，研究窗口最低 coverage 0.9831。停止 analyst
+rating 同轴，不扩 raw/low/0.10/blend/state suffix；不新增因子集版本、active、订单
+或纸面目标。

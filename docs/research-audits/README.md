@@ -5,3 +5,4 @@
 - [2026-12-12 upstream v0.4.4 合并审计](2026-12-12-upstream-v0.4.4-merge.md)：记录 8 个冲突的人工合并、HS300 能力保留和旧 runtime 精确 replay 测试跳过边界。
 - [2026-12-13 R676–R676V5 量价相关残差结果](2026-12-13-r676-r676v5-vol-price-corr-residual-results.md)：记录四次 runtime/contract 恢复、R676V5 无 winner 的 train 负增量、残差高相关披露和停止同轴处置。
 - [2026-12-13 R677/R677A 换手率残差结果](2026-12-13-r677-r677a-turnover-z-results.md)：记录 prepare_candidate_bindings 预检恢复、R677A 无 winner 的 train 负增量、residual/vol_trend 相关披露和停止同轴处置。
+- [2026-12-13 R678 分析师评级残差结果](2026-12-13-r678-analyst-rating-results.md)：记录 full 改善但 train 三折负增量的无 winner 结果、event-sparse 覆盖披露和停止 analyst rating 同轴处置。
