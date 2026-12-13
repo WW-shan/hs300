@@ -792,3 +792,21 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 确认。研究窗口 coverage 1.0，`max_abs_candidate_corr=0.5647`。停止 momentum_20d
 同轴，不扩 residual/high/0.10/blend/state suffix；不新增因子集版本、active、
 订单或纸面目标。
+
+### 2026-12-13 R681 net-debt-to-equity improvement low raw 0.05
+
+R681 固定检验 `net_debt_to_equity_improvement_yoy direction=low raw weight=0.05`。
+R661A 的 `state_candidate / not_validated`、`candidate_eligible=false`
+（`same_axis_prior_component:uf_merton_dd`）、`candidate_decision=null` 只作血缘
+披露；direction=low 来自 train-only reversed orientation。R570 旧统计筛选
+`rejected` 仅作 prior negative knowledge，采用旧口径且不参与本轮选择。结果
+SHA-256 `065aec2cffba78c5019bb55a4226d783ecf535842fe147aef3e0458cfc243970`，
+ledger `lr_6b1842f19f598936edd2b4a8`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，net-debt improvement low raw 候选为
+21.0973%/20.8036%/1.3424/-13.2648%；train 平均增量年化超额 `-1.5782pp`、复合
+增量 `-6.1517%`，F2/F3 为负、F1 零增量，无 train winner，validation 不进入确认。
+该因子是 coverage-limited 诊断：源因子 train coverage 0.8763、candidate-rank
+F1 coverage 0.5145，缺失保持 null 不填零。停止 net-debt-to-equity 同轴，不扩
+residual/high/0.10/blend/state suffix；不新增因子集版本、active、订单或纸面目标。
