@@ -14,3 +14,4 @@
 - [2026-12-13 R684 经营现金流/净利润高向残差结果](2026-12-13-r684-ocf-ni-results.md)：记录 full 收益/Sharpe 改善但 train F2/F3 负增量的无 winner 结果、coverage-limited 与 R683 watch 血缘披露。
 - [2026-12-14 R685 股息 TTM 低向残差结果](2026-12-14-r685-dividend-ttm-cash-results.md)：记录股息家族 prior-negative 复用的无 winner 结果、F2/F3 负增量、coverage-limited 与 MDD 小幅改善披露。
 - [2026-12-14 R686–R689 收益与交易路径复盘](2026-12-14-r686-r689-results.md) 记录盈亏比与整体回报、跨年持仓、首 60 日归因和 12 轮图表勘误。
+- [2026-12-14 R690–R694 收益与交易替换复盘](2026-12-14-r690-r694-results.md) 记录三项候选、行业与交易差额、R694 假设文字勘误和验证曲线核对。
