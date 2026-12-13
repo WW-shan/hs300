@@ -758,3 +758,20 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 确认。residual/raw 日均相关约 0.3805，研究窗口最低 coverage 0.9831。停止 analyst
 rating 同轴，不扩 raw/low/0.10/blend/state suffix；不新增因子集版本、active、订单
 或纸面目标。
+
+### 2026-12-13 R679 cash-flow-stability residual 0.05
+
+R679 固定检验 `ext_alt_hs300_cash_flow_stability_4q_low direction=high
+rank-core-residual weight=0.05`。R661A 的 `state_candidate / not_validated` 与
+`candidate_eligible=false`（`same_axis_prior_component:uf_cash_quality`）只作血缘
+披露，R679 是新的预声明机制假设。结果 SHA-256
+`ecea81da263aac8af9994e4f7b38cfd1985396ce8e06d8b7616835ccec321d26`，ledger
+`lr_0fd547ffe1be692cf54d9db9`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，cash-flow-stability residual 候选为
+16.4013%/16.0579%/1.0976/-16.5373%；train 平均增量年化超额 `-0.8136pp`、复合
+增量 `-2.8526%`，F1/F2 为负、F3 略正，无 train winner，validation 不进入确认。
+residual/raw 日均相关约 0.9911，研究窗口最低 coverage 0.9945。停止
+cash-flow-stability 同轴，不扩 raw/low/0.10/blend/state suffix；不新增因子集
+版本、active、订单或纸面目标。

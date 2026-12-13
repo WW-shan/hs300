@@ -6,3 +6,4 @@
 - [2026-12-13 R676–R676V5 量价相关残差结果](2026-12-13-r676-r676v5-vol-price-corr-residual-results.md)：记录四次 runtime/contract 恢复、R676V5 无 winner 的 train 负增量、残差高相关披露和停止同轴处置。
 - [2026-12-13 R677/R677A 换手率残差结果](2026-12-13-r677-r677a-turnover-z-results.md)：记录 prepare_candidate_bindings 预检恢复、R677A 无 winner 的 train 负增量、residual/vol_trend 相关披露和停止同轴处置。
 - [2026-12-13 R678 分析师评级残差结果](2026-12-13-r678-analyst-rating-results.md)：记录 full 改善但 train 三折负增量的无 winner 结果、event-sparse 覆盖披露和停止 analyst rating 同轴处置。
+- [2026-12-13 R679 经营现金流稳定性残差结果](2026-12-13-r679-cash-flow-stability-results.md)：记录 full 与 train 均负增量的无 winner 结果、raw/residual 高相关与同轴 `uf_cash_quality` 披露、停止 cash-flow-stability 同轴处置。
