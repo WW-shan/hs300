@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "research_id": "R687",
+  "research_type": "derived_analysis_only",
+  "question": "11 个已发布因子增量在独立三折与连续 train 年度路径上的方向是否一致？",
+  "hypothesis": "独立分折和连续训练期对应年份的增量总收益至少有一对反号。所有差异仅作说明。",
+  "study_scope": "research_only",
+  "runner": "scripts/research_r687_fold_path_attribution.py",
+  "runner_sha256": "187102c55c452f41b779f62117706188fd9d4a26b9cc650f169dc89c44c7ea34",
+  "data_source": "project_frozen_published_r675a_r685_results_plus_r673a_equal_control",
+  "input_hashes": {
+    "source_r675a_result_sha256": "827a075efeab8a7646e82d1be8f2250dd9c23084806c11577b0324dfcbc789c7",
+    "source_r676v5_result_sha256": "e39226ab2591f63b067115d16d04fd5b30810e9c7357e3ec51162d83f586973d",
+    "source_r677a_result_sha256": "eda383e28bf9d1e3044de4e1b510b70f867bed50bbbc61c9097f023a4b4912ff",
+    "source_r678_result_sha256": "6a84e1d026dee02ea3bd668cf377c14469f0df3a007084014f1c9dfe4242bb40",
+    "source_r679_result_sha256": "ecea81da263aac8af9994e4f7b38cfd1985396ce8e06d8b7616835ccec321d26",
+    "source_r680_result_sha256": "05fad9003041a34e9efa03494d2112e13cddb5863d69a3cd205f3dc6610f4a73",
+    "source_r681_result_sha256": "065aec2cffba78c5019bb55a4226d783ecf535842fe147aef3e0458cfc243970",
+    "source_r682_result_sha256": "132f1d3cea6ca22061e879a9630da77483f76132494d4d953d1284c77ee5ceb5",
+    "source_r683_result_sha256": "40f84164dc0d4b708d4b830688cb65cac98122c79111ad794e017a07bff3c133",
+    "source_r684_result_sha256": "6911a65f1a690efc128cf88bd44578da5c2b755d10f2887767d4fd4e984c2398",
+    "source_r685_result_sha256": "ea605fe5b512369130ae6ce5852ce904bd66f4184afb470dd909bda30afb34ab",
+    "r673a_result_sha256": "0b33acdb49ea097ba0a5b8538eaf0841d2dd718721a31bb60bd5179d7b9d8a88",
+    "r683_amendment_sha256": "3778031a1bcff9b176092749f227659c5504c004bcb1617ba282f3a0a9192663",
+    "r687_runner_sha256": "187102c55c452f41b779f62117706188fd9d4a26b9cc650f169dc89c44c7ea34",
+    "r687_test_sha256": "8e4ae0d8da7a734d48705392c649f516265bf6222cf0d552c912df67354567f7",
+    "r687_plan_sha256": "2d7df1421b4d2aec26195b157a553eac90bae538bd984c3ba4f6c8f81fc18d01",
+    "r687_spec_sha256": "ff9c0a5beda065466d2490995513d6543116498b53b5583449196a162432c3e6"
+  },
+  "parameters": {
+    "comparison": {
+      "control_research_id": "R673A",
+      "control_result": "r673a_runtime_score_weight_recovery_result.json",
+      "sources": [
+        {
+          "research_id": "R675A",
+          "result": "r675a_vwap_bias_recovery_result.json"
+        },
+        {
+          "research_id": "R676V5",
+          "result": "r676_vol_price_corr_residual_v5_result.json"
+        },
+        {
+          "research_id": "R677A",
+          "result": "r677a_turnover_z_result.json"
+        },
+        {
+          "research_id": "R678",
+          "result": "r678_analyst_rating_result.json"
+        },
+        {
+          "research_id": "R679",
+          "result": "r679_cash_flow_stability_result.json"
+        },
+        {
+          "research_id": "R680",
+          "result": "r680_momentum_20d_result.json"
+        },
+        {
+          "research_id": "R681",
+          "result": "r681_net_debt_improvement_result.json"
+        },
+        {
+          "research_id": "R682",
+          "result": "r682_log_amount_result.json"
+        },
+        {
+          "research_id": "R683",
+          "result": "r683_accrual_result.json"
+        },
+        {
+          "research_id": "R684",
+          "result": "r684_ocf_ni_result.json"
+        },
+        {
+          "research_id": "R685",
+          "result": "r685_dividend_ttm_cash_result.json"
+        }
+      ],
+      "folds": [
+        {
+          "fold": "f1",
+          "year": "2022"
+        },
+        {
+          "fold": "f2",
+          "year": "2023"
+        },
+        {
+          "fold": "f3",
+          "year": "2024"
+        }
+      ],
+      "blind": false,
+      "already_read": true,
+      "validation_or_recent_used_for_selection": false
+    },
+    "analysis_methods": {
+      "selection": "metrics.selection.points[0]",
+      "published_increment": "mean_incremental_excess_annual / compounded_incremental_return",
+      "train": "runs train 2x excess_hs300_annual and comparison.strategy_return",
+      "fold_path": "candidate-control yearly.strategy_return in pp; F1/F2/F3 = 2022/2023/2024",
+      "risk": "risk_return.profiles full 2x"
+    },
+    "standard_validation": {
+      "suite_version": "v1",
+      "gbm": {
+        "required": false,
+        "status": "not_applicable",
+        "reason": "read-only frozen-result attribution"
+      },
+      "parameter_mc": {
+        "status": "not_applicable",
+        "reason": "no parameter selection or grid"
+      }
+    }
+  },
+  "sample": {
+    "source_count": 11,
+    "source_ids": [
+      "R675A",
+      "R676V5",
+      "R677A",
+      "R678",
+      "R679",
+      "R680",
+      "R681",
+      "R682",
+      "R683",
+      "R684",
+      "R685"
+    ],
+    "fixed_published_results": true
+  },
+  "execution": {
+    "matching": "open_t+1",
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "max_exposure_pct": 1.0
+  },
+  "synthetic_model": null,
+  "gates": {
+    "diagnostic_only": true,
+    "source_hashes_verified": true,
+    "new_returns_computed": false,
+    "new_backtests_executed": 0,
+    "replay_executed": 0,
+    "grid_executed": 0,
+    "binding_changed": false,
+    "promotion_changed": false,
+    "single_window_veto_used": false,
+    "validation_recent_used_for_selection": false
+  },
+  "falsification_checks": [
+    "任一源 result/sidecar、R673A 控制、R683 amendment、runner、test、plan 或 spec 哈希不一致时 fail-closed。",
+    "候选与控制不匹配、run matrix 不完整、年度缺失或必需数值缺失/布尔/非有限时 fail-closed。",
+    "出现新回测、replay、网格、选参、晋升、active、订单或纸面目标时 gate fail。",
+    "单窗、validation 或 recent 不得否决候选；本报告只描述路径差异。"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "created_at": "2026-12-14T03:05:47+08:00"
+}
