@@ -841,8 +841,9 @@ R683 固定检验 `accrual direction=low rank-core-residual weight=0.05`。R661A
 这是本轮首个 train winner：train 平均增量年化超额 `+1.1834pp`、复合增量
 `+4.3116%`，F1/F2/F3 均正；full 2x equal control 年化收益/超额/Sharpe/MDD 为
 22.1701%/21.8867%/1.4066/-13.2072%，accrual residual 候选为
-23.1970%/22.9232%/1.4579/-11.0904%。但 validation selected 绝对年化超额
-`-4.2732%`（control `-4.8973%`，相对 `+0.6188pp`），因此
+23.1970%/22.9232%/1.4579/-11.0904%。但 validation gate 口径 selected 绝对年化超额
+`-4.2786%`（control `-4.8974%`，相对 `+0.6188pp`；profile 精确曲线口径为
+`-4.2732% / -4.8973%`，差 `+0.6241pp`），因此
 `validation_status=not_confirmed`，不能包装成 confirmed positive；recent 仅披露。
 raw/residual 日均相关约 0.9969，且与 uf_cash_quality/K7 cash-quality 同轴。
 result JSON 的 `negative_knowledge` 静态模板仍含 `No winner stops...`，与实际

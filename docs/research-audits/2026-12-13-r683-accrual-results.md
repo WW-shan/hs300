@@ -46,11 +46,14 @@ MDD 改善 `2.116769pp`，Sharpe 提升 `+0.0513`。train F1/F2/F3 2x：
 - F1/F2/F3 增量 Sharpe：`+0.4521 / +0.1849 / +0.4533`
 - 最差折 MDD：`-12.6600%`
 
-因此两项 train 收益资格成立，R683 是 train winner。validation 只确认：
-selected 绝对年化超额 `-4.273247%`（control `-4.897331%`），selected-minus-control
-`+0.618818pp`；绝对超额仍为负，所以 `validation_status=not_confirmed`，不进入
-`confirmed_positive`。recent 仅披露：候选绝对超额 `+7.105137%`，低于 control
-`+9.575538%`，不参与选择或确认。
+因此两项 train 收益资格成立，R683 是 train winner。validation 只确认（gate 口径
+`metrics.validation_confirmation`）：selected 绝对年化超额 `-4.278622%`（control
+`-4.897440%`），selected-minus-control `+0.618818pp`；绝对超额仍为负，所以
+`validation_status=not_confirmed`，不进入 `confirmed_positive`。若按
+`metrics.risk_return.profiles.validation.2x` 的曲线精度复核，selected/control 为
+`-4.273247% / -4.897331%`，差值为 `+0.624085pp`；两种口径方向一致，但不得把
+profile 绝对值与 gate 相对值混用。recent 仅披露：候选绝对超额 `+7.105137%`，
+低于 control `+9.575538%`，不参与选择或确认。
 
 ## 结果 JSON 文案缺陷（必须记录）
 
@@ -60,7 +63,9 @@ R683 result JSON 的 `negative_knowledge` 模板仍包含静态句
 `validation_status=not_confirmed` 相矛盾。这是 runner 静态文案模板的缺陷；冻结
 result 的字节不重写，权威结论以 `gate_results` 和 `metrics.selection` 为准。
 后续因子库登记必须读取 `selected_variant`/`validation_status`，不得把该句当作
-R683 无 winner 的证据。
+R683 无 winner 的证据。已发布
+`data/factor_research/research/r683_result_label_amendment_2026-12-13.json`
+（ledger `lr_217edc866646071b44107f4e`），只澄清该文本，不重写 result 字节。
 
 ## 处置
 
