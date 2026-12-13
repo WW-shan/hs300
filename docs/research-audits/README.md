@@ -10,3 +10,4 @@
 - [2026-12-13 R680 20日动量低向反转结果](2026-12-13-r680-momentum-20d-results.md)：记录 train 平均与复合增量均为负（F1/F2 正、F3 显著负）的无 winner 结果、raw 全窗弱于控制与停止 momentum_20d 同轴处置。
 - [2026-12-13 R681 净负债权益比改善反向结果](2026-12-13-r681-net-debt-improvement-results.md)：记录 coverage-limited 财务因子的无 winner 结果、F1 零增量/低覆盖、R570 旧负知识绑定与停止净负债改善同轴处置。
 - [2026-12-13 R682 成交额对数低向残差结果](2026-12-13-r682-log-amount-results.md)：记录 F1/F2 正、F3 显著负导致 train 平均与复合增量为负的无 winner 结果，以及低相关残差、MDD 小幅改善与停止 log_amount 同轴处置。
+- [2026-12-13 R683 应计项低向残差结果](2026-12-13-r683-accrual-results.md)：记录首个 train winner（full 收益/Sharpe/MDD 改善）、validation not_confirmed、raw/residual 高相关与结果 JSON 静态文案缺陷。

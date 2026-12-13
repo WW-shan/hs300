@@ -828,3 +828,23 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 确认。raw/residual 日均相关约 0.9355，MDD 小幅改善但收益不足。停止 log_amount/
 low_amount 同轴，不扩 raw/high/0.10/blend/state suffix；不新增因子集版本、
 active、订单或纸面目标。
+
+### 2026-12-13 R683 accrual low rank-core-residual 0.05
+
+R683 固定检验 `accrual direction=low rank-core-residual weight=0.05`。R661A 的
+`state_candidate / not_validated`、`candidate_eligible=false`
+（`same_axis_prior_component:uf_cash_quality`）、`candidate_decision=null` 只作血缘
+披露；direction=low 为 declared_low。结果 SHA-256
+`40f84164dc0d4b708d4b830688cb65cac98122c79111ad794e017a07bff3c133`，ledger
+`lr_ab61efa8939b0f6fe7c44ff4`，conclusion=`diagnostic_only`。
+
+这是本轮首个 train winner：train 平均增量年化超额 `+1.1834pp`、复合增量
+`+4.3116%`，F1/F2/F3 均正；full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，accrual residual 候选为
+23.1970%/22.9232%/1.4579/-11.0904%。但 validation selected 绝对年化超额
+`-4.2732%`（control `-4.8973%`，相对 `+0.6188pp`），因此
+`validation_status=not_confirmed`，不能包装成 confirmed positive；recent 仅披露。
+raw/residual 日均相关约 0.9969，且与 uf_cash_quality/K7 cash-quality 同轴。
+result JSON 的 `negative_knowledge` 静态模板仍含 `No winner stops...`，与实际
+selection 矛盾，已作为文案缺陷记录；权威状态以 gate/selection 为准。R683 作为
+watch candidate，不新增 active、订单或纸面目标。
