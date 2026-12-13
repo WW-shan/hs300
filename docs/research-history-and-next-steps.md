@@ -810,3 +810,21 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 该因子是 coverage-limited 诊断：源因子 train coverage 0.8763、candidate-rank
 F1 coverage 0.5145，缺失保持 null 不填零。停止 net-debt-to-equity 同轴，不扩
 residual/high/0.10/blend/state suffix；不新增因子集版本、active、订单或纸面目标。
+
+### 2026-12-13 R682 log_amount low rank-core-residual 0.05
+
+R682 固定检验 `log_amount direction=low rank-core-residual weight=0.05`。R661A 的
+`state_candidate / not_validated`、`candidate_eligible=false`
+（`same_axis_prior_component:uf_low_amount`）、`candidate_decision=null` 只作血缘
+披露；direction=low 来自 train-only `train_raw_ic`。R652A 的 low_amount 轴负知识
+作为 prior negative binding。结果 SHA-256
+`132f1d3cea6ca22061e879a9630da77483f76132494d4d953d1284c77ee5ceb5`，ledger
+`lr_81b052f072ae109f698f5bde`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，log_amount low residual 候选为
+20.3414%/20.0402%/1.3116/-12.7979%；train 平均增量年化超额 `-3.2872pp`、复合
+增量 `-12.8799%`，F1/F2 为正、F3 显著为负，无 train winner，validation 不进入
+确认。raw/residual 日均相关约 0.9355，MDD 小幅改善但收益不足。停止 log_amount/
+low_amount 同轴，不扩 raw/high/0.10/blend/state suffix；不新增因子集版本、
+active、订单或纸面目标。
