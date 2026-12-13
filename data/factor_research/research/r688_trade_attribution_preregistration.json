@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "research_id": "R688",
+  "research_type": "attribution",
+  "question": "R683、R684 相对 R673 等权的交易净盈亏差如何分解，跨年与期末结算涉及多少交易？",
+  "hypothesis": "共同交易的净盈亏差可能非零，新增减移除未必解释全部净盈亏差。",
+  "study_scope": "research_only",
+  "runner": "scripts/research_r688_trade_attribution.py",
+  "runner_sha256": "4ea2fee2d649a9dccbcf1a90c73214329caf7188411d04d0a7da84d9add6fd0c",
+  "data_source": "frozen_local_R673A_R683_R684",
+  "input_hashes": {
+    "spec": "7dc0122423f0994fb262c7b3616d0ccb667bea7367974f197675f2544106da62",
+    "plan": "282e1a3e722488897bd406d6d75a7dd5315dc6c888c4417a46533379ef392951",
+    "test": "c608d1eef66129dfbaa83456654857d1b1c01e5ec9618b7b5e2bc0ed71f9a62b",
+    "current_members": "bf2de7600237c89349980da6a1b475eff40d13b5cabced4fee7411eee2b2e500",
+    "r687_context": "62c498f343ab8772d9c7d2787e1bfafa16063e2c22fc5774468f6148cfc8ce9e",
+    "r683_amendment": "3778031a1bcff9b176092749f227659c5504c004bcb1617ba282f3a0a9192663",
+    "R673A_result": "0b33acdb49ea097ba0a5b8538eaf0841d2dd718721a31bb60bd5179d7b9d8a88",
+    "R673A_preregistration": "0d48dfe36628b0a8a4cf2239bcdc52a452c4fb6a663ae6e0e0230bfb9a44528f",
+    "R673A_current_members": "9923a8fbc439ea74eeea13fc3384f488f574ba693804525a5bfde9a24e1d85bb",
+    "R673A|train|2x": "d911b2e15d6f83223e4746886d4a344fa9b687e49a6406d564269fbdf268a0a9",
+    "R673A|f1|2x": "5c1f10b9cc860815c0a3b38e96032478b1539993530ce98d566f3d18cff4b255",
+    "R673A|f2|2x": "e7f38b02151ea175037d2789130428ade241f84a454c3b3bfae941cd83fe799c",
+    "R673A|f3|2x": "e1a76340f1e79162554829704c3864e9758764c63f55cb363a1210d79fa03993",
+    "R673A|full|2x": "d08ff7f8fa2a070da92d15ed6dabdc233961e274bc313544d81faefb4b0fadfb",
+    "R683_result": "40f84164dc0d4b708d4b830688cb65cac98122c79111ad794e017a07bff3c133",
+    "R683_preregistration": "e08523ee28bcdae0bb3bd27addbea066da30493bd0566448f7785a1eeea5b757",
+    "R683_current_members": "2bd6fc5b8814669a4b015c16274a1a2707c76361a1abe58aab3146ab637b2ae4",
+    "R683|train|2x": "47bba74fbb31cb5f632c2909b5b7d9e1e280675be05a9feb28a0cc7f694f3f2a",
+    "R683|f1|2x": "d80540e3a187402c1e59bb831f9b63be70d354f3bc13b13478e3b10177ebd265",
+    "R683|f2|2x": "d0c520bb40401988ff5bb9d8bfc26479876ef3cdc64f794a295095512361c36d",
+    "R683|f3|2x": "8a70994be1cc4451586e9dc80eed17ede6a4e2d63bbbe65aefc60def650fec81",
+    "R683|full|2x": "e458c10e17a690197626a71514f70e52a94d091584df95e7c177668dc310f16c",
+    "R684_result": "6911a65f1a690efc128cf88bd44578da5c2b755d10f2887767d4fd4e984c2398",
+    "R684_preregistration": "4e6b4a3be537cd1a77b77a068bce757f2f32e141c9f71c5e00b778608dae1049",
+    "R684_current_members": "2bd6fc5b8814669a4b015c16274a1a2707c76361a1abe58aab3146ab637b2ae4",
+    "R684|train|2x": "06ae658043f330e67eac433349ffeffb6561a251309ce90b102088a633ebb2df",
+    "R684|f1|2x": "7a7ca23663e78c32c89eebc61b3860798eba8a6ae023500a4e7effa3c0d7eee9",
+    "R684|f2|2x": "cf19152281d8a715a82478b7d17c4f6ce4b8378f5e23ee007fbe63715babcb4c",
+    "R684|f3|2x": "b48b6f8a97b0fa33d1ef02902016b1e69436f6e1a8c20264809ba12aff54d086",
+    "R684|full|2x": "0850a3f1997400bb6d048fb890b241bd40fd8973ef9a8ccbb1ffdc0fde626414",
+    "backend/app/factor_research/locking.py": "2bf803605cff63e9a4879844f0645860dcf251889f93a6876cd6a53071b7346e",
+    "backend/app/factor_research/research_contract.py": "278a390b2ca11e10d827300be791927b5ae6ed9910e1b12450986ceb31470f78",
+    "backend/tests/test_research_r683_accrual_residual.py": "be767118759f30c6833c2a207b4cf4eff54557f5c0b41c2c0fa7228e0eb5f140",
+    "backend/tests/test_research_r684_ocf_ni_residual.py": "a493ddc0bc5a70f7aa3bc206d0c743ce11f604cca71ad9951bcd7e3a80c379e8",
+    "scripts/research_factor_increment_p5.py": "a5f683a0bb55214029f3e5d7fb1b1c6ce0b9822cd310ebf722c45ea4be8559ea",
+    "scripts/research_factor_set_portfolio.py": "45fbc6ca5b0a7132a4aa3e5e3f8f3c40bffec6db632ee77116c466405de872cf",
+    "scripts/research_r530_unified_factor_library_mc.py": "a8618c4f71f2cdd7a8eebe578ee2192c81b8e6d9c3721af6dc7ff4623ea5d591",
+    "scripts/research_r531_factor_library_core.py": "5f40c17440e5438fae23a361c61b69cd8d3a00ca1678fa182f04387022189bff",
+    "scripts/research_r533_core_formal_portfolio.py": "e07124ad667f36689045506664d873035b78d43c85e2a5460d423f261eba6abd",
+    "scripts/research_r537_expanded_factor_portfolio.py": "53f086ab5486ba9540ab15165ef1e9063baed6c6b9b375027d655b9ca5cfd733",
+    "scripts/research_r539_exit_risk_grid.py": "10f0453e17365752eb6cdb1ff8c87307b38a578c577e6473b1d9620a3f6a6884",
+    "scripts/research_r542_recent_failure_attribution.py": "8e59208be7e04b757a4fbbe98ba260d33f4131cd8178fbbec94b1a399a6b29b2",
+    "scripts/research_r545_stable7_risk_budget.py": "501fc04186ad22c9031bef245392895934a6d1d90cdf4cd7c79b6081665c41d8",
+    "scripts/research_r554_industry_neutral_confirmation.py": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+    "scripts/research_r578_macro_gated_portfolio.py": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+    "scripts/research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "scripts/research_r634a_core_orthogonality_screen.py": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+    "scripts/research_r636_conditional_extension_interaction.py": "4f741ffea21764cf091219ccb633aff434516cbf3b0f39ba4f0f7ba9e04a76c2",
+    "scripts/research_r644_bk6_confirmation.py": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+    "scripts/research_r645_ep_injection_boundary.py": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81",
+    "scripts/research_r651_ep_risk_reward_library.py": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+    "scripts/research_r652a_factor_reuse_residual_grid.py": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596",
+    "scripts/research_r654_high_return_residual_composition.py": "e0007a0e6b8e8c8fcd7a1c8379bd68443876df9fb8f6dfbc752676ff88b2a137",
+    "scripts/research_r657a_k6_cash_quality.py": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+    "scripts/research_r658_high_return_attribution.py": "829a0375904d47366cd3c91dfc09f02eab21307a3824fee4aa7601e5b60f0fca",
+    "scripts/research_r661a_full_library_incremental_screen.py": "81cf6ebf10028e3b2e37ef676f423d10c7f0a143dba6845d5bae42b0c569ce46",
+    "scripts/research_r664_factor_reuse.py": "764a4e6df16f8c9aa2eddd239e942775448e23c5056897ec279267c506fe8ed9",
+    "scripts/research_r669_k7_trade_lifecycle_attribution.py": "8d0cce53fb854e698b5e1e1b8e1eccadad897d831854ca29c969cff2fc84ce6e",
+    "scripts/research_r672_scoring.py": "17b3d406e866230e278e9a51d6e0e8984c910df052e1cbd6a4b0805c4f422905",
+    "scripts/research_r673_runtime_score_weight.py": "16b5bcde458c376474fc08ba2b806b15fa55a0e7b1ae9f5fede5eeb469ca9f2b",
+    "scripts/research_r673a_runtime_score_weight_recovery.py": "14e84a73f7246afb628867eed454202b195f71d405686027487a71c67fa38f04",
+    "scripts/research_r675_vwap_bias_reverse.py": "f618f201870e5ab06223b1b46b8bd1d0f20b24e729ec01437fb7f68811f701a6",
+    "scripts/research_r676_vol_price_corr_residual.py": "98c03bfcdfe6acddb0a9cc2289d10d8eb5bc5d9bb4293526b0d700b408853f3d",
+    "scripts/research_r676_vol_price_corr_residual_v2.py": "2aaf7a1fe9e25aaf1fb5d5f34024c2afcf8469a80c4ca41d4314059b54cb5425",
+    "scripts/research_r676_vol_price_corr_residual_v3.py": "19f00715aa3d7ed6c78d170774a581d202ef49b6c1d519a10905593d01d85d55",
+    "scripts/research_r676_vol_price_corr_residual_v4.py": "c4f87e3080d175b9f5bff8975aea69d84a4fb17d97847d79c695d6117421cea2",
+    "scripts/research_r676_vol_price_corr_residual_v5.py": "7cb743551ce6b4621c051dde9f5c8a0754b13c2b190ec211a1ccd981ca471422",
+    "scripts/research_r677_turnover_z_rank_residual.py": "3db9ef35c73dc8e9f41ff5ef3a4781eb2bf95bf4e5b102a684dffc1a0ae5b8bb",
+    "scripts/research_r677a_turnover_z_recovery.py": "c17afef94e346ecb2351d68df96d052124a29e30f69c472f06f02f928fb2a394",
+    "scripts/research_r683_accrual_residual.py": "6c5fc90968d6fd63e1d26f69db85f9932671af63485d634a4f2a53d52e5cccff",
+    "scripts/research_r684_ocf_ni_residual.py": "c3cb067e1db0258cbecd6712f2393e8e4c6c7a3ef42aaf1a6933719b0dce556c"
+  },
+  "parameters": {
+    "windows": [
+      "train",
+      "f1",
+      "f2",
+      "f3",
+      "full"
+    ],
+    "source_runs": {
+      "R673A|train|2x": {
+        "variant": "k7_equal_p10_c3_v044",
+        "run_id": "21958597d7",
+        "manifest_path": "backtest_runs/21958597d7.json",
+        "manifest_sha256": "d911b2e15d6f83223e4746886d4a344fa9b687e49a6406d564269fbdf268a0a9",
+        "config_sha256": "afae1a4be6a376bd138e37986e81d25436e6db0fb6502aa6cba04e218f26a229",
+        "curve_sha256": "4505bd9a50e38fbe772210882c6a3d9fc73af7856f00db8d13ec7789343dd035",
+        "stats_sha256": "767b8efa6c2399b713d0db7fb5de35f5d15910edbf6a4727d3951b4333daad19",
+        "trade_count": 126
+      },
+      "R673A|f1|2x": {
+        "variant": "k7_equal_p10_c3_v044",
+        "run_id": "85c97007fa",
+        "manifest_path": "backtest_runs/85c97007fa.json",
+        "manifest_sha256": "5c1f10b9cc860815c0a3b38e96032478b1539993530ce98d566f3d18cff4b255",
+        "config_sha256": "8234273aff818b1650492d5c4f2d6a536039d60f80c629e8fab94dadcb414cef",
+        "curve_sha256": "cec8ccbbebbe926e57aa3c65e484410363ba0830b514ab7cfc0e8702bcd406ab",
+        "stats_sha256": "b3a326eaba365a553eeca69487f40579a7c347ecaf84f07bd59e2b52b3ae62f3",
+        "trade_count": 33
+      },
+      "R673A|f2|2x": {
+        "variant": "k7_equal_p10_c3_v044",
+        "run_id": "7992fdfa4f",
+        "manifest_path": "backtest_runs/7992fdfa4f.json",
+        "manifest_sha256": "e7f38b02151ea175037d2789130428ade241f84a454c3b3bfae941cd83fe799c",
+        "config_sha256": "1aeda15867d77499bce6dd9f8a7e2e541433fc162d24d8935cc7c1db8e9a7c08",
+        "curve_sha256": "76c9ca301fafd96cf6f6db4b2cc6010c7aa9382ff630b01ff11a13cbd7c7bbf1",
+        "stats_sha256": "9786a6449171c75cd70f5b1db0ffdd6a94cb318dd112700d4fa361dfc591961f",
+        "trade_count": 50
+      },
+      "R673A|f3|2x": {
+        "variant": "k7_equal_p10_c3_v044",
+        "run_id": "0c10631017",
+        "manifest_path": "backtest_runs/0c10631017.json",
+        "manifest_sha256": "e1a76340f1e79162554829704c3864e9758764c63f55cb363a1210d79fa03993",
+        "config_sha256": "3c001f0ea8c5b21b80acc235f521d16177675fea4d1cbb2e68f3d1d36a4e055c",
+        "curve_sha256": "927e84269459036b85d880fa5b8b62b9b08fceb4f047866f4ab03d00646ddd2c",
+        "stats_sha256": "734f18b521b61609c8b5f8fe04fef3a0b94ee6a7d414356e74130ece251db64d",
+        "trade_count": 51
+      },
+      "R673A|full|2x": {
+        "variant": "k7_equal_p10_c3_v044",
+        "run_id": "7e1bc66c18",
+        "manifest_path": "backtest_runs/7e1bc66c18.json",
+        "manifest_sha256": "d08ff7f8fa2a070da92d15ed6dabdc233961e274bc313544d81faefb4b0fadfb",
+        "config_sha256": "10fa90145efde67cf9564ec379c0f71f76367f5adf97b77a600c6b3d0ff97ef5",
+        "curve_sha256": "670145bd5c24a2441f87092fd8ba38dd4277b2c0c3a2a6cfa854e33f6589ab48",
+        "stats_sha256": "349a6ee614d061cea701f543fb458a7ff4f93bed42834fe5433950d23033805a",
+        "trade_count": 209
+      },
+      "R683|train|2x": {
+        "variant": "accrual_low_rank_core_residual_w0p05",
+        "run_id": "78e74486db",
+        "manifest_path": "backtest_runs/78e74486db.json",
+        "manifest_sha256": "47bba74fbb31cb5f632c2909b5b7d9e1e280675be05a9feb28a0cc7f694f3f2a",
+        "config_sha256": "4e1c818abc6d26c4aea033d04007c614658c39076b82de0d6c0252a663da5c2e",
+        "curve_sha256": "ac62be298e9a793b136e0bb426e758d5883dfd76150a325902811b42e7ac7034",
+        "stats_sha256": "220597e85d27995d84023eecd6b0c2398623abc626720848a81f627dde5a4cb7",
+        "trade_count": 127
+      },
+      "R683|f1|2x": {
+        "variant": "accrual_low_rank_core_residual_w0p05",
+        "run_id": "23084f4905",
+        "manifest_path": "backtest_runs/23084f4905.json",
+        "manifest_sha256": "d80540e3a187402c1e59bb831f9b63be70d354f3bc13b13478e3b10177ebd265",
+        "config_sha256": "3c85db91b0ba1457df970ef30adea4460c98c80a75308c3624fe0a9c76f84c8b",
+        "curve_sha256": "cfe748b02b0e3d493b6c6f76c48fca2191b341312c46864ee06dec431ba2f880",
+        "stats_sha256": "59e442c29aeb132b025a3b711dea2cabfbd85f168f5400f3299c0aa34eb43159",
+        "trade_count": 33
+      },
+      "R683|f2|2x": {
+        "variant": "accrual_low_rank_core_residual_w0p05",
+        "run_id": "59f4cdeccb",
+        "manifest_path": "backtest_runs/59f4cdeccb.json",
+        "manifest_sha256": "d0c520bb40401988ff5bb9d8bfc26479876ef3cdc64f794a295095512361c36d",
+        "config_sha256": "d47402dbe3b526debc6665db29a083db76045bbd41677e5389129081c167b54f",
+        "curve_sha256": "78bcf527b82274a87bb31d935aff66d4e1f12605ae100177a9b5bce104fbfac1",
+        "stats_sha256": "daad5087bd5f44ff1c353f305495a4245e1351da4a1efcb5b4042707b3a03086",
+        "trade_count": 50
+      },
+      "R683|f3|2x": {
+        "variant": "accrual_low_rank_core_residual_w0p05",
+        "run_id": "e10d370785",
+        "manifest_path": "backtest_runs/e10d370785.json",
+        "manifest_sha256": "8a70994be1cc4451586e9dc80eed17ede6a4e2d63bbbe65aefc60def650fec81",
+        "config_sha256": "b1b353b6eb0ac0d201f61a828e451ae180691666811774df2e53796e2d3bfaa2",
+        "curve_sha256": "2c520f8afc386a76ffdb5810a012ed9b41f73089d26c89dea2283a447894c152",
+        "stats_sha256": "dd7cbdadb6c19de4a4faff77e6535a7472867afe156379247f0bff60d8320455",
+        "trade_count": 50
+      },
+      "R683|full|2x": {
+        "variant": "accrual_low_rank_core_residual_w0p05",
+        "run_id": "bffd7accb1",
+        "manifest_path": "backtest_runs/bffd7accb1.json",
+        "manifest_sha256": "e458c10e17a690197626a71514f70e52a94d091584df95e7c177668dc310f16c",
+        "config_sha256": "6c8fecc03e701d4db747003923c0f06b3ee3629a71f03aa4ff45df892e63c6d6",
+        "curve_sha256": "09387e85877aa5bf636390a0b05269d257ad28104b89b6ee6542385479b905da",
+        "stats_sha256": "57a9b017fa5cd73bac0909ac0bf728a2b5725944d180dd193292affe828adad6",
+        "trade_count": 208
+      },
+      "R684|train|2x": {
+        "variant": "ocf_ni_high_rank_core_residual_w0p05",
+        "run_id": "1a758e3d5a",
+        "manifest_path": "backtest_runs/1a758e3d5a.json",
+        "manifest_sha256": "06ae658043f330e67eac433349ffeffb6561a251309ce90b102088a633ebb2df",
+        "config_sha256": "483e100e9d27cd8c7c2cdba172399638dbed9083a01d9c7b5b17a2fcae29cb11",
+        "curve_sha256": "720b10ae68343d2b20e8601f5a57d2667c2f51dddc644c7430ec1a2a281bb064",
+        "stats_sha256": "1506b59e05870a03574e7e7a34d78d6adbb1a4370a8d7262525612bef41421e3",
+        "trade_count": 126
+      },
+      "R684|f1|2x": {
+        "variant": "ocf_ni_high_rank_core_residual_w0p05",
+        "run_id": "55be411bf5",
+        "manifest_path": "backtest_runs/55be411bf5.json",
+        "manifest_sha256": "7a7ca23663e78c32c89eebc61b3860798eba8a6ae023500a4e7effa3c0d7eee9",
+        "config_sha256": "c62bb059a708eca07d3b2afc0de8c3deb061548b8d09014a396fb25e4b229f16",
+        "curve_sha256": "7e0cc25e70d754610dc4fd4de0c3622e1eb8fad602346c99e699da55ed5dfebf",
+        "stats_sha256": "9299d2db37bd4dee79bc484b4a1ba6fa382f456f9e7e4683d8daf4b4b561d816",
+        "trade_count": 33
+      },
+      "R684|f2|2x": {
+        "variant": "ocf_ni_high_rank_core_residual_w0p05",
+        "run_id": "9e5a5a0f1e",
+        "manifest_path": "backtest_runs/9e5a5a0f1e.json",
+        "manifest_sha256": "cf19152281d8a715a82478b7d17c4f6ce4b8378f5e23ee007fbe63715babcb4c",
+        "config_sha256": "c0b606121a98ab9b387844196c33ba195966e4e4e4b9dc913f89931c56a8afd1",
+        "curve_sha256": "78b763c019467e93d52ca0f6eb03f018d10387fece51eb4c662753e29da52e98",
+        "stats_sha256": "52530d02a9edbc92410a572c175a755a8162e83c2ba178e83032ff0122a00e05",
+        "trade_count": 50
+      },
+      "R684|f3|2x": {
+        "variant": "ocf_ni_high_rank_core_residual_w0p05",
+        "run_id": "002df2878b",
+        "manifest_path": "backtest_runs/002df2878b.json",
+        "manifest_sha256": "b48b6f8a97b0fa33d1ef02902016b1e69436f6e1a8c20264809ba12aff54d086",
+        "config_sha256": "b71f2bafb0cd381991c55c50c61e68c18cc8cb473c556371f43dae8ec7a0cd4a",
+        "curve_sha256": "407bd29a464ddb0081f0c0c4a8c6e778cc95aebfaa6a4a3c72b177547095cd19",
+        "stats_sha256": "fff5dda0a5ab491c0e59364b2128b007155704f21c46f0336d77591e8c1c1b9d",
+        "trade_count": 51
+      },
+      "R684|full|2x": {
+        "variant": "ocf_ni_high_rank_core_residual_w0p05",
+        "run_id": "fb6fcee20f",
+        "manifest_path": "backtest_runs/fb6fcee20f.json",
+        "manifest_sha256": "0850a3f1997400bb6d048fb890b241bd40fd8973ef9a8ccbb1ffdc0fde626414",
+        "config_sha256": "02a4873d4065fb65022a55005af9873637874b9aaf797cde164b43804928bba2",
+        "curve_sha256": "2461962116141f256ba76188cc032350ad02d8697a4d18f7b804e22ca652077b",
+        "stats_sha256": "39fe0a25384a140932f8c4740942d0debf9afe6e015771db833558d46a9ed2a4",
+        "trade_count": 207
+      }
+    },
+    "source_result_hashes": [
+      "0b33acdb49ea097ba0a5b8538eaf0841d2dd718721a31bb60bd5179d7b9d8a88",
+      "40f84164dc0d4b708d4b830688cb65cac98122c79111ad794e017a07bff3c133",
+      "6911a65f1a690efc128cf88bd44578da5c2b755d10f2887767d4fd4e984c2398"
+    ],
+    "standard_validation": {
+      "schema_version": 1,
+      "suite_version": "v1",
+      "gbm": {
+        "required": false,
+        "status": "not_applicable",
+        "reason": "Frozen-path trade attribution without new paths or parameter search."
+      },
+      "parameter_mc": {
+        "required": false,
+        "status": "not_applicable",
+        "reason": "Frozen-path trade attribution without new paths or parameter search."
+      }
+    },
+    "trade_key": [
+      "symbol",
+      "entry_date"
+    ],
+    "exit_reasons": [
+      "end",
+      "stop_loss",
+      "max_hold",
+      "signal"
+    ],
+    "cross_year": "entry year < exit year, whole-trade net PnL",
+    "accounting": "common candidate minus control + added - removed, CNY, tolerance 1e-6",
+    "member_cache": "Bind current file separately. Require exact fixed universe, coverage, matrix and score hashes.",
+    "annual_accounting": "Yearly realized PnL plus change in unrealized PnL divided by opening equity. Match fold and train by entry year, compare exit date and reason.",
+    "run_ids": "Only new persisted formal IDs counted. Transient replay IDs discarded.",
+    "selection": false,
+    "blind": false
+  },
+  "sample": {
+    "symbols": 283,
+    "hs300": false,
+    "cutoff": "2026-11-05",
+    "survivorship_bias": true,
+    "historical_pit_claim": false
+  },
+  "execution": {
+    "matching": "open_t+1",
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "max_exposure_pct": 1.0
+  },
+  "synthetic_model": null,
+  "gates": {
+    "replay_count": 15,
+    "new_backtests": 0,
+    "new_run_ids": 0,
+    "reselect_performed": false,
+    "factor_promoted": false
+  },
+  "falsification_checks": [
+    "Any manifest/config, curve digest, selected stats or trade-count mismatch stops publication.",
+    "Ambiguous trade keys or inconsistent PnL stop attribution."
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "created_at": "2026-12-14T04:30:48.634584+08:00"
+}
