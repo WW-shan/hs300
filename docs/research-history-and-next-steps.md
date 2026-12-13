@@ -849,3 +849,22 @@ raw/residual 日均相关约 0.9969，且与 uf_cash_quality/K7 cash-quality 同
 result JSON 的 `negative_knowledge` 静态模板仍含 `No winner stops...`，与实际
 selection 矛盾，已作为文案缺陷记录；权威状态以 gate/selection 为准。R683 作为
 watch candidate，不新增 active、订单或纸面目标。
+
+### 2026-12-13 R684 ocf_ni high rank-core-residual 0.05
+
+R684 固定检验 `ocf_ni direction=high rank-core-residual weight=0.05`。R661A 的
+`state_candidate / not_validated`、`candidate_eligible=false`
+（`same_axis_prior_component:uf_cash_quality`）、`candidate_decision=null` 只作血缘
+披露；direction=high 为 declared_high。R683 accrual 作为 prior watch candidate
+（train winner、validation not_confirmed）绑定，其静态 no-winner 文案已由
+amendment 澄清，不作为 R684 负知识。结果 SHA-256
+`6911a65f1a690efc128cf88bd44578da5c2b755d10f2887767d4fd4e984c2398`，ledger
+`lr_6ce7dc41bd37634255af4a05`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，ocf_ni high residual 候选为
+23.9382%/23.6712%/1.5231/-13.4142%；train 平均增量年化超额 `-4.8639pp`、复合
+增量 `-18.4587%`，F1 略正、F2/F3 为负，无 train winner，validation 不进入确认。
+candidate coverage 约 0.9336–0.9461，raw/residual 日均相关约 0.9865。停止
+ocf_ni 同轴，不扩 raw/low/0.10/blend/state suffix；不新增因子集版本、active、
+订单或纸面目标。
