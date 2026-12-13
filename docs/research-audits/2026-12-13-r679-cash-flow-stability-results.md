@@ -35,7 +35,7 @@ full 2x：
 | variant | 年化收益 | 年化超额 | Sharpe | 超额 Sharpe | MDD | Calmar |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | R673 equal control | 22.1701% | 21.8867% | 1.4066 | 1.3508 | -13.2072% | 1.6786 |
-| cash-flow-stability residual 0.05 | 16.4013% | 16.0579% | 1.0976 | 1.0045 | -16.5373% | 0.9918 |
+| cash-flow-stability residual 0.05 | 16.4013% | 16.0579% | 1.0976 | 1.0042 | -16.5373% | 0.9918 |
 
 full 2x 候选相对控制年化收益增量 `-5.768749pp`、超额增量 `-5.828862pp`，
 MDD 恶化 `3.330116pp`。train F1/F2/F3 2x：
@@ -46,7 +46,7 @@ MDD 恶化 `3.330116pp`。train F1/F2/F3 2x：
 - F1/F2/F3 增量 Sharpe：`-0.7748 / -0.7477 / +0.2944`
 
 因此两项 train 收益资格均不成立，`selected_variant=null`，validation 不进入确认。
-validation 诊断候选绝对超额 `-3.865000%`、相对控制 `+1.0324pp`；recent 候选绝对
+validation 诊断候选绝对超额 `-3.8650%`、相对控制 `+1.0324pp`；recent 候选绝对
 超额约 `8.2244%`、相对控制 `-1.3512pp`，均只作披露。full 的负增量不能由 F3 的
 单折正值抵消；单窗/单月/Sharpe/MDD 也不作为否决理由。
 
@@ -59,3 +59,14 @@ validation 诊断候选绝对超额 `-3.865000%`、相对控制 `+1.0324pp`；re
   血缘披露；与 `uf_cash_quality` 同轴，不是独立确认样本。
 - 固定 283 当前成分池的幸存者/选择偏差继续披露；无网络、同步、向前采集、
   定时任务、订单、纸面目标或生产启用。
+
+## 审计修正
+
+R679 初次静态资产台账 `research_asset_ledger_2026-12-12_v217.json` 未登记 R679
+runner 的显式 conformance 分类，导致其被临时标为
+`non_project_backtest_or_custom_simulation`。已在
+`scripts/audit_research_conformance.py` 与
+`scripts/audit_research_research_assets.py` 补充 R679 的
+`diagnostic_custom_simulation` 分类，并发布
+`research_asset_ledger_2026-12-12_v219.json`。v217 保留为历史快照，v219 为当前
+权威资产台账；R679 结果与 ledger 证据本身未改变。
