@@ -7,3 +7,4 @@
 - [2026-12-13 R677/R677A 换手率残差结果](2026-12-13-r677-r677a-turnover-z-results.md)：记录 prepare_candidate_bindings 预检恢复、R677A 无 winner 的 train 负增量、residual/vol_trend 相关披露和停止同轴处置。
 - [2026-12-13 R678 分析师评级残差结果](2026-12-13-r678-analyst-rating-results.md)：记录 full 改善但 train 三折负增量的无 winner 结果、event-sparse 覆盖披露和停止 analyst rating 同轴处置。
 - [2026-12-13 R679 经营现金流稳定性残差结果](2026-12-13-r679-cash-flow-stability-results.md)：记录 full 与 train 均负增量的无 winner 结果、raw/residual 高相关与同轴 `uf_cash_quality` 披露、停止 cash-flow-stability 同轴处置。
+- [2026-12-13 R680 20日动量低向反转结果](2026-12-13-r680-momentum-20d-results.md)：记录 train 平均与复合增量均为负（F1/F2 正、F3 显著负）的无 winner 结果、raw 全窗弱于控制与停止 momentum_20d 同轴处置。

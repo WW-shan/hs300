@@ -775,3 +775,20 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 residual/raw 日均相关约 0.9911，研究窗口最低 coverage 0.9945。停止
 cash-flow-stability 同轴，不扩 raw/low/0.10/blend/state suffix；不新增因子集
 版本、active、订单或纸面目标。
+
+### 2026-12-13 R680 momentum_20d low raw 0.05
+
+R680 固定检验 `momentum_20d direction=low raw weight=0.05`。R661A 的
+`state_candidate / not_validated`、`candidate_eligible=true`、
+`weak_diagnostic(candidate_cap_reached)` 只作血缘披露；direction=low 来自
+train-only `selected_orientation=train_raw_ic`，不是 validation/recent 回选。
+结果 SHA-256 `05fad9003041a34e9efa03494d2112e13cddb5863d69a3cd205f3dc6610f4a73`，
+ledger `lr_c06e6955d5ea87fd9b00f28e`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，momentum low raw 候选为
+20.1963%/19.8936%/1.3186/-14.8528%；train 平均增量年化超额 `-1.0652pp`、复合
+增量 `-3.6572%`，F1/F2 为正、F3 显著为负，无 train winner，validation 不进入
+确认。研究窗口 coverage 1.0，`max_abs_candidate_corr=0.5647`。停止 momentum_20d
+同轴，不扩 residual/high/0.10/blend/state suffix；不新增因子集版本、active、
+订单或纸面目标。
