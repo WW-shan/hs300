@@ -879,3 +879,21 @@ R683 作为首个 train winner（validation not_confirmed）登记为
 ledger `lr_1fc75f58bc2f13ae96336a35`；head 仍为 watch v4、active_version=null。
 同时用 append-only 控制脚本补齐 v5-v9 缺失的 `set_version_created` 记录
 （ledger seq 352-356），未改任何 version 文件或 head 字节。
+
+### 2026-12-14 R685 dividend_ttm_cash low rank-core-residual 0.05
+
+R685 固定检验 `ext_alt_hs300_dividend_ttm_cash direction=low
+rank-core-residual weight=0.05`。R661A 的 `state_candidate / not_validated`、
+`candidate_eligible=true`、`weak_diagnostic(candidate_cap_reached)` 只作血缘披露；
+direction=low 来自 train-only reversed orientation。R581/R634A 的股息家族 prior
+negative 与 dividend_yield 约 0.5593 的旧相关均已绑定披露。结果 SHA-256
+`ea605fe5b512369130ae6ce5852ce904bd66f4184afb470dd909bda30afb34ab`，ledger
+`lr_d4859b9c0757e264d98ab96b`，conclusion=`diagnostic_only`。
+
+full 2x equal control 年化收益/超额/Sharpe/MDD 为
+22.1701%/21.8867%/1.4066/-13.2072%，dividend_ttm_cash low residual 候选为
+21.5854%/21.2965%/1.3825/-12.4660%；train 平均增量年化超额 `-4.7696pp`、复合
+增量 `-18.6814%`，F1 正、F2/F3 负，无 train winner，validation 不进入确认。
+candidate coverage 约 0.9365–0.9557，raw/residual 日均相关约 0.9792。停止股息
+水平轴，不扩 raw/high/0.10/blend/state suffix；不新增因子集版本、active、订单
+或纸面目标。

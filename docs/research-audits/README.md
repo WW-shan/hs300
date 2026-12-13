@@ -12,3 +12,4 @@
 - [2026-12-13 R682 成交额对数低向残差结果](2026-12-13-r682-log-amount-results.md)：记录 F1/F2 正、F3 显著负导致 train 平均与复合增量为负的无 winner 结果，以及低相关残差、MDD 小幅改善与停止 log_amount 同轴处置。
 - [2026-12-13 R683 应计项低向残差结果](2026-12-13-r683-accrual-results.md)：记录首个 train winner（full 收益/Sharpe/MDD 改善）、validation not_confirmed、raw/residual 高相关与结果 JSON 静态文案缺陷。
 - [2026-12-13 R684 经营现金流/净利润高向残差结果](2026-12-13-r684-ocf-ni-results.md)：记录 full 收益/Sharpe 改善但 train F2/F3 负增量的无 winner 结果、coverage-limited 与 R683 watch 血缘披露。
+- [2026-12-14 R685 股息 TTM 低向残差结果](2026-12-14-r685-dividend-ttm-cash-results.md)：记录股息家族 prior-negative 复用的无 winner 结果、F2/F3 负增量、coverage-limited 与 MDD 小幅改善披露。
