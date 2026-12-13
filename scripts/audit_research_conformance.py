@@ -400,6 +400,8 @@ def main() -> int:
             "scripts/research_r690_peer_accrual_improvement.py": "diagnostic_custom_simulation",
             "scripts/research_r691_peer_amount_resilience.py": "diagnostic_custom_simulation",
             "scripts/research_r694_peer_rally_participation.py": "diagnostic_custom_simulation",
+            "scripts/research_r696_gap_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r697_gross_efficiency.py": "diagnostic_custom_simulation",
             # R671 only recomputes row-purged historical cross-sectional statistics.
             "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a_skew_reserve_lineage.py": "statistical_screen",
