@@ -41,6 +41,16 @@ def isolate_r676_recovery_runner_modules(request: pytest.FixtureRequest):
 
 
 @pytest.fixture(autouse=True)
+def isolate_r687_design_check(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    # The frozen R687 test supplies synthetic hashes for a pre-freeze checkout.
+    # Only its data root is synthetic. RUNNER and the real hash checks stay intact.
+    if request.node.nodeid == (
+        "tests/test_research_r687_fold_path_attribution.py::test_design_check_does_not_build_attribution"
+    ):
+        monkeypatch.setattr(request.module, "ROOT", request.getfixturevalue("tmp_path"))
+
+
+@pytest.fixture(autouse=True)
 def historical_research_cache_is_read_only(monkeypatch: pytest.MonkeyPatch):
     """Do not let historical evidence tests refresh the mutable current-member cache."""
     from app.hs300 import current
