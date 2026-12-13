@@ -868,3 +868,14 @@ full 2x equal control 年化收益/超额/Sharpe/MDD 为
 candidate coverage 约 0.9336–0.9461，raw/residual 日均相关约 0.9865。停止
 ocf_ni 同轴，不扩 raw/low/0.10/blend/state suffix；不新增因子集版本、active、
 订单或纸面目标。
+
+### 2026-12-13 R683 watch 因子集 v10 与 ledger 修复
+
+R683 作为首个 train winner（validation not_confirmed）登记为
+`research_ep_gated_v1@v10` research-only watch 分支：parent=v4，成员为
+`uf_ep_roe_pb` 1.5 high、`uf_cash_quality` 0.25 high、`accrual` 0.05 low
+（rank-core-residual）。v10 `content_sha256`
+`sha256:2d52d9f192e02cb63e12df92eedd9b0ae73cb0c071fc19322162e2c2471bde9b`，
+ledger `lr_1fc75f58bc2f13ae96336a35`；head 仍为 watch v4、active_version=null。
+同时用 append-only 控制脚本补齐 v5-v9 缺失的 `set_version_created` 记录
+（ledger seq 352-356），未改任何 version 文件或 head 字节。
