@@ -388,6 +388,7 @@ def main() -> int:
             "scripts/research_r676_vol_price_corr_residual_v5.py": "diagnostic_custom_simulation",
             "scripts/research_r677_turnover_z_rank_residual.py": "diagnostic_custom_simulation",
             "scripts/research_r677a_turnover_z_recovery.py": "diagnostic_custom_simulation",
+            "scripts/research_r678_analyst_rating_change_residual.py": "diagnostic_custom_simulation",
             # R671 only recomputes row-purged historical cross-sectional statistics.
             "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a_skew_reserve_lineage.py": "statistical_screen",
