@@ -34,6 +34,9 @@ RECOVERY_ATTEMPT_ALIASES = {
     "data/factor_research/research/r676_vol_price_corr_residual_preregistration_v3.json": (
         "data/factor_research/research/r676_vol_price_corr_residual_v3_attempt.json"
     ),
+    "data/factor_research/research/r677_turnover_z_preregistration.json": (
+        "data/factor_research/research/r677_turnover_z_preflight_attempt1.json"
+    ),
 }
 
 
