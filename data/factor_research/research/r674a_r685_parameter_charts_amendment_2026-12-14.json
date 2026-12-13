@@ -1,0 +1,545 @@
+{
+  "affected_chart_count": 24,
+  "chart_kinds": [
+    "parameter_paths",
+    "parameter_pareto"
+  ],
+  "disposition": "Use the corrected PNGs and frozen grid values for display. Preserve all original evidence bytes and decisions.",
+  "field_definitions": {
+    "mdd": "train.stats.max_drawdown, the minimum across the three train folds.",
+    "parameter": "Frozen grid order. Index 0 is the control and index 1 is the candidate.",
+    "parameter_pareto": "Each point uses train return on the horizontal axis and train maximum drawdown on the vertical axis. This two-dimensional view does not encode the full selection policy.",
+    "parameter_paths": "Blue shows train return and red shows validation return in frozen grid order. The gray line marks zero.",
+    "train_return": "train.stats.annual_return, the arithmetic mean of annual returns for f1, f2 and f3.",
+    "unit": "Decimal ratios at 2x cost. Returns are absolute annualized returns. Drawdowns retain their negative sign.",
+    "validation_return": "validation.stats.annual_return, the annual return for the validation window."
+  },
+  "generated_at": "2026-12-14",
+  "kind": "research_parameter_charts_amendment",
+  "known_limits": [
+    "No backtests, parameter selection, confirmation or bootstrap sampling were repeated. Original JSON, Markdown, PNGs, sidecars, runners and preregistrations remain unchanged.",
+    "Bootstrap charts are outside the correction. R683 selected a train candidate with validation not_confirmed. The other eleven rounds had no train winner and their validation grids remain diagnostic.",
+    "The charts use the original historical sample and retain its survivorship bias. This correction provides no independent out-of-sample evidence or production approval."
+  ],
+  "reason": "The runners flattened the grid before passing it to the standard builder. The builder then read absent nested train and validation fields and rendered both returns and drawdown as zero.",
+  "renderer": {
+    "builder": "app.factor_research.standard_parameter_mc.build_standard_parameter_artifacts",
+    "pillow_version": "12.2.0",
+    "points": "Pass the original nested grid as points without flattening.",
+    "source_sha256": {
+      "backend/app/factor_research/standard_parameter_mc.py": "c44d6da52cdc0066bd76599ab096432a9aa61e7c718a2c26c957b1785ed956d3",
+      "backend/app/factor_research/standard_validation.py": "144c647435e4736b06e792f3faa3ebd69504b9326f4d2791771e080b31aded37"
+    }
+  },
+  "rounds": [
+    "R674A",
+    "R675A",
+    "R676V5",
+    "R677A",
+    "R678",
+    "R679",
+    "R680",
+    "R681",
+    "R682",
+    "R683",
+    "R684",
+    "R685"
+  ],
+  "rows": [
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r674a_k7_no_stop_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "90a4840cf050e8a7c548d15e457b924d3fe6ae3aecf857e3509007900adea997",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r674a_k7_no_stop_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r674a_k7_no_stop_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "989c1b546bbb36239bfbdda269ac8b23e73947a9c0586a88a9dba15e1c96f84a",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r674a_k7_no_stop_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1246,
+          "parameter": "k7_equal_nostop_p10_c3_v044",
+          "train_return": 0.2809,
+          "validation_return": 0.1721
+        }
+      ],
+      "result": "data/factor_research/research/r674a_k7_no_stop_recovery_result.json",
+      "result_sha256": "9a564a44827f6193e46f0df65cbdfa576dd01e14f362a5b3470e47674c9672c2",
+      "round": "R674A",
+      "source_ledger_record_id": "lr_e05d1011c9e444c69223fb51",
+      "source_ledger_sequence": 341,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r675a_vwap_bias_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "313609fe375596a0a0ed4a9f794365380fdd948d7c7cb5b1622106eb1a3a9559",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r675a_vwap_bias_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r675a_vwap_bias_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "4bb9bc72af117cb0157dd6c6095b408d19efe24b045b39a2c436e263679a18af",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r675a_vwap_bias_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1273,
+          "parameter": "k7_equal_vwap_bias_low_raw_w0p05_v044",
+          "train_return": 0.2429,
+          "validation_return": 0.2285
+        }
+      ],
+      "result": "data/factor_research/research/r675a_vwap_bias_recovery_result.json",
+      "result_sha256": "827a075efeab8a7646e82d1be8f2250dd9c23084806c11577b0324dfcbc789c7",
+      "round": "R675A",
+      "source_ledger_record_id": "lr_0db07ace0780466ea974a354",
+      "source_ledger_sequence": 342,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r676_vol_price_corr_residual_v5_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "e9781212cb41ff44131b8ebf63f406832fd9d6e27aa05304a7ca081537c5c1d6",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r676_vol_price_corr_residual_v5_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r676_vol_price_corr_residual_v5_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "10fef3a34d494e88639e4fc0b321b2ac45fa260a1f01f182dbf3f2566fec2e06",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r676_vol_price_corr_residual_v5_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1247,
+          "parameter": "vol_price_corr_20d_rank_core_residual_w0p05",
+          "train_return": 0.26,
+          "validation_return": 0.1909
+        }
+      ],
+      "result": "data/factor_research/research/r676_vol_price_corr_residual_v5_result.json",
+      "result_sha256": "e39226ab2591f63b067115d16d04fd5b30810e9c7357e3ec51162d83f586973d",
+      "round": "R676V5",
+      "source_ledger_record_id": "lr_7b40e3f5916dda7189045808",
+      "source_ledger_sequence": 343,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r677_turnover_z_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "202bf3a006ebf36e974f2ae1348269fb7d25c1d9aee5f33bb0302e718ee5ebd7",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r677_turnover_z_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r677_turnover_z_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "e7735e0749946ee1ac791ad551ac96d59834ee7d178c0477b7dd9a0bf53c32a0",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r677_turnover_z_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1222,
+          "parameter": "turnover_z_60d_rank_core_residual_w0p05",
+          "train_return": 0.2756,
+          "validation_return": 0.1904
+        }
+      ],
+      "result": "data/factor_research/research/r677a_turnover_z_result.json",
+      "result_sha256": "eda383e28bf9d1e3044de4e1b510b70f867bed50bbbc61c9097f023a4b4912ff",
+      "round": "R677A",
+      "source_ledger_record_id": "lr_db5e7f8cb430bcf066dbe6e4",
+      "source_ledger_sequence": 344,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r678_analyst_rating_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "39fc9d00a52a0df3e12b2c19867fcdcde7e0fe607dfba7554d1e419b30e6978f",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r678_analyst_rating_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r678_analyst_rating_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "e32fd3af909d0a6d35c054cfc91059fd944660688be2095d4aa6365706c647de",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r678_analyst_rating_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1256,
+          "parameter": "analyst_rating_change_20d_rank_core_residual_w0p05",
+          "train_return": 0.2614,
+          "validation_return": 0.1921
+        }
+      ],
+      "result": "data/factor_research/research/r678_analyst_rating_result.json",
+      "result_sha256": "6a84e1d026dee02ea3bd668cf377c14469f0df3a007084014f1c9dfe4242bb40",
+      "round": "R678",
+      "source_ledger_record_id": "lr_29d3efa6600517ba593eafac",
+      "source_ledger_sequence": 345,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r679_cash_flow_stability_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "a1a53d132411198076c306671a86daa693f3611f2f7b83fdd5017868341071dd",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r679_cash_flow_stability_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r679_cash_flow_stability_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "4f02954f245b003e9b8001931ac55e6f7fab162cb37088d012b9ad31934cbd96",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r679_cash_flow_stability_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.127,
+          "parameter": "cash_flow_stability_4q_rank_core_residual_w0p05",
+          "train_return": 0.27499999999999997,
+          "validation_return": 0.1928
+        }
+      ],
+      "result": "data/factor_research/research/r679_cash_flow_stability_result.json",
+      "result_sha256": "ecea81da263aac8af9994e4f7b38cfd1985396ce8e06d8b7616835ccec321d26",
+      "round": "R679",
+      "source_ledger_record_id": "lr_0fd547ffe1be692cf54d9db9",
+      "source_ledger_sequence": 346,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r680_momentum_20d_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "7c7c8fd4fff94375c61452b8ad94dd1bf90b7ec12401d6902af5dcb6ba878bf6",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r680_momentum_20d_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r680_momentum_20d_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "f0461f0cb134b64ebb9f03cfc3fa0cbe816c06a8d86c795f3087ecf03ac5525d",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r680_momentum_20d_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1215,
+          "parameter": "momentum_20d_low_raw_w0p05",
+          "train_return": 0.27213333333333334,
+          "validation_return": 0.226
+        }
+      ],
+      "result": "data/factor_research/research/r680_momentum_20d_result.json",
+      "result_sha256": "05fad9003041a34e9efa03494d2112e13cddb5863d69a3cd205f3dc6610f4a73",
+      "round": "R680",
+      "source_ledger_record_id": "lr_c06e6955d5ea87fd9b00f28e",
+      "source_ledger_sequence": 347,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r681_net_debt_improvement_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "ececbf8e1f55a6eff56dd49e3d482169414521423228231797ce2a20bed70d12",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r681_net_debt_improvement_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r681_net_debt_improvement_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "7b335f18848c3b3148d258b2786e54035fd3351cf40c2d5d9680ef79176a3c35",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r681_net_debt_improvement_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1354,
+          "parameter": "net_debt_to_equity_improvement_low_raw_w0p05",
+          "train_return": 0.26713333333333333,
+          "validation_return": 0.1921
+        }
+      ],
+      "result": "data/factor_research/research/r681_net_debt_improvement_result.json",
+      "result_sha256": "065aec2cffba78c5019bb55a4226d783ecf535842fe147aef3e0458cfc243970",
+      "round": "R681",
+      "source_ledger_record_id": "lr_6b1842f19f598936edd2b4a8",
+      "source_ledger_sequence": 348,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r682_log_amount_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "5dc26e241998aef63f228485b4eba491f952233f1531b7fc26f77d98b6e87577",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r682_log_amount_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r682_log_amount_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "a6f5d482a8ff969777801b0d5ce02af4492f3d2d0b6b338d1efb68b20fb47312",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r682_log_amount_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1243,
+          "parameter": "log_amount_low_rank_core_residual_w0p05",
+          "train_return": 0.24986666666666668,
+          "validation_return": 0.1714
+        }
+      ],
+      "result": "data/factor_research/research/r682_log_amount_result.json",
+      "result_sha256": "132f1d3cea6ca22061e879a9630da77483f76132494d4d953d1284c77ee5ceb5",
+      "round": "R682",
+      "source_ledger_record_id": "lr_81b052f072ae109f698f5bde",
+      "source_ledger_sequence": 349,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "complete",
+      "chart_status": "selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r683_accrual_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "acde83d67e707ca392afe1967168bbe486d0902da9e8e9b6ff1df96d63c11f0e",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r683_accrual_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r683_accrual_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "781fc1440db5daf1cf8fd0d7ab1951b93033e98f0486f6f9b119c4ec9bfbf6be",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r683_accrual_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1266,
+          "parameter": "accrual_low_rank_core_residual_w0p05",
+          "train_return": 0.29463333333333336,
+          "validation_return": 0.1885
+        }
+      ],
+      "result": "data/factor_research/research/r683_accrual_result.json",
+      "result_sha256": "40f84164dc0d4b708d4b830688cb65cac98122c79111ad794e017a07bff3c133",
+      "round": "R683",
+      "source_ledger_record_id": "lr_ab61efa8939b0f6fe7c44ff4",
+      "source_ledger_sequence": 350,
+      "validation_status": "not_confirmed"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r684_ocf_ni_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "c1d600f6f7a3040dbd1a5c65669b634cc1790d3a65069c9f7b5ca44eae8531f7",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r684_ocf_ni_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r684_ocf_ni_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "5b1e36949114d51ef98377378cd0978e29bed6d955894bb28c83fa6c3e40352a",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r684_ocf_ni_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1264,
+          "parameter": "ocf_ni_high_rank_core_residual_w0p05",
+          "train_return": 0.2342,
+          "validation_return": 0.1764
+        }
+      ],
+      "result": "data/factor_research/research/r684_ocf_ni_result.json",
+      "result_sha256": "6911a65f1a690efc128cf88bd44578da5c2b755d10f2887767d4fd4e984c2398",
+      "round": "R684",
+      "source_ledger_record_id": "lr_6ce7dc41bd37634255af4a05",
+      "source_ledger_sequence": 358,
+      "validation_status": "not_run"
+    },
+    {
+      "bootstrap_status": "not_run_as_confirmation",
+      "chart_status": "no_selected_candidate",
+      "charts": [
+        {
+          "corrected_path": "data/factor_research/research/r685_dividend_ttm_cash_parameter_paths_corrected_2026-12-14.png",
+          "corrected_sha256": "ef978affb51bf837058e0c665e55117e2f66a9da59dc30a65c26a87bccdb3c4a",
+          "kind": "parameter_paths",
+          "original_path": "data/factor_research/research/r685_dividend_ttm_cash_parameter_paths.png",
+          "original_sha256": "aa07aae9a6adfe4ee79f6c9fa66764fa54cbbccc8517c2f626b2ad9ee7e92189"
+        },
+        {
+          "corrected_path": "data/factor_research/research/r685_dividend_ttm_cash_parameter_pareto_corrected_2026-12-14.png",
+          "corrected_sha256": "61b2a56827017ef013858b388720fc12cd18a81e9a68670063cb07b45763de8a",
+          "kind": "parameter_pareto",
+          "original_path": "data/factor_research/research/r685_dividend_ttm_cash_parameter_pareto.png",
+          "original_sha256": "aceec6e197ce89afb68d48d895459e80bec39630c76f5a17ba28dc6921c7e820"
+        }
+      ],
+      "conclusion_unchanged": "diagnostic_only",
+      "points": [
+        {
+          "mdd": -0.1249,
+          "parameter": "k7_equal_p10_c3_v044",
+          "train_return": 0.2829,
+          "validation_return": 0.1819
+        },
+        {
+          "mdd": -0.1223,
+          "parameter": "dividend_ttm_cash_low_rank_core_residual_w0p05",
+          "train_return": 0.2352,
+          "validation_return": 0.2374
+        }
+      ],
+      "result": "data/factor_research/research/r685_dividend_ttm_cash_result.json",
+      "result_sha256": "ea605fe5b512369130ae6ce5852ce904bd66f4184afb470dd909bda30afb34ab",
+      "round": "R685",
+      "source_ledger_record_id": "lr_d4859b9c0757e264d98ab96b",
+      "source_ledger_sequence": 359,
+      "validation_status": "not_run"
+    }
+  ],
+  "schema_version": 1,
+  "scope": "Only the two listed parameter charts per frozen result are corrected. The original chart files remain archived and are invalid for interpretation.",
+  "source_grid": "/metrics/standard_validation/parameter_mc/grid"
+}
