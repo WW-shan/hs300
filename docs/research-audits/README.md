@@ -24,3 +24,4 @@
 - [2026-12-14 R707 宏观分档的时点影响](../../data/factor_research/research/r707_macro_timing_result.md) 三个训练折的收盘候选集合分别有 83.64%、71.49%、50.00% 的交易日改变。未估计交易或收益影响。
 - [2026-12-15 R708 月末融资买入流量](../../data/factor_research/research/r708_margin_flow_result.md) 在静态对照上加入低向买入占比。三折平均年化超额差 +0.0735 个百分点，复合收益差 −0.0309 个百分点，未入选。研究集 v12 保留定义。
 - [2026-12-15 R709 开盘可用资金与仓位](../../data/factor_research/research/r709_opening_capacity_result.md) 复原 R708 的 14 条两倍成本路径。两组连续训练分别有 6 天和 7 天的开盘买入依赖盘中止损，缺口不能直接换算为收益影响。
+- [2026-12-15 R710 开盘修正与融资因子复测](../../data/factor_research/research/r710_opening_retest_result.md) 24 条同条件重测，14 条两倍成本路径开盘缺口归零。静态对照全期年化 19.20%，融资训练入选、验证未确认。
