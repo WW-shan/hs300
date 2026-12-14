@@ -408,6 +408,7 @@ def main() -> int:
             "scripts/research_r710_opening_retest.py": "diagnostic_custom_simulation",
             "scripts/research_r711_holder_retention.py": "diagnostic_custom_simulation",
             "scripts/research_r712_analyst_retention.py": "diagnostic_custom_simulation",
+            "scripts/research_r713_accrual_retest.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
