@@ -1,0 +1,67 @@
+{
+  "id": "r708_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R708 static13_cq_margin_flow_low_w0p05",
+  "group": "K7",
+  "research_id": "R708",
+  "direction": "low",
+  "variant": "static13_cq_margin_flow_low_w0p05",
+  "description": "月末当天融资买入额 / 同日成交额，按交易所内平均秩除有效数。下一交易日收盘起按当日全池作低向排名。",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "candidate_weight": 0.05,
+    "factor_direction": "low",
+    "factor_id": "r708_raw",
+    "factor_mode": "raw",
+    "formula": "月末当天融资买入额 / 同日成交额，按交易所内平均秩除有效数。下一交易日收盘起按当日全池作低向排名。",
+    "industry_cap": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "score_field": "static13_cq_margin_flow_low_w0p05",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "variant": "static13_cq_margin_flow_low_w0p05"
+  },
+  "score_fingerprint": "7c8ab99e5d75bf769b41774e09323e3d4591c80697455e276f365bfebca7c270",
+  "coverage": {
+    "f1": 0.944095,
+    "f2": 0.989015,
+    "f3": 0.992676,
+    "full": 0.986149,
+    "recent": 0.997888,
+    "train": 0.978964,
+    "validation": 0.994941
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.04648691420000001,
+      "selection": false,
+      "total_return_delta": -0.1831978500000001
+    },
+    "folds": {
+      "annual_excess_delta": 0.0007350696,
+      "selection": true,
+      "total_return_delta": -0.0003086669
+    }
+  },
+  "source": {
+    "research_id": "R708",
+    "result_sha256": "e03f7bde30a9372cfae839e538c5573914b75b14d6da88b70cb2cd84bbe6343a",
+    "preregistration_sha256": "525ae63f45c4a647747e6647e1e8eca4d2388009d447b71fa1cf4b98c39fd199",
+    "runner_sha256": "143efcb366a814a583a2a6c6b65ff97fd27e1ad77a4230ce17600d34b27b3eef",
+    "record_id": "lr_30167daa483c775b7c9f70e2",
+    "runner": "scripts/research_r708_margin_flow.py",
+    "result": "factor_research/research/r708_margin_flow_result.json",
+    "plan": "docs/research-audits/2026-12-15-r708-margin-flow-plan.md",
+    "preregistration": "factor_research/research/r708_margin_flow_preregistration.json"
+  }
+}
