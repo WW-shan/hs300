@@ -26,3 +26,4 @@
 - [2026-12-15 R709 开盘可用资金与仓位](../../data/factor_research/research/r709_opening_capacity_result.md) 复原 R708 的 14 条两倍成本路径。两组连续训练分别有 6 天和 7 天的开盘买入依赖盘中止损，缺口不能直接换算为收益影响。
 - [2026-12-15 R710 开盘修正与融资因子复测](../../data/factor_research/research/r710_opening_retest_result.md) 24 条同条件重测，14 条两倍成本路径开盘缺口归零。静态对照全期年化 19.20%，融资训练入选、验证未确认。
 - [2026-12-15 R711 股东稳定性](../../data/factor_research/research/r711_holder_retention_result.md) 24 条路径。训练复合差 −1.2205 个百分点，未入选。全期 2x 回撤收窄，年化收益下降。
+- [2026-12-15 R711 研究集 v13](../../data/factor_research/sets/research_ep_gated_v1/versions/v0013.json) 记录原高向定义和训练未入选处置，保留 v4 观察评分。

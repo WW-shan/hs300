@@ -1,0 +1,67 @@
+{
+  "id": "r711_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R711 static13_cq_holder_retention_high_w0p05",
+  "group": "K7",
+  "research_id": "R711",
+  "direction": "high",
+  "variant": "static13_cq_holder_retention_high_w0p05",
+  "description": "相邻完整季度前十大流通股东唯一姓名交集数 / 10。较晚公告后的首个交易日收盘起可用，次日开盘成交。高向 0.05，缺值保留对照分。",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "candidate_weight": 0.05,
+    "factor_direction": "high",
+    "factor_id": "r711_raw",
+    "factor_mode": "raw",
+    "formula": "相邻完整季度前十大流通股东唯一姓名交集数 / 10。较晚公告后的首个交易日收盘起可用，次日开盘成交。高向 0.05，缺值保留对照分。",
+    "industry_cap": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "score_field": "static13_cq_holder_retention_high_w0p05",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "variant": "static13_cq_holder_retention_high_w0p05"
+  },
+  "score_fingerprint": "32377c1f4f206ae3c3be2f9b45674b044d795b0b8e4a3e8f8edcdefe9ea40259",
+  "coverage": {
+    "f1": 0.994768,
+    "f2": 0.998043,
+    "f3": 0.997456,
+    "full": 0.990385,
+    "recent": 0.970877,
+    "train": 0.996992,
+    "validation": 0.994389
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.029027900800000006,
+      "selection": false,
+      "total_return_delta": -0.1115872
+    },
+    "folds": {
+      "annual_excess_delta": 0.0007427481,
+      "selection": true,
+      "total_return_delta": -0.0122054475
+    }
+  },
+  "source": {
+    "research_id": "R711",
+    "result_sha256": "fa8aee784be252bd96b7145858d5906b63cf2da4714c21482eafb8da6e41e249",
+    "preregistration_sha256": "d2ae49410c29b7097d08fed3b1938f79fefc37daa84797fb6c7a4e57ac970f0c",
+    "runner_sha256": "3555cb27c76826239af37eda86e5307aecbb04c432b97b45f99e9f4be9c429e4",
+    "record_id": "lr_b57bb9981fec137f84b715bc",
+    "runner": "scripts/research_r711_holder_retention.py",
+    "result": "factor_research/research/r711_holder_retention_result.json",
+    "plan": "docs/research-audits/2026-12-15-r711-holder-retention-plan.md",
+    "preregistration": "factor_research/research/r711_holder_retention_preregistration.json"
+  }
+}
