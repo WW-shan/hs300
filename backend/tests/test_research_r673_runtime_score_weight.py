@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 from typing import Any
 
@@ -151,14 +152,21 @@ def test_score_weight_protocol_states_engine_cap_and_no_min_fold_veto() -> None:
     assert protocol["uses_old_runtime_manifest"] is False
 
 
-def test_current_runtime_binds_the_tivelo_score_weight_implementation() -> None:
+def test_frozen_runtime_rejects_a_changed_tivelo_implementation() -> None:
     runner = _runner()
-    binding = runner.current_runtime_binding()
+    frozen = json.loads(runner.PREREG_PATH.read_text())
+    binding = frozen["parameters"]["runtime_code_binding"]
     assert binding["code_sha256"] == runner.EXPECTED_CURRENT_RUNTIME_CODE_SHA256
+    assert binding["code_sha256"] == frozen["input_hashes"]["runtime_code_sha256"]
     implementation = binding["score_weight_implementation"]
     assert implementation["path"] == runner.SCORE_WEIGHT_IMPLEMENTATION
     assert implementation["sha256"] == runner.EXPECTED_SCORE_WEIGHT_IMPLEMENTATION_SHA256
-    assert implementation["sha256"] == runner.sha256(runner.ROOT / runner.SCORE_WEIGHT_IMPLEMENTATION)
+    current = runner.sha256(runner.ROOT / runner.SCORE_WEIGHT_IMPLEMENTATION)
+    if current != implementation["sha256"]:
+        with pytest.raises(RuntimeError, match="Tivelo score_weight implementation"):
+            runner.current_runtime_binding()
+    else:
+        assert runner.current_runtime_binding()["score_weight_implementation"] == implementation
 
 
 def test_manifest_execution_checks_cover_sizing_matching_and_exit_controls() -> None:

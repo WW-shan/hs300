@@ -1,6 +1,6 @@
 """Independent numerical examples; no workbench, repository or data engine."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from threading import Event
 from types import SimpleNamespace
@@ -159,6 +159,191 @@ def test_limit_down_exit_is_deferred_and_keeps_original_signal():
     assert str(trade.exit_signal_date) == "2025-01-06"
     assert trade.blocked_exit_days == 1
     assert result.equity_curve[-1]["value"] == 11_000
+
+
+def _rotation(
+    *,
+    opening=10.0,
+    low=9.0,
+    high=10.0,
+    signal=False,
+    locked=False,
+    simulator=None,
+    path="simulate_portfolio",
+    **kwargs,
+):
+    # A opens on day 1. B has only one entry opportunity, on day 2.
+    a, b = "600001.SH", "600002.SH"
+    event = (pl.col("symbol") == a) & (pl.col("date") == DAYS[2])
+    frame = panel((a, b)).with_columns(
+        pl.when(event).then(value).otherwise(pl.col(field)).alias(field)
+        for field, value in (("open", opening), ("low", low), ("high", high))
+    )
+    if locked:
+        frame = frame.with_columns(
+            event.alias("signal_limit_down"),
+            pl.when(event).then(opening).otherwise(pl.col("close")).alias("close"),
+        )
+    cfg = config(stop_loss_pct=0.1, **kwargs)
+    delay = int(cfg.entry_fill == "open_t+1")
+    entry = ((frame["symbol"] == a) & (frame["date"] == DAYS[1 - delay])) | (
+        (frame["symbol"] == b) & (frame["date"] == DAYS[2 - delay])
+    )
+    signal_day = DAYS[1] if cfg.exit_fill == "open_t+1" else DAYS[2]
+    exit_ = (frame["symbol"] == a) & (frame["date"] == signal_day) & signal
+    return getattr(simulator or LegacySimulator(), path)(frame, entry, exit_, cfg)
+
+
+@pytest.mark.parametrize(
+    "params, reason",
+    [
+        ({}, "stop_loss"),
+        ({"low": 10, "high": 11, "take_profit_pct": 0.1}, "take_profit"),
+        ({"exit_fill": "close_t", "signal": True}, "stop_loss"),
+        ({"minute_fill": True}, "stop_loss"),
+        ({"entry_fill": "open_t"}, "stop_loss"),
+        ({"trailing_stop_pct": 0.05}, "trailing_stop"),
+        ({"path": "simulate_portfolio_legacy"}, "stop_loss"),
+    ],
+)
+def test_intraday_exit_cannot_free_an_opening_slot(params, reason):
+    result = _rotation(**params)
+    assert [(t.symbol, t.exit_reason) for t in result.trades] == [("600001.SH", reason)]
+    assert result.equity_curve[2]["positions"] == 0
+
+
+@pytest.mark.parametrize(
+    "params, cash", [({}, 18_000), ({"low": 10, "high": 11, "take_profit_pct": 0.1}, 22_000)]
+)
+def test_opening_budget_ignores_later_intraday_exit(params, cash):
+    # With two slots, A leaves 20,000 at the open. Its later sale cannot resize B.
+    result = _rotation(initial_capital=40_000, max_positions=2, **params)
+    a, b = result.trades
+    assert b.entry_value == result.equity_curve[1]["cash"] == 20_000
+    assert result.equity_curve[2]["cash"] == a.exit_value == cash
+
+
+@pytest.mark.parametrize(
+    "params, reason, price",
+    [
+        ({"opening": 9}, "stop_loss", 9),
+        ({"signal": True}, "signal", 10),
+        ({"max_hold_days": 1}, "max_hold", 10),
+        ({"opening": 11, "high": 11, "take_profit_pct": 0.1}, "take_profit", 11),
+    ],
+)
+def test_opening_exit_can_fund_replacement_before_intraday_low(params, reason, price):
+    a, b = _rotation(**params).trades
+    assert (a.exit_reason, a.exit_price) == (reason, price)
+    assert a.exit_date == b.entry_date == str(DAYS[2])
+    assert b.entry_value == a.exit_value
+
+
+def test_new_opening_purchase_cannot_stop_out_on_entry_day():
+    frame = panel().with_columns(
+        pl.when(pl.col("date") == DAYS[1]).then(8.0).otherwise(pl.col("low")).alias("low")
+    )
+    (trade,) = run(frame, stop_loss_pct=0.1).trades
+    assert (trade.exit_reason, trade.exit_date) == ("signal", str(DAYS[3]))
+
+
+def test_close_entry_can_use_intraday_proceeds():
+    a, b = _rotation(entry_fill="close_t", exit_fill="close_t").trades
+    assert a.exit_reason == "stop_loss" and b.entry_value == 9_000
+
+
+def test_close_signal_cannot_fund_opening_buy():
+    (a,) = _rotation(exit_fill="close_t", low=10, signal=True).trades
+    assert a.exit_reason == "signal" and a.exit_date == str(DAYS[2])
+
+
+@pytest.mark.parametrize("override,expected", [(9.8, ["A"]), (np.nan, ["A", "B"])])
+def test_minute_entry_override_precedes_close_sale(override, expected):
+    frame = panel(("A", "B"))
+    entry = ((frame["symbol"] == "A") & (frame["date"] == DAYS[1])) | (
+        (frame["symbol"] == "B") & (frame["date"] == DAYS[2])
+    )
+    exit_ = (frame["symbol"] == "A") & (frame["date"] == DAYS[2])
+    market = build_market_matrix(frame, entry, exit_, entry_delay_bars=0, exit_delay_bars=0)
+    prices = np.full(market.shape, np.nan)
+    prices[2, 1] = override
+    result = LegacySimulator().simulate_market_matrix(
+        replace(market, entry_price=prices), config(matching="close_t")
+    )
+    assert [t.symbol for t in result.trades] == expected
+
+
+def test_intraday_minute_refinement_cannot_fund_opening_buy():
+    def minutes(*args, **kwargs):
+        return {("600001.SH", str(DAYS[2])): np.array([[10, 10, 9.5, 9.5, 1, 960]])}
+
+    (a,) = _rotation(
+        simulator=LegacySimulator(minute_loader=minutes), low=9.5, signal=True, minute_fill=True
+    ).trades
+    assert a.exit_price == 9.6
+
+
+def test_locked_gap_blocks_replacement_and_defers_once():
+    result = _rotation(opening=9, high=9, locked=True, signal=True)
+    (a,) = result.trades
+    assert a.exit_reason == "stop_loss" and a.blocked_exit_days == 1
+    assert a.exit_signal_date == str(DAYS[2]) and a.exit_date == str(DAYS[3])
+    assert result.stats["execution"]["sell_limit_down"] == 1
+
+
+@pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
+def test_opening_gap_only_releases_net_proceeds_after_costs(path):
+    # 946 left over + 8067.60 net proceeds falls just short of nine lots at 9018.
+    result = _rotation(
+        path=path, opening=9, initial_capital=9964, commission_pct=0.001, stamp_tax_pct=0.002,
+        slippage_bps=10,
+    )
+    a, b = result.trades
+    assert (a.entry_value, a.exit_value, b.entry_value) == (9018, 8067.6, 8016)
+    assert result.equity_curve[2]["cash"] == 997.6
+
+
+def test_missing_minutes_keep_daily_opening_fill_for_prior_signal():
+    a, b = _rotation(signal=True, minute_fill=True).trades
+    assert (a.exit_reason, a.exit_date, b.entry_date) == ("signal", str(DAYS[2]), str(DAYS[2]))
+
+
+def test_missing_minute_trigger_funds_only_the_following_open():
+    frame = panel(("A", "B"))
+    entry = ((frame["symbol"] == "A") & (frame["date"] == DAYS[0])) | (
+        (frame["symbol"] == "B") & frame["date"].is_in(DAYS[1:3])
+    )
+    exit_ = (frame["symbol"] == "A") & (frame["date"] == DAYS[2])
+    result = LegacySimulator().simulate_portfolio(
+        frame, entry, exit_, config(exit_fill="signal_next_minute", minute_fill=True)
+    )
+    a, b = result.trades
+    assert a.exit_signal_date == str(DAYS[2]) and a.blocked_exit_days == 1
+    assert a.exit_date == b.entry_date == str(DAYS[3])
+    assert result.stats["execution"]["sell_minute_trigger_fallback"] == 1
+
+
+@pytest.mark.parametrize("fill,reason,price", [("open_t+1", "end", 11), ("close_t", "stop_loss", 9)])
+def test_terminal_liquidation_obeys_exit_time(fill, reason, price):
+    frame = panel().with_columns(
+        pl.when(pl.col("date") == DAYS[-1]).then(8.5).otherwise(pl.col("low")).alias("low")
+    )
+    result = LegacySimulator().simulate_portfolio(
+        frame, frame["date"] == DAYS[0], None, config(stop_loss_pct=0.1, exit_fill=fill)
+    )
+    (a,) = result.trades
+    assert (a.exit_reason, a.exit_price) == (reason, price)
+    assert result.equity_curve[-1]["cash"] == a.exit_value
+
+
+@pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
+def test_terminal_settlement_preserves_deferred_signal(path):
+    frame = panel().with_columns(pl.col("date").is_in(DAYS[3:]).alias("signal_limit_down"))
+    result = getattr(LegacySimulator(), path)(frame, *signals(), config())
+    (a,) = result.trades
+    assert (a.exit_reason, a.blocked_exit_days) == ("signal", 3)
+    assert a.exit_signal_date == str(DAYS[2]) and a.exit_date == str(DAYS[-1])
+    assert result.equity_curve[-1]["positions"] == 0
 
 
 def test_equal_scores_with_cash_for_one_position_have_stable_symbol_order():
