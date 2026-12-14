@@ -1,0 +1,77 @@
+{
+  "id": "r691_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R691 peer_amount_resilience_high_raw_w0p05",
+  "group": "K7",
+  "research_id": "R691",
+  "direction": "high",
+  "variant": "peer_amount_resilience_high_raw_w0p05",
+  "description": "-cov(x,y | y < 0) / var(y | y < 0)",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "calendar": "fixed pool date union",
+    "candidate_weight": 0.05,
+    "cross_section_min": 30,
+    "current_pair_required": true,
+    "direction_source": "economic hypothesis without IC selection",
+    "factor_direction": "high",
+    "factor_id": "r691_raw",
+    "factor_mode": "raw",
+    "formula": "-cov(x,y | y < 0) / var(y | y < 0)",
+    "industry_cap": 3,
+    "leverage": "none",
+    "market_days": 60,
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "min_contractions": 15,
+    "min_pairs": 45,
+    "min_peers": 4,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "score_field": "r691_peer_amount_resilience_score",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "variant": "peer_amount_resilience_high_raw_w0p05",
+    "x": "log amount change",
+    "y": "log change of matched peer total excluding self"
+  },
+  "score_fingerprint": "32b0d5ac61ed252e6be750d16e2fbcf00c3124b3f51ef00ecb23495aab080a92",
+  "coverage": {
+    "f1": 0.925675,
+    "f2": 0.918636,
+    "f3": 0.910755,
+    "full": 0.916118,
+    "recent": 0.914359,
+    "train": 0.917487,
+    "validation": 0.91378
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.02936732000000003,
+      "selection": false,
+      "total_return_delta": -0.1167999999999999
+    },
+    "folds": {
+      "annual_excess_delta": -0.0189272867,
+      "selection": true,
+      "total_return_delta": -0.0680865936
+    }
+  },
+  "source": {
+    "research_id": "R691",
+    "result_sha256": "855d6369d7f8d42c5eb57132bbba2ad547be95816f008c3bee0216ec725a7b97",
+    "preregistration_sha256": "563b9241f66e91a8896cab7a7c0738435a5df07d86e2af1e2b0c02ba7d1126df",
+    "runner_sha256": "2b659a886a7ef34b3515c1ad2bff4e6c8ef3100a75fad3cf15f8b13262c401a5",
+    "record_id": "lr_320afd280b52383ee7be1d2e",
+    "runner": "scripts/research_r691_peer_amount_resilience.py",
+    "result": "factor_research/research/r691_peer_amount_resilience_result.json",
+    "plan": "docs/research-audits/2026-12-14-r691-peer-amount-plan.md",
+    "preregistration": "factor_research/research/r691_peer_amount_resilience_preregistration.json"
+  }
+}

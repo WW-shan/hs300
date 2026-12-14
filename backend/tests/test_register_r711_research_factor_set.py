@@ -189,3 +189,28 @@ def test_next_batch_needs_its_actual_predecessor(data, archive, monkeypatch):
     scope = _check(data, archive, "r712", 14)
     assert scope["r712_control"] == "static13_cq" and scope["r712_status"] == "fixture_status"
     assert "r711_candidate" not in scope
+
+
+def test_two_old_publications_are_separate_k7_trials(data, archive, monkeypatch):
+    for target, batch in ((13, "r711"), (14, "r712")):
+        _publish(data, archive, monkeypatch, batch)
+        archive.register(data, batch=batch, write=True)
+        monkeypatch.setitem(archive.FROZEN, target, _version_hash(data, target))
+    for name in archive.BATCHES["r691_r694"][1]:
+        source = data / f"factor_research/research/{name}_result.json"
+        for path in (source, source.with_name(f"{name}_preregistration.json")):
+            original = history.DATA / path.relative_to(data)
+            shutil.copy2(original, path)
+            shutil.copy2(str(original) + ".sha256", str(path) + ".sha256")
+        result = json.loads(source.read_bytes())
+        _record(
+            data,
+            source,
+            name,
+            {k: result[k] for k in ("research_id", "runner_sha256", "preregistration_sha256")},
+        )
+    scope = _check(data, archive, "r691_r694", 15)
+    assert scope["r691_status"] == scope["r694_status"] == "train_not_selected"
+    assert scope["r691_control"] == scope["r694_control"] != "static13_cq"
+    assert "corrected" not in scope["strategy_layer_rule"]
+    assert all(f"{rid}_raw high 0.05" in scope["weight_semantics"] for rid in ("r691", "r694"))

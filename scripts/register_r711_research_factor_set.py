@@ -11,10 +11,18 @@ import register_r708_research_factor_set as r708
 ROOT = Path(__file__).resolve().parents[1]
 SET_ID = r708.SET_ID
 FROZEN = {
+    14: "d81c75d5c0ebf438b90b524aaeaadb0f29879482a55718d68388cfe7fe625179",
     13: "aabfa0991281734e811f752b2a0180f5e95c379c29a05b388056d0bf3f2bd6fd",
     12: "1ea81f036602139c59504805742a4df5ede5d4a2ca0cec459009bdc04c89ea8c",
 }
 BATCHES = {
+    "r691_r694": (
+        15,
+        {
+            "r691_peer_amount_resilience": "855d6369d7f8d42c5eb57132bbba2ad547be95816f008c3bee0216ec725a7b97",
+            "r694_peer_rally_participation": "4f8ec51efdb9702012a6e0787472e024dd3a8e92ca79f6e3a6708f43619f896f",
+        },
+    ),
     "r712": (
         14,
         {
@@ -80,6 +88,10 @@ def register(data=ROOT / "data", *, batch, write=False):
         "survivorship_bias": "acknowledged",
         "strategy_layer_rule": "R659A p10/c3, K7 static 13-factor fallback, EP off, cash-quality residual 0.25, corrected opening capacity",
     }
+    if batch == "r691_r694":
+        scope["strategy_layer_rule"] = (
+            "R659A p10/c3, equal K7, original historical execution"
+        )
     entries = {}
     trials = []
     for name, digest in studies.items():
@@ -94,7 +106,7 @@ def register(data=ROOT / "data", *, batch, write=False):
             shared._read_verified_sidecar(data / item["source"]["preregistration"])[1]
         )
         control = plan["parameters"]["control_variant"]
-        if control != "static13_cq":
+        if batch != "r691_r694" and control != "static13_cq":
             raise ValueError(f"unexpected {key} control")
         trials.append(
             f"{item['id']} {item['direction']} {item['construction']['candidate_weight']}"

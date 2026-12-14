@@ -1,0 +1,82 @@
+{
+  "id": "r694_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R694 peer_rally_participation_high_raw_w0p05",
+  "group": "K7",
+  "research_id": "R694",
+  "direction": "high",
+  "variant": "peer_rally_participation_high_raw_w0p05",
+  "description": "median(r - p | p >= 0.01 and p - m >= 0.005)",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "beta_hash_scope": "aligned train rows including nulls, UTF-8 CSV of symbol,date,beta_asymmetry_120d sorted by symbol,date",
+    "beta_reference": "alt_hs300_v8_cutoff_2026_11_05.beta_asymmetry_120d",
+    "calendar": "fixed pool date union including current day",
+    "candidate_weight": 0.05,
+    "cross_section_min": 30,
+    "current_pair_required": true,
+    "direction_source": "economic hypothesis without IC selection",
+    "eligible": "positive finite close and volume, same nonempty industry on both adjacent market days",
+    "factor_direction": "high",
+    "factor_id": "r694_raw",
+    "factor_mode": "raw",
+    "formula": "median(r - p | p >= 0.01 and p - m >= 0.005)",
+    "industry_cap": 3,
+    "leverage": "none",
+    "m": "equal mean r of eligible stocks outside the industry",
+    "market_days": 120,
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "min_events": 8,
+    "min_outside": 1,
+    "min_pairs": 90,
+    "min_peers": 4,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "p": "equal mean r of eligible same-industry peers excluding self",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "r": "adjusted close / previous market day adjusted close - 1",
+    "score_field": "r694_peer_rally_participation_score",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "variant": "peer_rally_participation_high_raw_w0p05"
+  },
+  "score_fingerprint": "24c3321baf4a9c5a430486c3333e1f452d410a96430e53afedbe320fedc008ea",
+  "coverage": {
+    "f1": 0.896725,
+    "f2": 0.870636,
+    "f3": 0.881109,
+    "full": 0.87829,
+    "recent": 0.877557,
+    "train": 0.88117,
+    "validation": 0.869253
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.016241380000000027,
+      "selection": false,
+      "total_return_delta": -0.06509999999999994
+    },
+    "folds": {
+      "annual_excess_delta": -0.0307238067,
+      "selection": true,
+      "total_return_delta": -0.1076573428
+    }
+  },
+  "source": {
+    "research_id": "R694",
+    "result_sha256": "4f8ec51efdb9702012a6e0787472e024dd3a8e92ca79f6e3a6708f43619f896f",
+    "preregistration_sha256": "edf4ff14846f8faf8c24a938000f5b6318551a210228dd0c4efcfbba7a842d2d",
+    "runner_sha256": "4b1d8bdc3c2c69b027933a0db0ba3db1d6489a712cfbd56a55bb97526a05a2fc",
+    "record_id": "lr_b17b14ad75899435deeb8e01",
+    "runner": "scripts/research_r694_peer_rally_participation.py",
+    "result": "factor_research/research/r694_peer_rally_participation_result.json",
+    "plan": "docs/research-audits/2026-12-14-r694-peer-rally-plan.md",
+    "preregistration": "factor_research/research/r694_peer_rally_participation_preregistration.json"
+  }
+}
