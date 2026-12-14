@@ -1,0 +1,92 @@
+{
+  "id": "r706_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R706 action_participation_high_raw_w0p05",
+  "group": "K7",
+  "research_id": "R706",
+  "direction": "high",
+  "variant": "action_participation_high_raw_w0p05",
+  "description": "成交额除以当日股票池有效成交额中位数，得到相对成交额。最近一次实施日后五个市场日的相对成交额中位数除以实施日前五日的中位数。实施当日不入比率，实施后第 5 至 251 日可用，遇新事件立即重置。",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "actions": "data/adj_factor/all.parquet",
+    "age_inclusive": [
+      5,
+      251
+    ],
+    "benchmark_hash_scope": "R554 local 000300.SH date,close ordered by date before return calculation",
+    "calendar": "fixed pool date union, filtered to 2019-01-01 through 2026-11-05",
+    "candidate_weight": 0.05,
+    "cross_section_min": 30,
+    "direction_source": "economic hypothesis without IC selection",
+    "event": "finite positive ex_factor and abs(ex_factor - 1) > 1e-10 on trade_date",
+    "factor_direction": "high",
+    "factor_id": "r706_raw",
+    "factor_mode": "raw",
+    "formula": "成交额除以当日股票池有效成交额中位数，得到相对成交额。最近一次实施日后五个市场日的相对成交额中位数除以实施日前五日的中位数。实施当日不入比率，实施后第 5 至 251 日可用，遇新事件立即重置。",
+    "hash_scope": "UTF-8 CSV ordered by date then symbol, including warmup for amount, close and all scoped action rows, full window for raw values",
+    "industry_cap": 3,
+    "leverage": "none",
+    "market_median_min_positive_amounts": 30,
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_basis": "local implementation date proxy without vintage history or event type",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "pre_and_post_market_days": 5,
+    "score_field": "r706_action_participation_score",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "train_references": {
+      "120 日动量": "_r706_mom120",
+      "20 日动量": "_r706_mom20",
+      "20 日平均成交额": "_r706_level20",
+      "K7": "r657_k7_cq_w0p25_source_score",
+      "成交额": "_r706_amount",
+      "成交额相对前 20 日均值的变化": "_r706_ratio20",
+      "距实施日的市场日数": "_r706_age"
+    },
+    "validity": "positive finite amounts on e and t, both windows complete, latest event only including off-calendar resets",
+    "variant": "action_participation_high_raw_w0p05",
+    "warmup_market_days": 256
+  },
+  "score_fingerprint": "860794587ac96bb7e631b0c17001022f78f86f56f8ff1c83e08ff2f531723440",
+  "coverage": {
+    "f1": 0.851243,
+    "f2": 0.88054,
+    "f3": 0.878697,
+    "full": 0.878995,
+    "recent": 0.883385,
+    "train": 0.872407,
+    "validation": 0.895901
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.04301617000000002,
+      "selection": false,
+      "total_return_delta": -0.16969999999999985
+    },
+    "folds": {
+      "annual_excess_delta": -0.0138275367,
+      "selection": true,
+      "total_return_delta": -0.0612046142
+    }
+  },
+  "source": {
+    "research_id": "R706",
+    "result_sha256": "ddef525b7c179fe3dfefccd84aac2d946003878bfd89afa856129f22df3d5ffe",
+    "preregistration_sha256": "70d951c300eb788817c70e3ab5e7e9a3c14886ef60eeacafdbfc82eb0781fa1b",
+    "runner_sha256": "a16ef9b985403561b30710866c3111f7052b5c777ca7a26080546feaec18caf3",
+    "record_id": "lr_b1ca64ebb9e1c9998548bd03",
+    "runner": "scripts/research_r706_action_participation.py",
+    "result": "factor_research/research/r706_action_participation_result.json",
+    "plan": "docs/research-audits/2026-12-14-r706-action-participation-plan.md",
+    "preregistration": "factor_research/research/r706_action_participation_preregistration.json"
+  }
+}

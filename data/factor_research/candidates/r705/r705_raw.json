@@ -1,0 +1,90 @@
+{
+  "id": "r705_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R705 capital_overhang_high_raw_w0p05",
+  "group": "K7",
+  "research_id": "R705",
+  "direction": "high",
+  "variant": "capital_overhang_high_raw_w0p05",
+  "description": "用前 240 个市场日的换手率乘以后续至昨日的未换手比例连乘积作为权重，加权平均前复权收盘价得到成本。今日收盘价减去成本，再除以今日收盘价。",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "calendar": "fixed pool date union, filtered to 2019-01-01 through 2026-11-05",
+    "candidate_weight": 0.05,
+    "cost_weight": "u_s * product(1-u_j for s < j < t)",
+    "cross_section_min": 30,
+    "direction_source": "economic hypothesis without IC selection",
+    "factor_direction": "high",
+    "factor_id": "r705_raw",
+    "factor_mode": "raw",
+    "formula": "用前 240 个市场日的换手率乘以后续至昨日的未换手比例连乘积作为权重，加权平均前复权收盘价得到成本。今日收盘价减去成本，再除以今日收盘价。",
+    "industry_cap": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_basis": "announced historical float shares may fall back to latest instrument shares",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "price_basis": "enriched qfq close",
+    "prior_market_days": 240,
+    "raw_hash_scope": "full window UTF-8 CSV date,symbol,r705_raw ordered by date,symbol",
+    "score_field": "r705_capital_overhang_score",
+    "source_hash_scope": "filtered enriched UTF-8 CSV including warmup ordered by date,symbol",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "train_references": {
+      "120 日动量": "_r705_mom120",
+      "20 日动量": "_r705_mom20",
+      "20 日平均换手率": "_r705_turn20",
+      "240 日动量": "_r705_mom240",
+      "60 日换手率 z 分数": "_r705_turn_z60",
+      "K7": "r657_k7_cq_w0p25_source_score",
+      "以前 240 日等权收盘价估算的浮盈": "_r705_equal",
+      "距 240 日峰值": "_r705_high240",
+      "距 60 日峰值": "_r705_high60"
+    },
+    "turnover_unit": "enriched percent, u = turnover_rate / 100 in [0,1]",
+    "validity": "positive finite close and volume through t, all prior rates valid, total weight > 0",
+    "variant": "capital_overhang_high_raw_w0p05",
+    "warmup_bars": 241
+  },
+  "score_fingerprint": "34f97da7b427c3ba8411130b09ea7b47312b34f21e9762c0125cfcd1daede903",
+  "coverage": {
+    "f1": 0.936204,
+    "f2": 0.959245,
+    "f3": 0.982736,
+    "full": 0.963004,
+    "recent": 0.962979,
+    "train": 0.962147,
+    "validation": 0.966029
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.04379702000000002,
+      "selection": false,
+      "total_return_delta": -0.17269999999999985
+    },
+    "folds": {
+      "annual_excess_delta": -0.0011340433,
+      "selection": true,
+      "total_return_delta": -0.0011659723
+    }
+  },
+  "source": {
+    "research_id": "R705",
+    "result_sha256": "476b753addf91ced8461c66f50db8e86f031d35f7b1ed5789d25639a8bce80fa",
+    "preregistration_sha256": "2209619823a8e2a4111b5d1ee95ac0424ea49a62ae54f5da55fc05edff6fd7d6",
+    "runner_sha256": "a741638f3e184860e08c1f5d090e591d7004bee741551d29275dcc687833ddea",
+    "record_id": "lr_629e0d30adaf785ce1d79e33",
+    "runner": "scripts/research_r705_capital_overhang.py",
+    "result": "factor_research/research/r705_capital_overhang_result.json",
+    "plan": "docs/research-audits/2026-12-14-r705-capital-overhang-plan.md",
+    "preregistration": "factor_research/research/r705_capital_overhang_preregistration.json"
+  }
+}

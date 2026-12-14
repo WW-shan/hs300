@@ -1,0 +1,76 @@
+{
+  "id": "r700_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R700 volume_response_high_raw_w0p05",
+  "group": "K7",
+  "research_id": "R700",
+  "direction": "high",
+  "variant": "volume_response_high_raw_w0p05",
+  "description": "成交量达到前五个市场日均量两倍，观察随后五日相对对数收益之和。过去 252 个市场日内至少五次有效完成，取中位数。",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "calendar": "fixed pool date union",
+    "candidate_weight": 0.05,
+    "cross_section_min": 30,
+    "direction_source": "economic hypothesis without IC selection",
+    "factor_direction": "high",
+    "factor_id": "r700_raw",
+    "factor_mode": "raw",
+    "formula": "成交量达到前五个市场日均量两倍，观察随后五日相对对数收益之和。过去 252 个市场日内至少五次有效完成，取中位数。",
+    "industry_cap": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "min_daily_returns": 30,
+    "min_volume_ratio": 2,
+    "minimum_events": 5,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "prior_days": 5,
+    "response_and_cooldown_days": 5,
+    "score_field": "r700_volume_response_score",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "variant": "volume_response_high_raw_w0p05",
+    "window_by_completion": 252
+  },
+  "score_fingerprint": "a5f1bff224ad182a82305be2ca5b684b54fcae2ec66b3ea0a02f2f19a31e5b91",
+  "coverage": {
+    "f1": 0.909592,
+    "f2": 0.961524,
+    "f3": 0.918386,
+    "full": 0.918396,
+    "recent": 0.874842,
+    "train": 0.932244,
+    "validation": 0.93048
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.026225730000000003,
+      "selection": false,
+      "total_return_delta": -0.10449999999999993
+    },
+    "folds": {
+      "annual_excess_delta": -0.01192191,
+      "selection": true,
+      "total_return_delta": -0.0556718557
+    }
+  },
+  "source": {
+    "research_id": "R700",
+    "result_sha256": "1773b8cb682b6a92a7a9bce76a60a12345cea42271fbc2154e2cebf4ca5d1e2d",
+    "preregistration_sha256": "b736b64d530f8ffdb3acc672c604e3508da32463fdb80b2bd490561725623e0f",
+    "runner_sha256": "5479f1eb40b13051c3800e112db78d6ab81e81c8606986017fa0bed0009767b4",
+    "record_id": "lr_4864d17095dfd707d1188ffd",
+    "runner": "scripts/research_r700_volume_response.py",
+    "result": "factor_research/research/r700_volume_response_result.json",
+    "plan": "docs/research-audits/2026-12-14-r700-volume-response-plan.md",
+    "preregistration": "factor_research/research/r700_volume_response_preregistration.json"
+  }
+}
