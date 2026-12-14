@@ -405,6 +405,7 @@ def main() -> int:
             "scripts/research_r699_month_open.py": "diagnostic_custom_simulation",
             "scripts/research_r706_action_participation.py": "diagnostic_custom_simulation",
             "scripts/research_r708_margin_flow.py": "diagnostic_custom_simulation",
+            "scripts/research_r710_opening_retest.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
