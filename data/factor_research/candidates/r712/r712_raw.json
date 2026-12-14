@@ -1,0 +1,67 @@
+{
+  "id": "r712_raw",
+  "version": 1,
+  "kind": "historical_definition",
+  "label": "R712 static13_cq_analyst_retention_high_w0p05",
+  "group": "K7",
+  "research_id": "R712",
+  "direction": "high",
+  "variant": "static13_cq_analyst_retention_high_w0p05",
+  "description": "按交易日切分 [t−120,t−60) 和 [t−60,t)，以两窗共同机构数除以前窗机构数。t 收盘可见，次日开盘交易。高向 0.05。前窗为空或两市日档覆盖不可辨时保留对照分。",
+  "status": "train_not_selected",
+  "research_only": true,
+  "construction": {
+    "candidate_weight": 0.05,
+    "factor_direction": "high",
+    "factor_id": "r712_raw",
+    "factor_mode": "raw",
+    "formula": "按交易日切分 [t−120,t−60) 和 [t−60,t)，以两窗共同机构数除以前窗机构数。t 收盘可见，次日开盘交易。高向 0.05。前窗为空或两市日档覆盖不可辨时保留对照分。",
+    "industry_cap": 3,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0,
+    "max_hold_days": 60,
+    "max_positions": 10,
+    "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+    "pit_status": "reconstruction_proxy",
+    "position_sizing": "equal",
+    "score_field": "static13_cq_analyst_retention_high_w0p05",
+    "stop_loss": -0.12,
+    "top_rank": 20,
+    "trailing_stop": null,
+    "variant": "static13_cq_analyst_retention_high_w0p05"
+  },
+  "score_fingerprint": "c216b3a2c74d97d47b3cd8dc1a88416783e1d75ff0bce6ed7950e5b4d35f5ead",
+  "coverage": {
+    "f1": 0.916497,
+    "f2": 0.958106,
+    "f3": 0.95556,
+    "full": 0.933503,
+    "recent": 0.893545,
+    "train": 0.946583,
+    "validation": 0.943281
+  },
+  "train_comparison": {
+    "continuous": {
+      "annual_excess_delta": -0.017174748500000003,
+      "selection": false,
+      "total_return_delta": -0.06649793999999998
+    },
+    "folds": {
+      "annual_excess_delta": 0.0021362464,
+      "selection": true,
+      "total_return_delta": -0.0004091169
+    }
+  },
+  "source": {
+    "research_id": "R712",
+    "result_sha256": "9f4c925d439ad05ffabeca9dc4bea518121807c9697d9a2a405636a143498974",
+    "preregistration_sha256": "370411d1970b615783049f9d6acb3c44a89e97378b0e182bf42ecc34775178f9",
+    "runner_sha256": "90c0ab19416c9baacf14fc1078e1d2404ba5f4f1fd5bb3b50aeda59c7019e997",
+    "record_id": "lr_6cbb936109d214f90050e461",
+    "runner": "scripts/research_r712_analyst_retention.py",
+    "result": "factor_research/research/r712_analyst_retention_result.json",
+    "plan": "docs/research-audits/2026-12-15-r712-analyst-retention-plan.md",
+    "preregistration": "factor_research/research/r712_analyst_retention_preregistration.json"
+  }
+}

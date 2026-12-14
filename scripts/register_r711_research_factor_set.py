@@ -11,9 +11,16 @@ import register_r708_research_factor_set as r708
 ROOT = Path(__file__).resolve().parents[1]
 SET_ID = r708.SET_ID
 FROZEN = {
+    13: "aabfa0991281734e811f752b2a0180f5e95c379c29a05b388056d0bf3f2bd6fd",
     12: "1ea81f036602139c59504805742a4df5ede5d4a2ca0cec459009bdc04c89ea8c",
 }
 BATCHES = {
+    "r712": (
+        14,
+        {
+            "r712_analyst_retention": "9f4c925d439ad05ffabeca9dc4bea518121807c9697d9a2a405636a143498974"
+        },
+    ),
     "r711": (
         13,
         {

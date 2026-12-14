@@ -170,3 +170,22 @@ def test_conflict_before_writes(data, archive, monkeypatch, issue):
     with pytest.raises(ValueError):
         archive.register(data, batch="r711", write=True)
     assert history._snapshot(data) == before
+
+
+def _version_hash(data, target):
+    return hash_token(sha256_file(data / history.SET_DIR / f"versions/v{target:04d}.json"))
+
+
+def test_next_batch_needs_its_actual_predecessor(data, archive, monkeypatch):
+    _publish(data, archive, monkeypatch)
+    archive.register(data, batch="r711", write=True)
+    _publish(data, archive, monkeypatch, "r712", confirmation=True)
+    monkeypatch.setitem(archive.FROZEN, 13, "0" * 64)
+    before = history._snapshot(data)
+    with pytest.raises(ValueError, match="frozen v13"):
+        archive.register(data, batch="r712", write=True)
+    assert history._snapshot(data) == before
+    monkeypatch.setitem(archive.FROZEN, 13, _version_hash(data, 13))
+    scope = _check(data, archive, "r712", 14)
+    assert scope["r712_control"] == "static13_cq" and scope["r712_status"] == "fixture_status"
+    assert "r711_candidate" not in scope
