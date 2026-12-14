@@ -403,6 +403,7 @@ def main() -> int:
             "scripts/research_r696_gap_recovery.py": "diagnostic_custom_simulation",
             "scripts/research_r697_gross_efficiency.py": "diagnostic_custom_simulation",
             "scripts/research_r699_month_open.py": "diagnostic_custom_simulation",
+            "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
             # R671 only recomputes row-purged historical cross-sectional statistics.
             "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a_skew_reserve_lineage.py": "statistical_screen",
