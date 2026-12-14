@@ -1,0 +1,813 @@
+{
+  "created_at": "2026-12-15T03:16:55.032824+08:00",
+  "data_source": "project",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "训练两项增量未同时严格为正则不入选。",
+    "入选后验证年化超额及增量均为正才作历史确认。"
+  ],
+  "gates": {
+    "formal_chain": {
+      "new_runs": 24,
+      "reuse": 0
+    },
+    "known_limits": [
+      "固定当前 283 只，存在幸存者、重复选择、财务修订和行业快照偏差。验证窗已被历史研究使用，无独立样本外结论。",
+      "本地名单缺少原始发布时间，公告日期按 reconstruction_proxy 使用。更名、名义持有人和第十名门槛变化会影响留存率。",
+      "两组均用 K7 静态回退，关闭 EP，保留现金质量残差 0.25。结果限于此对照，无法推断旧门控组合的增量。",
+      "信号日每行业最多 3 只候选，存量无同类上限。交易差异含现金和后续持仓路径变化，重叠窗口不可加总。",
+      "仅本地历史诊断，无联网采集、同步、调度、杠杆、订单、纸面目标或激活。"
+    ],
+    "selection": {
+      "continuous_train": "disclosure_only",
+      "eligibility": {
+        "compounded_incremental_return": ">0",
+        "mean_incremental_excess_annual": ">0",
+        "missing": "ineligible_not_zero"
+      },
+      "eligibility_before_frontier": true,
+      "min_incremental_sharpe_role": "disclosure_only_no_veto",
+      "pareto_dimensions": [
+        "mean_incremental_excess_annual",
+        "mean_incremental_sharpe",
+        "worst_fold_max_drawdown"
+      ],
+      "pareto_sense": "maximize_all",
+      "ranking": [
+        "mean_incremental_excess_annual_desc",
+        "compounded_incremental_return_desc",
+        "mean_incremental_sharpe_desc",
+        "worst_fold_max_drawdown_desc",
+        "frozen_order_asc"
+      ],
+      "recent_used_for_selection": false,
+      "return_only_prefilter": false,
+      "selection_scope": "train_f1_f2_f3_2x_candidate_minus_base",
+      "validation_policy": "selected_absolute_excess_and_increment_positive",
+      "validation_used_for_selection": false,
+      "version": "r711_holder_retention_return_first_v1"
+    }
+  },
+  "hypothesis": "跨季留存可能伴随较低换手和更持久的持有意愿。高向 0.05 提高训练三折平均年化超额和复合收益。",
+  "input_hashes": {
+    "backend/app/data_quality/kline_partitions.py": "34ffee4c6a2aca7e2a16b874bfaa91a0acaa097fc2e4b368d79a796eaf13e43f",
+    "backend/app/strategy/research/factor_rank_research.py": "e193cc66e131be3d771dc938ed4eac52f547966292cd339db00626a790c4116d",
+    "backend/tests/test_research_r711_holder_retention.py": "939c675880cda277a54b7ba9895c2b149d7c913753a45702ae1b78c5073b4678",
+    "candidate_cf_liquidity_structure_definition_file_sha256": "44710a60c39c2334a401e4eba298176000a1084aca85d8f14d26cf4e189cd8fa",
+    "candidate_cf_liquidity_structure_definition_fingerprint": "sha256:4f8277ea779f01e37ebcf755014dae04a7af70108c65d93ad817a154bda1eedc",
+    "candidate_cf_short_term_risk_reversal_definition_file_sha256": "7cce50be532201a70a3e766aa606d7bfcd4ed0e435c8e98ec3323b58c0f06f2e",
+    "candidate_cf_short_term_risk_reversal_definition_fingerprint": "sha256:85feb068ad1544923045f5a7e23dd2591344ac5e6779b1deca7c3a03cffeb622",
+    "candidate_log_amount_definition_fingerprint": "sha256:563f66b709fa3c82c9560d49ccdc6d2ba3e12b214c0e66ef96f7d6220b69628a",
+    "candidate_uf_cash_quality_definition_file_sha256": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+    "candidate_uf_cash_quality_definition_fingerprint": "sha256:4c5ee6321450bddc1f797d483d730184bb483cd20831c5e2602e9b31f4795a5f",
+    "candidate_uf_low_amount_20_definition_file_sha256": "0be1a9dac6b4d041fd5e542a6e8ebb2fb32893d2b7e32df48a060e20fd64a6f3",
+    "candidate_uf_low_amount_20_definition_fingerprint": "sha256:4fbaad742c05d99c4d5aef742beb5b3136386f070774ac3ad97874f7b1ddbc0c",
+    "candidate_uf_low_amount_definition_file_sha256": "b6bd302d7047b744ef255d987e5f2d7afae690ba165602247ac272e45b200df6",
+    "candidate_uf_low_amount_definition_fingerprint": "sha256:73f02a33fa3f572d18c9646f6fa653fd56101face917141d302696755069d9b9",
+    "candidate_uf_merton_dd_definition_file_sha256": "c11f7cc08b5cc76bf4f7120c360e3234bb59d8d7989ba5728f21d64f7f663e0a",
+    "candidate_uf_merton_dd_definition_fingerprint": "sha256:005671f9fc712f1be3d45b1784d7e46a292d0bab87017862413f8c464c4873d0",
+    "candidate_uf_quality_value_defensive_definition_file_sha256": "bd41d7e1d7cdc1790bd9059f8e5b4125b8522fe0f04ae37cd3f54488f64be18c",
+    "candidate_uf_quality_value_defensive_definition_fingerprint": "sha256:6a6e6c739dcaf4a04cfe96aaded120f4bf1b4799a7bbb4a8ceb7c2f6e397d5f7",
+    "confirmed_pairs": "913e4a6bf45d72ab52d994a8f3d36d5ab9116d338363a8eaeec8c73bbf41060c",
+    "current_members": "bf2de7600237c89349980da6a1b475eff40d13b5cabced4fee7411eee2b2e500",
+    "data/financials/balance_sheet/part.parquet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "data/financials/cash_flow/part.parquet": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "data/financials/income/part.parquet": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "data/financials/metrics/part.parquet": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "fixed_pool_coverage_table": "258b1db360b292031933b0cec9539cfc42b8ec2074f1936884619b16abbfe3af",
+    "fixed_pool_exclusion_table": "102b33b10e37df346280f8aacd8e15e4775fcf00b85ef599e92ce826f2b90210",
+    "fixed_pool_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "helper_binding_combined_sha256": "d613baf0f8ea2539fe77d35104fe58e76be0da8267566ec9b596355ffe574a82",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_through_2026_11_05": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+    "kline_daily_enriched_window_f1": "1fd1b46ebed688487515fceb66fb5c2d57c62489f2143196694b29d14fe8b02c",
+    "kline_daily_enriched_window_f2": "3ce95c1499f29223f9d80d38b93a20d4e0f9559d1a39e8073c46d1087c4a7f31",
+    "kline_daily_enriched_window_f3": "ffa4100d54198e7f12072aceaa023ee6d0157797698b1cefe5827fad0178dab7",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py": "b39ef1017bcd02e8d2c55568f97e936392fa9b124ca8377b8c1eb5ea3e82ec94",
+    "prepared_matrix_f1_close": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+    "prepared_matrix_f1_dates": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+    "prepared_matrix_f1_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_f2_close": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+    "prepared_matrix_f2_dates": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+    "prepared_matrix_f2_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_f3_close": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+    "prepared_matrix_f3_dates": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+    "prepared_matrix_f3_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_full_close": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+    "prepared_matrix_full_dates": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+    "prepared_matrix_full_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_recent_close": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+    "prepared_matrix_recent_dates": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+    "prepared_matrix_recent_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_train_close": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+    "prepared_matrix_train_dates": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+    "prepared_matrix_train_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "prepared_matrix_validation_close": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+    "prepared_matrix_validation_dates": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+    "prepared_matrix_validation_symbols": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "r630_markdown_sha256": "c23883b8e1bfd025bfa7e68dd08909fe79038805fd4a6ce123a6054c1481ed47",
+    "r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r630_runner_sha256": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "r632b_factor_definitions": "593f26e922b93eaee7b5a22e5c7544134e23520cde3cfa2f38e6b9a01059d535",
+    "r632b_markdown_sha256": "de0cb267003d88134cbe27f70fa94d34c438ab9fae43baf3c0ec49690e6ac99e",
+    "r632b_preregistration_sha256": "8f6af4a797990e69bdfbb9fecd9a2292f0777b5b57fc7795a9a3e4a9caa94444",
+    "r632b_result_sha256": "2c1ac95c4b1ae6fa097a7b869763d676b7f3aabcf14c0f7bf8fe2df5f3d4e66a",
+    "r632b_runner_sha256": "002a34f1c9a33b3e3c84317dd9a8c0800e1a492c9277ee338bf96f62a9e80c67",
+    "r634a_markdown_sha256": "098e1ba67c0e4e1af6611671d5afa51bb0a1cd3b09093e3ecf30afa0851c59ef",
+    "r634a_preregistration_sha256": "8ec93dac5464db3ba101341c04b53499dce75ebb7901331ed58bc51c12caaa19",
+    "r634a_result_sha256": "c24c2d2e989fed1bd63ebc6ad55085f5bf216eaa6a7bfbf5eb93aa82b90d9056",
+    "r634a_runner_sha256": "bff132bbe145e9e6c4817f98b91a296b10d7edb3963d02744374d79724f764cf",
+    "r644_markdown_sha256": "54fd51acd0372e06e9ad57330ff69646292df68028dcdb5f5b6c5dce43a02894",
+    "r644_preregistration_sha256": "db9f6a6f01da2207fe035e6b5b6ab5e753870ffca31e85ff32293e3e27b39e2c",
+    "r644_result_sha256": "0752d8959d280c708020305772a32b9a81026c9a3366016e7de880e09907beca",
+    "r644_runner_sha256": "ff28aca7b31522c01c7fcffd2f7264ce9655d6253aaaab49e31948595364ab1e",
+    "r645_markdown_sha256": "e5df2ea5e202ff52609abed2a40610938c8f671f47211205f074078446197798",
+    "r645_preregistration_sha256": "9145f85797fe073c113165388b9700af0165585cd091012be5e7a013bbbb16fc",
+    "r645_result_sha256": "baea373f9109cd0eccc44eb096387bd86d1040f913dacb4948551464053bfb5e",
+    "r645_runner_sha256": "8b18d2137de9259e187152057610b0656c307c46ea3c06c3c578a04cc8b22d81",
+    "r649c_markdown_sha256": "f1a848832efd41fc886a78ea611332ee52f6cb2a889f471901edaa610052abeb",
+    "r649c_preregistration_sha256": "e6678079d08673d236905caa3624832d5c5d65dcab09e537db7cac7bccdf8cdc",
+    "r649c_result_sha256": "22154e3e6d4c6d6c7e1086fbaa7b80bbcd1e21e49ef1834a94eb13670cabff1c",
+    "r649c_runner_sha256": "5c294f02690d5fc735077a18fcb71367aad64c04fee3f86df0977b0760beec8c",
+    "r651_markdown_sha256": "b3c654bdb2fc787f8b5b8481565b32d4864a33bc13b839f536d1d0d1f30e007e",
+    "r651_preregistration_sha256": "7391a291be47a965292292a63ae21e4f8024619d78d44abfead3823e5d59f5d5",
+    "r651_result_sha256": "7d77069d1e9f9abd153c59649cc96273bd0d77896f0603cb7fb4b34b46def920",
+    "r651_runner_sha256": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+    "r652a_markdown_sha256": "5019b2bd3919ec526a24ef86738547a6cdd3368a95edc5b43c90d599fdde0d58",
+    "r652a_preregistration_sha256": "5c8e39078fa30ab5df8929599cf55f98afce50ac5e40e204d71d9ecd6f3e7d63",
+    "r652a_result_sha256": "1d08f9824a6dd51fc7cea25d11424516c80b6a4f8abf3397b85ecba7f717dd65",
+    "r652a_runner_sha256": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596",
+    "r654_markdown_sha256": "3b9f9cc08c7e8076c63213c660f8ad695e7bd7f00dae3371e61665b9c45a17aa",
+    "r654_preregistration_sha256": "2f078ed8aa69a11608d9cbf161997f78398fb7fda95d7ecc803288920e68049a",
+    "r654_result_sha256": "3216c9df6f72c8c8a5616f2c6e7da5ca8ff774641f3cf6c89056170ecf7a3b6f",
+    "r654_runner_sha256": "e0007a0e6b8e8c8fcd7a1c8379bd68443876df9fb8f6dfbc752676ff88b2a137",
+    "r657_reuse_binding_sha256": "aac3040a1f2b244b80fb698a0076ab07a075cb766a9f84788c995a3bbab6270a",
+    "r710_opening_retest_preregistration": "7861e5efb2221d72efea1d45457e9b983cbcd07eaf0ed7a9e75010103f8ff798",
+    "r710_opening_retest_result": "b5065652d190a74c846a0899be71123f34c5b1bfb1d4ad874a8c0d89389b10f9",
+    "r711_holder_retention_manifest_sha256": "fb5d512c125cf735e5a7749e7636361ac25283262aba50500b1cfec5f228ff66",
+    "r711_holder_retention_source_sha256": "62d239a0131e77c2affe56d53757df7fa7d330b462d2ae42b6a84e765a151c12",
+    "r711_plan_sha256": "b71d9cd79db0f4c3e49a944062054fbcfdaa6a32ba02f90cafedd18c5d7a2f85",
+    "runtime_backtest_dynamic_daily_py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+    "runtime_backtest_engine_py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+    "runtime_backtest_evidence_py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+    "runtime_backtest_fundamentals_py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+    "runtime_backtest_matrix_py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+    "runtime_backtest_minute_replay_py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+    "runtime_backtest_strategy_py": "7fc942071b67f6dc7387184abe7654b315c5b0b1ee53f94787160a5954a7bcfa",
+    "runtime_code_sha256": "467a2889fd70dfe988bb4194b377721f7afa4e0fccd0164ce8c82d3e980430ed",
+    "runtime_indicators_pipeline_py": "cb680d2b206127a7a1c66db52a657f954a2411b81da3001bb37f1e52affb35ce",
+    "runtime_strategy_engine_py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+    "runtime_strategy_scoring_py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e",
+    "scripts/research_factor_increment_p5.py": "a5f683a0bb55214029f3e5d7fb1b1c6ce0b9822cd310ebf722c45ea4be8559ea",
+    "scripts/research_r554_industry_neutral_confirmation.py": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+    "scripts/research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "scripts/research_r651_ep_risk_reward_library.py": "18077bb4e5d3453d8224c3d197207d222b3b959de36d271918664e527ad21806",
+    "scripts/research_r657a_k6_cash_quality.py": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+    "scripts/research_r664_factor_reuse.py": "764a4e6df16f8c9aa2eddd239e942775448e23c5056897ec279267c506fe8ed9",
+    "scripts/research_r669_k7_trade_lifecycle_attribution.py": "8d0cce53fb854e698b5e1e1b8e1eccadad897d831854ca29c969cff2fc84ce6e",
+    "scripts/research_r672_scoring.py": "17b3d406e866230e278e9a51d6e0e8984c910df052e1cbd6a4b0805c4f422905",
+    "scripts/research_r673_runtime_score_weight.py": "16b5bcde458c376474fc08ba2b806b15fa55a0e7b1ae9f5fede5eeb469ca9f2b",
+    "scripts/research_r675_vwap_bias_reverse.py": "f618f201870e5ab06223b1b46b8bd1d0f20b24e729ec01437fb7f68811f701a6",
+    "scripts/research_r686_distance_to_high_60d_residual.py": "391762022b699bd1d3e1aed9459e53f1f5f6319871797ab1d9ad4e8387d4c020",
+    "scripts/research_r688_trade_attribution.py": "4ea2fee2d649a9dccbcf1a90c73214329caf7188411d04d0a7da84d9add6fd0c",
+    "scripts/research_r690_peer_accrual_improvement.py": "9869b683a589623d3505ee84f090706b648adf2d354b21831b6d6148a312178e",
+    "scripts/research_r706_action_participation.py": "a16ef9b985403561b30710866c3111f7052b5c777ca7a26080546feaec18caf3",
+    "scripts/research_r707_macro_timing.py": "31a005778be24f247ddc0480ed5d3d710a35e652ab360504a7da0630312f7158",
+    "scripts/research_r708_margin_flow.py": "143efcb366a814a583a2a6c6b65ff97fd27e1ad77a4230ce17600d34b27b3eef",
+    "scripts/research_r709_opening_capacity.py": "46c118e7562774b28400f60736d38c5b9a649b83322ab1ce2dc488f3b9ebd98f",
+    "scripts/research_r710_opening_retest.py": "1693750ec4ca88ee398918eb1f5c4da24c9580e548f3815578c96521451e40ac",
+    "scripts/research_r711_holder_retention.py": "3555cb27c76826239af37eda86e5307aecbb04c432b97b45f99e9f4be9c429e4",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "bootstrap": {
+      "block_size": 20,
+      "paths": 2000,
+      "seed_base": 68600,
+      "windows": [
+        "full",
+        "train",
+        "validation",
+        "recent"
+      ]
+    },
+    "candidate_binding": {
+      "candidate_weight": 0.05,
+      "factor_direction": "high",
+      "factor_id": "r711_raw",
+      "factor_mode": "raw",
+      "formula": "相邻完整季度前十大流通股东唯一姓名交集数 / 10。较晚公告后的首个交易日收盘起可用，次日开盘成交。高向 0.05，缺值保留对照分。",
+      "industry_cap": 3,
+      "leverage": "none",
+      "matching": "open_t+1",
+      "max_exposure_pct": 1.0,
+      "max_hold_days": 60,
+      "max_positions": 10,
+      "missing_policy": "skip_candidate_numerator_and_denominator_no_zero_fill",
+      "pit_status": "reconstruction_proxy",
+      "position_sizing": "equal",
+      "score_field": "static13_cq_holder_retention_high_w0p05",
+      "stop_loss": -0.12,
+      "top_rank": 20,
+      "trailing_stop": null,
+      "variant": "static13_cq_holder_retention_high_w0p05"
+    },
+    "control_rule": "R657A static fallback: all 13 core ranks, EP off, cash-quality residual 0.25",
+    "control_variant": "static13_cq",
+    "execution_config_sha256": [
+      "6f621c498aa65923f90381dc5843a5fedfc61fde18d09b45341a2e19e91f0b46",
+      "7f8769182be0c98fe8103adb85b6d6122f9b0b09d17616eade82bfb721c3d9f9",
+      "9a936c8437704faddabc0ab2ae3aec9138c8370c39bbba8b7507b4a20502d652",
+      "a57c86742d7d6825550f00d6b536f0be4df22ed0bb50b3dc60e8ecc2860dcf02",
+      "37ed3ad86794e6df4f2f00a91e547e3e6c13ba34c35d8b6a3134cbf518bd91ef",
+      "5131e9c567afdd015f4a951064d0cd4d4337a42b4077271aeb859cc4c1ca628d",
+      "9fba055e46f6741eacb0c2759e71809b7141b366f3b621e77d1c4e68f0d66ea1",
+      "bb76c240c70299f366490f58a9fb7dc19b137901d3dd5d70a5f37a535d75fed3",
+      "bf50eff44a0bb1a2ebd665f1de52b81627f44b392bbfab02d70e124dc13bbac2",
+      "7ca2d35d7f8b292f9493f61d1be3b4722bd96183262605131e5ddf21883ef32c",
+      "9146ff2060a77618089edef12c49acc68a49445cc6146394bad8f52c9b332609",
+      "17486a32f2a4562743cdb02457e2245f19305e7135d62b56d11d210f0fa5caa6",
+      "d6485b471add293d125ec57e4fbd3edab195d1fac4e83a8b8229b5f3b0a5d3c3",
+      "4e6e34b29335e9d7b86464c10db18944496e96ee4bf1ac66611cdf042563ff56",
+      "4cd1d3c573fa4d76744ab3f2ce69fb868c018f7a894b6e9fb27d9419a1a90914",
+      "c40e17ba828f65f5cd986bdceeb9f574582293040de047b326d2d8e27557cba8",
+      "667ff5625440bb1f3d113afffaf9ac5f7be1e50a391550144b5362d814512c5b",
+      "5df2d577419f7b9197987e5cd1110ce2004d6d7d69217ccfc4131328fe6c177b",
+      "9310d58acb746c3bbb9a35734c97ecbacf493de6e01d2593d5ba410091874bc1",
+      "9e8934d23d091c66892f2d15de09b32f040d729b1f20f71e14b0f8285e87ef3f",
+      "5f7cd00f79a5946ae8b63a9b5000377bad860eecd3833f4e7f420168c22a2de9",
+      "57216f6807be5d0bbbfb603134882b9b613aa23836771e5a2ff5907fd935afcf",
+      "8d79616272e678578ca050509251cf3f731c2fe1e88482034960bb208f5b281f",
+      "2988077ce355d9d15f49dc5642c69fe7bfd585fb5bc9f592f8290c35e75afd42"
+    ],
+    "plan": "docs/research-audits/2026-12-15-r711-holder-retention-plan.md",
+    "portfolio_binding_required": true,
+    "prepared_matrix_binding": {
+      "score_binding": {
+        "f1": {
+          "static13_cq": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+          "static13_cq_holder_retention_high_w0p05": "d506092757200d644ba512fada6f9c0cd968574c4226a0951d83bd23e8e1ec3d"
+        },
+        "f2": {
+          "static13_cq": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+          "static13_cq_holder_retention_high_w0p05": "e88465a3d850352e174d6bb4c76c5b0e772dfe5fdf6d8e1a0330094cbc726699"
+        },
+        "f3": {
+          "static13_cq": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+          "static13_cq_holder_retention_high_w0p05": "5c51a05627379e9353d92b451a68c65fc64d88ae4932ffd1860a076237bafad9"
+        },
+        "full": {
+          "static13_cq": "43770e65bd15d72c78f8ee24c50611fb560f61ec741ca845cf32dbbbdfb49ad3",
+          "static13_cq_holder_retention_high_w0p05": "44cf3126a4a41df0fb86271bda1395229aab698a6c0428c5bef4ae77ad90722c"
+        },
+        "recent": {
+          "static13_cq": "a11450c470cc963b633e57590293afcdb6e6ecd6bfbc429c406c7e7a8f91c0d2",
+          "static13_cq_holder_retention_high_w0p05": "276d71e96c1f66bd75af287513364af42ad4ce2a91d22775c14ba646452b0cf1"
+        },
+        "train": {
+          "static13_cq": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+          "static13_cq_holder_retention_high_w0p05": "6e0b6e86e90ee0ecb216cf7211d15384c047b898ffce7ba27c754e3ecd4f7d62"
+        },
+        "validation": {
+          "static13_cq": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3",
+          "static13_cq_holder_retention_high_w0p05": "192ca4be6ad1df949fc0c6650934439fd717c6f1f2d390a42bc372bf6c3e0f41"
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 68203,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f2": {
+          "close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 90843,
+          "start": "2022-09-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f3": {
+          "close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 90843,
+          "start": "2023-09-04",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "r710_controls": {
+      "f1|2x": {
+        "curve_sha256": "ef05e34ca105df52a405522a5013ec0ad383d90202e63dfcb2af111c5223eafe",
+        "manifest_sha256": "dd249b3bc46f9213cbc5f3e1c643a79da3656a8303e598a75b724e91eed00eae",
+        "run_id": "2ebec5fd41",
+        "trades_sha256": "388e9f4259c800792bae0928018dabc71a1193c47ae248ef38e98ebc021d4be7"
+      },
+      "f2|2x": {
+        "curve_sha256": "5f0da7dcb30643098a302410fc5bc43ff80d8820aa9d6d4faffdeab915784819",
+        "manifest_sha256": "b8c33f78c6c5c6fe138681195e165080dc24aa936b708b90e889f0a9b1fdf18e",
+        "run_id": "6d871c266a",
+        "trades_sha256": "b248737268bc6485baf40bc633d1e1cbcfee68231331aca1b694af549e7ef5d9"
+      },
+      "f3|2x": {
+        "curve_sha256": "d2b3c6cdbe409f209762299dd32e4368e7413209be9b85fd4e6cb9091a81c1e3",
+        "manifest_sha256": "74f0a5b4c67884e3c012b4dd6f4f074fc5115262d88528801f2164727d643554",
+        "run_id": "c3ab7e8011",
+        "trades_sha256": "a8bf50ed3f3bc7b5cb0a174e15716a96e48f53efed47acdf5e4d0e1c81da105b"
+      },
+      "full|2x": {
+        "curve_sha256": "46e2ad833ed0e5264c90372280994bf43f5496b0d3e9a33447e9d0e8705da2e6",
+        "manifest_sha256": "b571c1647647bb88737fce62568d3a711f193802530fbb7fdd3034d32b323e28",
+        "run_id": "51d0580826",
+        "trades_sha256": "384cf7c466b9f4c34977fd83a98c063f6efc506a74882b493e336064a4d10ae5"
+      },
+      "full|3x": {
+        "curve_sha256": "1113f627a9380d67d4d058cc20547f367d7c2eea8fc21a1c67c5804928acbaf7",
+        "manifest_sha256": "72915c7afd3b1c6eb0c2735c66e58d656fbaaf02383fffe6cc4d9851673d21a6",
+        "run_id": "e00ebc021b",
+        "trades_sha256": "31c41a46d93a8cd22fbf213a6e7831a8e293de1de49a4b2a320732d5d847ba89"
+      },
+      "full|5x": {
+        "curve_sha256": "4e2b7fcbdbf36341a17d1aaa5cb638ad7753a8299602eade42c00295d7dca2da",
+        "manifest_sha256": "a9863f1bd4882a97a2c0259798d01eded488df334f5ebaf4bc168421e1a1d7a4",
+        "run_id": "9d570a809f",
+        "trades_sha256": "a2bc367dae0a363ff3e84ccf45310a72767bfc7ce6a5b267f6c854f14f798e07"
+      },
+      "recent|2x": {
+        "curve_sha256": "fddb4c9aedd8f9df30b4968443ecf5dc95031ab27fc17952b68962ffa4b9356e",
+        "manifest_sha256": "1a1ce022e8d5a32bd8f1bf816c6fc80e2365dc8f173810005e21a79890a96ca5",
+        "run_id": "c7e113e19a",
+        "trades_sha256": "a6de3b332a75ad9be9a8524692b253ae1c159824503692180c3fd6d638a9bb74"
+      },
+      "recent|3x": {
+        "curve_sha256": "9a89a766dca19179ba04aba57bc0c0a23cdd3b1270638a4191c86271334b6f0d",
+        "manifest_sha256": "bbe1d4ea254091973f809e6531b7fd8cbff8a9aae0a098d3182eb55933e4661f",
+        "run_id": "6435041fef",
+        "trades_sha256": "f079ef8fcb60c1eefbbf237beb0812d9932f8c7adc8b401d8911ae2c2051fd12"
+      },
+      "train|2x": {
+        "curve_sha256": "b8e115e6a91b716f2db2b00b428a0338aa7d06967ad90711f6532a18f8c19e02",
+        "manifest_sha256": "d3cf8a750e07c7808a843199cbd7918e0155628771a108131ed5d3a2082f770e",
+        "run_id": "b091817c7f",
+        "trades_sha256": "0e201473f6ef36825ab3ca6ef82a1e7ff237a7e9ba511a35260e239c17ad038a"
+      },
+      "train|3x": {
+        "curve_sha256": "584d57df2e58b28757ce640d877457f4276975affc136a2b225d0b612b5102fc",
+        "manifest_sha256": "20233bc5814cdb88609d4140489eb7e40cb1d8818ccbb9bc4195efe54f27cb6e",
+        "run_id": "273dbdce44",
+        "trades_sha256": "620d3ae6fe3fc72e77b3ee59a200e895d79dfc13c123b1c537bd37ca5dde0495"
+      },
+      "validation|2x": {
+        "curve_sha256": "89e62985ac184cf8b5f14e252a2ab90627a10e281b622eaa1dae4d8d25214a3d",
+        "manifest_sha256": "9cb2128b1edce5b58463e37fb1866638aeff23bebfab4db338d24f84111c8da7",
+        "run_id": "7291932171",
+        "trades_sha256": "ac3309706304087bd60258a4c7f2e8b414dadc7e2b10f93848a4966ee5bf56c9"
+      },
+      "validation|3x": {
+        "curve_sha256": "a88e915c9114b01b55dfd30a1bb5aecff4648e45741f08e44698b1dbaa1c6be4",
+        "manifest_sha256": "5777d81444e34a50e63cdd54fce12af4d25e8be4fb46a5d4f8a702a271c8ccfd",
+        "run_id": "2cd5e6729f",
+        "trades_sha256": "1a1c9a79892d5d43f35550051e66ea50afb3dcb1ebcd5112bfa4c43c97b3bd0d"
+      }
+    },
+    "run_budget": {
+      "new": 24,
+      "reuse": 0,
+      "runs": [
+        {
+          "cost": "2x",
+          "phase": "train_fold",
+          "variant": "static13_cq",
+          "window": "f1"
+        },
+        {
+          "cost": "2x",
+          "phase": "train_fold",
+          "variant": "static13_cq",
+          "window": "f2"
+        },
+        {
+          "cost": "2x",
+          "phase": "train_fold",
+          "variant": "static13_cq",
+          "window": "f3"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "train"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "train"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "validation"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "phase": "train_fold",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "f1"
+        },
+        {
+          "cost": "2x",
+          "phase": "train_fold",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "f2"
+        },
+        {
+          "cost": "2x",
+          "phase": "train_fold",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "f3"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "train"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "train"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "validation"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "phase": "outer",
+          "variant": "static13_cq_holder_retention_high_w0p05",
+          "window": "recent"
+        }
+      ]
+    },
+    "runtime_code_binding": {
+      "application": "0.4.4",
+      "code_sha256": "467a2889fd70dfe988bb4194b377721f7afa4e0fccd0164ce8c82d3e980430ed",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "1cced56d0a7373ae1828486bd4879723c3bf5426af5a43a3ccd64d41e9bc6817",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "7fc942071b67f6dc7387184abe7654b315c5b0b1ee53f94787160a5954a7bcfa",
+        "indicators/pipeline.py": "cb680d2b206127a7a1c66db52a657f954a2411b81da3001bb37f1e52affb35ce",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+      },
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ],
+      "score_weight_implementation": {
+        "path": "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py",
+        "sha256": "b39ef1017bcd02e8d2c55568f97e936392fa9b124ca8377b8c1eb5ea3e82ec94"
+      }
+    },
+    "score_diagnostics": {
+      "benchmark_source": {
+        "first_date": "2022-05-05",
+        "last_date": "2026-11-05",
+        "rows": 1093,
+        "sha256": "3f45dde70ceca0c29e0e83b509df4d012c992602692594c3d5ba03c55762652d",
+        "symbol": "000300.SH"
+      },
+      "candidate_coverage_full": 0.990385,
+      "full_rows": 309005,
+      "full_window": {
+        "candidate_coverage": 0.990385,
+        "rows": 309005,
+        "score_coverage": 1.0,
+        "valid_dates": 1093
+      },
+      "raw_factor_sha256": "ad6faffd060c43142b06b6105f37a0ae32fce0db1f73e13421a9b84da2134023",
+      "raw_source": {
+        "available": 306348,
+        "incomplete_quarters": 26,
+        "manifest_sha256": "fb5d512c125cf735e5a7749e7636361ac25283262aba50500b1cfec5f228ff66",
+        "missing_days": 4,
+        "non_quarter_rows": 4277,
+        "quarters": 7271,
+        "source_files": 283,
+        "source_rows": 76926,
+        "source_sha256": "62d239a0131e77c2affe56d53757df7fa7d330b462d2ae42b6a84e765a151c12",
+        "stock_days": 309319,
+        "valid_pairs": 6947
+      },
+      "windows": {
+        "f1": {
+          "candidate_coverage": 0.994768,
+          "rows": 46633,
+          "score_coverage": 1.0,
+          "valid_dates": 165
+        },
+        "f2": {
+          "candidate_coverage": 0.998043,
+          "rows": 68458,
+          "score_coverage": 1.0,
+          "valid_dates": 242
+        },
+        "f3": {
+          "candidate_coverage": 0.997456,
+          "rows": 68407,
+          "score_coverage": 1.0,
+          "valid_dates": 242
+        },
+        "full": {
+          "candidate_coverage": 0.990385,
+          "rows": 309005,
+          "score_coverage": 1.0,
+          "valid_dates": 1093
+        },
+        "recent": {
+          "candidate_coverage": 0.970877,
+          "rows": 72932,
+          "score_coverage": 1.0,
+          "valid_dates": 258
+        },
+        "train": {
+          "candidate_coverage": 0.996992,
+          "rows": 183498,
+          "score_coverage": 1.0,
+          "valid_dates": 649
+        },
+        "validation": {
+          "candidate_coverage": 0.994389,
+          "rows": 52575,
+          "score_coverage": 1.0,
+          "valid_dates": 186
+        }
+      }
+    },
+    "score_fingerprint": "32377c1f4f206ae3c3be2f9b45674b044d795b0b8e4a3e8f8edcdefe9ea40259",
+    "selection_protocol": {
+      "continuous_train": "disclosure_only",
+      "eligibility": {
+        "compounded_incremental_return": ">0",
+        "mean_incremental_excess_annual": ">0",
+        "missing": "ineligible_not_zero"
+      },
+      "eligibility_before_frontier": true,
+      "min_incremental_sharpe_role": "disclosure_only_no_veto",
+      "pareto_dimensions": [
+        "mean_incremental_excess_annual",
+        "mean_incremental_sharpe",
+        "worst_fold_max_drawdown"
+      ],
+      "pareto_sense": "maximize_all",
+      "ranking": [
+        "mean_incremental_excess_annual_desc",
+        "compounded_incremental_return_desc",
+        "mean_incremental_sharpe_desc",
+        "worst_fold_max_drawdown_desc",
+        "frozen_order_asc"
+      ],
+      "recent_used_for_selection": false,
+      "return_only_prefilter": false,
+      "selection_scope": "train_f1_f2_f3_2x_candidate_minus_base",
+      "validation_policy": "selected_absolute_excess_and_increment_positive",
+      "validation_used_for_selection": false,
+      "version": "r711_holder_retention_return_first_v1"
+    },
+    "source_results": {
+      "r630_fixed_current_universe_evaluation": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+      "r657a_k6_cash_quality": "c954fe7dba4b2f2ec150b7b8886d5c3e8edbaa838a4fd0e0648c6bb8c6507d3d",
+      "r659a_cash_quality_execution_budget": "f0842b77f3d1646289da0653f3dc4305e14e94781d152f5dcf2cc7fb870cf6ef",
+      "r661a_full_library_incremental_screen": "972e2e54ec2e716f4f969a3545b63174a60f18cbf2adfaabbdc38438160b74b6",
+      "r662r5_recovery": "5deb3391190203df57fa8158e04b22ad1aac9ec8639c829ccb9094d2a05ebee3",
+      "r673a_runtime_score_weight_recovery": "0b33acdb49ea097ba0a5b8538eaf0841d2dd718721a31bb60bd5179d7b9d8a88",
+      "r707_macro_timing": "6c9ca7ac9c1ba6bd6c64eb1e2600ad56bcab421730d48315e8121bf10af8b8e0",
+      "r710_opening_retest": "b5065652d190a74c846a0899be71123f34c5b1bfb1d4ad874a8c0d89389b10f9"
+    },
+    "standard_validation": {
+      "gbm": {
+        "reason": "Fixed historical diagnostic only",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "One fixed candidate and the original equal control",
+        "required": false,
+        "status": "fixed_frozen"
+      },
+      "suite_version": "v1"
+    },
+    "windows": {
+      "f1": {
+        "end": "2022-12-31",
+        "kind": "train_internal_fold",
+        "label": "F1",
+        "order": 4,
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-31",
+        "kind": "train_internal_fold",
+        "label": "F2",
+        "order": 5,
+        "start": "2023-01-01"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "kind": "train_internal_fold",
+        "label": "F3",
+        "order": 6,
+        "start": "2024-01-01"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "order": 0,
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "order": 3,
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "kind": "outer",
+        "order": 1,
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "kind": "outer",
+        "order": 2,
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "前十大流通股东身份稳定性能否提高静态组合的成本后收益？",
+  "research_id": "R711",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r711_holder_retention.py",
+  "runner_sha256": "3555cb27c76826239af37eda86e5307aecbb04c432b97b45f99e9f4be9c429e4",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "fixed_symbols": 283,
+    "historical_pit_claim": false,
+    "survivorship_bias": true
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
