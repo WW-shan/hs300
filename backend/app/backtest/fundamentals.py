@@ -837,6 +837,23 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
     return snapshot.select(keep).sort(["symbol", "period_end"])
 
 
+def _fundamental_groups(
+    snapshot: pl.DataFrame, names: list[str],
+) -> tuple[dict[str, list[str]], list[str]]:
+    unavailable: list[str] = []
+    groups: dict[str, list[str]] = {}
+    for name in names:
+        spec = FUNDAMENTAL_FACTORS[name]
+        announce_column = str(spec.get("announce_column", "_announce"))
+        if announce_column not in snapshot.columns:
+            announce_column = "_announce" if "_announce" in snapshot.columns else ""
+        if not announce_column or spec["column"] not in snapshot.columns:
+            unavailable.append(name)
+            continue
+        groups.setdefault(announce_column, []).append(name)
+    return groups, unavailable
+
+
 def attach_fundamental_factors(
     panel: pl.DataFrame,
     snapshot: pl.DataFrame | None,
@@ -859,18 +876,7 @@ def attach_fundamental_factors(
             for name in missing_columns
         ])
 
-    unavailable: list[str] = []
-    groups: dict[str, list[str]] = {}
-    for name in missing_columns:
-        spec = FUNDAMENTAL_FACTORS[name]
-        announce_column = str(spec.get("announce_column", "_announce"))
-        if announce_column not in snapshot.columns:
-            announce_column = "_announce" if "_announce" in snapshot.columns else ""
-        if not announce_column or spec["column"] not in snapshot.columns:
-            unavailable.append(name)
-            continue
-        groups.setdefault(announce_column, []).append(name)
-
+    groups, unavailable = _fundamental_groups(snapshot, missing_columns)
     for announce_column, group_names in groups.items():
         columns = sorted({FUNDAMENTAL_FACTORS[name]["column"] for name in group_names})
         right = (
@@ -926,18 +932,25 @@ def _latest_effective_snapshot(
     fallback date.  ``join_asof`` does not define which duplicate row wins, so
     normalizing here prevents the Polars and matrix paths from disagreeing.
     """
+    # 允许同报告期修订，但晚到的旧报告不能覆盖更新期，即使新值为空。
+    period = pl.col("period_end")
+    if snapshot.schema["period_end"] == pl.String:
+        period = period.str.to_date("%Y-%m-%d")
+    # 旧快照可能仅有公告日，已知报告期后不再回退到未知期。
+    period = period.fill_null(date.min)
     return (
         snapshot.select(["symbol", "period_end", announce_column, *columns])
         .filter(pl.col(announce_column).is_not_null())
         .with_columns(
             pl.col(announce_column).dt.offset_by("1d").alias("_effective")
         )
-        .sort(["symbol", "_effective", "period_end"])
+        .sort(["symbol", "_effective", "period_end"], maintain_order=True)
         .unique(
             subset=["symbol", "_effective"],
             keep="last",
             maintain_order=True,
         )
+        .filter(period == period.cum_max().over("symbol"))
     )
 
 
@@ -966,51 +979,38 @@ def build_fundamental_matrices(
     asset_index = {symbol: index for index, symbol in enumerate(market.symbols)}
     labels = market.timestamp_labels
     label_dates = np.array([label[:10] for label in labels], dtype="datetime64[D]")
-    symbols = snapshot["symbol"].to_list()
+    groups, unavailable = _fundamental_groups(snapshot, requested)
+    for name in unavailable:
+        result[name] = np.full(shape, np.nan, dtype=np.float32)
+    for announce_column, group_names in groups.items():
+        columns = sorted({FUNDAMENTAL_FACTORS[name]["column"] for name in group_names})
+        events = _latest_effective_snapshot(snapshot, announce_column, columns)
+        starts = np.searchsorted(label_dates, events["_effective"].to_numpy(), side="left")
+        indices = [asset_index.get(symbol) for symbol in events["symbol"].to_list()]
+        for name in group_names:
+            spec = FUNDAMENTAL_FACTORS[name]
+            raw = np.full(shape, np.nan, dtype=np.float32)
+            values = events[spec["column"]].cast(pl.Float32).to_numpy()
+            for start, column_index, value in zip(starts, indices, values, strict=True):
+                if column_index is not None and start < shape[0]:
+                    # 最新期缺值也要覆盖旧值。
+                    raw[start:, column_index] = value if np.isfinite(value) else np.nan
 
-    for name in requested:
-        spec = FUNDAMENTAL_FACTORS[name]
-        announce_column = str(spec.get("announce_column", "_announce"))
-        if announce_column not in snapshot.columns:
-            announce_column = "_announce" if "_announce" in snapshot.columns else ""
-        if not announce_column or spec["column"] not in snapshot.columns:
-            result[name] = np.full(shape, np.nan, dtype=np.float32)
-            continue
-
-        raw = np.full(shape, np.nan, dtype=np.float32)
-        announce_values = snapshot[announce_column].to_list()
-        values = snapshot[spec["column"]].to_list()
-        for row_index, symbol in enumerate(symbols):
-            column_index = asset_index.get(symbol)
-            if column_index is None:
-                continue
-            announce = announce_values[row_index]
-            if announce is None:
-                continue
-            # 公告日之后 (严格大于) 的首个时间行索引
-            start = int(np.searchsorted(label_dates, np.datetime64(announce, "D"), side="right"))
-            if start >= shape[0]:
-                continue
-            value = values[row_index]
-            numeric = float("nan") if value is None else float(value)
-            # 新一期该指标为空时必须覆盖旧值为 NaN, 避免同一行混用两期报告。
-            raw[start:, column_index] = numeric if np.isfinite(numeric) else np.nan
-
-        if spec["price_ratio"]:
-            quote = market.fields.get("raw_close", market.close)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                matrix = (quote / raw).astype(np.float32)
-            matrix[~(raw > 0)] = np.nan
-            matrix[np.isinf(matrix)] = np.nan
-        elif spec.get("inverse_price_ratio"):
-            quote = market.fields.get("raw_close", market.close)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                matrix = (raw / quote).astype(np.float32)
-            matrix[~(quote > 0)] = np.nan
-            matrix[np.isinf(matrix)] = np.nan
-        else:
-            matrix = raw
-        result[name] = matrix
+            if spec["price_ratio"]:
+                quote = market.fields.get("raw_close", market.close)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    matrix = (quote / raw).astype(np.float32)
+                matrix[~(raw > 0)] = np.nan
+                matrix[np.isinf(matrix)] = np.nan
+            elif spec.get("inverse_price_ratio"):
+                quote = market.fields.get("raw_close", market.close)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    matrix = (raw / quote).astype(np.float32)
+                matrix[~(quote > 0)] = np.nan
+                matrix[np.isinf(matrix)] = np.nan
+            else:
+                matrix = raw
+            result[name] = matrix
     return result
 
 

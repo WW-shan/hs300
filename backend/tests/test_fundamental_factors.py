@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pytest
 
 from app.backtest.fundamentals import (
     FUNDAMENTAL_FACTOR_NAMES,
@@ -119,6 +120,58 @@ def test_latest_effective_snapshot_resolves_equal_date_deterministically():
     assert effective.height == 1
     assert effective["period_end"].item() == date(2025, 3, 31)
     assert effective["roe"].item() == 4.08
+
+
+@pytest.mark.parametrize("path", ["events", "panel", "matrix"])
+def test_latest_visible_period_never_regresses_on_late_reports(path):
+    a, b = "000001.SZ", "600000.SH"
+    q3, annual, q1 = date(2025, 9, 30), date(2025, 12, 31), date(2026, 3, 31)
+    fri, sat, mon, tue = (date(2026, 4, d) for d in (24, 25, 27, 28))
+    # A 的年报在一季报之后才可见。负债率按另一公告列，年报和一季报同日。
+    # B 的最新报告缺值，不能沿用旧值。A 的同报告期后续修订仍需生效。
+    snapshot = pl.DataFrame({
+        "symbol": [a, b, a, a, b, a],
+        "period_end": [q1, q1, q3, annual, annual, q1],
+        "_announce_metrics": [sat, mon, date(2025, 10, 30), mon, fri, tue],
+        "_announce_debt_ratio": [mon, sat, None, mon, mon, None],
+        "roe": [3.0, None, 1.0, 2.0, 4.0, 5.0],
+        "debt_to_asset_ratio": [30.0, None, 10.0, 20.0, 40.0, None],
+    })
+    if path == "events":
+        events = _latest_effective_snapshot(snapshot, "_announce_metrics", ["roe"])
+        assert events.filter(pl.col("symbol") == a)["period_end"].to_list() == [q3, q1, q1]
+        return
+
+    panel = _daily_panel(fri, 6, (a, b)).filter(pl.col("date").dt.weekday() <= 5)
+    expected = {
+        "roe_latest": {a: [1, 3, 3, 5], b: [None, 4, None, None]},
+        "debt_ratio_latest": {a: [None, None, 30, 30], b: [None] * 4},
+    }
+    market = build_market_data_matrix(panel)
+    for frame in (snapshot, snapshot.reverse()):
+        if path == "panel":
+            attached = attach_fundamental_factors(panel, frame, expected)
+        else:
+            matrices = build_fundamental_matrices(market, frame, expected)
+        for name, values in expected.items():
+            for symbol, wanted in values.items():
+                if path == "panel":
+                    assert attached.filter(pl.col("symbol") == symbol)[name].to_list() == wanted
+                else:
+                    actual = matrices[name][:, market.symbols.index(symbol)]
+                    np.testing.assert_equal(actual, np.array(wanted, dtype=float))
+
+
+def test_legacy_unknown_period_only_applies_until_a_known_report():
+    panel = _daily_panel(date(2026, 4, 1), 4, ("000001.SZ",))
+    snapshot = _snapshot_frame([
+        {"symbol": "000001.SZ", "announce": f"2026-04-0{i}", "roe": float(i)}
+        for i in range(1, 4)
+    ]).with_columns(pl.Series("period_end", [None, date(2026, 3, 31), None]))
+    attached = attach_fundamental_factors(panel, snapshot, ["roe_latest"])
+    matrix = build_fundamental_matrices(build_market_data_matrix(panel), snapshot, ["roe_latest"])
+    assert attached["roe_latest"].to_list() == [None, 1, 2, 2]
+    np.testing.assert_equal(matrix["roe_latest"][:, 0], [np.nan, 1, 2, 2])
 
 
 def test_attach_without_snapshot_keeps_null_columns():
