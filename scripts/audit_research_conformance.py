@@ -411,6 +411,7 @@ def main() -> int:
             "scripts/research_r671_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a_skew_reserve_lineage.py": "statistical_screen",
             "scripts/research_r671a2_skew_reserve_lineage.py": "statistical_screen",
+            "scripts/research_r707_macro_timing.py": "statistical_screen",
             # R662A/R662B/R662R are byte-bound recovery attempts retained as failed
             # negative knowledge. Their declarations live in the sidecar-bound
             # contract amendment so the original failure hashes stay immutable.

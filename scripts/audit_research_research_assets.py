@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-14_v238.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-14_v239.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -71,7 +71,11 @@ def calls_run_with_evidence(path: Path) -> bool:
 
 
 def runner_row(path: Path) -> dict[str, Any]:
-    if path.name in {"research_alt_factor_ic.py", "research_factor_increment.py"}:
+    if path.name in {
+        "research_alt_factor_ic.py",
+        "research_factor_increment.py",
+        "research_r707_macro_timing.py",
+    }:
         return {
             "kind": "runner", "path": rel(path), "sha256": sha(path),
             "status": "statistical_or_derived",
