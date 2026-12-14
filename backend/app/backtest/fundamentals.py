@@ -376,6 +376,16 @@ def _quarterly_flow(column: str) -> pl.Expr:
     )
 
 
+def _flow_announcement(source: str, quarters: int = 4) -> pl.Expr:
+    """连续单季流量所用的最晚公告，包括窗口首季差分所需的前期累计值。"""
+    announced = pl.col(f"_announce_{source}")
+    first_quarter = pl.col("period_end").dt.quarter().shift(quarters - 1).over("symbol")
+    prior = pl.when(first_quarter != 1).then(announced.shift(quarters).over("symbol"))
+    return pl.when(announced.is_not_null()).then(pl.max_horizontal(
+        announced, prior, *[announced.shift(lag).over("symbol") for lag in range(1, quarters)]
+    ))
+
+
 def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
     """在四表并集上计算 TTM 与营运效率水平和改善因子。"""
     optional_inputs = (
@@ -393,43 +403,40 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
             for column in missing_inputs
         ])
     period_index = pl.col("period_end").dt.year() * 4 + pl.col("period_end").dt.quarter()
+    four_quarters = (period_index - period_index.shift(3).over("symbol")) == 3
     lag_four_consecutive = (period_index - period_index.shift(4).over("symbol")) == 4
     lag_seven_consecutive = (period_index - period_index.shift(7).over("symbol")) == 7
     lag_eight_consecutive = (period_index - period_index.shift(8).over("symbol")) == 8
-    q_net_income = _quarterly_flow("net_income")
-    q_revenue = _quarterly_flow("revenue")
-    q_ocf = _quarterly_flow("net_operating_cash_flow")
-    q_operating_profit = _quarterly_flow("operating_profit")
-    q_total_profit = _quarterly_flow("total_profit")
-    q_income_revenue = _quarterly_flow("income_revenue")
-    q_income_operating_costs = _quarterly_flow("income_operating_costs")
-    q_selling_expenses = _quarterly_flow("selling_expenses")
-    q_management_expenses = _quarterly_flow("management_expenses")
+    flows = {
+        "net_income": "net_income",
+        "ocf": "net_operating_cash_flow",
+        "investing": "net_investing_cash_flow",
+        "operating_profit": "operating_profit",
+        "total_profit": "total_profit",
+        "income_revenue": "income_revenue",
+        "income_operating_costs": "income_operating_costs",
+        "selling_expenses": "selling_expenses",
+        "management_expenses": "management_expenses",
+    }
     enriched = snapshot.with_columns([
-        q_net_income.alias("_q_net_income"),
-        q_revenue.alias("_q_revenue"),
-        q_ocf.alias("_q_ocf"),
-        q_operating_profit.alias("_q_operating_profit"),
-        q_total_profit.alias("_q_total_profit"),
-        q_income_revenue.alias("_q_income_revenue"),
-        q_income_operating_costs.alias("_q_income_operating_costs"),
-        q_selling_expenses.alias("_q_selling_expenses"),
-        q_management_expenses.alias("_q_management_expenses"),
+        _quarterly_flow("revenue").alias("_q_revenue"),
+        *[_quarterly_flow(source).alias(f"_q_{key}") for key, source in flows.items()],
     ]).with_columns([
         pl.when(pl.col("_q_revenue") > 0)
         .then(pl.col("_q_net_income") / pl.col("_q_revenue"))
         .otherwise(None)
         .alias("_q_net_margin"),
     ]).with_columns([
-        pl.col("_q_net_income").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_net_income"),
-        pl.col("_q_ocf").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_ocf"),
-        pl.col("_q_operating_profit").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_operating_profit"),
-        pl.col("_q_total_profit").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_total_profit"),
-        pl.col("_q_income_revenue").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_income_revenue"),
-        pl.col("_q_income_operating_costs").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_income_operating_costs"),
-        pl.col("_q_selling_expenses").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_selling_expenses"),
-        pl.col("_q_management_expenses").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_management_expenses"),
-        pl.col("_q_ocf").rolling_sum(window_size=4, min_samples=4).over("symbol").alias("_ttm_ocf_cost"),
+        *[
+            pl.when(four_quarters)
+            .then(pl.col(f"_q_{key}").rolling_sum(window_size=4, min_samples=4).over("symbol"))
+            .alias(f"_ttm_{key}")
+            for key in flows
+        ],
+        _flow_announcement("metrics").alias("_metrics4"),
+        _flow_announcement("cash").alias("_cash4"),
+        _flow_announcement("income").alias("_income4"),
+        _flow_announcement("income", 8).alias("_income8"),
         pl.when(lag_seven_consecutive)
         .then(
             -pl.col("_q_net_margin")
@@ -458,12 +465,6 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("cash_and_equivalents") / pl.col("total_assets"))
         .otherwise(None)
         .alias("_cash_to_assets"),
-        *[
-            pl.col("_announce_income").shift(lag).over("symbol").alias(
-                f"_announce_income_lag{lag}"
-            )
-            for lag in range(1, 8)
-        ],
     ]).with_columns([
         pl.when(lag_four_consecutive)
         .then(pl.col("_cash_to_assets").shift(4).over("symbol"))
@@ -546,11 +547,11 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .otherwise(None)
         .alias("management_expense_ratio_ttm_low"),
         pl.when(pl.col("_ttm_income_revenue") > 0)
-        .then(pl.col("_ttm_ocf_cost") / pl.col("_ttm_income_revenue"))
+        .then(pl.col("_ttm_ocf") / pl.col("_ttm_income_revenue"))
         .otherwise(None)
         .alias("ocf_to_revenue_ttm"),
-        pl.when((pl.col("_ttm_income_revenue") > 0) & (pl.col("_ttm_ocf_cost").is_not_null()) & (pl.col("net_investing_cash_flow").is_not_null()))
-        .then((pl.col("_ttm_ocf_cost") + pl.col("net_investing_cash_flow")) / pl.col("_ttm_income_revenue"))
+        pl.when((pl.col("_ttm_income_revenue") > 0) & (pl.col("_ttm_ocf").is_not_null()) & (pl.col("_ttm_investing").is_not_null()))
+        .then((pl.col("_ttm_ocf") + pl.col("_ttm_investing")) / pl.col("_ttm_income_revenue"))
         .otherwise(None)
         .alias("fcf_proxy_to_revenue_ttm"),
         pl.when(pl.col("total_assets") > 0)
@@ -650,45 +651,43 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         )
         .otherwise(None)
         .alias("inventory_growth_minus_cogs_growth"),
-        _rowwise_max_dates("_announce_metrics", "_announce_cash").alias("_announce_ocf_ni"),
-        _rowwise_max_dates("_announce_metrics", "_announce_cash", "_announce_balance").alias("_announce_accrual"),
-        _rowwise_max_dates("_announce_metrics", "_announce_balance").alias("_announce_roa_ttm"),
-        pl.col("_announce_income").alias("_announce_operating_margin_ttm"),
-        _rowwise_max_dates("_announce_cash", "_announce_balance").alias("_announce_ocf_debt"),
-        _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_sales_expense_ratio_ttm_low"),
-        _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_management_expense_ratio_ttm_low"),
-        _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_ocf_to_revenue_ttm"),
-        _rowwise_max_dates("_announce_income", "_announce_cash").alias("_announce_fcf_proxy_to_revenue_ttm"),
+        _rowwise_max_dates("_metrics4", "_cash4").alias("_announce_ocf_ni"),
+        _rowwise_max_dates("_metrics4", "_cash4", "_announce_balance").alias("_announce_accrual"),
+        _rowwise_max_dates("_metrics4", "_announce_balance").alias("_announce_roa_ttm"),
+        pl.col("_income4").alias("_announce_operating_margin_ttm"),
+        _rowwise_max_dates("_cash4", "_announce_balance").alias("_announce_ocf_debt"),
+        pl.col("_income4").alias("_announce_sales_expense_ratio_ttm_low"),
+        pl.col("_income4").alias("_announce_management_expense_ratio_ttm_low"),
+        _rowwise_max_dates("_income4", "_cash4").alias("_announce_ocf_to_revenue_ttm"),
+        _rowwise_max_dates("_income4", "_cash4").alias("_announce_fcf_proxy_to_revenue_ttm"),
         pl.col("_announce_balance").alias("_announce_cash_to_assets_latest"),
         pl.col("_announce_balance").alias("_announce_cash_to_liabilities_latest"),
-        _rowwise_max_dates("_announce_balance", "_announce_income").alias("_announce_payables_to_cogs_ttm"),
+        _rowwise_max_dates("_announce_balance", "_income4").alias("_announce_payables_to_cogs_ttm"),
         _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_cash_buffer_improvement_yoy"),
         _rowwise_max_dates("_announce_balance", "_announce_balance_lag4").alias("_announce_net_debt_to_equity_improvement_yoy"),
-        pl.col("_announce_metrics").alias("_announce_net_margin_stability_8q_low"),
-        pl.col("_announce_income").alias("_announce_core_earnings"),
+        _flow_announcement("metrics", 8).alias("_announce_net_margin_stability_8q_low"),
+        pl.col("_income4").alias("_announce_core_earnings"),
         _rowwise_max_dates(
-            "_announce_balance", "_announce_balance_lag4", "_announce_income",
-            *[f"_announce_income_lag{lag}" for lag in range(1, 4)],
+            "_announce_balance", "_announce_balance_lag4", "_income4",
         ).alias("_announce_inventory_turnover_ttm"),
         _rowwise_max_dates(
-            "_announce_balance", "_announce_balance_lag4", "_announce_income",
-            *[f"_announce_income_lag{lag}" for lag in range(1, 4)],
+            "_announce_balance", "_announce_balance_lag4", "_income4",
         ).alias("_announce_receivable_turnover_ttm"),
         _rowwise_max_dates(
             "_announce_balance", "_announce_balance_lag4", "_announce_balance_lag8",
-            "_announce_income", *[f"_announce_income_lag{lag}" for lag in range(1, 8)],
+            "_income8",
         ).alias("_announce_inventory_turnover_improvement_yoy"),
         _rowwise_max_dates(
             "_announce_balance", "_announce_balance_lag4", "_announce_balance_lag8",
-            "_announce_income", *[f"_announce_income_lag{lag}" for lag in range(1, 8)],
+            "_income8",
         ).alias("_announce_receivable_turnover_improvement_yoy"),
         _rowwise_max_dates(
             "_announce_balance", "_announce_balance_lag4",
-            "_announce_income", *[f"_announce_income_lag{lag}" for lag in range(1, 8)],
+            "_income8",
         ).alias("_announce_receivable_growth_minus_revenue_growth"),
         _rowwise_max_dates(
             "_announce_balance", "_announce_balance_lag4",
-            "_announce_income", *[f"_announce_income_lag{lag}" for lag in range(1, 8)],
+            "_income8",
         ).alias("_announce_inventory_growth_minus_cogs_growth"),
     ])
     return enriched.drop([
@@ -701,7 +700,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         "_cash_to_assets", "_cash_to_assets_lag4",
         "_inventory_turnover_lag4", "_receivable_turnover_lag4",
         "_announce_balance_lag4", "_announce_balance_lag8",
-        *[f"_announce_income_lag{lag}" for lag in range(1, 8)],
+        "_metrics4", "_cash4", "_income4", "_income8", "_q_investing", "_ttm_investing",
     ])
 
 def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:

@@ -458,6 +458,63 @@ def test_denominator_guards_and_quarter_gap(tmp_path: Path):
     assert q4["_ttm_complete"] is False
 
 
+def test_ttm_rejects_quarter_gaps_including_missing_year_end(tmp_path: Path):
+    for missing in ("2023-09-30", "2023-12-31"):
+        root = tmp_path / missing
+        keep = (pl.col("period_end") != missing) & (pl.col("period_end") <= "2024-03-31")
+        _write_tables(
+            root, metrics=_long_metrics_frame().filter(keep), balance=_long_balance_frame().filter(keep),
+            income=_long_income_frame().filter(keep), cash=_long_cash_frame().filter(keep),
+        )
+        row = load_fundamental_snapshot(root).row(-1, named=True)
+        assert row["_ttm_complete"] is False, missing
+        for key in ("ocf_ni", "accrual", "roa_ttm", "operating_margin_ttm", "core_earnings_ratio", "ocf_debt"):
+            assert row[key] is None, (key, missing)
+
+
+def test_ttm_waits_for_previous_annual_and_uses_only_required_tables(tmp_path: Path):
+    def announced(frame, annual, q1):
+        return frame.with_columns(
+            pl.when(pl.col("period_end") == "2023-12-31").then(pl.lit(annual))
+            .when(pl.col("period_end") == "2024-03-31").then(pl.lit(q1))
+            .otherwise(pl.col("announce_date")).alias("announce_date")
+        )
+
+    income = _long_income_frame().with_columns(
+        pl.col("revenue").alias("selling_expenses"), pl.col("revenue").alias("management_expenses")
+    )
+    _write_tables(
+        tmp_path, balance=_long_balance_frame(),
+        metrics=announced(_long_metrics_frame(), "2024-04-30", "2024-04-16"),
+        cash=announced(_long_cash_frame(), "2024-04-29", "2024-04-28"),
+        income=announced(income, "2024-04-26", "2024-04-17"),
+    )
+    snapshot = load_fundamental_snapshot(tmp_path)
+    row = snapshot.row(4, named=True)
+    for key in ("ocf_ni", "accrual", "roa_ttm"):
+        assert row[f"_announce_{key}"] == date(2024, 4, 30)
+    for key in ("operating_margin_ttm", "core_earnings", "sales_expense_ratio_ttm_low",
+                "management_expense_ratio_ttm_low", "inventory_turnover_ttm"):
+        assert row[f"_announce_{key}"] == date(2024, 4, 26)
+    assert row["_announce_ocf_debt"] == row["_announce_ocf_to_revenue_ttm"] == date(2024, 4, 29)
+    panel = _daily_panel(date(2024, 4, 30), 2)
+    attached = attach_fundamental_factors(panel, snapshot, ["accrual"])
+    assert attached["accrual"].to_list() == [None, 0.008]
+
+
+def test_investing_cash_uses_four_single_quarters_and_requires_all_components(tmp_path: Path):
+    for missing in (False, True):
+        root = tmp_path / str(missing)
+        cash = _long_cash_frame().with_columns(pl.Series(
+            "net_investing_cash_flow", [-1., -3., None if missing else -6., -10., -2., -4., -7., -12.]
+        ))
+        _write_tables(root, metrics=_long_metrics_frame(), income=_long_income_frame(), cash=cash)
+        row = load_fundamental_snapshot(root).row(4, named=True)
+        assert row["ocf_to_revenue_ttm"] == 44 / 440
+        # 2024Q1 TTM 投资现金流 = −10 − (−1) − 2，不能只取一季度的 −2。
+        assert row["fcf_proxy_to_revenue_ttm"] == (None if missing else 33 / 440)
+
+
 def test_matrix_matches_panel_for_derived_factors(tmp_path: Path):
     _write_tables(
         tmp_path,
