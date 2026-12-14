@@ -30,3 +30,4 @@
 - [2026-12-15 R712 券商持续覆盖度](../../data/factor_research/research/r712_analyst_retention_result.md) 24 条路径。训练复合差 −0.0409 个百分点，未入选，保留机构身份信号。
 - [2026-12-15 R712 研究集 v14](../../data/factor_research/sets/research_ep_gated_v1/versions/v0014.json) 高向 0.05 的机构留存定义和训练结果已登记，观察头保持 v4。
 - [2026-12-15 六项旧因子与后备信息](./2026-12-15-six-factor-review.md) R691、R694 补登 v15，列明各自的负结果和可复用机制。
+- [2026-12-15 R713 低应计残差](../../data/factor_research/research/r713_accrual_retest_result.md) 训练复合差 −1.2705 个百分点，保留 v10，现金质量重叠明显。
