@@ -263,6 +263,8 @@ def runner_row(path: Path) -> dict[str, Any]:
         "scripts/research_r730_holder_concentration_change.py",
         "scripts/research_r731_holder_distribution_change.py",
         "scripts/research_r732_holder_retained_quantity.py",
+        "scripts/research_r732a_holder_retained_quantity.py",
+        "scripts/research_r732b_holder_retained_quantity.py",
         "scripts/research_r705_capital_overhang.py",
         "scripts/research_r702_vol_regime.py",
         "scripts/research_r700_volume_response.py",
