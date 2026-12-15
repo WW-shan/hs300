@@ -102,6 +102,7 @@ def _base_frame() -> tuple[pl.DataFrame, dict[str, Any], dict[str, Any]]:
         .alias("_r657_rank_cash_quality_raw"),
     )
     panel, cash_diagnostics = r657.materialize_cash_quality_scores(panel)
+    cash_diagnostics = _ordered_diagnostics(cash_diagnostics)
     start, end = r710.runtime.OUTER_WINDOWS["full"]
     components = work.filter(pl.col("date").is_between(start, end)).select(
         "date", "symbol", "ocf_ni", "accrual"
@@ -109,6 +110,18 @@ def _base_frame() -> tuple[pl.DataFrame, dict[str, Any], dict[str, Any]]:
     panel = panel.join(components, on=["date", "symbol"], how="left", validate="1:1")
     base_scores, _ = baseline._score_panel(work)
     return panel, base_scores, {"cash_quality": cash_diagnostics}
+
+
+def _ordered_diagnostics(value: Any) -> Any:
+    """Remove group-by order from diagnostic date lists."""
+    if isinstance(value, dict):
+        out = {key: _ordered_diagnostics(item) for key, item in value.items()}
+        if isinstance(out.get("dates"), list):
+            out["dates"] = sorted(out["dates"], key=lambda item: str(item.get("date", "")))
+        return out
+    if isinstance(value, list):
+        return [_ordered_diagnostics(item) for item in value]
+    return value
 
 
 def _core_score(columns: tuple[str, ...]) -> tuple[pl.Expr, pl.Expr, pl.Expr]:
@@ -140,7 +153,10 @@ def _with_cash_residual(
         denominator=pl.col("_core_den")
         + pl.when(pl.col(residual).is_not_null()).then(weight).otherwise(0.0),
     )
-    return work.with_columns(composite.alias(field)).sort("date", "symbol"), diagnostics
+    return (
+        work.with_columns(composite.alias(field)).sort("date", "symbol"),
+        _ordered_diagnostics(diagnostics),
+    )
 
 
 def build_scores() -> tuple[dict[str, Any], dict[str, Any]]:
