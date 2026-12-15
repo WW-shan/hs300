@@ -440,6 +440,7 @@ def main() -> int:
             "scripts/research_r739_low_margin_breakout.py": "diagnostic_custom_simulation",
             "scripts/research_r740_profit_activity_expansion.py": "diagnostic_custom_simulation",
             "scripts/research_r741_industry_strength_stock_weakness.py": "diagnostic_custom_simulation",
+            "scripts/research_r742_combo_f5_f6.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
