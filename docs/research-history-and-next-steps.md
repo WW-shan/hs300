@@ -5,6 +5,7 @@
 [阶段 06 状态、处置、全库索引与历史证据核对](research-audits/2026-12-15-stage06-status-and-disposition.md)已完成，下一步逐项复核 R714 组合内部贡献。[R714 财务口径修复后的同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405。修复后的静态对照是唯一当前历史对照：2x 全期年化 19.11%、年化超额 18.79%、最大回撤 −15.59%。旧 19.20% 只保留为修复前参照。R710 仍训练入选但验证未确认，R711–R713 训练未入选。[阶段 02 财务选期](research-audits/2026-12-15-financial-period-order.md)、[阶段 03 季度口径](research-audits/2026-12-15-financial-ttm.md)和[阶段 04 台账分段](research-audits/2026-12-15-ledger-segments.md)均已完成，下一步进入阶段 06。
 
 [R715 核心贡献](research-audits/2026-12-15-r715-core-ablation-results.md)在 R714 当前对照上完成 17 个变体、204 条路径。撤销买卖价差、股息率、低融券和波动率波动等会明显减少收益；撤销 40 日低特质波动全期多赚 1.56 个百分点并收窄回撤，但训练方向相反。关闭现金质量使全期少赚 2.56 个百分点且回撤加深；组合残差与 `ocf_ni` 相关 0.9996，低应计主要提供部分风险缓释。
+[R716 训练路径归因](research-audits/2026-12-15-r716-training-path-results.md)已发布至台账 #407。R712 仅 6 笔新增和 6 笔剔除，连续训练仍少 6.61pp；R713 68 笔替换造成 15.11pp 路径差。R710 验证仍未确认，R711 保留风险互补线索，R691/R694 不因旧全期改善直接迁移。下一步研究行业盈利扩散。
 R713 在修正静态对照上复核低应计残差，训练两项增量均为负，保留 v10 定义，停止追加暴露。
 
 [六项旧因子复核](research-audits/2026-12-15-six-factor-review.md)已补登 R691、R694 至研究集 v15。R708 已由 R710 重测，R683 已由 R713 复核。
