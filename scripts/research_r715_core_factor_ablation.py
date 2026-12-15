@@ -121,6 +121,8 @@ def _ordered_diagnostics(value: Any) -> Any:
         return out
     if isinstance(value, list):
         return [_ordered_diagnostics(item) for item in value]
+    if isinstance(value, float):
+        return round(value, 12)
     return value
 
 
