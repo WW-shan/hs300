@@ -420,6 +420,7 @@ def main() -> int:
             "scripts/research_r724_operating_margin_acceleration.py": "diagnostic_custom_simulation",
             "scripts/research_r725_profit_cashflow_sync.py": "diagnostic_custom_simulation",
             "scripts/research_r726_analyst_margin_divergence.py": "diagnostic_custom_simulation",
+            "scripts/research_r727_analyst_price_lag.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
