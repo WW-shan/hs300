@@ -16,7 +16,7 @@
 
 ## 17 个阶段与交付顺序
 
-**阶段 01–08 已完成；阶段 09 已开始。** [选期](research-audits/2026-12-15-financial-period-order.md)和[季度口径](research-audits/2026-12-15-financial-ttm.md)已复核。[台账分段](research-audits/2026-12-15-ledger-segments.md)已在副本验收。[R714 同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405，修复后的静态组合成为唯一当前历史对照。旧 19.20% 保留为修复前参照。阶段 06 已完成状态、处置、评价、共享入口和历史证据核对；R715 已完成核心因子和现金质量成分剔除；R716 已完成训练路径归因和旧候选定位；R717 已完成 A1 的首次行业盈利扩散研究，训练未入选，阶段 09 继续评估其余假设的新增信息。
+**阶段 01–08 已完成；阶段 09 已开始。** [选期](research-audits/2026-12-15-financial-period-order.md)和[季度口径](research-audits/2026-12-15-financial-ttm.md)已复核。[台账分段](research-audits/2026-12-15-ledger-segments.md)已在副本验收。[R714 同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405，修复后的静态组合成为唯一当前历史对照。旧 19.20% 保留为修复前参照。阶段 06 已完成状态、处置、评价、共享入口和历史证据核对；R715 已完成核心因子和现金质量成分剔除；R716 已完成训练路径归因和旧候选定位；R717 已完成 A1 的首次行业盈利扩散研究，训练未入选；R718B 已完成 A1 与现金质量、行业动量和核心 Top20 的重叠核对，阶段 09 继续评估 A4/A5 的新增信息。
 
 | 阶段 | 优先级 | 任务或假设 | 本阶段交付 | 进度 |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@
 | 06 | P1 | 6–9、11–12、24 | 明确状态、因子处置与评价口径，核对共享入口、历史证据并补规范 | 已完成 |
 | 07 | P1 | 13、18 | 逐项剔除 13 项核心与现金质量残差，解释重复暴露 | 已完成 |
 | 08 | P1 | 10、15–17 | 解释分折与连续训练差异，复核旧候选的交易路径 | 已完成 |
-| 09 | P1 | A1–A6 | 研究行业盈利扩散，先看剔除自身的同行改善广度 | 进行中 |
+| 09 | P1 | A1–A6 | 研究行业盈利扩散，先看剔除自身的同行改善广度 | 进行中（A1 已完成，A4/A5 待设计） |
 | 10 | P1 | B1–B6 | 研究盈利改善加速度，先看单季营业利润 | 待执行 |
 | 11 | P1 | C1–C5 | 研究机构关注与资金流背离 | 待执行 |
 | 12 | P1 | D1–D6 | 研究股东结构变化，分开身份与持股数量 | 待执行 |
@@ -38,7 +38,7 @@
 | 16 | P2 | 22 | 仅在归因支持时研究执行改动，否则记录维持原参数的依据 | 待执行 |
 | 17 | P2 | 25、阶段交付 | 汇总成果、更新全史导航和下一批假设，继续新因子研究 | 待执行 |
 
-阶段 06 交付见[状态与处置](research-audits/2026-12-15-stage06-status-and-disposition.md)、[全库处置索引](research-audits/2026-12-15-stage06-factor-library-disposition.md)和[历史证据与共享入口](research-audits/2026-12-15-stage06-history-and-shared-entries.md)。下一步先逐项剔除 R714 的 13 项核心和现金质量残差，再处理训练路径差异和新因子。 R715 [贡献结果](research-audits/2026-12-15-r715-core-ablation-results.md)已完成：40 日低特质波动全期剔除后收益和回撤同时改善，但训练方向相反；现金质量以经营现金流质量为主，低应计呈风险缓解但非独立收益来源。R716 [训练路径归因](research-audits/2026-12-15-r716-training-path-results.md)已完成：连续训练因跨年持仓与中间替换共同改变资金和行业路径，R712 仅 6 次替换就造成 6.61pp 路径差，R713 的 68 次替换造成 15.11pp。R717 [行业盈利改善广度结果](research-audits/2026-12-15-r717-industry-profit-breadth-results.md)已完成：覆盖 89.44%，训练平均年化超额差 −1.52pp、复合差 −6.13pp，未入选；全期小幅多赚但验证和近期落后。下一步先解释 A1 与核心和行业动量的重叠，再决定 A2–A6 中哪些有新信息。
+阶段 06 交付见[状态与处置](research-audits/2026-12-15-stage06-status-and-disposition.md)、[全库处置索引](research-audits/2026-12-15-stage06-factor-library-disposition.md)和[历史证据与共享入口](research-audits/2026-12-15-stage06-history-and-shared-entries.md)。下一步先逐项剔除 R714 的 13 项核心和现金质量残差，再处理训练路径差异和新因子。 R715 [贡献结果](research-audits/2026-12-15-r715-core-ablation-results.md)已完成：40 日低特质波动全期剔除后收益和回撤同时改善，但训练方向相反；现金质量以经营现金流质量为主，低应计呈风险缓解但非独立收益来源。R716 [训练路径归因](research-audits/2026-12-15-r716-training-path-results.md)已完成：连续训练因跨年持仓与中间替换共同改变资金和行业路径，R712 仅 6 次替换就造成 6.61pp 路径差，R713 的 68 次替换造成 15.11pp。R717 [行业盈利改善广度结果](research-audits/2026-12-15-r717-industry-profit-breadth-results.md)已完成：覆盖 89.44%，训练平均年化超额差 −1.52pp、复合差 −6.13pp，未入选；全期小幅多赚但验证和近期落后。R718B [A1 重叠结果](research-audits/2026-12-16-r718b-industry-breadth-overlap-results.md)已完成：A1 与现金质量残差全期相关 0.058，与行业动量低至中等负相关，但与核心 Top20 的原始排名重合 93.9%；A1 未入选，暂不扩展 A2/A3，优先查重并设计 A4/A5。
 
 ## 研究边界与证据规则
 
