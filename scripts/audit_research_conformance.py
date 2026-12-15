@@ -431,6 +431,7 @@ def main() -> int:
             "scripts/research_r732b_holder_retained_quantity.py": "diagnostic_custom_simulation",
             "scripts/research_r733_holder_new_ownership.py": "diagnostic_custom_simulation",
             "scripts/research_r734_holder_exiting_ownership.py": "diagnostic_custom_simulation",
+            "scripts/research_r735_holder_stability_concentration.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
