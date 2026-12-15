@@ -271,6 +271,7 @@ def runner_row(path: Path) -> dict[str, Any]:
         "scripts/research_r736_profit_low_crowding.py",
         "scripts/research_r736a_profit_low_crowding.py",
         "scripts/research_r737_profit_short_drawdown.py",
+        "scripts/research_r738_profit_quality_industry_leadership.py",
         "scripts/research_r705_capital_overhang.py",
         "scripts/research_r702_vol_regime.py",
         "scripts/research_r700_volume_response.py",
