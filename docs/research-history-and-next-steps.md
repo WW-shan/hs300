@@ -2,7 +2,7 @@
 
 ## 当前结论（2026-12-15）
 
-[R714 财务口径修复后的同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405。修复后的静态对照是唯一当前历史对照：2x 全期年化 19.11%、年化超额 18.79%、最大回撤 −15.59%。旧 19.20% 只保留为修复前参照。R710 仍训练入选但验证未确认，R711–R713 训练未入选。[阶段 02 财务选期](research-audits/2026-12-15-financial-period-order.md)、[阶段 03 季度口径](research-audits/2026-12-15-financial-ttm.md)和[阶段 04 台账分段](research-audits/2026-12-15-ledger-segments.md)均已完成，下一步进入阶段 06。
+[阶段 06 状态、处置、全库索引与历史证据核对](research-audits/2026-12-15-stage06-status-and-disposition.md)已完成，下一步逐项复核 R714 组合内部贡献。[R714 财务口径修复后的同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405。修复后的静态对照是唯一当前历史对照：2x 全期年化 19.11%、年化超额 18.79%、最大回撤 −15.59%。旧 19.20% 只保留为修复前参照。R710 仍训练入选但验证未确认，R711–R713 训练未入选。[阶段 02 财务选期](research-audits/2026-12-15-financial-period-order.md)、[阶段 03 季度口径](research-audits/2026-12-15-financial-ttm.md)和[阶段 04 台账分段](research-audits/2026-12-15-ledger-segments.md)均已完成，下一步进入阶段 06。
 
 R713 在修正静态对照上复核低应计残差，训练两项增量均为负，保留 v10 定义，停止追加暴露。
 
