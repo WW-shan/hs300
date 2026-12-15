@@ -445,6 +445,7 @@ def main() -> int:
             "scripts/research_r744_profit_price_reaction_divergence.py": "diagnostic_custom_simulation",
             "scripts/research_r745_profit_industry_lag.py": "diagnostic_custom_simulation",
             "scripts/research_r746_e1_e4_overlap.py": "derived_analysis_only",
+            "scripts/research_r746a_e1_e4_overlap.py": "derived_analysis_only",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
