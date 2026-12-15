@@ -283,6 +283,7 @@ def runner_row(path: Path) -> dict[str, Any]:
         "scripts/research_r746_e1_e4_overlap.py",
         "scripts/research_r746a_e1_e4_overlap.py",
         "scripts/research_r746b_e1_e4_overlap.py",
+        "scripts/research_r746c_e1_e4_overlap.py",
         "scripts/research_r705_capital_overhang.py",
         "scripts/research_r702_vol_regime.py",
         "scripts/research_r700_volume_response.py",
