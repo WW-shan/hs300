@@ -443,6 +443,7 @@ def main() -> int:
             "scripts/research_r742_combo_f5_f6.py": "diagnostic_custom_simulation",
             "scripts/research_r743_combo_f5_f6_weighted.py": "diagnostic_custom_simulation",
             "scripts/research_r744_profit_price_reaction_divergence.py": "diagnostic_custom_simulation",
+            "scripts/research_r745_profit_industry_lag.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
