@@ -147,7 +147,12 @@ def _check(data, archive, batch, target):
 
 def test_archive_preserves_watch_and_negative_evidence(data, archive, monkeypatch):
     _publish(data, archive, monkeypatch)
+    ledger = ResearchLedger(data)
+    original = ledger.path.read_bytes()
+    monkeypatch.setattr(ResearchLedger, "segment_bytes", len(original))
     scope = _check(data, archive, "r711", 13)
+    assert ledger.path.read_bytes() == original
+    assert ledger.path.with_name("records.000002.jsonl").exists()
     assert scope["r711_control"] == "static13_cq" and scope["r711_status"] == "train_not_selected"
     assert all(
         key in scope["strategy_layer_rule"] for key in ("p10/c3", "EP off", "0.25", "corrected")

@@ -25,6 +25,8 @@ _RESERVED = frozenset({
 
 
 class ResearchLedger:
+    segment_bytes = 64 * 1024 * 1024
+
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = Path(data_dir)
         self.root = self.data_dir / "factor_research"
@@ -39,60 +41,89 @@ class ResearchLedger:
     def _make_id(self, record_hash: str) -> str:
         return f"lr_{hash_token(record_hash)[:24]}"
 
-    def refresh_sidecars(self) -> None:
-        with FileLock(self.lock_path):
-            self._refresh_sidecars_unlocked()
+    def _segments(self) -> list[Path]:
+        paths = [self.path] if self.path.exists() else []
+        for number, path in enumerate(sorted(self.path.parent.glob("records.*.jsonl")), 2):
+            if not paths or path.name != f"records.{number:06}.jsonl":
+                raise LedgerCorruptError(f"missing or invalid ledger segment before {path.name}")
+            paths.append(path)
+        return paths
 
-    def _refresh_sidecars_unlocked(self) -> None:
-        for path in (self.path, self.schema_path, self.head_path):
-            if not path.is_file():
-                continue
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            atomic_write_text(
-                path.with_name(path.name + ".sha256"),
-                f"{digest}  {path.name}\n",
-            )
+    @staticmethod
+    def _checksum(path: Path) -> str:
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        return f"{digest}  {path.name}\n"
+
+    def refresh_sidecars(self) -> None:
+        """Recover metadata after a complete, verified append. Never repair record bytes."""
+        with FileLock(self.lock_path):
+            records = self._read_chain(recover=True)
+            if records:
+                atomic_write_json(self.head_path, self._head(records))
+            self._refresh_sidecars_unlocked(*self._segments(), self.schema_path, self.head_path)
+
+    def _refresh_sidecars_unlocked(self, *paths: Path) -> None:
+        for path in paths:
+            if path.is_file():
+                atomic_write_text(path.with_name(path.name + ".sha256"), self._checksum(path))
 
     def records(self) -> list[LedgerRecord]:
-        self.verify()
-        if not self.path.exists():
-            return []
-        out: list[LedgerRecord] = []
-        for line in self.path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                out.append(LedgerRecord.model_validate(json.loads(line)))
-        return out
+        return self._read_chain()
 
     def verify(self) -> None:
-        if not self.path.exists():
-            return
-        raw = self.path.read_text(encoding="utf-8")
-        if raw and not raw.endswith("\n"):
-            raise LedgerCorruptError("ledger has a non-terminated final record")
-        expected_sequence = 1
+        self._read_chain()
+
+    def _read_chain(self, *, recover: bool = False) -> list[LedgerRecord]:
+        records: list[LedgerRecord] = []
         previous = _ZERO_HASH
-        for line_number, line in enumerate(raw.splitlines(), start=1):
-            if not line.strip():
-                raise LedgerCorruptError(f"ledger blank line at line {line_number}")
+        paths = self._segments()
+        for path in paths:
+            if not path.stat().st_size:
+                raise LedgerCorruptError(f"empty ledger segment {path.name}")
+            if not recover and path != self.path:
+                sidecar = path.with_name(path.name + ".sha256")
+                if not sidecar.is_file() or sidecar.read_bytes() != self._checksum(path).encode():
+                    raise LedgerCorruptError(f"invalid ledger segment checksum {path.name}")
+            with path.open("rb") as stream:
+                for line in stream:
+                    line_number = expected_sequence = len(records) + 1
+                    if not line.endswith(b"\n"):
+                        raise LedgerCorruptError("ledger has a non-terminated final record")
+                    if not line.strip():
+                        raise LedgerCorruptError(f"ledger blank line at line {line_number}")
+                    try:
+                        payload = json.loads(line)
+                        record = LedgerRecord.model_validate(payload)
+                    except Exception as exc:
+                        raise LedgerCorruptError(f"invalid ledger line {line_number}: {exc}") from exc
+                    if record.sequence != expected_sequence:
+                        raise LedgerCorruptError(
+                            f"ledger sequence mismatch at line {line_number}: "
+                            f"expected {expected_sequence}, got {record.sequence}"
+                        )
+                    if record.ledger_prev_hash != previous:
+                        raise LedgerCorruptError(f"ledger prev hash mismatch at line {line_number}")
+                    expected_hash = self._record_hash(record.model_dump(mode="json"))
+                    if record.record_hash != expected_hash:
+                        raise LedgerCorruptError(f"ledger record hash mismatch at line {line_number}")
+                    if record.record_id != self._make_id(record.record_hash):
+                        raise LedgerCorruptError(f"ledger record id mismatch at line {line_number}")
+                    previous = record.record_hash
+                    records.append(record)
+        if self.head_path.exists():
             try:
-                payload = json.loads(line)
-                record = LedgerRecord.model_validate(payload)
-            except Exception as exc:
-                raise LedgerCorruptError(f"invalid ledger line {line_number}: {exc}") from exc
-            if record.sequence != expected_sequence:
-                raise LedgerCorruptError(
-                    f"ledger sequence mismatch at line {line_number}: "
-                    f"expected {expected_sequence}, got {record.sequence}"
-                )
-            if record.ledger_prev_hash != previous:
-                raise LedgerCorruptError(f"ledger prev hash mismatch at line {line_number}")
-            expected_hash = self._record_hash(record.model_dump(mode="json"))
-            if record.record_hash != expected_hash:
-                raise LedgerCorruptError(f"ledger record hash mismatch at line {line_number}")
-            if record.record_id != self._make_id(record.record_hash):
-                raise LedgerCorruptError(f"ledger record id mismatch at line {line_number}")
-            previous = record.record_hash
-            expected_sequence += 1
+                head = LedgerHead.model_validate_json(self.head_path.read_bytes())
+            except ValueError as exc:
+                raise LedgerCorruptError("invalid ledger head") from exc
+            size = head.last_sequence
+            if not 0 <= size <= len(records) or head != self._head(records[:size]):
+                raise LedgerCorruptError("ledger head does not match chain")
+            if size != len(records) and not (recover and size + 1 == len(records)):
+                raise LedgerCorruptError("ledger head is stale")
+        elif len(paths) > 1:
+            raise LedgerCorruptError("missing ledger head")
+        return records
 
     def append(
         self,
@@ -142,9 +173,25 @@ class ResearchLedger:
             # Pydantic validates all optional fields and rejects unknown payload keys.
             record = LedgerRecord.model_validate(base)
             text = json.dumps(record.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":")) + "\n"
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8", newline="\n") as stream:
-                stream.write(text)
+            self._append_record(text.encode("utf-8"), record)
+            return record
+
+    def _append_record(self, raw: bytes, record: LedgerRecord) -> None:
+        if len(raw) > self.segment_bytes:
+            raise ValueError("single ledger record exceeds segment size")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        paths = self._segments()
+        tail = paths[-1] if paths else self.path
+        size = tail.stat().st_size if paths else 0
+        if size + len(raw) > self.segment_bytes:
+            tail = self.path.with_name(f"records.{len(paths) + 1:06}.jsonl")
+            size = 0
+        metadata = [self.schema_path, self.head_path]
+        metadata.extend(p.with_name(p.name + ".sha256") for p in (tail, self.schema_path, self.head_path))
+        original = {p: p.read_bytes() if p.exists() else None for p in metadata}
+        try:
+            with tail.open("ab") as stream:
+                stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
             if not self.schema_path.exists():
@@ -152,12 +199,28 @@ class ResearchLedger:
                     "schema_version": 1,
                     "description": "Append-only factor research ledger",
                 })
-            atomic_write_json(self.head_path, self.head().model_dump(mode="json"))
-            self._refresh_sidecars_unlocked()
-            return record
+            atomic_write_json(self.head_path, self._head([record]).model_dump(mode="json"))
+            self._refresh_sidecars_unlocked(tail, self.schema_path, self.head_path)
+        except BaseException:
+            # The caller removes newly published evidence on failure. Undo only this append.
+            if size:
+                with tail.open("r+b") as stream:
+                    stream.truncate(size)
+                    os.fsync(stream.fileno())
+            else:
+                tail.unlink(missing_ok=True)
+            for path, data in original.items():
+                if data is None:
+                    path.unlink(missing_ok=True)
+                elif not path.exists() or path.read_bytes() != data:
+                    atomic_write_text(path, data.decode("utf-8"))
+            raise
 
     def head(self) -> LedgerHead:
-        records = self.records()
+        return self._head(self.records())
+
+    @staticmethod
+    def _head(records: list[LedgerRecord]) -> LedgerHead:
         if not records:
             return LedgerHead(last_sequence=0, last_record_hash=_ZERO_HASH)
         last = records[-1]

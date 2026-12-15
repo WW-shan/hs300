@@ -281,6 +281,9 @@ def test_source_record_must_bind_the_result_path(reg, seeded):
     source = ledger.records()[-1]
     # Replace just the final synthetic publication with the same result digest but wrong evidence.
     ledger.path.write_bytes(b"".join(ledger.path.read_bytes().splitlines(keepends=True)[:-1]))
+    # Discard the synthetic head too, so the replacement starts from a consistent prefix.
+    ledger.head_path.unlink()
+    ledger.refresh_sidecars()
     ledger.append(
         source.operation,
         payload={
