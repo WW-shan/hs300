@@ -436,6 +436,7 @@ def main() -> int:
             "scripts/research_r736a_profit_low_crowding.py": "diagnostic_custom_simulation",
             "scripts/research_r737_profit_short_drawdown.py": "diagnostic_custom_simulation",
             "scripts/research_r738_profit_quality_industry_leadership.py": "diagnostic_custom_simulation",
+            "scripts/research_r738a_profit_quality_industry_leadership.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
