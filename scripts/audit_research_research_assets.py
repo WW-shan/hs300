@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-16_v256.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-16_v257.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -250,6 +250,7 @@ def runner_row(path: Path) -> dict[str, Any]:
         "scripts/research_r717_industry_profit_breadth.py",
         "scripts/research_r719_industry_cashflow_breadth.py",
         "scripts/research_r720_peer_profit_divergence.py",
+        "scripts/research_r721_industry_profit_price_divergence.py",
         "scripts/research_r705_capital_overhang.py",
         "scripts/research_r702_vol_regime.py",
         "scripts/research_r700_volume_response.py",

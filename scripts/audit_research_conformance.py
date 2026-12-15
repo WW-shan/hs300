@@ -414,6 +414,7 @@ def main() -> int:
             "scripts/research_r717_industry_profit_breadth.py": "diagnostic_custom_simulation",
             "scripts/research_r719_industry_cashflow_breadth.py": "diagnostic_custom_simulation",
             "scripts/research_r720_peer_profit_divergence.py": "diagnostic_custom_simulation",
+            "scripts/research_r721_industry_profit_price_divergence.py": "diagnostic_custom_simulation",
             "scripts/research_r705_capital_overhang.py": "diagnostic_custom_simulation",
             "scripts/research_r702_vol_regime.py": "diagnostic_custom_simulation",
             "scripts/research_r700_volume_response.py": "diagnostic_custom_simulation",
