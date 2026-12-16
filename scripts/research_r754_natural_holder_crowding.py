@@ -25,7 +25,7 @@ PREFIX = "r754_natural_holder_crowding"
 RUNNER = "scripts/research_r754_natural_holder_crowding.py"
 TEST_FILE = "backend/tests/test_research_r754_natural_holder_crowding.py"
 PLAN = "docs/research-audits/2026-12-17-r754-natural-holder-crowding-plan.md"
-RESEARCH_PREREGISTRATION = f"data/factor_research/research/{PREFIX}_preregistration.json"
+RESEARCH_PREREGISTRATION = f"data/factor_research/research/{PREFIX}_preregistration_v2.json"
 PREREG = ROOT / RESEARCH_PREREGISTRATION
 CONTROL = "static13_cq"
 FACTOR_ID = "d7_natural_holder_ratio_chg"
@@ -404,7 +404,8 @@ def _report(metrics: dict[str, Any]) -> str:
         "",
         f"训练平均年化超额差 {point['mean_incremental_excess_annual']:+.4%}，"
         f"复合收益差 {point['compounded_incremental_return']:+.4%}；"
-        f"训练资格：`{point['eligible']}`；验证状态：`{validation['status']}`。",
+        f"训练资格：`{point.get('selection_eligible', validation.get('selected_variant') is not None)}`；"
+        f"验证状态：`{validation['status']}`。",
         "",
         "|组合|窗口|成本|年化收益|年化超额|最大回撤|Sharpe|Sortino|Calmar|盈亏比|利润因子|胜率|",
         "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
