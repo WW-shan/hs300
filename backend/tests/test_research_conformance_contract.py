@@ -447,3 +447,20 @@ def test_conformance_recognizes_guarded_formal_run_wrapper() -> None:
     assert result["formal_run_with_evidence"] is True
     assert result["guarded_formal_evidence"] is True
     assert result["status"] == "project_chain_with_formal_evidence"
+
+
+def test_conformance_recognizes_delegated_registered_formal_wrapper() -> None:
+    path = ROOT / "scripts/audit_research_conformance.py"
+    spec = importlib.util.spec_from_file_location(
+        "research_conformance_audit_delegated_formal_contract", path
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    result = module.classify(
+        ROOT / "scripts/research_r751_c2_analyst_margin_divergence_repaired.py", None
+    )
+    assert result["research_type"] == "diagnostic_simulation"
+    assert result["formal_run_with_evidence"] is True
+    assert result["status"] == "project_chain_with_formal_evidence"

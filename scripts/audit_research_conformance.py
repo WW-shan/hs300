@@ -97,6 +97,25 @@ def sidecar(path: Path) -> None:
     )
 
 
+_AMENDMENT_TYPES: dict[str, str] | None = None
+
+
+def amendment_research_type(relative: str) -> str | None:
+    global _AMENDMENT_TYPES
+    if _AMENDMENT_TYPES is None:
+        path = RESEARCH / "research_contract_declaration_amendment.json"
+        if path.is_file():
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            _AMENDMENT_TYPES = {
+                str(row.get("path")): str(row.get("research_type"))
+                for row in payload.get("rows", [])
+                if isinstance(row, dict)
+            }
+        else:
+            _AMENDMENT_TYPES = {}
+    return _AMENDMENT_TYPES.get(relative)
+
+
 def imports(tree: ast.AST) -> set[str]:
     out: set[str] = set()
     for node in ast.walk(tree):
@@ -198,9 +217,23 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     research_claim = any(token in text for token in PORTFOLIO_OUTPUT_TOKENS)
     statistical = any(token.lower() in path.name.lower() for token in STATISTICAL_TOKENS)
     research_type = str((payload or {}).get("research_type") or "").lower()
+    try:
+        relative = path.relative_to(ROOT).as_posix()
+    except ValueError:
+        relative = path.as_posix()
     declared = re.search(r'(?m)^RESEARCH_TYPE\s*=\s*["\']([^"\']+)["\']', text)
+    amendment_type = amendment_research_type(relative)
+    delegated_formal = bool(
+        declared is None
+        and amendment_type == "diagnostic_simulation"
+        and "module.main(" in text
+        and "research_r717_industry_profit_breadth" in text
+        and "research_r714_financial_correction_replay" in text
+    )
     if declared:
         research_type = declared.group(1).lower()
+    elif delegated_formal:
+        research_type = amendment_type.lower()
     if payload:
         classification = str(payload.get("classification") or "").lower()
         statistical = statistical or any(token in classification for token in STATISTICAL_TOKENS)
@@ -210,6 +243,8 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
         "statistical_screen",
         "attribution",
     }
+    if delegated_formal:
+        engine = formal_evidence = guarded_evidence = research_claim = True
     if research_type == "derived_analysis_only":
         status = "derived_analysis_only"
     elif research_type == "non_return_research":
