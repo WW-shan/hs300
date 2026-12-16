@@ -1,0 +1,966 @@
+{
+  "created_at": "2026-12-16T17:27:01+00:00",
+  "data_source": "project",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "Both train average incremental annualized excess and compounded incremental return must be finite and strictly positive.",
+    "Validation confirms only the selected training winner; no confirmation claim for unselected candidates or no-winner runs.",
+    "Missing candidate values stay null and preserve control score; no zero filling or synthetic report dates."
+  ],
+  "gates": {
+    "active_version": null,
+    "formal_chain": {
+      "new_runs": 36,
+      "reuse": 0
+    },
+    "known_limits": [
+      "Fixed R630 current 283 symbols retain survivorship bias; financial snapshots are latest local revisions.",
+      "B5 is sparse (strict two-loss quarters) and B6 shares the same operating-profit/asset field; no claim of independent diversification.",
+      "No direction, weight, state, holding-period or stop-loss grid; no automatic activation."
+    ],
+    "selection": {
+      "eligibility": {
+        "compounded_incremental_return": "strictly_positive_finite",
+        "mean_incremental_excess_annual": "strictly_positive_finite",
+        "missing_or_nonfinite": "ineligible_not_zero"
+      },
+      "pareto_dimensions": [
+        "mean_incremental_excess_annual",
+        "mean_incremental_sharpe",
+        "worst_fold_max_drawdown"
+      ],
+      "pareto_sense": "maximize_all",
+      "ranking": [
+        "mean_incremental_excess_annual_desc",
+        "compounded_incremental_return_desc",
+        "mean_incremental_sharpe_desc",
+        "worst_fold_max_drawdown_desc",
+        "frozen_order_asc"
+      ],
+      "recent_used_for_selection": false,
+      "reselect_performed": false,
+      "scope": "train_f1_f2_f3_2x_candidate_minus_control",
+      "validation_confirmation": "selected_variant_only_absolute_and_incremental_excess_positive",
+      "validation_not_run_as_confirmation": "not_run_as_confirmation",
+      "validation_used_for_selection": false
+    }
+  },
+  "hypothesis": "Two pre-specified operating-profit/asset candidates with fixed high direction and 0.05 weight may improve train post-cost incremental return without replacing the R714 benchmark; no weight/direction grid is searched.",
+  "input_hashes": {
+    "backend/app/backtest/fundamentals.py": "538663ba5cf05ad7519ec9e0f5d55bf155d883c6011994b13982ccfb876614de",
+    "backend/app/factor_research/extended_parameter_data.py": "a166e6ec7078e9f2b3b1cb7e6cd25417bfa86d8129ee7c25efbc2afd99ae3aac",
+    "backend/app/factor_research/financial_pit.py": "ca84c73170f0e36e4df2f168636caf80001884277ad1a98c3bb7bfca44f58f6b",
+    "backend/app/factors/registry.py": "5c4e6d871b4835547a2ccfebe690246c4e520d095c0c9e7c6b53c0c518ee3195",
+    "backend/tests/test_research_r714_financial_correction_replay.py": "15b920f0f79d5464a6d68bdd8a5eabb67ea4e4fd24e9785415b57a91b43508e3",
+    "benchmark_binding": "1b5f5c43fa70ebb264c29ff072272341685db15cebf07db45a8bed5a8788533a",
+    "current_members": "bf2de7600237c89349980da6a1b475eff40d13b5cabced4fee7411eee2b2e500",
+    "data/financials/balance_sheet/part.parquet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "data/financials/cash_flow/part.parquet": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "data/financials/income/part.parquet": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "data/financials/metrics/part.parquet": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "docs/research-audits/2026-12-15-stage05-financial-replay-plan.md": "288389d146d2b410e718227a5a0cdecd79243f355f44ec5642b2055f6ee22edc",
+    "industry": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_through_2026_11_05": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+    "kline_daily_enriched_window_f1": "1fd1b46ebed688487515fceb66fb5c2d57c62489f2143196694b29d14fe8b02c",
+    "kline_daily_enriched_window_f2": "3ce95c1499f29223f9d80d38b93a20d4e0f9559d1a39e8073c46d1087c4a7f31",
+    "kline_daily_enriched_window_f3": "ffa4100d54198e7f12072aceaa023ee6d0157797698b1cefe5827fad0178dab7",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "membership": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r47_analyst_calendar_sha256": "83a326980ed7c19679deb95f7dbacb436ec07ae7b0b03625cc443865bc8cb21b",
+    "r47_analyst_manifest_sha256": "1d15f2e5ad09e48d82323866c029be459ed03659c50670ee527d4f03205ec02a",
+    "r47_analyst_source_sha256": "3c41a7fe599b40022145676e5fe6d5d37a00a57f8dab1895d3c37656f1a1a572",
+    "r50_margin_snapshot_sha256": "09caa6d652cfb853a68cb959c6eeb501316764a68b92b293e54a440eaa7f1c42",
+    "r714_preregistration_sha256": "47aead570e24d01b2d8e8b2148e39277a546f6553178945f4a300096a6d0fdd9",
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r750_balance_sheet_part_sha256": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "r750_evidence_guard_sha256": "1b2efc4d99dd802fd06e8791e16f2c7ba1ca03a31bf4e5bd4a8b0971045831b7",
+    "r750_income_part_sha256": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "r750_neutralization_sha256": "31d73bada564361457d2a9335008b1bdffe84a1931babb47f26bc982a665e56c",
+    "r750_plan_sha256": "dd09c8a256af7355cdd58690a23ed9265a18660c57ca94300371408375a40db8",
+    "r750_runner_sha256": "82c8011301f6545abbcdbf03fb3ef7b661c9efd280487ac82ae0902c46e780e4",
+    "r750_standard_validation_sha256": "144c647435e4736b06e792f3faa3ebd69504b9326f4d2791771e080b31aded37",
+    "r750_test_sha256": "0c30f817adedcac135a8bd9f01607a97417786c6a54b0ce54fe36156559c0533",
+    "r87_holder_manifest_sha256": "fb5d512c125cf735e5a7749e7636361ac25283262aba50500b1cfec5f228ff66",
+    "r87_holder_source_sha256": "62d239a0131e77c2affe56d53757df7fa7d330b462d2ae42b6a84e765a151c12",
+    "runtime_backtest_dynamic_daily_py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+    "runtime_backtest_engine_py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+    "runtime_backtest_evidence_py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+    "runtime_backtest_fundamentals_py": "538663ba5cf05ad7519ec9e0f5d55bf155d883c6011994b13982ccfb876614de",
+    "runtime_backtest_matrix_py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+    "runtime_backtest_minute_replay_py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+    "runtime_backtest_strategy_py": "7fc942071b67f6dc7387184abe7654b315c5b0b1ee53f94787160a5954a7bcfa",
+    "runtime_indicators_pipeline_py": "cb680d2b206127a7a1c66db52a657f954a2411b81da3001bb37f1e52affb35ce",
+    "runtime_strategy_engine_py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+    "runtime_strategy_scoring_py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e",
+    "scripts/research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+    "scripts/research_r654_high_return_residual_composition.py": "e0007a0e6b8e8c8fcd7a1c8379bd68443876df9fb8f6dfbc752676ff88b2a137",
+    "scripts/research_r657a_k6_cash_quality.py": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+    "scripts/research_r708_margin_flow.py": "143efcb366a814a583a2a6c6b65ff97fd27e1ad77a4230ce17600d34b27b3eef",
+    "scripts/research_r710_opening_retest.py": "1693750ec4ca88ee398918eb1f5c4da24c9580e548f3815578c96521451e40ac",
+    "scripts/research_r711_holder_retention.py": "3555cb27c76826239af37eda86e5307aecbb04c432b97b45f99e9f4be9c429e4",
+    "scripts/research_r712_analyst_retention.py": "90c0ab19416c9baacf14fc1078e1d2404ba5f4f1fd5bb3b50aeda59c7019e997",
+    "scripts/research_r713_accrual_retest.py": "5b6c01b58ac177235ce72dc14e459d7844df468bcb159c70407f47e9adcf4131",
+    "scripts/research_r714_financial_correction_replay.py": "9a67a2758ede6b06cf6466ab15e791414db7316d4f27cfb68accce948bf61d83",
+    "v3_timeseries": "735a36af1588a5d3d190c63c6fc9cebbe44eaf31bf41ff45031226ebae17057f"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "bootstrap": {
+      "block_size": 20,
+      "bootstrap_paths": 2000,
+      "seeds": {
+        "b5_loss_narrowing": 1505,
+        "b6_profit_persistence": 1506
+      },
+      "windows": [
+        "train",
+        "validation",
+        "recent",
+        "full"
+      ]
+    },
+    "candidate_binding": {
+      "b5_loss_narrowing": {
+        "direction": "high",
+        "formula": "strict two-quarter loss narrowing: loss_rate_(t-1)-loss_rate_t",
+        "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+        "weight": 0.05
+      },
+      "b6_profit_persistence": {
+        "direction": "high",
+        "formula": "three-quarter minimum YoY operating-profit improvement",
+        "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+        "weight": 0.05
+      }
+    },
+    "control_variant": "static13_cq",
+    "execution_config_sha256": [
+      {
+        "config_sha256": "6f621c498aa65923f90381dc5843a5fedfc61fde18d09b45341a2e19e91f0b46",
+        "key": "static13_cq|f1|2x"
+      },
+      {
+        "config_sha256": "7f8769182be0c98fe8103adb85b6d6122f9b0b09d17616eade82bfb721c3d9f9",
+        "key": "static13_cq|f2|2x"
+      },
+      {
+        "config_sha256": "9a936c8437704faddabc0ab2ae3aec9138c8370c39bbba8b7507b4a20502d652",
+        "key": "static13_cq|f3|2x"
+      },
+      {
+        "config_sha256": "9fba055e46f6741eacb0c2759e71809b7141b366f3b621e77d1c4e68f0d66ea1",
+        "key": "static13_cq|train|2x"
+      },
+      {
+        "config_sha256": "bf50eff44a0bb1a2ebd665f1de52b81627f44b392bbfab02d70e124dc13bbac2",
+        "key": "static13_cq|validation|2x"
+      },
+      {
+        "config_sha256": "9146ff2060a77618089edef12c49acc68a49445cc6146394bad8f52c9b332609",
+        "key": "static13_cq|recent|2x"
+      },
+      {
+        "config_sha256": "a57c86742d7d6825550f00d6b536f0be4df22ed0bb50b3dc60e8ecc2860dcf02",
+        "key": "static13_cq|full|2x"
+      },
+      {
+        "config_sha256": "bb76c240c70299f366490f58a9fb7dc19b137901d3dd5d70a5f37a535d75fed3",
+        "key": "static13_cq|train|3x"
+      },
+      {
+        "config_sha256": "7ca2d35d7f8b292f9493f61d1be3b4722bd96183262605131e5ddf21883ef32c",
+        "key": "static13_cq|validation|3x"
+      },
+      {
+        "config_sha256": "17486a32f2a4562743cdb02457e2245f19305e7135d62b56d11d210f0fa5caa6",
+        "key": "static13_cq|recent|3x"
+      },
+      {
+        "config_sha256": "37ed3ad86794e6df4f2f00a91e547e3e6c13ba34c35d8b6a3134cbf518bd91ef",
+        "key": "static13_cq|full|3x"
+      },
+      {
+        "config_sha256": "5131e9c567afdd015f4a951064d0cd4d4337a42b4077271aeb859cc4c1ca628d",
+        "key": "static13_cq|full|5x"
+      },
+      {
+        "config_sha256": "3790d353fef4d43dd876c2651ff172e226d9a7b41e6f6b18fe9055ee4d7afaa2",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|f1|2x"
+      },
+      {
+        "config_sha256": "e96658963f06c8f2ba48a2e0042d20bca18f546fb00471c03847741a3d22def6",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|f2|2x"
+      },
+      {
+        "config_sha256": "53d0a72ba2c4e72e7d625d6041c156cc2a66324e7d224170e991ce6414f3d29c",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|f3|2x"
+      },
+      {
+        "config_sha256": "ac7ef686ce52a935ef4e20c61149069f86498b2ced1c83fecf1759aeb26bf8de",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|train|2x"
+      },
+      {
+        "config_sha256": "96198d5d47e991c4be1fc083c8fb6e535057815f609652def308cdebf829e03a",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|validation|2x"
+      },
+      {
+        "config_sha256": "78fa585fd4cb613ef1b10d7885d71d1bc0e3a43f757c96cb70a6754463c9d39c",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|recent|2x"
+      },
+      {
+        "config_sha256": "8312e1a48e1bcd6946e645085daaa443c27fc24ef70f10aa867a377a4269b920",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|full|2x"
+      },
+      {
+        "config_sha256": "d10f320f8313076399eb5efeb1871087425c2d408e476a140dfff79d58bd12ac",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|train|3x"
+      },
+      {
+        "config_sha256": "a85043f4d74dbd658ddaba376ead05d92fa661fef60f6d7da8f9fec6d0f9adba",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|validation|3x"
+      },
+      {
+        "config_sha256": "a9c9dae5d658af03cc445ff8cf8ae841fcd095ba5248d7efdd96a0e699e71e8a",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|recent|3x"
+      },
+      {
+        "config_sha256": "ebeeee6e074c43dd8fcece05cbda809ff36e680501fa0603875691a30d2a3c95",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|full|3x"
+      },
+      {
+        "config_sha256": "1b12c451deb478627c6b980c6b633f5ddea8ef1e9595e819eb5f306f4332529e",
+        "key": "static13_cq_b5_loss_narrowing_high_w0p05|full|5x"
+      },
+      {
+        "config_sha256": "6768adce48fa36b2fcbc6a707e8e03fcbc146508a990b71ae1d0a0dcd2431cbe",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|f1|2x"
+      },
+      {
+        "config_sha256": "ef389f258c5d109f69df2cb793f4a206e7aea31896ce4b9cc65e5ee79ce34222",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|f2|2x"
+      },
+      {
+        "config_sha256": "6b9edee4997a6002e880f6ebec9fb07c8d2b0f33d18d8c21b33e367e67fc3bff",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|f3|2x"
+      },
+      {
+        "config_sha256": "509dbea55cd27105c548d89948e2efdc1e792757e6bdbd771552be676d11262c",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|train|2x"
+      },
+      {
+        "config_sha256": "c3c3518fde23b9f9b84675d3cb9ff0b8368fe49cc97b769049a3c6baecf4bb29",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|validation|2x"
+      },
+      {
+        "config_sha256": "bd75646bbf06ac2038f2ef43f2ea542ae0eeed1da232373f65815167b51b0e21",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|recent|2x"
+      },
+      {
+        "config_sha256": "a7281c0ffc133af5c281a5b52cd67adb7cbf81b07ae5a175de0c98f0ab5061d6",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|full|2x"
+      },
+      {
+        "config_sha256": "160f8b7a313e3d3127f27aaa83557c17318d1ecd269c2c8e144b069de7774193",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|train|3x"
+      },
+      {
+        "config_sha256": "094660c0ccac13b5ce44bf88d1e8cccf40c6dc182bf19cc259e86f4c464f80b6",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|validation|3x"
+      },
+      {
+        "config_sha256": "2de244bb7f32f418689391cdf24b4c8f97fa59d5899c014ae2e0ea2808ce0c01",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|recent|3x"
+      },
+      {
+        "config_sha256": "a084073a461a9e9c4bb515f88bc7236cae461efcc1cc35fc8ba8614ae2d9bce7",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|full|3x"
+      },
+      {
+        "config_sha256": "4ab577c249de7ae1f3c5809e1986818e253376becae8e5eb03aadd691451dc8c",
+        "key": "static13_cq_b6_profit_persistence_high_w0p05|full|5x"
+      }
+    ],
+    "plan": "docs/research-audits/2026-12-17-r750-loss-narrowing-profit-persistence-plan.md",
+    "portfolio_binding_required": true,
+    "prepared_matrix_binding": {
+      "score_binding": {
+        "f1": {
+          "static13_cq": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "31abd2ae5124e0099315ba7d9c406be4ec997f9940d16dfacd04d740aacc550f",
+          "static13_cq_b6_profit_persistence_high_w0p05": "aec1afad9803915cd50c92112ee5a480819e64e33a2dfc51e7311d39d6deba07"
+        },
+        "f2": {
+          "static13_cq": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "48bcf63a2b11cb5cbd2e39a0bd1dcfbd78448bfa3bd299aae9f8313b13021d0e",
+          "static13_cq_b6_profit_persistence_high_w0p05": "061335aa29ad624a7d6125b2374ca71914807452e5ae0b26fa12d24bd9022b5e"
+        },
+        "f3": {
+          "static13_cq": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "6fda418a53728c75ed9d4276b1158431c303d37c0ccd35e665fdbd17647ee9f5",
+          "static13_cq_b6_profit_persistence_high_w0p05": "90f3eab94ba2a301861bb1651b1276c77020194aab64585bcac670a88de5ee18"
+        },
+        "full": {
+          "static13_cq": "8cc6174ba263516ebfce888e0a096646ed58db81e00cf6541235a21f5de12aad",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "eed0f56072ea2cf946ff86b36c41160c91d9b2a13b02f68f141c30650d00afcc",
+          "static13_cq_b6_profit_persistence_high_w0p05": "853b207aadcba02dba7de52db53513acfc33d63ecffb31c6db1d8de84f000ea6"
+        },
+        "recent": {
+          "static13_cq": "7f2e0b67ddaa9ea4b6b534805a3a8afbb3ee4f5b8ebcee24a8b36832c4639add",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "83d17186f6ebcc33fa705fca9d735eabad15a67153d69ec521d7a32f60e2d3dc",
+          "static13_cq_b6_profit_persistence_high_w0p05": "9ea951126fa596bc8797cc5b1a860353cabecced42f6fe3d59e484d85028d54b"
+        },
+        "train": {
+          "static13_cq": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "08b67b23320ca85c3998324391e8e513ec2a27b2c4db4855d4e6cee1e840e291",
+          "static13_cq_b6_profit_persistence_high_w0p05": "00de739645b4e86d6296d49a27f5941b218ca210e1b121a413c3a5af39ab33e3"
+        },
+        "validation": {
+          "static13_cq": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3",
+          "static13_cq_b5_loss_narrowing_high_w0p05": "fd0e7fd7111ac47dfb5340c2941af879cdd77dbda522c09571d17b7d1557a204",
+          "static13_cq_b6_profit_persistence_high_w0p05": "81dbe6cda0b01bcd6c2360475b9cc038a0164001af6915c6e5ce816e9c43418a"
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 68203,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f2": {
+          "close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 90843,
+          "start": "2022-09-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f3": {
+          "close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 90843,
+          "start": "2023-09-04",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "run_budget": {
+      "new": 36,
+      "reuse": 0,
+      "runs": [
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "f1"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "f2"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "f3"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "train"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq",
+          "window": "train"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq",
+          "window": "validation"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "variant": "static13_cq",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "f1"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "f2"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "f3"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "train"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "train"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "validation"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "variant": "static13_cq_b5_loss_narrowing_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "f1"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "f2"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "f3"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "train"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "validation"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "recent"
+        },
+        {
+          "cost": "2x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "train"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "validation"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "recent"
+        },
+        {
+          "cost": "3x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "full"
+        },
+        {
+          "cost": "5x",
+          "variant": "static13_cq_b6_profit_persistence_high_w0p05",
+          "window": "full"
+        }
+      ]
+    },
+    "runtime_code_binding": {
+      "application": "0.4.4",
+      "code_sha256": "45a6a73cb261b5c47c67b7884e9a10bc856520951a0cf7defa8a1446784cf50c",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+        "backtest/evidence.py": "a57b1527edd482fad39cb989e805830778b83377238fa8384e84b3d33d1fd468",
+        "backtest/fundamentals.py": "538663ba5cf05ad7519ec9e0f5d55bf155d883c6011994b13982ccfb876614de",
+        "backtest/matrix.py": "ae5a6ff344c8b1471b6db0f112c430e373139f48add6d964de583c2f80543132",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "7fc942071b67f6dc7387184abe7654b315c5b0b1ee53f94787160a5954a7bcfa",
+        "indicators/pipeline.py": "cb680d2b206127a7a1c66db52a657f954a2411b81da3001bb37f1e52affb35ce",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+      },
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ],
+      "score_weight_implementation": {
+        "path": "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py",
+        "sha256": "b39ef1017bcd02e8d2c55568f97e936392fa9b124ca8377b8c1eb5ea3e82ec94"
+      }
+    },
+    "score_diagnostics": {
+      "b5_non_null_quarters": 234,
+      "b5_non_null_stock_days": 12314,
+      "b6_non_null_quarters": 4807,
+      "b6_non_null_stock_days": 273592,
+      "cash_quality_diagnostics": {
+        "algorithm": "R652A daily rank -> core_score/100 OLS residual -> daily rank",
+        "ep_gates": "K6 source/new: n_active>=6; K7 source: n_active>=7; fallback=0",
+        "residual_diagnostics": {
+          "candidate_rank_vs_core_score": {
+            "full": {
+              "max": 0.3934546,
+              "max_abs": 0.3934546,
+              "mean": 0.15053036,
+              "mean_abs": 0.15266738,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.04437907,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 1093,
+              "n_paired_rows": 289704,
+              "pooled": 0.15109972
+            },
+            "recent": {
+              "max": 0.3934546,
+              "max_abs": 0.3934546,
+              "mean": 0.21193758,
+              "mean_abs": 0.21193758,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": 0.05195481,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 258,
+              "n_paired_rows": 68088,
+              "pooled": 0.21117984
+            },
+            "train": {
+              "max": 0.23229578,
+              "max_abs": 0.23229578,
+              "mean": 0.12887662,
+              "mean_abs": 0.13247563,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.04437907,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 649,
+              "n_paired_rows": 172499,
+              "pooled": 0.12891653
+            },
+            "validation": {
+              "max": 0.22581978,
+              "max_abs": 0.22581978,
+              "mean": 0.14090786,
+              "mean_abs": 0.14090786,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": 0.09227065,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 186,
+              "n_paired_rows": 49117,
+              "pooled": 0.14110617
+            }
+          },
+          "checks": {
+            "raw_residual_daily_mean_zero": {
+              "full": true,
+              "recent": true,
+              "train": true,
+              "validation": true
+            },
+            "raw_residual_orthogonal_to_core": {
+              "full": true,
+              "recent": true,
+              "train": true,
+              "validation": true
+            }
+          },
+          "ols_by_window": {
+            "full": {
+              "maximum_cross_section": 271,
+              "mean_beta": 0.27289951,
+              "mean_intercept": 0.36114533,
+              "mean_r2": 0.02906026,
+              "median_r2": 0.02109354,
+              "minimum_cross_section": 260,
+              "n_dates": 1093,
+              "residual_mean_abs_max": 0.0,
+              "residual_std_mean": 0.28603008
+            },
+            "recent": {
+              "maximum_cross_section": 269,
+              "mean_beta": 0.37012679,
+              "mean_intercept": 0.31124361,
+              "mean_r2": 0.0561584,
+              "median_r2": 0.04015804,
+              "minimum_cross_section": 260,
+              "n_dates": 258,
+              "residual_mean_abs_max": 0.0,
+              "residual_std_mean": 0.28195868
+            },
+            "train": {
+              "maximum_cross_section": 271,
+              "mean_beta": 0.23625367,
+              "mean_intercept": 0.37995978,
+              "mean_r2": 0.02070778,
+              "median_r2": 0.02039733,
+              "minimum_cross_section": 262,
+              "n_dates": 649,
+              "residual_mean_abs_max": 0.0,
+              "residual_std_mean": 0.28728186
+            },
+            "validation": {
+              "maximum_cross_section": 265,
+              "mean_beta": 0.26590224,
+              "mean_intercept": 0.36471561,
+              "mean_r2": 0.02061636,
+              "median_r2": 0.01833877,
+              "minimum_cross_section": 262,
+              "n_dates": 186,
+              "residual_mean_abs_max": 0.0,
+              "residual_std_mean": 0.28730972
+            }
+          },
+          "rank_column": "_r657_rank_cash_quality_raw",
+          "rank_output": "_r657_rank_cash_quality_residual",
+          "raw_output": "_r657_cash_quality_residual_raw",
+          "residual_rank_vs_core_score": {
+            "full": {
+              "max": 0.05450141,
+              "max_abs": 0.05450141,
+              "mean": 0.01641927,
+              "mean_abs": 0.01678899,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.00617471,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 1093,
+              "n_paired_rows": 289704,
+              "pooled": 0.01650559
+            },
+            "recent": {
+              "max": 0.05450141,
+              "max_abs": 0.05450141,
+              "mean": 0.02382614,
+              "mean_abs": 0.02382614,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": 0.00514979,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 258,
+              "n_paired_rows": 68088,
+              "pooled": 0.02372015
+            },
+            "train": {
+              "max": 0.0300357,
+              "max_abs": 0.0300357,
+              "mean": 0.01414675,
+              "mean_abs": 0.01476942,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.00617471,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 649,
+              "n_paired_rows": 172499,
+              "pooled": 0.01415319
+            },
+            "validation": {
+              "max": 0.02952962,
+              "max_abs": 0.02952962,
+              "mean": 0.01407459,
+              "mean_abs": 0.01407459,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": 0.00480819,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 186,
+              "n_paired_rows": 49117,
+              "pooled": 0.01417699
+            }
+          },
+          "residual_raw_vs_core_score": {
+            "full": {
+              "max": 0.0,
+              "max_abs": 0.0,
+              "mean": 0.0,
+              "mean_abs": 0.0,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.0,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 1093,
+              "n_paired_rows": 289704,
+              "pooled": 0.0
+            },
+            "recent": {
+              "max": 0.0,
+              "max_abs": 0.0,
+              "mean": -0.0,
+              "mean_abs": 0.0,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.0,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 258,
+              "n_paired_rows": 68088,
+              "pooled": -0.0
+            },
+            "train": {
+              "max": 0.0,
+              "max_abs": 0.0,
+              "mean": 0.0,
+              "mean_abs": 0.0,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.0,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 649,
+              "n_paired_rows": 172499,
+              "pooled": 0.0
+            },
+            "validation": {
+              "max": 0.0,
+              "max_abs": 0.0,
+              "mean": 0.0,
+              "mean_abs": 0.0,
+              "method": "pearson_of_directional_daily_ranks_or_residual",
+              "min": -0.0,
+              "minimum_paired_cross_section": 30,
+              "n_dates": 186,
+              "n_paired_rows": 49117,
+              "pooled": 0.0
+            }
+          }
+        },
+        "residual_min_cross_section": 30,
+        "reused_helper": "R652A._residualize_rank_against_core",
+        "score_expr": "R652A._score_expr",
+        "score_fields": {
+          "base_k6": "r657_base_k6_source_score",
+          "k6_cq_w0p10": "r657_k6_cq_w0p10_score",
+          "k6_cq_w0p25": "r657_k6_cq_w0p25_score",
+          "k7_cq_w0p25": "r657_k7_cq_w0p25_source_score"
+        }
+      },
+      "control_matches_r714": true,
+      "daily_factor_rows": 522385,
+      "event_rows": 6508,
+      "rows": 522385,
+      "score_fingerprint": "4334219935dbe38c2b7edc3b98df1b6a7095e5ef2806ca66be69354298ffedc4",
+      "symbols": 283
+    },
+    "score_fingerprint": "4334219935dbe38c2b7edc3b98df1b6a7095e5ef2806ca66be69354298ffedc4",
+    "selection_protocol": {
+      "eligibility": {
+        "compounded_incremental_return": "strictly_positive_finite",
+        "mean_incremental_excess_annual": "strictly_positive_finite",
+        "missing_or_nonfinite": "ineligible_not_zero"
+      },
+      "pareto_dimensions": [
+        "mean_incremental_excess_annual",
+        "mean_incremental_sharpe",
+        "worst_fold_max_drawdown"
+      ],
+      "pareto_sense": "maximize_all",
+      "ranking": [
+        "mean_incremental_excess_annual_desc",
+        "compounded_incremental_return_desc",
+        "mean_incremental_sharpe_desc",
+        "worst_fold_max_drawdown_desc",
+        "frozen_order_asc"
+      ],
+      "recent_used_for_selection": false,
+      "reselect_performed": false,
+      "scope": "train_f1_f2_f3_2x_candidate_minus_control",
+      "validation_confirmation": "selected_variant_only_absolute_and_incremental_excess_positive",
+      "validation_not_run_as_confirmation": "not_run_as_confirmation",
+      "validation_used_for_selection": false
+    },
+    "source_results": {
+      "r714_result": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "Fixed historical diagnostic only; no synthetic market claim.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Two fixed candidates B5/B6 with fixed high direction and 0.05 weight; no parameter grid.",
+        "required": false,
+        "status": "fixed_frozen"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "windows": {
+      "f1": {
+        "end": "2022-12-31",
+        "role": "train_fold",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-31",
+        "role": "train_fold",
+        "start": "2023-01-01"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "role": "train_fold",
+        "start": "2024-01-01"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "role": "outer_disclosure_or_validation",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "role": "outer_disclosure_or_validation",
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "role": "outer_disclosure_or_validation",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "role": "outer_disclosure_or_validation",
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "Fixed high-weight B5 loss narrowing or B6 three-quarter profit persistence can improve R714 risk-adjusted post-cost return?",
+  "research_id": "R750",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r750_loss_narrowing_profit_persistence.py",
+  "runner_sha256": "82c8011301f6545abbcdbf03fb3ef7b661c9efd280487ac82ae0902c46e780e4",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "fixed_symbols": 283,
+    "historical_pit_claim": "reconstruction_proxy; latest local financial snapshot",
+    "survivorship_bias": true,
+    "universe": "R630 frozen current 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
