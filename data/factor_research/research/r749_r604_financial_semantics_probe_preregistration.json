@@ -1,0 +1,126 @@
+{
+  "created_at": "2026-12-16T14:20:20Z",
+  "data_source": "project_local_frozen_history",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": null,
+    "cost_warning_multiplier": null,
+    "leverage": "none",
+    "matching": "not_applicable_non_return",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "Exactly four Q1-Q4 reports must produce valid TTM; missing quarter remains null.",
+    "Late pre-window cumulative dependency delays valid TTM.",
+    "Known new null becomes visible next day and cannot carry old value or regress when old report arrives.",
+    "Paired counts may be zero; numerical consistency is not a return conclusion."
+  ],
+  "gates": {
+    "active_version": null,
+    "comparison_acceptance": "identical input and calendar bindings; independent numeric/timing agreement; no factor admission gate",
+    "known_limits": [
+      "301-stock original R604 result is not reproduced by this 283-stock pair",
+      "snapshot revisions, statutory date fallback and survivorship bias remain"
+    ]
+  },
+  "hypothesis": "Four-quarter continuity, differencing dependencies, report-period monotonicity and known null events can change R604 factor values or availability; counts do not imply alpha.",
+  "input_hashes": {
+    "backend/app/backtest/fundamentals.py": "538663ba5cf05ad7519ec9e0f5d55bf155d883c6011994b13982ccfb876614de",
+    "backend/app/data_quality/kline_partitions.py": "34ffee4c6a2aca7e2a16b874bfaa91a0acaa097fc2e4b368d79a796eaf13e43f",
+    "backend/tests/test_research_r749_r604_financial_semantics_probe.py": "ba52ced15724049dc7e9df5a78fefe4dbca598381439990ab85baf43b7e2c9b1",
+    "data/factor_research/research/r604_cash_flow_composition_screen_preregistration.json": "e3802375717c801cb7ba5dac67e905b828fba5f4c4b929f99e01c12199f10b45",
+    "data/factor_research/research/r604_cash_flow_composition_screen_result.json": "c74a775becd9403c86b85cbf6b039eeb9629aada29690e12aa1fe42577ce3c15",
+    "data/factor_research/research/r630_fixed_current_universe_evaluation_result.json": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "data/financials/balance_sheet/part.parquet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "data/financials/cash_flow/part.parquet": "f34a3365dd92713d91a007b784b9ac8cd266cc7e7d19b5ab1df75a82381e3b5b",
+    "data/financials/metrics/part.parquet": "d458c82807fbd0957344021930ba065b478dae78d7bb17a6aea9e4cab4757886",
+    "docs/research-audits/2026-12-16-r749-r604-financial-semantics-plan.md": "b660a200516d5c56073b3757cc43409df0760b9b82b857427bf1c9e9cf5c5827",
+    "independent_reference_examples_sha256": "2d9ce7e924a122c122fd367d6dd6bdceb60bca3bdff122966aefc4c3fbf53fd0",
+    "independent_reference_script_sha256": "6b75d9e8cc4eb961a226e0356474757800db7fc4ef70331e847244e20d8302d6",
+    "kline_daily_enriched_2019_2026_manifest_sha256": "1ae9ad58a8c0f319658f560da74b957670f6224f488048729068ff09558b7856",
+    "kline_index_calendar_2019_2026_manifest_sha256": "fc811b3f24334d1d6bed33dd847ddddf39d986606937e6885632bafe9b06bb79",
+    "r630_selected_symbols_nul_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "r749_input_manifest_sha256": "64b64564f8e0200661e3e20082f8618ce41cfe2397b7d8277e8d00ef8b994b36",
+    "scripts/research_r604_cash_flow_composition_screen.py": "878081bd434ba4b0a498ad32d7243f41f658ab5dc404940c857bd7d0c9b40de1",
+    "scripts/research_r749_r604_financial_semantics_probe.py": "8fef226b2841d3d68753eff7efe22be8bf41412036f4fbe7cd6a90935c1525e4"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "calendar_columns": [
+      "date"
+    ],
+    "cash_ratio_clock": "max of three TTM event dates and present same-period balance announcement; unchanged ratio condition",
+    "changes": [
+      "four adjacent quarters, not five-row availability",
+      "all actual YTD differencing dependency dates for valid TTM",
+      "known current announcement forms null event when TTM unavailable",
+      "latest report period cannot regress; same-day newest period wins",
+      "announcement day retains previously available report"
+    ],
+    "comparison": {
+      "atol": 1e-08,
+      "dtype": "float32",
+      "equal_nan": true,
+      "rtol": 1e-06,
+      "winsorization": "same frozen R604 1%/99% helper on each side"
+    },
+    "factors": [
+      "cf_r604_cash_flow_mix",
+      "cf_r604_financing_flow_share_low",
+      "cf_r604_ocfps_yield_ttm"
+    ],
+    "financial_period_cutoff": "2026-11-05",
+    "independent_reference": "ordinary Python exact quarters/dependency dates; original script SHA bound before paired full run",
+    "input_manifest": "data/factor_research/research/r749_r604_financial_semantics_probe_inputs.json",
+    "plan": "docs/research-audits/2026-12-16-r749-r604-financial-semantics-plan.md",
+    "price_columns": [
+      "date",
+      "symbol",
+      "raw_close"
+    ],
+    "run_budget": {
+      "new": 0,
+      "note": "No IC, labels, correlations, scores, or backtests.",
+      "reuse": 0,
+      "runs": []
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "No return series or portfolio simulation; deterministic financial value and timing comparison.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No parameter or factor selection; one fixed paired semantics comparison.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "schema_version": 1,
+      "suite_version": "v1"
+    },
+    "unknown_announcement_policy": "report not_computable with counts/examples; never invent dates or drop nulls silently"
+  },
+  "question": "R604 private TTM and report selection differ from corrected shared semantics on identical R630 283-stock historical inputs?",
+  "research_id": "R749",
+  "research_type": "non_return_research",
+  "runner": "scripts/research_r749_r604_financial_semantics_probe.py",
+  "runner_sha256": "8fef226b2841d3d68753eff7efe22be8bf41412036f4fbe7cd6a90935c1525e4",
+  "sample": {
+    "evaluation_start": "2022-05-05",
+    "historical_cutoff": "2026-11-05",
+    "price_load_start": "2019-01-01",
+    "quarterly_scope": "all frozen-stock financial rows with report period <= cutoff",
+    "stocks": 283,
+    "symbol_list_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "universe": "frozen R630 metrics.universe.selected_symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
