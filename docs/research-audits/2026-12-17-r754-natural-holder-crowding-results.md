@@ -29,6 +29,8 @@ R87 股东名单是本地查询日重建代理，公告日不能证明供应商�
 
 ## 证据
 
+冻结结果 Markdown 的“盈亏比”因显示键名错误显示为 `unknown`；已按研究规范新增[结果 Markdown amendment](../../data/factor_research/research/r754_natural_holder_crowding_v2_result_amendment_2026-12-17.md)，不修改冻结 JSON/MD、预注册或 runner。
+
 - [冻结方案](2026-12-17-r754-natural-holder-crowding-plan.md)。
 - [预注册 v1](../../data/factor_research/research/r754_natural_holder_crowding_preregistration.json)。
 - [预注册 v2](../../data/factor_research/research/r754_natural_holder_crowding_v2_preregistration.json)。
