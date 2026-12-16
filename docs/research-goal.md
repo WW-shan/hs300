@@ -16,9 +16,9 @@
 
 ## 17 个阶段与交付顺序
 
-**已有阶段性交付，尚未完成全部任务。** [选期](research-audits/2026-12-15-financial-period-order.md)、[季度口径](research-audits/2026-12-15-financial-ttm.md)和[台账分段](research-audits/2026-12-15-ledger-segments.md)已完成；[R714 同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405，静态对照修正为年化 19.11%，旧 19.20% 保留为历史参照。此后 R715 完成核心及现金质量成分剔除，R716 完成训练路径归因，R717–R749 已发布的研究仍全部保留。
+**已有阶段性交付，尚未完成全部任务。** [选期](research-audits/2026-12-15-financial-period-order.md)、[季度口径](research-audits/2026-12-15-financial-ttm.md)和[台账分段](research-audits/2026-12-15-ledger-segments.md)已完成；[R714 同条件重放](../data/factor_research/research/r714_financial_correction_replay_result.md)已发布至台账 #405，静态对照修正为年化 19.11%，旧 19.20% 保留为历史参照。此后 R715 完成核心及现金质量成分剔除，R716 完成训练路径归因，R717–R753 已发布的研究仍全部保留。
 
-2026-12-17 更新：R604 自有财务计算的 283 股配对已完成并发布至台账 #440；R714 当前链不调用该私有算法或三项 cf_r604 因子，没有因此触发重放。R750 的 B5/B6 最小方案已按冻结方案运行 36 条路径并发布至 #441：B5 训练未入选，B6 训练入选但验证未确认，当前没有收益增强确认。 R751 已完成月份连续性与次交易日可见时点的 C2 新定义并发布至 #442：训练平均年化超额差 −1.2191pp、复合差 −3.8108pp，训练未入选；该定义不是 C1 的严格反向。 R752 C5 已按冻结方案运行 24 条路径并发布至 #443：训练平均增量年化超额 +0.1572pp、三折复合收益差 −0.2408pp，未入选，无历史确认。 R753 两个训练贡献固定核心权重方案已冻结（1.10/0.80），待签署推送后运行 36 条路径。C2 已完成本轮修复检验并保留负知识；C5 已完成本轮收益检验并保留负知识；13 项核心的非等权方案尚未运行。不能将这些任务写成失败或全部完成，详见[阶段交付核对](research-audits/2026-12-16-stage10-17-delivery.md)、[R749结果](research-audits/2026-12-16-r749-r604-financial-semantics-results.md)、[R750结果](research-audits/2026-12-17-r750-loss-narrowing-profit-persistence-results.md)、[R751结果](research-audits/2026-12-17-r751-c2-repaired-results.md)与[R752结果](research-audits/2026-12-17-r752-c5-analyst-retention-margin-level-results.md)。
+2026-12-17 更新：R749–R753 已逐轮冻结、运行并发布至 ResearchLedger #440–#444；R604 计算影响、B5/B6、C2 时点修复、C5 与两个核心权重结构均有结果和边界记录，当前没有新增收益增强确认，R714 等权对照保持。C2 已完成本轮修复检验并保留负知识；C5 已完成本轮收益检验并保留负知识；13 项核心的少量非等权方案已由 R753 运行，均未替代当前等权对照。不能将这些任务写成失败或全部完成，详见[阶段交付核对](research-audits/2026-12-16-stage10-17-delivery.md)、[R749结果](research-audits/2026-12-16-r749-r604-financial-semantics-results.md)、[R750结果](research-audits/2026-12-17-r750-loss-narrowing-profit-persistence-results.md)、[R751结果](research-audits/2026-12-17-r751-c2-repaired-results.md)、[R752结果](research-audits/2026-12-17-r752-c5-analyst-retention-margin-level-results.md)与[R753结果](research-audits/2026-12-17-r753-core-weight-structure-results.md)。
 
 | 阶段 | 优先级 | 任务或假设 | 本阶段交付 | 进度 |
 | --- | --- | --- | --- | --- |
@@ -35,7 +35,7 @@
 | 11 | P1 | C1–C5 | 研究机构关注与资金流背离 | C1/C3 未确认且重叠，C4 未入选；R751 修复 C2 时点后训练未入选；R752 C5 训练未入选、无历史确认 |
 | 12 | P1 | D1–D6 | 研究股东结构变化，分开身份与持股数量 | 已完成（D1/D2/D3/D4/D5/D6 已发布） |
 | 13 | P1 | E1–E5、F1–F6 | 评估公告事件可算性，研究基本面与交易行为的联合信息 | 已完成；E2/E3/E5 暂不可计算，E1/E4 高度重合 |
-| 14 | P1 | 8、14 | 据贡献结果比较少量权重方案，复用负向信息 | 核心权重实验未运行；R715 剔除、R742/R743 候选组合不能替代，待训练证据与机制审查 |
+| 14 | P1 | 8、14 | 据贡献结果比较少量权重方案，复用负向信息 | R753 已运行两个训练贡献固定权重结构并发布 #444；未稳定优于 R714 等权，保留线索与负知识 |
 | 15 | P1 | 15、19–21 | 与统一对照比较收益增强、高收益进攻和风险互补组合，拆解收益来源 | 已完成收益增强/风险互补组合比较；逐笔归因受冻结附件限制 |
 | 16 | P2 | 22 | 仅在归因支持时研究执行改动，否则记录维持原参数的依据 | 已完成；维持原执行参数，不做参数网格 |
 | 17 | P2 | 25、阶段交付 | 汇总成果、更新全史导航和下一批假设，继续新因子研究 | 已有阶段摘要；逐项补齐未完成任务与限制，最终验收尚未完成 |
@@ -45,7 +45,7 @@
 1. **R604 计算影响已完成，保留边界。** [R749 结果](research-audits/2026-12-16-r749-r604-financial-semantics-results.md)已发布至 #440：283 股配对全量与便携独立参考复跑均通过，前两项各 26,424 个股票日发生数值/空值变化，OCFPS 为 2,171 个。原冻结 R604 和旧 301 股拒绝结论不改写；当前 R714 链不调用该私有算法或三项因子，不因此重放。若需修正定义的 IC 或收益，另轮预注册并签署推送。
 2. **B5/B6 已完成本轮。** [R750 结果](research-audits/2026-12-17-r750-loss-narrowing-profit-persistence-results.md)已发布至 #441：固定高向 0.05、36 条正式路径，B5 训练未入选，B6 训练入选但 validation 未确认，全期也未超过当前对照。保留两者定义与负知识，不追加权重、方向、期限或状态网格；B6 与 B5 共用营业利润/资产字段，不包装成独立字段族。
 3. **C2/C5 已完成本轮。** [R751 C2 结果](research-audits/2026-12-17-r751-c2-repaired-results.md)已发布至 #442，训练未入选；[R752 C5 结果](research-audits/2026-12-17-r752-c5-analyst-retention-margin-level-results.md)已发布至 #443，联合覆盖 92.2924%，训练平均增量年化超额 +0.1572pp、复合差 −0.2408pp，未入选。两项均保留为历史负知识，不追加权重、方向或状态网格。
-4. **回到核心权重研究，再汇总交付。** 只按训练贡献和经济机制提出少量方案，validation 只确认、full/recent 只披露。暂维持等权对照是研究尚未完成时的控制条件，不是调权已被证伪。其后补齐组合研究处置与阶段验收，再寻找独立的新信息。
+4. **核心权重方案已完成本轮，保留等权对照。** [R753 结果](research-audits/2026-12-17-r753-core-weight-structure-results.md)已发布至 #444：两项训练正贡献增权在训练和全期均差于基准，股东环比降权改善全期回撤但训练/验证收益下降；均不替代 R714 等权。后续只接受独立新信息，不追加权重网格。
 
 阶段 06 交付见[状态与处置](research-audits/2026-12-15-stage06-status-and-disposition.md)、[全库处置索引](research-audits/2026-12-15-stage06-factor-library-disposition.md)和[历史证据与共享入口](research-audits/2026-12-15-stage06-history-and-shared-entries.md)。R715–R747 的已完成结果和当前停止条件见[阶段 10–17 交付核对](research-audits/2026-12-16-stage10-17-delivery.md)；后续仅接受独立新信息，不再机械扩参。 R715 [贡献结果](research-audits/2026-12-15-r715-core-ablation-results.md)已完成：40 日低特质波动全期剔除后收益和回撤同时改善，但训练方向相反；现金质量以经营现金流质量为主，低应计呈风险缓解但非独立收益来源。R716 [训练路径归因](research-audits/2026-12-15-r716-training-path-results.md)已完成：连续训练因跨年持仓与中间替换共同改变资金和行业路径，R712 仅 6 次替换就造成 6.61pp 路径差，R713 的 68 次替换造成 15.11pp。R717 [行业盈利改善广度结果](research-audits/2026-12-15-r717-industry-profit-breadth-results.md)已完成：覆盖 89.44%，训练平均年化超额差 −1.52pp、复合差 −6.13pp，未入选；全期小幅多赚但验证和近期落后。R718B [A1 重叠结果](research-audits/2026-12-16-r718b-industry-breadth-overlap-results.md)已完成：A1 与现金质量残差全期相关 0.058，与行业动量低至中等负相关，但与核心 Top20 的原始排名重合 93.9%；A1 未入选，暂不扩展 A2/A3，优先查重并设计 A4/A5。 R719 [A4 结果](research-audits/2026-12-16-r719-industry-cashflow-breadth-results.md)已完成：训练平均超额差 −1.14pp、复合差 −4.36pp，未入选；下一步设计 A5，A6 仍作为独立的基本面与价格联合假设。 R720 [A5 结果](research-audits/2026-12-16-r720-peer-profit-divergence-results.md)已完成：训练平均超额差 −2.92pp、复合差 −8.65pp，未入选；A5 与 A1 机械重叠，停止同轴扩展，下一步转入 F 组交易行为联合信息。 R721 [A6 结果](research-audits/2026-12-16-r721-industry-profit-price-divergence-results.md)已完成：训练平均超额差 −2.14pp、复合差 −6.75pp，未入选；R722 [B1 结果](research-audits/2026-12-16-r722-profit-acceleration-results.md)已完成：训练平均超额差 +0.35pp、复合差 +1.04pp，训练入选但验证未确认；全期仍落后且回撤更深。下一步先评估 B2 现金流加速度的独立字段，再做 B3–B6。 R723 [B2 结果](research-audits/2026-12-16-r723-cashflow-acceleration-results.md)已完成：训练平均超额差 +0.36pp、复合差 −0.05pp，未入选；下一步只评估 B3/B4 是否有独立字段与机制。 R724 [B3 结果](research-audits/2026-12-16-r724-operating-margin-acceleration-results.md)已完成：训练平均超额差 −0.92pp、复合差 −4.39pp，未入选；下一步只检查 B4 同步改善的独立信息。 R725 [B4 结果](research-audits/2026-12-16-r725-profit-cashflow-sync-results.md)已完成：训练平均超额差 +0.67pp、复合差 +2.06pp，训练入选但验证未确认；全期落后。下一步进入 C 组机构关注与融资流信息。 R726 [C1 结果](research-audits/2026-12-16-r726-analyst-margin-divergence-results.md)已完成：训练平均超额差 +0.69pp、复合差 +2.13pp，训练入选但验证未确认；回撤收窄但收益下降，下一步检查 C3。 R727 [C3 结果](research-audits/2026-12-16-r727-analyst-price-lag-results.md)已完成：训练平均超额差 +1.18pp、复合差 +2.80pp，训练入选但验证未确认；下一步核对 C1/C3 重叠与 C4。 R728A [重叠结果](research-audits/2026-12-16-r728a-c-group-overlap-results.md)已完成：C1/C3 日均相关 0.9999，只能作为一个联合轴；下一步只检查 C4 的评级字段是否有独立信息。 R729 [C4 结果](research-audits/2026-12-16-r729-rating-turnover-divergence-results.md)已完成：训练平均超额差 −1.88pp、复合差 −5.93pp，未入选；C 组暂停，下一步进入 D 组股东结构。 R730 [D1 结果](research-audits/2026-12-16-r730-holder-concentration-change-results.md)已完成：训练平均超额差 −0.28pp、复合差 −1.98pp，未入选；下一步检查 D2/D3。 R731 [D2 结果](research-audits/2026-12-16-r731-holder-distribution-change-results.md)已完成：训练平均超额差 +0.60pp、复合差 +1.92pp，训练入选但验证未确认；下一步检查 D3。
 
@@ -326,7 +326,7 @@ R80 真实首发公告日期在训练期缺乏可靠配对。分别核对首次�
 
 ### 任务 23　更新目标文档（本次已完成）
 
-本文已记录 R710–R750 的已发布进展、R714 当前对照、财务修复与待查影响、台账分段、核心贡献、因子优先级、组合研究及接续方法。任务 24 的研究规范已在阶段 06 补充；任务 25 的全史导航持续更新，不能用一份阶段摘要代替全部任务验收。
+本文已记录 R710–R753 的已发布进展、R714 当前对照、财务修复与待查影响、台账分段、核心贡献、因子优先级、组合研究及接续方法。任务 24 的研究规范已在阶段 06 补充；任务 25 的全史导航持续更新，不能用一份阶段摘要代替全部任务验收。
 
 ### 任务 24　补充研究规范
 

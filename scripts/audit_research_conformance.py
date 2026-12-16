@@ -143,6 +143,7 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     # derived-only wrapper reading another round's frozen result).
     calls_formal = False
     guarded_formal_run = False
+    formal_engine_call = False
     try:
         tree_for_calls = ast.parse(text)
         for node in ast.walk(tree_for_calls):
@@ -159,10 +160,23 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
                 if name == "run_with_evidence" or (name == "formal_run" and guarded_formal_run):
                     calls_formal = True
                     break
+                if (
+                    name == "_formal_run"
+                    and isinstance(f, ast.Attribute)
+                    and isinstance(f.value, ast.Name)
+                    and f.value.id == "engine"
+                    and "research_r714_financial_correction_replay" in text
+                    and "prepared_by_window" in text
+                ):
+                    formal_engine_call = True
+                    calls_formal = True
+                    break
     except SyntaxError:
         calls_formal = "run_with_evidence" in text or "formal_run(" in text
     formal_evidence = calls_formal
-    guarded_evidence = formal_evidence and ("require_formal_evidence" in text or guarded_formal_run)
+    guarded_evidence = formal_evidence and (
+        "require_formal_evidence" in text or guarded_formal_run or formal_engine_call
+    )
     if formal_evidence and not guarded_evidence:
         try:
             label = path.relative_to(ROOT).as_posix()
@@ -214,7 +228,7 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     synthesis = bool(function_names & {"finalize", "synthesis", "consolidation", "reconciliation"})
     if synthesis:
         derived_only = True
-    research_claim = any(token in text for token in PORTFOLIO_OUTPUT_TOKENS)
+    research_claim = any(token in text for token in PORTFOLIO_OUTPUT_TOKENS) or formal_engine_call
     statistical = any(token.lower() in path.name.lower() for token in STATISTICAL_TOKENS)
     research_type = str((payload or {}).get("research_type") or "").lower()
     try:
