@@ -430,3 +430,20 @@ def test_syntax_error_never_becomes_formal_evidence(tmp_path: Path) -> None:
         pytest.skip("requires a parser without nested-f-string support")
     with pytest.raises(RuntimeError, match="cannot parse"):
         module.classify(runner, None)
+
+
+def test_conformance_recognizes_guarded_formal_run_wrapper() -> None:
+    path = ROOT / "scripts/audit_research_conformance.py"
+    spec = importlib.util.spec_from_file_location(
+        "research_conformance_audit_formal_run_contract", path
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    result = module.classify(
+        ROOT / "scripts/research_r750_loss_narrowing_profit_persistence.py", None
+    )
+    assert result["formal_run_with_evidence"] is True
+    assert result["guarded_formal_evidence"] is True
+    assert result["status"] == "project_chain_with_formal_evidence"

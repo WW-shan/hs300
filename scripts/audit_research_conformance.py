@@ -41,6 +41,7 @@ RECEIPT_TOKENS = (
     "_run_config(",
     "service.run_with_evidence(",
     "run_with_evidence(",
+    "formal_run(",
     "run_sample(",
     "r453.run_variant(",
 )
@@ -122,18 +123,27 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     # legitimately *describe* the formal call it does not make (e.g. a
     # derived-only wrapper reading another round's frozen result).
     calls_formal = False
+    guarded_formal_run = False
     try:
-        for node in ast.walk(ast.parse(text)):
+        tree_for_calls = ast.parse(text)
+        for node in ast.walk(tree_for_calls):
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "app.factor_research.evidence_guard"
+                and any(alias.name == "formal_run" for alias in node.names)
+            ):
+                guarded_formal_run = True
+        for node in ast.walk(tree_for_calls):
             if isinstance(node, ast.Call):
                 f = node.func
                 name = getattr(f, "attr", None) or getattr(f, "id", None)
-                if name == "run_with_evidence":
+                if name == "run_with_evidence" or (name == "formal_run" and guarded_formal_run):
                     calls_formal = True
                     break
     except SyntaxError:
-        calls_formal = "run_with_evidence" in text
+        calls_formal = "run_with_evidence" in text or "formal_run(" in text
     formal_evidence = calls_formal
-    guarded_evidence = formal_evidence and "require_formal_evidence" in text
+    guarded_evidence = formal_evidence and ("require_formal_evidence" in text or guarded_formal_run)
     if formal_evidence and not guarded_evidence:
         try:
             label = path.relative_to(ROOT).as_posix()
