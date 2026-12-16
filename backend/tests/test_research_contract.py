@@ -912,6 +912,8 @@ def test_declaration_amendment_does_not_waive_other_new_runner(tmp_path: Path) -
 
 
 def test_r566_declaration_amendment_matches_frozen_runner() -> None:
+    from app.factor_research.research_contract import ResearchPreregistration
+
     root = Path(__file__).resolve().parents[2]
     amendment_path = (
         root
@@ -919,17 +921,11 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
     )
     payload = json.loads(amendment_path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
-    assert payload["count"] == len(payload["rows"]) == 7
-    row = payload["rows"][0]
-    runner = root / row["path"]
-    prereg = root / row["preregistration"]
-    assert row["path"] == "scripts/research_r566_intraday_overnight_structure.py"
-    assert row["sha256"] == hashlib.sha256(runner.read_bytes()).hexdigest()
-    assert row["sha256"] == "42db761dfa89174e2eff143bf42f75e0cca208bbd9478e6dd5a3c69fe35d2e02"
-    assert row["research_type"] == "statistical_screen"
-    assert json.loads(prereg.read_text(encoding="utf-8"))["runner_sha256"] == row["sha256"]
+    assert payload["count"] == len(payload["rows"])
     amendment_rows = {item["path"]: item for item in payload["rows"]}
-    assert set(amendment_rows) == {
+    assert len(amendment_rows) == len(payload["rows"])
+    # Later declarations may be appended without removing the original entries.
+    original_paths = {
         "scripts/research_r566_intraday_overnight_structure.py",
         "scripts/research_r662_final_recovery.py",
         "scripts/research_r662a_incremental_factor_recovery.py",
@@ -938,6 +934,31 @@ def test_r566_declaration_amendment_matches_frozen_runner() -> None:
         "scripts/research_r666b_etf_share_state_recovery.py",
         "scripts/research_r667_financial_increment_stats.py",
     }
+    assert original_paths <= amendment_rows.keys()
+    row = amendment_rows["scripts/research_r566_intraday_overnight_structure.py"]
+    runner = root / row["path"]
+    prereg = root / row["preregistration"]
+    assert row["path"] == "scripts/research_r566_intraday_overnight_structure.py"
+    assert row["sha256"] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    assert row["sha256"] == "42db761dfa89174e2eff143bf42f75e0cca208bbd9478e6dd5a3c69fe35d2e02"
+    assert row["research_type"] == "statistical_screen"
+    assert json.loads(prereg.read_text(encoding="utf-8"))["runner_sha256"] == row["sha256"]
+    for runner_path, declaration in amendment_rows.items():
+        for field in ("sha256", "research_type", "preregistration", "reason"):
+            assert isinstance(declaration[field], str) and declaration[field], runner_path
+        assert declaration["sha256"] == hashlib.sha256(
+            (root / runner_path).read_bytes()
+        ).hexdigest(), runner_path
+        if runner_path not in original_paths:
+            prereg_path = root / declaration["preregistration"]
+            prereg_side = prereg_path.with_name(prereg_path.name + ".sha256")
+            assert prereg_side.read_text(encoding="ascii").split()[0] == hashlib.sha256(
+                prereg_path.read_bytes()
+            ).hexdigest(), runner_path
+            registered = ResearchPreregistration.model_validate_json(prereg_path.read_bytes())
+            assert registered.runner == runner_path
+            assert registered.runner_sha256 == declaration["sha256"]
+            assert registered.research_type == declaration["research_type"]
     for runner_path in (
         "scripts/research_r662_final_recovery.py",
         "scripts/research_r662a_incremental_factor_recovery.py",
