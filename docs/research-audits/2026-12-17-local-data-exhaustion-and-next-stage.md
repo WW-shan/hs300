@@ -61,3 +61,53 @@
 **剩余候选处置**：`macd_dea_pct`/`momentum_20d`/`up_days_20d`/`obv_trend_20d`/`rsi_14`/`rsi_24`/`kdj_*` 归入已关闭的短周期价格行为轴；`amount_mean_20d`/`uf_r550_amount_120`/`log_amount` 归入 R682 low_amount 轴；`cf_r550_cash_quality`/`cf_r550_cash_safety`/`uf_r550_cash_safety_rank`/`fcf_proxy_to_revenue_ttm`/`ocf_to_revenue_ttm`/`ocf_margin_4q`/`cash_flow_stability` 归入现金质量核心轴；`uf_r550_fund_holding_n005`/fund_count/fund_holding 归入基金拥挤核心轴；`inventory_*`/`receivable_*` 归入 R584/R697 营运资本轴；`net_debt_to_equity_improvement_yoy` 归入 R681 负知识；`distance_to_high_60d` 归入 R686；`price_delay_60d` 归入 R664；`pb_latest`/`uf_ep_roe_pb` 归入价值/ROE 复合；`atr_14`/`boll_width`/`downside_vol_20d`/`turnover_rate` 归入低波/流动性核心或已测风险轴；`gross_margin_latest`/`net_margin_latest` 与 R786 同族关闭。其余低 |t|、低覆盖或事件稀疏候选不再逐个机械测试。
 
 因此，在当前本地历史数据约束下，**可执行的独立轴正式测试已全部完成或明确关闭**；没有剩余“覆盖足够、PIT 可解释、与核心/已测轴不重合、且统计强度足以值得 24 条正式路径”的候选。下一步仍需新的本地 PIT vintage 或新经济机制，重启条件见本文开头。
+
+## 剩余候逐项处置（R661A 45 个候选）
+
+| 因子 | |t| | 覆盖 | 最终处置 |
+|---|---:|---:|---|
+| `inventory_turnover_improvement_yoy` | 2.96 | 0.63 | 营运资本轴关闭（R584/R697） |
+| `log_amount` | 2.88 | 1.00 | R682 low_amount轴关闭 |
+| `cf_r550_cash_quality` | 2.83 | 0.94 | 现金质量核心轴/已测组件 |
+| `amount_mean_20d` | 2.76 | 1.00 | R682 low_amount轴关闭 |
+| `vol_price_corr_20d` | 2.76 | 1.00 | 短周期风险/量价轴关闭（R676/R778/R783） |
+| `ocf_ni` | 2.46 | 0.94 | 现金质量核心轴/已测组件 |
+| `accrual` | 2.41 | 1.00 | 现金质量核心轴/已测组件 |
+| `uf_r550_fund_holding_n005` | 2.33 | 1.00 | 基金持仓拥挤核心轴/已测 |
+| `cf_r550_cash_safety` | 2.31 | 0.94 | 现金质量核心轴/已测组件 |
+| `uf_r550_amount_120` | 2.29 | 1.00 | R682 low_amount轴关闭 |
+| `net_debt_to_equity_improvement_yoy` | 2.28 | 0.93 | R681负知识 |
+| `atr_14` | 1.93 | 1.00 | 短周期风险/量价轴关闭（R676/R778/R783） |
+| `roe_latest` | 1.93 | 1.00 | R780A（训练入选、validation/full失败） |
+| `inventory_growth_minus_cogs_growth` | 1.89 | 0.63 | 营运资本轴关闭（R584/R697） |
+| `uf_r550_cash_safety_rank` | 1.88 | 0.94 | 现金质量核心轴/已测组件 |
+| `log_float_mv` | 1.82 | 1.00 | R784（训练入选、validation相同、full无补偿） |
+| `revenue_yoy_latest` | 1.66 | 1.00 | R781（训练未入选） |
+| `ext_alt_hs300_cash_flow_stability_4q_low` | 1.63 | 1.00 | 现金质量核心轴/已测组件 |
+| `macd_dea_pct` | 1.57 | 1.00 | 短周期风险/量价轴关闭（R676/R778/R783） |
+| `momentum_20d` | 1.55 | 1.00 | R778 momentum/技术反转关闭 |
+| `fcf_proxy_to_revenue_ttm` | 1.51 | 1.00 | 现金质量核心轴/已测组件 |
+| `distance_to_high_60d` | 1.45 | 1.00 | R686负知识 |
+| `ext_alt_hs300_price_delay_60d` | 1.41 | 1.00 | 低统计强度或已测同轴，未单独测试 |
+| `cf_r550_stable7` | 1.32 | 1.00 | corr 0.698 重复组合，关闭 |
+| `pb_latest` | 1.27 | 1.00 | 价值/ROE复合/核心邻近 |
+| `intraday_ret_20d` | 1.23 | 1.00 | R783（训练未入选；技术簇代表） |
+| `net_income_yoy_latest` | 1.15 | 1.00 | R782（训练未入选） |
+| `operating_margin_ttm` | 1.09 | 1.00 | R786（训练入选、validation/full失败） |
+| `obv_trend_20d` | 1.07 | 1.00 | 短周期风险/量价轴关闭（R676/R778/R783） |
+| `up_days_20d` | 1.05 | 1.00 | 与 intraday_ret 同轴/技术簇关闭（R783） |
+| `rsi_14` | 1.03 | 1.00 | 与 intraday_ret 同轴/技术簇关闭（R783） |
+| `rsi_24` | 1.02 | 1.00 | 短周期风险/量价轴关闭（R676/R778/R783） |
+| `ocf_to_revenue_ttm` | 1.02 | 1.00 | 现金质量核心轴/已测组件 |
+| `ext_alt_hs300_ocf_margin_4q` | 0.99 | 1.00 | 现金质量核心轴/已测组件 |
+| `boll_width` | 0.96 | 1.00 | 低波/流动性核心邻近，已测/关闭 |
+| `kdj_d` | 0.96 | 1.00 | 短周期风险/量价轴关闭（R676/R778/R783） |
+| `ext_alt_hs300_management_expense_ratio_4q_low` | 0.96 | 0.98 | SGA族关闭（R221–R228） |
+| `management_expense_ratio_ttm_low` | 0.96 | 0.98 | SGA族关闭（R221–R228） |
+| `kdj_kd_diff` | 0.93 | 1.00 | 与 intraday_ret 同轴/技术簇关闭（R783） |
+| `downside_vol_20d` | 0.91 | 1.00 | 低波/流动性核心邻近，已测/关闭 |
+| `turnover_rate` | 0.85 | 1.00 | 低波/流动性核心邻近，已测/关闭 |
+| `receivable_turnover_improvement_yoy` | 0.81 | 0.69 | 营运资本轴关闭（R584/R697） |
+| `cash_buffer_improvement_yoy` | 0.80 | 0.93 | 现金质量核心轴/已测组件 |
+| `rsi_14_delta_5d` | 0.78 | 1.00 | 与 intraday_ret 同轴/技术簇关闭（R783） |
+| `boll_position` | 0.72 | 1.00 | 与 intraday_ret 同轴/技术簇关闭（R783） |
