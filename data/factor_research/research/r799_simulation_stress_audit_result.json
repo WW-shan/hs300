@@ -1,0 +1,393 @@
+{
+  "conclusion": "diagnostic_only",
+  "formal_evidence": null,
+  "gate_results": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 3
+  },
+  "generated_at": "2026-12-18T06:00:56.447267+08:00",
+  "known_limits": [
+    "只读回放 R714/R775/R794 full 2x 的冻结成交，不做新参数选择、不新增候选、不改变训练/验证状态。",
+    "固定 R630 的 283 只当期成员；历史 2018–2025 Kline 仅覆盖约 283 只，仍有幸存者偏差。",
+    "容量用交易日成交额（amount）的 20 日均值近似 ADV；未建模盘口深度、冲击成本、部分成交或参与率限制后的路径变化。",
+    "涨跌停按开盘价相对前收与板块涨跌幅近似，ST 名称取 2026-12-07 快照名称而非逐日 PIT 名称。",
+    "停牌按交易日历中缺失 bar 统计；一次性停牌、复牌首日、临停和集合竞价细节未建模。",
+    "集中度以等权持仓与当期行业映射近似；R714 实际仓位与现金路径以冻结曲线为准。",
+    "仅做派生统计，不改变 R714 对照、R775/R794 候选状态或 active_version=null。"
+  ],
+  "metrics": {
+    "replay_audit": {
+      "all_curve_hashes_match": true,
+      "all_trade_hashes_match": true,
+      "cost": "2x",
+      "hashes": {
+        "r714_control": {
+          "curve_sha256": "8bb0155dee1bca589714fa63cfa61fb183ccbbda7295813a4551e0e828a72698",
+          "trades_sha256": "244d4d3d5bec8a9eb055a6943f465ba059181aa39de2c7279a80a24d97fe2774"
+        },
+        "r775_candidate": {
+          "curve_sha256": "15cac16b7205e43620339c8291d4d0c94bce757eb3e2ea3dbe066e620fc1d70f",
+          "trades_sha256": "ce36361f855c6bdde2fd99392f2265993e967cff89388f7f3d5062cde7a93e54"
+        },
+        "r794_candidate": {
+          "curve_sha256": "b73321d529123956eabbf4e0aaee98094c70f498859151b0d3a9199937b7fae8",
+          "trades_sha256": "a8b4e1eea1b8b72ab0cd9e73d768ba63c12ae6b312a8efa10b80169c2d976029"
+        }
+      },
+      "new_backtests_executed": 0,
+      "new_run_ids_created": 0,
+      "replay_count": 3,
+      "window": "full"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样、不重选参",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读回放与执行压力披露，不产生新的参数选择或收益结论。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "variants": {
+      "r714_control": {
+        "capacity": {
+          "adv_available": 195,
+          "adv_missing": 0,
+          "assumption": "entry_value / trailing 20 trading-day mean amount",
+          "base_capital": 1000000.0,
+          "by_capital_multiple": {
+            "100x": {
+              "capital": 100000000.0,
+              "counts_over": {
+                "1%": 189,
+                "10%": 29,
+                "5%": 77
+              },
+              "max": 0.3482762012,
+              "median": 0.0401356003,
+              "p95": 0.1722613963
+            },
+            "10x": {
+              "capital": 10000000.0,
+              "counts_over": {
+                "1%": 29,
+                "10%": 0,
+                "5%": 0
+              },
+              "max": 0.0348276201,
+              "median": 0.00401356,
+              "p95": 0.0172261396
+            },
+            "1x": {
+              "capital": 1000000.0,
+              "counts_over": {
+                "1%": 0,
+                "10%": 0,
+                "5%": 0
+              },
+              "max": 0.003482762,
+              "median": 0.000401356,
+              "p95": 0.001722614
+            },
+            "50x": {
+              "capital": 50000000.0,
+              "counts_over": {
+                "1%": 158,
+                "10%": 7,
+                "5%": 29
+              },
+              "max": 0.1741381006,
+              "median": 0.0200678001,
+              "p95": 0.0861306981
+            }
+          },
+          "max": 0.003482762,
+          "median": 0.000401356,
+          "p95": 0.001722614,
+          "trade_count": 195
+        },
+        "concentration": {
+          "assumed_max_single_weight": 0.1,
+          "avg_positions": 9.97,
+          "days": 1092,
+          "industry_hhi_avg": 0.253247,
+          "industry_hhi_max": 0.62963,
+          "industry_names": 16,
+          "max_positions_observed": 10,
+          "min_positions": 5,
+          "missing_industry_symbol_days": 0,
+          "observed_max_single_weight": 0.2
+        },
+        "curve_sha256": "8bb0155dee1bca589714fa63cfa61fb183ccbbda7295813a4551e0e828a72698",
+        "limits": {
+          "entry_checked": 195,
+          "entry_limit_up_days": 1,
+          "entry_open_at_limit_up": 0,
+          "exit_checked": 195,
+          "exit_limit_down_days": 0,
+          "exit_open_at_limit_down": 0,
+          "note": "limit match uses board limit and snapshot name; ST names are not point-in-time",
+          "st_trade_count": 0,
+          "sum_blocked_exit_days": 0,
+          "trade_count": 195
+        },
+        "suspension": {
+          "market_days": 2166,
+          "max_missing_days_one_trade": 1,
+          "total_missing_symbol_days": 10,
+          "trade_count": 195,
+          "trades_with_missing_bar": 10
+        },
+        "trade_count": 195,
+        "trades_sha256": "244d4d3d5bec8a9eb055a6943f465ba059181aa39de2c7279a80a24d97fe2774",
+        "turnover": {
+          "avg_holding_days": 55.8,
+          "median_holding_days": 60.0,
+          "trade_count": 195,
+          "trades_per_year": 43.2971,
+          "window_end": "2026-11-05",
+          "window_start": "2022-05-05",
+          "window_years": 4.5038
+        },
+        "variant": "static13_cq"
+      },
+      "r775_candidate": {
+        "capacity": {
+          "adv_available": 208,
+          "adv_missing": 0,
+          "assumption": "entry_value / trailing 20 trading-day mean amount",
+          "base_capital": 1000000.0,
+          "by_capital_multiple": {
+            "100x": {
+              "capital": 100000000.0,
+              "counts_over": {
+                "1%": 192,
+                "10%": 25,
+                "5%": 82
+              },
+              "max": 0.4302438163,
+              "median": 0.0410428288,
+              "p95": 0.129158915
+            },
+            "10x": {
+              "capital": 10000000.0,
+              "counts_over": {
+                "1%": 25,
+                "10%": 0,
+                "5%": 0
+              },
+              "max": 0.0430243816,
+              "median": 0.0041042829,
+              "p95": 0.0129158915
+            },
+            "1x": {
+              "capital": 1000000.0,
+              "counts_over": {
+                "1%": 0,
+                "10%": 0,
+                "5%": 0
+              },
+              "max": 0.0043024382,
+              "median": 0.0004104283,
+              "p95": 0.0012915892
+            },
+            "50x": {
+              "capital": 50000000.0,
+              "counts_over": {
+                "1%": 166,
+                "10%": 5,
+                "5%": 25
+              },
+              "max": 0.2151219081,
+              "median": 0.0205214144,
+              "p95": 0.0645794575
+            }
+          },
+          "max": 0.0043024382,
+          "median": 0.0004104283,
+          "p95": 0.0012915892,
+          "trade_count": 208
+        },
+        "concentration": {
+          "assumed_max_single_weight": 0.1,
+          "avg_positions": 9.97,
+          "days": 1092,
+          "industry_hhi_avg": 0.226188,
+          "industry_hhi_max": 0.46,
+          "industry_names": 22,
+          "max_positions_observed": 10,
+          "min_positions": 5,
+          "missing_industry_symbol_days": 0,
+          "observed_max_single_weight": 0.2
+        },
+        "curve_sha256": "15cac16b7205e43620339c8291d4d0c94bce757eb3e2ea3dbe066e620fc1d70f",
+        "limits": {
+          "entry_checked": 208,
+          "entry_limit_up_days": 0,
+          "entry_open_at_limit_up": 0,
+          "exit_checked": 208,
+          "exit_limit_down_days": 0,
+          "exit_open_at_limit_down": 0,
+          "note": "limit match uses board limit and snapshot name; ST names are not point-in-time",
+          "st_trade_count": 0,
+          "sum_blocked_exit_days": 0,
+          "trade_count": 208
+        },
+        "suspension": {
+          "market_days": 2166,
+          "max_missing_days_one_trade": 1,
+          "total_missing_symbol_days": 10,
+          "trade_count": 208,
+          "trades_with_missing_bar": 10
+        },
+        "trade_count": 208,
+        "trades_sha256": "ce36361f855c6bdde2fd99392f2265993e967cff89388f7f3d5062cde7a93e54",
+        "turnover": {
+          "avg_holding_days": 52.29,
+          "median_holding_days": 60.0,
+          "trade_count": 208,
+          "trades_per_year": 46.1836,
+          "window_end": "2026-11-05",
+          "window_start": "2022-05-05",
+          "window_years": 4.5038
+        },
+        "variant": "static13_cq_r769_r768_equal_blend"
+      },
+      "r794_candidate": {
+        "capacity": {
+          "adv_available": 208,
+          "adv_missing": 0,
+          "assumption": "entry_value / trailing 20 trading-day mean amount",
+          "base_capital": 1000000.0,
+          "by_capital_multiple": {
+            "100x": {
+              "capital": 100000000.0,
+              "counts_over": {
+                "1%": 192,
+                "10%": 27,
+                "5%": 91
+              },
+              "max": 0.3058980837,
+              "median": 0.042509221,
+              "p95": 0.1514195071
+            },
+            "10x": {
+              "capital": 10000000.0,
+              "counts_over": {
+                "1%": 27,
+                "10%": 0,
+                "5%": 0
+              },
+              "max": 0.0305898084,
+              "median": 0.0042509221,
+              "p95": 0.0151419507
+            },
+            "1x": {
+              "capital": 1000000.0,
+              "counts_over": {
+                "1%": 0,
+                "10%": 0,
+                "5%": 0
+              },
+              "max": 0.0030589808,
+              "median": 0.0004250922,
+              "p95": 0.0015141951
+            },
+            "50x": {
+              "capital": 50000000.0,
+              "counts_over": {
+                "1%": 172,
+                "10%": 6,
+                "5%": 27
+              },
+              "max": 0.1529490418,
+              "median": 0.0212546105,
+              "p95": 0.0757097536
+            }
+          },
+          "max": 0.0030589808,
+          "median": 0.0004250922,
+          "p95": 0.0015141951,
+          "trade_count": 208
+        },
+        "concentration": {
+          "assumed_max_single_weight": 0.1,
+          "avg_positions": 9.97,
+          "days": 1092,
+          "industry_hhi_avg": 0.24406,
+          "industry_hhi_max": 0.506173,
+          "industry_names": 22,
+          "max_positions_observed": 10,
+          "min_positions": 6,
+          "missing_industry_symbol_days": 0,
+          "observed_max_single_weight": 0.166667
+        },
+        "curve_sha256": "b73321d529123956eabbf4e0aaee98094c70f498859151b0d3a9199937b7fae8",
+        "limits": {
+          "entry_checked": 208,
+          "entry_limit_up_days": 0,
+          "entry_open_at_limit_up": 0,
+          "exit_checked": 208,
+          "exit_limit_down_days": 1,
+          "exit_open_at_limit_down": 0,
+          "note": "limit match uses board limit and snapshot name; ST names are not point-in-time",
+          "st_trade_count": 0,
+          "sum_blocked_exit_days": 0,
+          "trade_count": 208
+        },
+        "suspension": {
+          "market_days": 2166,
+          "max_missing_days_one_trade": 1,
+          "total_missing_symbol_days": 10,
+          "trade_count": 208,
+          "trades_with_missing_bar": 10
+        },
+        "trade_count": 208,
+        "trades_sha256": "a8b4e1eea1b8b72ab0cd9e73d768ba63c12ae6b312a8efa10b80169c2d976029",
+        "turnover": {
+          "avg_holding_days": 52.3,
+          "median_holding_days": 60.0,
+          "trade_count": 208,
+          "trades_per_year": 46.1836,
+          "window_end": "2026-11-05",
+          "window_start": "2022-05-05",
+          "window_years": 4.5038
+        },
+        "variant": "r775_plus_asset_turnover_ttm_high_w0p05"
+      }
+    }
+  },
+  "negative_knowledge": [
+    "模拟盘压力画像只说明执行约束下可观测的摩擦，不构成 alpha 或验证确认。"
+  ],
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "preregistration_sha256": "f1a3e22406accee10c615359bd01c9dd7822ac65cf4b72cf45a845b4fca85ed3",
+  "research_id": "R799",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r799_simulation_stress_audit.py",
+  "runner_sha256": "495634a6faf990427b1323000b30b7124f6bbe68c425c3f9308a1ee5a31ff0f5",
+  "schema_version": 1,
+  "source_result_hashes": [
+    "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "c3bd13f54bff499531ddd4ee6bd7bb44897fe8f61c3bd9ee1bd455c511558e61"
+  ]
+}

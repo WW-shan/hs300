@@ -1,0 +1,99 @@
+{
+  "created_at": "2026-12-18T05:20:04+08:00",
+  "data_source": "frozen_r714_r775_r794_replay_plus_local_enriched_kline_instruments_industry",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "三条重放曲线/成交 SHA 必须与冻结结果一致，否则不发布。",
+    "只允许派生披露，禁止借压力审计改变 R714 对照或 R775/R794 候选状态。",
+    "任何阈值只用于画像披露，不得作为新的机械淘汰条件。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "只读回放 R714/R775/R794 full 2x 的冻结成交，不做新参数选择、不新增候选、不改变训练/验证状态。",
+      "固定 R630 的 283 只当期成员；历史 2018–2025 Kline 仅覆盖约 283 只，仍有幸存者偏差。",
+      "容量用交易日成交额（amount）的 20 日均值近似 ADV；未建模盘口深度、冲击成本、部分成交或参与率限制后的路径变化。",
+      "涨跌停按开盘价相对前收与板块涨跌幅近似，ST 名称取 2026-12-07 快照名称而非逐日 PIT 名称。",
+      "停牌按交易日历中缺失 bar 统计；一次性停牌、复牌首日、临停和集合竞价细节未建模。",
+      "集中度以等权持仓与当期行业映射近似；R714 实际仓位与现金路径以冻结曲线为准。",
+      "仅做派生统计，不改变 R714 对照、R775/R794 候选状态或 active_version=null。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 3
+  },
+  "hypothesis": "若成交在涨停开盘买入、跌停开盘卖出、停牌缺口或高参与率上大量不可执行，则模拟盘准入条件 7 不通过；只作披露，不改写 R714/R775/R794 的既有研究状态。",
+  "input_hashes": {
+    "industry_history_sha256": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "instruments_sha256": "726917f6679b1dda57fe592361c9f6e819b58684e4f34919b41d77c1fe10bce2",
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "r794_result_sha256": "c3bd13f54bff499531ddd4ee6bd7bb44897fe8f61c3bd9ee1bd455c511558e61",
+    "r799_plan_sha256": "9d1e4195bbb9d6a2b2d9764071f285b9507d14fcf25e37792c7a73837938a27a",
+    "r799_runner_sha256": "495634a6faf990427b1323000b30b7124f6bbe68c425c3f9308a1ee5a31ff0f5",
+    "r799_test_sha256": "a8b980d58cf23887c06ade5bfc91cfd54a83af651b4713f15e88473fb840da56"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "adv_days": 20,
+    "capital_stress_multiples": [
+      1.0,
+      10.0,
+      50.0,
+      100.0
+    ],
+    "cost": "2x",
+    "initial_capital": 1000000.0,
+    "participation_thresholds": [
+      0.01,
+      0.05,
+      0.1
+    ],
+    "plan": "docs/research-audits/2026-12-19-r799-simulation-stress-audit-plan.md",
+    "replay_count": 3,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样、不重选参",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读回放与执行压力披露，不产生新的参数选择或收益结论。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": "full"
+  },
+  "question": "在本地历史数据可观测的执行约束下，R714/R775/R794 的 full 2x 成交的容量、涨跌停、停牌、ST、换手与集中度压力画像是什么？",
+  "research_id": "R799",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r799_simulation_stress_audit.py",
+  "runner_sha256": "495634a6faf990427b1323000b30b7124f6bbe68c425c3f9308a1ee5a31ff0f5",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

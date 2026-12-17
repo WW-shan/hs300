@@ -1,0 +1,87 @@
+{
+  "created_at": "2026-12-18T05:10:55+08:00",
+  "data_source": "frozen_r714_r775_replay_and_csindex_H00300_snapshot",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "两条重放曲线/成交 SHA 必须与冻结结果一致。",
+    "H00300 快照必须覆盖全部重放交易日，缺失任一日不发布。",
+    "只读审计不改变 R775/R714 的训练/验证状态。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "只确定性回放 R775/R714 的 full 2x，不新增回测、参数搜索或候选。",
+      "H00300 是沪深300全收益指数（中证指数官网历史行情，经 akshare 快照），只用于替换价格指数基准口径。",
+      "H00300 收盘价来自单一历史快照；不覆盖指数编制规则变化、成分权重或再平衡细节。",
+      "只读审计不改变 R775/R714 的训练/验证状态，也不构成前向 OOS。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 2
+  },
+  "hypothesis": "官方全收益指数把股息再投资计入基准，价格指数口径的年化超额会被高估约一个 HS300 股息率；若官方全收益下超额仍为正，只更新基准披露口径，不改变 R775/R714 研究状态。",
+  "input_hashes": {
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "r798_official_snapshot_sha256": "794ff4da6987632447855acbe0226eebbb6f97af8361ff4814cc03b3b210374f",
+    "r798_plan_sha256": "072bca6b10fbe31d6b73dc0fa5852aaffd523c73f2f7d67576d287c53f26df21",
+    "r798_runner_sha256": "e517a6b68ba8fc03184ce40ff0135aafe3c32fd5470117dfc0539a0b304f6a2d",
+    "r798_snapshot_manifest_sha256": "5f110d808d4e74f07b616c6f461e1090b9e9f93318a613f3987cfa34cfe01e5e",
+    "r798_test_sha256": "c57a3e3eeaa93f2fdf6bdf78744c2231ae0f0ea8084b16480aab49b7ede58422"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "benchmarks": [
+      "price_index",
+      "official_total_return"
+    ],
+    "cost": "2x",
+    "official_index": "H00300",
+    "plan": "docs/research-audits/2026-12-19-r798-hs300-total-return-official-plan.md",
+    "replay_count": 2,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无新路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读基准口径审计，不产生新的参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": "full"
+  },
+  "question": "用中证官方沪深300全收益指数 H00300 替代股息率代理后，R775/R714 的 full 2x 年化超额是多少？",
+  "research_id": "R798",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r798_hs300_total_return_official.py",
+  "runner_sha256": "e517a6b68ba8fc03184ce40ff0135aafe3c32fd5470117dfc0539a0b304f6a2d",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
