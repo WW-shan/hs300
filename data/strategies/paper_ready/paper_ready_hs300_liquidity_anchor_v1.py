@@ -1,0 +1,445 @@
+"""Paper-ready A-share HS300 liquidity anchor strategy.
+
+This is an execution-harness strategy, not an alpha research conclusion. It
+holds the most liquid current HS300 members (ranked by daily amount) and uses
+the existing paper snapshot/order/account contract. The membership snapshot
+is embedded so the strategy loader never performs filesystem I/O.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import polars as pl
+
+MEMBERSHIP_AS_OF = date.fromisoformat("2026-12-07")
+MEMBERSHIP_SNAPSHOT_SHA256 = "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139"
+MAX_MEMBERSHIP_AGE_DAYS = 30
+MEMBERS = frozenset(
+    {
+        "000001.SZ",
+        "000002.SZ",
+        "000063.SZ",
+        "000100.SZ",
+        "000157.SZ",
+        "000166.SZ",
+        "000301.SZ",
+        "000333.SZ",
+        "000338.SZ",
+        "000408.SZ",
+        "000425.SZ",
+        "000538.SZ",
+        "000568.SZ",
+        "000596.SZ",
+        "000617.SZ",
+        "000625.SZ",
+        "000630.SZ",
+        "000651.SZ",
+        "000657.SZ",
+        "000708.SZ",
+        "000725.SZ",
+        "000768.SZ",
+        "000776.SZ",
+        "000792.SZ",
+        "000807.SZ",
+        "000858.SZ",
+        "000895.SZ",
+        "000938.SZ",
+        "000963.SZ",
+        "000975.SZ",
+        "000977.SZ",
+        "000988.SZ",
+        "000999.SZ",
+        "001280.SZ",
+        "001391.SZ",
+        "001965.SZ",
+        "001979.SZ",
+        "002001.SZ",
+        "002027.SZ",
+        "002028.SZ",
+        "002049.SZ",
+        "002050.SZ",
+        "002074.SZ",
+        "002142.SZ",
+        "002179.SZ",
+        "002202.SZ",
+        "002230.SZ",
+        "002236.SZ",
+        "002241.SZ",
+        "002294.SZ",
+        "002304.SZ",
+        "002311.SZ",
+        "002352.SZ",
+        "002353.SZ",
+        "002371.SZ",
+        "002384.SZ",
+        "002415.SZ",
+        "002422.SZ",
+        "002460.SZ",
+        "002463.SZ",
+        "002466.SZ",
+        "002475.SZ",
+        "002493.SZ",
+        "002532.SZ",
+        "002558.SZ",
+        "002594.SZ",
+        "002600.SZ",
+        "002602.SZ",
+        "002625.SZ",
+        "002648.SZ",
+        "002709.SZ",
+        "002714.SZ",
+        "002736.SZ",
+        "002837.SZ",
+        "002916.SZ",
+        "002920.SZ",
+        "002938.SZ",
+        "003816.SZ",
+        "300014.SZ",
+        "300015.SZ",
+        "300033.SZ",
+        "300059.SZ",
+        "300122.SZ",
+        "300124.SZ",
+        "300251.SZ",
+        "300274.SZ",
+        "300308.SZ",
+        "300316.SZ",
+        "300394.SZ",
+        "300408.SZ",
+        "300413.SZ",
+        "300418.SZ",
+        "300433.SZ",
+        "300442.SZ",
+        "300450.SZ",
+        "300476.SZ",
+        "300498.SZ",
+        "300502.SZ",
+        "300628.SZ",
+        "300661.SZ",
+        "300750.SZ",
+        "300760.SZ",
+        "300803.SZ",
+        "300832.SZ",
+        "300866.SZ",
+        "300896.SZ",
+        "300999.SZ",
+        "301165.SZ",
+        "301236.SZ",
+        "301269.SZ",
+        "301308.SZ",
+        "302132.SZ",
+        "600000.SH",
+        "600009.SH",
+        "600010.SH",
+        "600011.SH",
+        "600015.SH",
+        "600016.SH",
+        "600018.SH",
+        "600019.SH",
+        "600023.SH",
+        "600025.SH",
+        "600026.SH",
+        "600027.SH",
+        "600028.SH",
+        "600029.SH",
+        "600030.SH",
+        "600031.SH",
+        "600036.SH",
+        "600039.SH",
+        "600048.SH",
+        "600050.SH",
+        "600061.SH",
+        "600066.SH",
+        "600085.SH",
+        "600089.SH",
+        "600104.SH",
+        "600111.SH",
+        "600115.SH",
+        "600118.SH",
+        "600150.SH",
+        "600160.SH",
+        "600176.SH",
+        "600183.SH",
+        "600188.SH",
+        "600196.SH",
+        "600219.SH",
+        "600221.SH",
+        "600233.SH",
+        "600276.SH",
+        "600309.SH",
+        "600346.SH",
+        "600362.SH",
+        "600372.SH",
+        "600406.SH",
+        "600415.SH",
+        "600426.SH",
+        "600436.SH",
+        "600438.SH",
+        "600460.SH",
+        "600482.SH",
+        "600489.SH",
+        "600515.SH",
+        "600519.SH",
+        "600522.SH",
+        "600547.SH",
+        "600549.SH",
+        "600570.SH",
+        "600584.SH",
+        "600585.SH",
+        "600588.SH",
+        "600600.SH",
+        "600660.SH",
+        "600674.SH",
+        "600690.SH",
+        "600741.SH",
+        "600760.SH",
+        "600795.SH",
+        "600803.SH",
+        "600809.SH",
+        "600845.SH",
+        "600875.SH",
+        "600886.SH",
+        "600887.SH",
+        "600893.SH",
+        "600900.SH",
+        "600905.SH",
+        "600918.SH",
+        "600919.SH",
+        "600926.SH",
+        "600930.SH",
+        "600938.SH",
+        "600941.SH",
+        "600958.SH",
+        "600989.SH",
+        "600999.SH",
+        "601006.SH",
+        "601009.SH",
+        "601012.SH",
+        "601018.SH",
+        "601021.SH",
+        "601058.SH",
+        "601066.SH",
+        "601077.SH",
+        "601088.SH",
+        "601100.SH",
+        "601111.SH",
+        "601117.SH",
+        "601127.SH",
+        "601136.SH",
+        "601138.SH",
+        "601166.SH",
+        "601169.SH",
+        "601186.SH",
+        "601211.SH",
+        "601225.SH",
+        "601229.SH",
+        "601238.SH",
+        "601288.SH",
+        "601318.SH",
+        "601319.SH",
+        "601328.SH",
+        "601336.SH",
+        "601360.SH",
+        "601377.SH",
+        "601390.SH",
+        "601398.SH",
+        "601456.SH",
+        "601600.SH",
+        "601601.SH",
+        "601607.SH",
+        "601618.SH",
+        "601628.SH",
+        "601633.SH",
+        "601658.SH",
+        "601668.SH",
+        "601669.SH",
+        "601688.SH",
+        "601689.SH",
+        "601698.SH",
+        "601727.SH",
+        "601728.SH",
+        "601766.SH",
+        "601788.SH",
+        "601800.SH",
+        "601816.SH",
+        "601818.SH",
+        "601825.SH",
+        "601838.SH",
+        "601857.SH",
+        "601868.SH",
+        "601872.SH",
+        "601877.SH",
+        "601878.SH",
+        "601881.SH",
+        "601888.SH",
+        "601898.SH",
+        "601899.SH",
+        "601901.SH",
+        "601916.SH",
+        "601919.SH",
+        "601939.SH",
+        "601985.SH",
+        "601988.SH",
+        "601995.SH",
+        "601998.SH",
+        "603019.SH",
+        "603259.SH",
+        "603260.SH",
+        "603288.SH",
+        "603296.SH",
+        "603369.SH",
+        "603392.SH",
+        "603501.SH",
+        "603799.SH",
+        "603893.SH",
+        "603986.SH",
+        "603993.SH",
+        "605117.SH",
+        "605499.SH",
+        "688008.SH",
+        "688009.SH",
+        "688012.SH",
+        "688036.SH",
+        "688041.SH",
+        "688047.SH",
+        "688072.SH",
+        "688082.SH",
+        "688111.SH",
+        "688126.SH",
+        "688183.SH",
+        "688223.SH",
+        "688256.SH",
+        "688271.SH",
+        "688303.SH",
+        "688396.SH",
+        "688472.SH",
+        "688506.SH",
+        "688521.SH",
+        "688981.SH",
+    }
+)
+
+MEMBERSHIP_VALID_UNTIL = MEMBERSHIP_AS_OF + timedelta(days=MAX_MEMBERSHIP_AGE_DAYS)
+_MEMBER_SYMBOLS = tuple(sorted(MEMBERS))
+_REQUIRED_COLUMNS = (
+    "date",
+    "symbol",
+    "name",
+    "open",
+    "close",
+    "raw_close",
+    "amount",
+    "volume",
+    "ma20",
+)
+_ST_NAME_PATTERN = "(?i)ST|\\*ST|退"
+
+META = {
+    "id": "paper_ready_hs300_liquidity_anchor_v1",
+    "name": "HS300流动性锚定模拟盘执行基准",
+    "description": (
+        "仅用于模拟盘执行链路验收的当前HS300成分流动性锚定组合："
+        "当前快照有效期内、非ST、有效不复权价与成交量、MA20预热充分的成员按成交额排序；"
+        "不是已确认alpha。"
+    ),
+    "research_only": False,
+    "tags": ["模拟盘", "HS300", "流动性", "执行基准"],
+    "asset_types": ["stock"],
+    "timeframes": ["1d"],
+    "basic_filter": {
+        "price_min": 3.0,
+        "price_max": 500.0,
+        "amount_min": 5_000_000.0,
+        "exclude_st": True,
+        "exclude_new_days": 60,
+        "boards": ["沪主板", "深主板", "创业板", "科创板", "北交所"],
+    },
+    "params": [],
+    "scoring": {"amount": 1.0},
+    "order_by": "score",
+    "descending": True,
+    "limit": 10,
+}
+
+EXECUTION_BACKEND = "python_history_legacy"
+ENTRY_SIGNALS = []
+EXIT_SIGNALS = []
+STOP_LOSS = -0.12
+MAX_HOLD_DAYS = 60
+LOOKBACK_DAYS = 20
+REQUIRED_FEATURES = frozenset(_REQUIRED_COLUMNS)
+
+
+def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
+    """Return eligible current-member rows for every visible market date.
+
+    Point-in-time contract: each row is judged only by its own date and values.
+    The embedded current-member snapshot applies solely to market dates inside
+    [MEMBERSHIP_AS_OF, MEMBERSHIP_VALID_UNTIL]; dates before the snapshot are
+    never backfilled with future membership, and a window whose latest visible
+    market date is outside that range fails closed instead of trading blind.
+    """
+    del params
+    if not isinstance(df, pl.DataFrame):
+        raise ValueError("paper-ready history must be a polars DataFrame")
+    missing = [name for name in _REQUIRED_COLUMNS if name not in df.columns]
+    if missing:
+        raise ValueError(f"paper-ready history missing columns: {missing}")
+    if df.is_empty():
+        return df
+    try:
+        date_col = pl.col("date").cast(pl.Date)
+        latest = df.get_column("date").cast(pl.Date).max()
+        if latest is None:
+            raise ValueError("paper-ready history has no valid visible date")
+        if latest < MEMBERSHIP_AS_OF:
+            raise ValueError(
+                f"membership snapshot as_of {MEMBERSHIP_AS_OF.isoformat()} is newer than "
+                f"visible market history ({latest.isoformat()}); refusing future membership"
+            )
+        if latest > MEMBERSHIP_VALID_UNTIL:
+            raise ValueError(
+                f"membership snapshot as_of {MEMBERSHIP_AS_OF.isoformat()} exceeds freshness "
+                f"limit ({MAX_MEMBERSHIP_AGE_DAYS}d) for visible market history "
+                f"({latest.isoformat()})"
+            )
+        name = pl.col("name").cast(pl.Utf8)
+        eligible = (
+            (date_col >= MEMBERSHIP_AS_OF)
+            & (date_col <= MEMBERSHIP_VALID_UNTIL)
+            & pl.col("symbol").cast(pl.Utf8).is_in(_MEMBER_SYMBOLS)
+            & name.is_not_null()
+            & ~name.str.contains(_ST_NAME_PATTERN)
+            & pl.col("open").is_not_null()
+            & pl.col("open").is_finite()
+            & (pl.col("open") > 0)
+            & pl.col("close").is_not_null()
+            & pl.col("close").is_finite()
+            & (pl.col("close") > 0)
+            & pl.col("raw_close").is_not_null()
+            & pl.col("raw_close").is_finite()
+            & (pl.col("raw_close") > 0)
+            & pl.col("volume").is_not_null()
+            & pl.col("volume").is_finite()
+            & (pl.col("volume") > 0)
+            & pl.col("amount").is_not_null()
+            & pl.col("amount").is_finite()
+            & (pl.col("amount") > 0)
+            & pl.col("ma20").is_not_null()
+            & pl.col("ma20").is_finite()
+        )
+        return df.filter(eligible)
+    except ValueError:
+        raise
+    except Exception as exc:  # any Polars failure must fail closed
+        raise ValueError(f"paper-ready history filter failed: {exc}") from exc
+
+
+RULES = """
+1. 候选池固定为嵌入的 2026-12-07 HS300 当前成员快照（与 data/hs300/current_members.json 逐字一致）；快照仅作用于 [2026-12-07, 2027-01-06] 内的可见市场日期，窗口最新日期早于快照或超过 30 天新鲜度上限时 fail-closed，不联网补齐。
+2. 每个可见交易日逐行判定，只使用该行当日数据：缺少 open/close/raw_close/volume/amount/ma20、数值无效、ST 或停牌标的不产生候选；不引用未来日期的成员或行情。
+3. 候选经现有 basic_filter 过滤，按当日成交额评分选出前 10 名，等权目标持仓；该排序只是模拟盘执行基准，不是已确认 alpha。
+4. 已有 paper 执行扩展负责 T+1 次日开盘、费用、持仓上限、风控（STOP_LOSS=-0.12 / MAX_HOLD_DAYS=60）和账户账务；不修改这些共享规则。
+5. 模拟仓启动前仍需确认当前行情数据、账户费用、真实资金规模和容量/冲击约束；本策略不自动启用或下单。
+"""
