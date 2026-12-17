@@ -24,7 +24,7 @@ PREFIX = "r759_vol_target_policy"
 RUNNER = "scripts/research_r759_vol_target_policy.py"
 TEST_FILE = "backend/tests/test_research_r759_vol_target_policy.py"
 PLAN = "docs/research-audits/2026-12-17-r759-vol-target-policy-plan.md"
-RESEARCH_PREREGISTRATION = f"data/factor_research/research/{PREFIX}_preregistration.json"
+RESEARCH_PREREGISTRATION = f"data/factor_research/research/{PREFIX}_v2_preregistration.json"
 PREREG = ROOT / RESEARCH_PREREGISTRATION
 CONTROL = "static13_cq"
 CANDIDATE = "static13_cq_vol_target_policy"
@@ -78,6 +78,25 @@ def policy_config(config: Any) -> Any:
     return config
 
 
+def configured_exposure(config: Any) -> Any:
+    return config.get("max_exposure_pct") if isinstance(config, dict) else config.max_exposure_pct
+
+
+def policy_config_checks(checks: dict[str, bool], config: Any) -> dict[str, bool]:
+    """Replace the private adapter's no-policy gate with exact policy binding."""
+    output = dict(checks)
+    exact = (
+        config.position_sizing == "policy"
+        and config.position_policy == POLICY_ID
+        and config.position_policy_params == POLICY_PARAMS
+        and config.max_exposure_pct == 1.0
+    )
+    output.pop("position_sizing", None)
+    output.pop("no_policy", None)
+    output["policy_binding"] = exact
+    return output
+
+
 def _module_high(module: Any):
     original = module._module
 
@@ -93,6 +112,34 @@ def _module_high(module: Any):
         m.engine.VARIANTS = (CONTROL, CANDIDATE)
         m.control_engine.CANDIDATE_VARIANT = m.control_engine.SCORE_FIELD = CONTROL
         original_execution = m.execution
+        engine_module = m.engine
+        original_checks = engine_module._config_checks
+        original_manifest_checks = engine_module._manifest_checks
+
+        def config_checks(config, prepared, window, cost, service):
+            checks = original_checks(config, prepared, window, cost, service)
+            if config.position_sizing == "equal" and config.position_policy is None:
+                return checks
+            return policy_config_checks(checks, config)
+
+        def manifest_checks(manifest, window, cost):
+            config = manifest.get("config") or {}
+            checks = dict(original_manifest_checks(manifest, window, cost))
+            if config.get("position_sizing") == "equal" and config.get("position_policy") is None:
+                return checks
+            exact = (
+                config.get("position_sizing") == "policy"
+                and config.get("position_policy") == POLICY_ID
+                and config.get("position_policy_params") == POLICY_PARAMS
+                and configured_exposure(config) == 1.0
+            )
+            checks.pop("position_sizing", None)
+            checks.pop("no_policy", None)
+            checks["policy_binding"] = exact
+            return checks
+
+        engine_module._config_checks = config_checks
+        engine_module._manifest_checks = manifest_checks
 
         def execution(loaded, row):
             arm, binding = original_execution(loaded, row)

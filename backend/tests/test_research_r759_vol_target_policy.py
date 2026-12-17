@@ -34,6 +34,21 @@ def test_policy_config_is_fixed_and_does_not_enable_leverage() -> None:
     assert config.max_exposure_pct == 1.0
 
 
+def test_policy_check_replaces_no_policy_gate_with_exact_binding() -> None:
+    runner = _runner()
+    config = runner.policy_config(_Config())
+    checks = runner.policy_config_checks(
+        {"position_sizing": False, "no_policy": False, "other": True}, config
+    )
+    assert checks == {"other": True, "policy_binding": True}
+    wrong = runner.policy_config(_Config())
+    wrong.position_policy_params = {"target": 0.1, "lookback": 60, "floor": 0.5}
+    checks = runner.policy_config_checks(
+        {"position_sizing": False, "no_policy": False, "other": True}, wrong
+    )
+    assert checks["policy_binding"] is False
+
+
 def test_base_module_configures_score_neutral_candidate() -> None:
     runner = _runner()
     module = runner._base_module()
