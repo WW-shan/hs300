@@ -1,0 +1,98 @@
+{
+  "created_at": "2026-12-17T12:12:52+08:00",
+  "data_source": "frozen_r767_r768_results",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "full 2x 收益增量为正且 3x/5x 同号，才承认全期路径改善。",
+    "若 validation 与 recent 没有同向改善，不得把 full 增益称为独立确认。",
+    "无曲线/成交附件时不得声称交易级归因。"
+  ],
+  "gates": {
+    "active_version": null,
+    "curves_or_trades_replayed": false,
+    "factor_promoted": false,
+    "known_limits": [
+      "只读取 R767/R768 冻结结果 JSON，不重跑曲线或成交，不创建新回测。",
+      "冻结 manifest 只保存摘要和 SHA，不保存可逆的权益曲线或逐笔成交；交易级归因不可得。",
+      "full 是连续路径，train/validation/recent 是独立重跑窗口，二者不可相加或互相替代。",
+      "validation 路径在 R768 与 R767 完全相同，recent 年化更差；全期增益来自连续路径状态，不是验证期新信息。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "source_hashes_verified": true
+  },
+  "hypothesis": "若加入 R711 的改善只出现在连续 full 路径，而 validation 完全相同、recent 更差，则 R768 不能作为独立确认的 alpha，只能保留为训练路径上的高收益进攻候选。",
+  "input_hashes": {
+    "r767_preregistration_sha256": "e38d2a23eac7377b72f126ef0438c4157c4b509fa90d563baf4b88d3fe5ed5d6",
+    "r767_result_sha256": "19785533b79dc73ef972c286a4a34ef2d4e41d5a9f01e771736486c1c387e702",
+    "r768_preregistration_sha256": "07d7041371dff614889ce24e4d781d80b938b590fa457c8c68f657245e0f6783",
+    "r768_result_sha256": "32deb8e0a52c5d9e28f164b39e01d0fcc3f186dfb20ba99eadef000be8d68b60"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "analysis_method": "只读比较冻结 profile 的区间收益、回撤、Sharpe、Calmar、利润因子与交易数；不重建曲线或成交。",
+    "costs": [
+      "2x",
+      "3x",
+      "5x"
+    ],
+    "plan": "docs/research-audits/2026-12-17-r771-r768-r767-attribution-plan.md",
+    "source_results": {
+      "r767": "19785533b79dc73ef972c286a4a34ef2d4e41d5a9f01e771736486c1c387e702",
+      "r768": "32deb8e0a52c5d9e28f164b39e01d0fcc3f186dfb20ba99eadef000be8d68b60"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无新路径",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样、不重选参",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读派生归因，不产生新的组合路径或参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "windows": [
+      "full",
+      "train",
+      "validation",
+      "recent",
+      "f1",
+      "f2",
+      "f3"
+    ]
+  },
+  "question": "R768 相对 R767 的全期收益和回撤改善，来自稳定的逐窗改善，还是连续路径状态变化？",
+  "research_id": "R771",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r771_r768_r767_attribution.py",
+  "runner_sha256": "d8f8bca4755c1548848d26b0a845b0d8dfe359b686e5719c944023f4a1caaa2c",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "source_research": [
+      "R767",
+      "R768"
+    ],
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
