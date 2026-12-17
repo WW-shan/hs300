@@ -1,0 +1,89 @@
+{
+  "created_at": "2026-12-17T23:13:06+08:00",
+  "data_source": "frozen_r714_r775_replay_and_r661_dividend_proxy",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "两条重放曲线/成交 SHA 必须与冻结结果一致。",
+    "股息率代理覆盖不足 95% 或基准日期无法对齐则不发布。",
+    "只读审计不改变 R775/R714 的训练/验证状态。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "只确定性回放 R775/R714 的 full 2x，不新增回测、参数搜索或候选。",
+      "000300.SH 当前使用价格指数 close，不含股息再投资。",
+      "股息率代理来自 R630 283 只的等权横截面，不是中证官方全收益指数，也不是官方权重。",
+      "固定股息率敏感性仅用于量级披露，不用于选择因子或改变 R775/R714 状态。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 2
+  },
+  "hypothesis": "价格指数基准会高估约一个 HS300 股息率；若总收益代理下超额仍显著为正，则不改变 R775/R714 的研究状态，但必须披露基准口径。",
+  "input_hashes": {
+    "r661a_result_sha256": "972e2e54ec2e716f4f969a3545b63174a60f18cbf2adfaabbdc38438160b74b6",
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "r789_plan_sha256": "5fcc8f90822aa5e17dfcc66aacda88602dcd5b482034f685a3f9345a0f76804d",
+    "r789_runner_sha256": "c97eb4264b083760d8a2e95237c0c7776759116c177a6d9b25cd136557963749",
+    "r789_test_sha256": "41017c2ad8044ff8b0c78bebb0278fbf29a2ec26112f99fb60fc3aee84085834"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "cost": "2x",
+    "dividend_scenarios": [
+      "price",
+      "dividend_mean",
+      "dividend_median",
+      "yield_1p5",
+      "yield_2p5",
+      "yield_3p0"
+    ],
+    "plan": "docs/research-audits/2026-12-17-r789-hs300-total-return-audit-plan.md",
+    "replay_count": 2,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无新路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读基准口径审计，不产生新的参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": "full"
+  },
+  "question": "HS300 价格指数与股息调整后的全收益代理之间，R775/R714 的年化超额差异有多大？",
+  "research_id": "R789",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r789_hs300_total_return_audit.py",
+  "runner_sha256": "c97eb4264b083760d8a2e95237c0c7776759116c177a6d9b25cd136557963749",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
