@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-18_v321.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-18_v324.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -440,8 +440,11 @@ def strategy_row(path: Path) -> dict[str, Any]:
             rule_count = 0
     # Seeds are the upgrade-compat source for old built-in strategies; they
     # are not public research strategies, so research_only is not required.
+    # paper_ready contains runnable execution harnesses for the paper chain and
+    # intentionally is not research_only; it must still pass meta/rule checks.
     research_ok = (
         path.parent.name == "seeds"
+        or path.parent.name == "paper_ready"
         or meta.get("research_only") is True
         or path.parent.parent.name == "seeds"
     )
