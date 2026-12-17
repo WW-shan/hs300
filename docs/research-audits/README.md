@@ -97,3 +97,4 @@
 - [2026-12-18 R792 事后多重检验审计结果](2026-12-18-r792-post-hoc-multiple-testing-audit-results.md)：台账 #484；N=82 同族抽样 DSR 0.7135，固定 ±5pp 敏感性曲线相同；post-hoc diagnostic，不改变 R775/R714 状态。
 - [2026-12-18 研究审计与历史绑定收口](2026-12-18-research-audit-cleanup.md)：补齐 failed-attempt 和合同声明，恢复 R785 冻结节；合同审计 0 error，conformance 非项目回测 0。
 - [2026-12-18 R793 历史成分重组事件统计筛选方案](2026-12-18-r793-index-reconstitution-event-screen-plan.md)：R381 重建代理识别纳入/剔除转点，下一交易日开盘进入，5/10/20 日相对历史成员基准；先冻结再运行，不做组合回测。
+- [2026-12-18 R793 历史成分重组事件筛选结果](2026-12-18-r793-index-reconstitution-event-results.md)：14 个变更日、136+136 事件；剔除仅 10 个有效 20 日事件，追加 coverage_limited amendment（台账 #486），不作因子推断。
