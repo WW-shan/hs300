@@ -1,0 +1,80 @@
+{
+  "created_at": "2026-12-17T14:17:47+08:00",
+  "data_source": "frozen_r714_r775_deterministic_replay",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "两条重放的曲线 SHA 与成交 SHA 必须与 R714/R775 冻结结果逐字节一致。",
+    "2025 年候选、对照与 HS300 的日收益日期必须完全对齐；无法对齐则保留为不可验证。",
+    "交易级归因只解释已实现退出，若路径差不能闭合 PnL 差额必须披露剩余项。",
+    "只读归因不得改变训练/验证状态，也不得据此调参、重选因子或激活组合。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "只读确定性重放 R714/R775 的 full 2x 曲线与成交，不新增参数搜索、不新增回测、不创建 run_id。",
+      "行业映射取自回测运行时同一 industries 字段，是当前行业分类而非严格 PIT 行业历史。",
+      "交易级归因只解释 2025 年已实现退出交易，不解释未实现浮盈亏、跨年资本占用和 2026 年才实现的收益。",
+      "固定 R630 的 283 只股票为当前幸存者名单，结果存在幸存者偏差，不能外推为全市场或可交易结论。",
+      "不联网、不做定时任务、不加杠杆、不做空、不生成订单、不激活组合。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 2
+  },
+  "hypothesis": "若 2025 年落后集中在少数月份、行业或交易，或 R775 相对 R714 的改善主要来自少数替换交易，则不能把混合视为广泛稳定的年度改善；若差异分散在多个维度和交易路径，才保留为下一批独立因子假设的依据。",
+  "input_hashes": {
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "cost": "2x",
+    "plan": "docs/research-audits/2026-12-17-r777-r775-2025-attribution-plan.md",
+    "replay_count": 2,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无新路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样、不重选参",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读确定性回放归因，不产生新的参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": "full",
+    "year": "2025"
+  },
+  "question": "R775 full 2x 在 2025 年相对 HS300 落后 1.55pp，剩余差距由哪些月份、行业、个股、交易和仓位路径造成？R775 相对 R714 的改善来自哪里？",
+  "research_id": "R777",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r777_r775_2025_attribution.py",
+  "runner_sha256": "615fb91206a3aa1ae77c92472c6af9726315d5df269ed4809304f7a4374b518c",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
