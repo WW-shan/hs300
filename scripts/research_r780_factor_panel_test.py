@@ -150,10 +150,10 @@ def build_scores(factor_id: str, direction: str, variant: str) -> tuple[dict[str
     return loaded, diagnostics
 
 
-def _report(metrics: dict[str, Any], factor_id: str, direction: str) -> str:
+def _report(metrics: dict[str, Any], research_id: str, factor_id: str, direction: str) -> str:
     point = metrics["selection"]["points"][0]
     lines = [
-        f"# {metrics['design']['research_id']} {factor_id} {direction} raw 0.05",
+        f"# {research_id} {factor_id} {direction} raw 0.05",
         "",
         f"因子：`{factor_id}`；方向：{direction}；raw 排名，权重 0.05；缺失保持 null、保留 R714 对照分。",
         "",
@@ -215,7 +215,7 @@ def _study(module: Any, loaded: dict[str, Any], diagnostics: dict[str, Any], fro
         ROOT / "data",
         preregistration_path=module.PREREG,
         result=result,
-        markdown=_report(metrics, factor_id, direction),
+        markdown=_report(metrics, frozen["research_id"], factor_id, direction),
         operation=module.PREFIX + "_published",
         attachments=attachments,
     )
@@ -290,7 +290,7 @@ def _run_main(args: argparse.Namespace) -> None:
     module.study = lambda loaded, diagnostics, frozen, digest: _study(
         module, loaded, diagnostics, frozen, digest, factor_id, direction
     )
-    module.report = lambda metrics: _report(metrics, factor_id, direction)
+    module.report = lambda metrics: _report(metrics, research_id, factor_id, direction)
 
     loaded, diagnostics = module.build_scores()
     if args.design_check:

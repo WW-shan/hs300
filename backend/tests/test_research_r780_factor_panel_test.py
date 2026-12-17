@@ -102,3 +102,38 @@ def test_preregistration_payload_does_not_recurse_and_validates() -> None:
     validated = ResearchPreregistration.model_validate(payload)
     assert validated.research_id == "R780"
     assert validated.parameters["candidate_binding"]["factor_id"] == "roe_latest"
+
+
+def test_report_uses_research_id_and_candidate() -> None:
+    runner = _runner()
+    metrics = {
+        "selection": {
+            "points": [
+                {
+                    "mean_incremental_excess_annual": 0.01,
+                    "compounded_incremental_return": 0.02,
+                }
+            ]
+        },
+        "runs": [
+            {
+                "variant": "static13_cq_roe_latest_low_w0p05",
+                "window": "full",
+                "cost": "2x",
+                "profile": {
+                    "annualized_return": 0.20,
+                    "annualized_excess": 0.18,
+                    "max_drawdown": -0.15,
+                    "sharpe": 1.2,
+                    "sortino": 1.8,
+                    "calmar": 1.1,
+                    "avg_win_loss_ratio": 1.9,
+                    "profit_factor": 2.5,
+                    "win_rate": 0.6,
+                },
+            }
+        ],
+    }
+    text = runner._report(metrics, "R780A", "roe_latest", "low")
+    assert "# R780A roe_latest low raw 0.05" in text
+    assert "static13_cq_roe_latest_low_w0p05" in text
