@@ -61,3 +61,4 @@
 - [2026-12-17 R761 低融资买盘核心残差结果](2026-12-17-r761-margin-flow-residual-results.md)：残差覆盖 98.51%，训练未入选，full 收益更低且回撤更深，保留负知识。
 - [2026-12-17 R762 股东增持持续性结果](2026-12-17-r762-holder-increase-persistence-results.md)：24 条正式路径、因子覆盖 100%、训练 −0.7947pp/−2.7795pp，未入选；同时记录 intangible/SG&A/analyst rating 三项只读查重为何不进入正式回测。
 - [2026-12-17 R763 总资产扩张低向结果](2026-12-17-r763-asset-growth-low-results.md)：24 条正式路径、窗口覆盖 99.93%、训练 −0.4832pp/−2.2498pp，未入选；full 收益持平但回撤更深。
+- [2026-12-17 R764 营业利润 TTM/总资产可行性](2026-12-17-r764-operating-profitability-feasibility.md)：本地 2021 季报公告日落在 2022–2023 年，TTM 首个有效日 2023-02-27，F1 全空；覆盖受限，暂不运行。
