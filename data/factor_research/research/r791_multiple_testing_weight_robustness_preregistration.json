@@ -1,0 +1,110 @@
+{
+  "created_at": "2026-12-17T23:44:36+08:00",
+  "data_source": "frozen_R775_replay + two +/-5pp full-2x perturbations",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "50/50 曲线/成交 SHA 必须与 R775 冻结结果一致。",
+    "两个扰动必须完成正式证据链；否则不发布。",
+    "DSR 只解释历史路径的选择偏差，不是独立 OOS。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "50/50 只做确定性重放；两个 ±5pp 扰动是新诊断，不是权重搜索，不参与选择。",
+      "R775 的 validation 绝对超额仍为负；DSR 只解释同一历史路径的选择偏差，不是独立 OOS。",
+      "试验次数来自本地 registry/结果 JSON/台账，不能证明穷尽了所有未记录试验。",
+      "不联网、不采集、不做定时任务、不加杠杆、不做空、不激活组合、不生成订单。"
+    ],
+    "new_backtests_executed": 2,
+    "new_run_ids_created": 2,
+    "replay_count": 1
+  },
+  "hypothesis": "若 R775 的统计支持在试验次数惩罚后消失，或 45/55、55/45 扰动显著劣于 50/50，则不能把 50/50 当作稳健前沿；否则保留为稳健性披露。",
+  "input_hashes": {
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "r791_plan_sha256": "88375f478a600e444699dfecbfab2a85d423d86255afe1175cfd987a65327544",
+    "r791_runner_sha256": "abcf81c65de0be41ab192e8c2965694367c489de34924926d59a77bd6f7d1fba",
+    "r791_test_sha256": "b7a4608f515ad84d5e5a64cc49170ff5e8983b6a7b59dc276e1d9b529bd04f20"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "cost": "2x",
+    "deflated_sharpe_method": "daily Sharpe; sampling dispersion = 1/sqrt(T-1), observed dispersion = finite trial Sharpe SD; no annualized sigma mixing",
+    "deflated_sharpe_sampling_sigma_daily": 0.030275242099,
+    "perturbations": [
+      [
+        0.45,
+        0.55
+      ],
+      [
+        0.55,
+        0.45
+      ]
+    ],
+    "plan": "docs/research-audits/2026-12-17-r791-multiple-testing-weight-robustness-plan.md",
+    "replay_count": 1,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "固定权重扰动稳健性，无参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "trial_counts": {
+      "distinct_candidate_variants": 305,
+      "distinct_factor_ids": 79,
+      "dsr_trial_scenarios": [
+        79,
+        159,
+        305,
+        480
+      ],
+      "research_ledger_records": 480,
+      "trial_registry_records": 159,
+      "trial_sharpe_daily": {
+        "count": 82,
+        "max_daily": 0.091813551152,
+        "mean_daily": 0.075720308477,
+        "min_daily": 0.059492620366,
+        "sigma_daily": 0.005629879563
+      }
+    },
+    "window": "full"
+  },
+  "question": "R775 的 50/50 前沿在 trial-count-aware DSR 与 ±5pp 权重扰动下是否仍成立？",
+  "research_id": "R791",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r791_multiple_testing_weight_robustness.py",
+  "runner_sha256": "abcf81c65de0be41ab192e8c2965694367c489de34924926d59a77bd6f7d1fba",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

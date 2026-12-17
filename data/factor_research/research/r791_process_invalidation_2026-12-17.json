@@ -1,0 +1,65 @@
+{
+  "amendment_id": "R791-PROCESS-INVALIDATION-2026-12-17",
+  "amendment_type": "process_invalidation",
+  "created_at": "2026-12-17T15:57:07+00:00",
+  "declaration": {
+    "no_portfolio_return_claim": true,
+    "original_artifacts_remain_immutable": true,
+    "post_hoc_only": true,
+    "replacement": null,
+    "usable_for_inference": false,
+    "usable_for_selection": false
+  },
+  "defects": [
+    {
+      "id": "R791-P1-FREEZE-RAN-RETURNS",
+      "summary": "--design-check and --freeze-preregistration called build(), which replayed R775 and executed the two perturbation backtests before the preregistration was committed/pushed."
+    },
+    {
+      "id": "R791-P1-PREFLIGHT-LATE",
+      "summary": "run_study() executed build() before checking the immutable preregistration, so a drifted runner/input could create runs before failing."
+    },
+    {
+      "id": "R791-P1-BINDING-SCOPE",
+      "summary": "The preregistration bound only R775/runner/test/plan; it did not bind R769/R768 result/prereg lineage, trial/ledger inputs, prepared matrix geometry, or runtime code files."
+    },
+    {
+      "id": "R791-P1-TRIAL-FAMILY",
+      "summary": "Multiple DSR trial-count scenarios shared a Sharpe dispersion estimated from a different 82-result family; N and sigma must come from one trial family."
+    },
+    {
+      "id": "R791-P1-DISCLOSURE",
+      "summary": "Fixed current 283 constituents and price-index excess were not labeled in the prereg/result/ledger limits."
+    }
+  ],
+  "original": {
+    "ledger_record_hash": "sha256:43fc8bdf8aacbb8648fe9e1dd268c172f1806390594c99c58d05b32a20dbb288",
+    "ledger_record_id": "lr_43fc8bdf8aacbb8648fe9e1d",
+    "markdown": "data/factor_research/research/r791_multiple_testing_weight_robustness_result.md",
+    "markdown_sha256": "0d2ab0e67dcec7f7c91731f77033ba6d26c671d9bc004a31e6da64d8c76413b1",
+    "new_backtests_executed": 2,
+    "new_run_ids_created": 2,
+    "preregistration": "data/factor_research/research/r791_multiple_testing_weight_robustness_preregistration.json",
+    "preregistration_sha256": "85c54c5194a1184356a2944e5bed4f446fcc502b002eef191f1153a4f03464c3",
+    "research_id": "R791",
+    "result": "data/factor_research/research/r791_multiple_testing_weight_robustness_result.json",
+    "result_sha256": "85df6fef0d296952f1e8cd661d0fca4536e75da6a280fb1ee0f3f1211b5c120b",
+    "runner": "scripts/research_r791_multiple_testing_weight_robustness.py",
+    "runner_sha256": "abcf81c65de0be41ab192e8c2965694367c489de34924926d59a77bd6f7d1fba"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "required_follow_up": [
+    "Make design-check and freeze-preregistration pure: no return backtests, run IDs, manifests, or curve access.",
+    "Commit and push the frozen preregistration and hash before executing any return study.",
+    "At run start, verify sidecar, runner/test/plan hashes, source result/prereg hashes, trial family, matrix geometry, runtime files, and all declared inputs before the first run.",
+    "Use one trial family for N, Sharpe values, and dispersion; label results post-hoc and never as independent OOS.",
+    "Add current_constituent_research and price_index_excess to prereg, result, ledger, and Markdown disclosures."
+  ],
+  "schema_version": 1,
+  "scope": "R791 DSR and 45/55, 55/45 fixed-weight sensitivity; do not use for R775 promotion, rejection, or independent confirmation."
+}
