@@ -72,3 +72,5 @@
 - [2026-12-17 R772 R769/R765 交易级归因结果](2026-12-17-r772-r769-trade-attribution-results.md)：2 条 full 2x 确定性重放，曲线/成交 SHA 匹配；新增 129/移除 123，净 PnL +156,379；增益来自广泛替换，不是少数交易。
 - [2026-12-17 R773A R769 p8/c2 结果](2026-12-17-r773a-r769-p8c2-results.md)：R773 原尝试因 run_id 编排失败；R773A 训练入选但 full 19.17%/−16.36%、validation/recent 恶化，p8/c2 关闭。
 - [2026-12-17 R774 候选前沿处置](2026-12-17-r774-candidate-frontier-disposition.md)：R714 唯一对照；R769 最高收益进攻，R768 风险互补；p8/c2 关闭；验证未确认、active=null。
+- [2026-12-17 R775 R769/R768 50/50 混合结果](2026-12-17-r775-r769-r768-blend-results.md)：训练 +2.2675pp/+9.5974pp 入选；full 23.01%/−14.34%/Calmar 1.60，最高收益/Calmar；validation 未确认。
+- [2026-12-17 R774 前沿追加修正](../data/factor_research/research/r774_frontier_amendment_2026-12-17.md)：将 R775 加入候选前沿；R714 仍唯一对照，R775 validation 未确认。
