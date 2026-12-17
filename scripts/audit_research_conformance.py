@@ -246,6 +246,10 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
     )
     if declared:
         research_type = declared.group(1).lower()
+    elif amendment_type:
+        # Historical runners whose bytes must not change use the declaration
+        # amendment as their authoritative research-type binding.
+        research_type = amendment_type.lower()
     elif delegated_formal:
         research_type = amendment_type.lower()
     if payload:
@@ -272,15 +276,17 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
         status = "derived_analysis_only"
     elif research_type == "non_return_research":
         status = "non_return_research"
-    elif research_type in diagnostic_types:
-        status = f"diagnostic_{research_type}"
-    elif research_type == "diagnostic_custom_simulation":
-        status = "diagnostic_custom_simulation"
-    elif research_type == "synthetic_market_stress":
-        status = "synthetic_market_stress"
+    elif formal_evidence and guarded_evidence:
+        status = "project_chain_with_formal_evidence"
     elif guarded_indirect:
         status = "project_chain_with_formal_evidence"
         formal_evidence = True
+    elif research_type in diagnostic_types:
+        status = f"diagnostic_{research_type}"
+    elif research_type in {"diagnostic_simulation", "diagnostic_custom_simulation"}:
+        status = "diagnostic_custom_simulation"
+    elif research_type == "synthetic_market_stress":
+        status = "synthetic_market_stress"
     elif research_claim and derived_only and not custom_simulation:
         status = "derived_analysis_only"
     elif research_claim and engine and formal_evidence:
@@ -323,6 +329,7 @@ ALLOWED_RESEARCH_TYPES = {
     "derived_analysis_only",
     "external_data_feasibility",
     "external_data_diagnostic_simulation",
+    "diagnostic_simulation",
     "diagnostic_custom_simulation",
     "non_return_research",
     "synthetic_market_stress",

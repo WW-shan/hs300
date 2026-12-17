@@ -94,3 +94,5 @@
 - [2026-12-17 R790 固定 283 池幸存者偏差审计](2026-12-17-r790-survivorship-audit-results.md)：当前 283 池等权年化 14.48%，历史全成员 8.92%，偏差约 +5.56pp/年；新增 current_constituent_research 披露规则。
 - [2026-12-17 R791 多重检验流程失效](2026-12-17-r791-process-invalidation.md)：冻结/设计命令实际执行了收益回测且预注册未先提交；原始字节保留，R791 不得用于晋级、否决或独立确认。
 - [2026-12-17 R792 事后多重检验审计方案](2026-12-17-r792-post-hoc-multiple-testing-audit-plan.md)：R791 失效后的纯设计重审；先冻结并推送，再以单一 trial family 计算 DSR，固定权重仅作描述性披露。
+- [2026-12-18 R792 事后多重检验审计结果](2026-12-18-r792-post-hoc-multiple-testing-audit-results.md)：台账 #484；N=82 同族抽样 DSR 0.7135，固定 ±5pp 敏感性曲线相同；post-hoc diagnostic，不改变 R775/R714 状态。
+- [2026-12-18 研究审计与历史绑定收口](2026-12-18-research-audit-cleanup.md)：补齐 failed-attempt 和合同声明，恢复 R785 冻结节；合同审计 0 error，conformance 非项目回测 0。
