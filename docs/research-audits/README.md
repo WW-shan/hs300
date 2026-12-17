@@ -59,3 +59,4 @@
 - [2026-12-17 阶段 17 最终验收](2026-12-17-stage17-final-acceptance.md)：ResearchLedger #450；17 个阶段完成到当前证据边界，R754–R759 纳入交付核对，active 保持 null。
 - [2026-12-17 R760 40 日低特质波动固定降权结果](2026-12-17-r760-idio-vol-40d-downweight-results.md)：固定 0.75 降权训练/验证/全期均退步，保留负知识，不再扩权重网格。
 - [2026-12-17 R761 低融资买盘核心残差结果](2026-12-17-r761-margin-flow-residual-results.md)：残差覆盖 98.51%，训练未入选，full 收益更低且回撤更深，保留负知识。
+- [2026-12-17 R762 股东增持持续性结果](2026-12-17-r762-holder-increase-persistence-results.md)：24 条正式路径、因子覆盖 100%、训练 −0.7947pp/−2.7795pp，未入选；同时记录 intangible/SG&A/analyst rating 三项只读查重为何不进入正式回测。
