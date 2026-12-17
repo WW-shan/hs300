@@ -257,8 +257,17 @@ def classify(path: Path, payload: dict[str, Any] | None) -> dict[str, Any]:
         "statistical_screen",
         "attribution",
     }
+    guarded_execution_budget = relative in {
+        "scripts/research_r773_r769_p8c2.py",
+        "scripts/research_r773a_r769_p8c2_recovery.py",
+    } and "r578._run_window(" in text
     if delegated_formal:
         engine = formal_evidence = guarded_evidence = research_claim = True
+    if guarded_execution_budget:
+        # R773/R773A call R578's guarded _run_window: run_with_evidence and
+        # require_formal_evidence are inside the helper, not at the call site.
+        engine = formal_evidence = guarded_evidence = research_claim = True
+        research_type = "diagnostic_custom_simulation"
     if research_type == "derived_analysis_only":
         status = "derived_analysis_only"
     elif research_type == "non_return_research":
