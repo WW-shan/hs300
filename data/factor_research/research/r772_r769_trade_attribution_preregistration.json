@@ -1,0 +1,83 @@
+{
+  "created_at": "2026-12-17T12:24:29+08:00",
+  "data_source": "frozen_r765_r769_deterministic_replay",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "两条重放的曲线 SHA 与成交 SHA 必须与已发布结果逐字节一致。",
+    "交易集合必须按 (symbol, entry_date) 无歧义配对并满足 PnL 恒等式。",
+    "若新增/移除交易不能解释 profile 差分，必须明确说明剩余差额，不能把交易级归因当作完整解释。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "只重放 R765/R769 的 full 2x 配置；评分、执行参数、窗口与成本均固定。",
+      "交易按 (symbol, entry_date) 配对；共同交易 PnL 不假设相同，新增/移除只解释已实现交易路径。",
+      "交易级归因不能解释未实现浮盈亏、资本占用和跨期路径；不能据此声称稳定 alpha。",
+      "R769 的 validation 绝对超额仍为负，R772 不改变其训练入选/验证未确认状态。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 2
+  },
+  "hypothesis": "若新增交易的净 PnL 和移除交易的净 PnL 不能解释 profile 收益/回撤差，或增益集中在少数股票，则 R769 的高收益不能被解释为广泛稳定 alpha。",
+  "input_hashes": {
+    "r765_preregistration_sha256": "3f4dfe42ef5b539d8defdad97f095b2398e32cd81848a97fbf9bf17a448b472c",
+    "r765_result_sha256": "e93466c9826d7a2a4a1f4b7da9d911ae5356acc63ecd3841f21870d152eb4915",
+    "r769_preregistration_sha256": "655b7e371417fdf2e748df249f1d2d4b05708694c7a71a1c04639fa70c9d0ad7",
+    "r769_result_sha256": "281d5aa8ff7c253d8f10ca8309d70bd54885244b268890d524ae904dc4c7fddb"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "cost": "2x",
+    "plan": "docs/research-audits/2026-12-17-r772-r769-trade-attribution-plan.md",
+    "replay_count": 2,
+    "source_results": {
+      "r765": "e93466c9826d7a2a4a1f4b7da9d911ae5356acc63ecd3841f21870d152eb4915",
+      "r769": "281d5aa8ff7c253d8f10ca8309d70bd54885244b268890d524ae904dc4c7fddb"
+    },
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无新路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样、不重选参",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读确定性重放归因，不产生新的参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": "full"
+  },
+  "question": "R769 相对 R765 的 full 2x 增益，是广泛选股改善还是少数新增/移除交易？",
+  "research_id": "R772",
+  "research_type": "attribution",
+  "runner": "scripts/research_r772_r769_trade_attribution.py",
+  "runner_sha256": "afb35f2105358e5df343ef576377bfdacc91c775ad011267cbe77b72cc80046a",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
