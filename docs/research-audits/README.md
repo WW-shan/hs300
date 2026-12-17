@@ -69,3 +69,4 @@
 - [2026-12-17 R769 K7+R711 风险互补结果](2026-12-17-r769-k7-r711-risk-complement-results.md)：训练 +1.0984pp/+5.0741pp 入选；full 21.83%/−14.51%/Sharpe 1.37/Calmar 1.51，最高收益候选；validation 未确认。
 - [2026-12-17 R770 R769/R765 归因结果](2026-12-17-r770-r769-r765-attribution-results.md)：full 成本轴收益/回撤改善，但 validation 完全相同、recent/F3 更差；全期增益来自连续路径，不是验证期新信息。
 - [2026-12-17 R771 R768/R767 归因结果](2026-12-17-r771-r768-r767-attribution-results.md)：full 收益 −1.27/−1.20/−1.24pp、回撤改善 +4.23/+4.29/+4.20pp；validation 相同、recent/F3 更差；R768 为风险互补候选。
+- [2026-12-17 R772 R769/R765 交易级归因结果](2026-12-17-r772-r769-trade-attribution-results.md)：2 条 full 2x 确定性重放，曲线/成交 SHA 匹配；新增 129/移除 123，净 PnL +156,379；增益来自广泛替换，不是少数交易。
