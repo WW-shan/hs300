@@ -102,3 +102,6 @@
 - [2026-12-18 paper-ready 执行准入审计](2026-12-18-paper-ready-execution-audit.md)：新增独立 `paper_ready` 策略目录与 `paper_ready_hs300_liquidity_anchor_v1` 执行基准；执行机制可绑定，但不证明 alpha、容量或生产可用。
 - [2026-12-18 R794 R775+资产周转率组合（绑定修复重开）方案](2026-12-18-r794-r775-asset-turnover-blend-plan.md)：R788 因引擎模块 `CONTROL_VARIANT` 未绑定 R775 而失败；显式绑定后按同一固定定义重开一次。
 - [2026-12-18 R795 R775+规模低向组合（绑定修复重开）方案](2026-12-18-r795-r775-size-blend-plan.md)：R785/R785A 因引擎模块 `CONTROL_VARIANT` 未绑定 R775 而失败；显式绑定后按同一固定定义重开一次。
+- [2026-12-18 R794 R775+资产周转率组合结果](2026-12-18-r794-r775-asset-turnover-blend-plan.md)：训练 +0.7542pp/+2.9501% 入选，full 2x 25.50%/−14.04%/Calmar 1.82，validation 未确认（台账 #487）。
+- [2026-12-18 R795 R775+规模低向组合结果](2026-12-18-r795-r775-size-blend-plan.md)：训练 −7.42pp/−25.17% 未入选，full 18.49%，规模轴关闭（台账 #488）。
+- [2026-12-18 研究是否已到极致评估](2026-12-18-research-exhaustion-assessment.md)：固定 283 池内本地独立轴已穷尽；剩余缺口均为数据前提或前向 OOS。
