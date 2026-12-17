@@ -17,6 +17,7 @@ for directory in (ROOT / "scripts", ROOT / "backend"):
         sys.path.insert(0, str(directory))
 
 import research_r661a_full_library_incremental_screen as r661a  # noqa: E402
+import research_r675_vwap_bias_reverse as r675  # noqa: E402
 import research_r714_financial_correction_replay as baseline  # noqa: E402
 import research_r715_core_factor_ablation as r715  # noqa: E402
 import research_r768_k6_r711_risk_complement as r768  # noqa: E402
@@ -266,6 +267,13 @@ def preregistration_payload(module: Any, loaded: dict[str, Any], diagnostics: di
 
 
 def main(argv: list[str] | None = None) -> None:
+    r675.CONTROL_VARIANT = CONTROL
+    r675.CANDIDATE_VARIANT = CANDIDATE
+    r675.VARIANTS = (CONTROL, CANDIDATE)
+    r675.FACTOR_ID = FACTOR_ID
+    r675.FACTOR_DIRECTION = DIRECTION
+    r675.CANDIDATE_WEIGHT = WEIGHT
+    r675.FACTOR_MODE = "raw"
     module = _base_module()
     module._module = _module
     module.build_scores = build_scores

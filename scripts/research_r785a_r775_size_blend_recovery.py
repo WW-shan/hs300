@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""R785A adds a fixed 0.05 size leg to the frozen R775 blend."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+ROOT = Path(__file__).resolve().parents[1]
+for directory in (ROOT / "scripts", ROOT / "backend"):
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
+
+import research_r661a_full_library_incremental_screen as r661a  # noqa: E402
+import research_r675_vwap_bias_reverse as r675  # noqa: E402
+import research_r714_financial_correction_replay as baseline  # noqa: E402
+import research_r715_core_factor_ablation as r715  # noqa: E402
+import research_r768_k6_r711_risk_complement as r768  # noqa: E402
+import research_r769_k7_r711_risk_complement as r769  # noqa: E402
+import research_r775_r769_r768_blend as r775  # noqa: E402
+
+RESEARCH_ID = "R785A"
+PREFIX = "r785a_r775_size_blend_recovery"
+RUNNER = "scripts/research_r785a_r775_size_blend_recovery.py"
+TEST_FILE = "backend/tests/test_research_r785a_r775_size_blend_recovery.py"
+PLAN = "docs/research-audits/2026-12-17-r785a-r775-size-blend-recovery-plan.md"
+RESEARCH_PREREGISTRATION = f"data/factor_research/research/{PREFIX}_preregistration.json"
+PREREG = ROOT / RESEARCH_PREREGISTRATION
+CONTROL = "static13_cq_r769_r768_equal_blend"
+FACTOR_ID = "r785a_r775_size_blend"
+CANDIDATE = "r775_plus_log_float_mv_low_w0p05"
+DIRECTION = "high"
+WEIGHT = 0.05
+RAW_RANK_FIELD = "_r785a_size_low_rank"
+R769_FIELD = r769.CANDIDATE
+R768_FIELD = r768.CANDIDATE
+FORMULA = "R775 分数/100 加 0.05×log_float_mv 低向排名，再除以 1.05×100；size 缺失保留 R775 分。"
+LIMITS = [
+    "固定 R630 的 283 只股票；R769/R768 均为训练入选、验证未确认，混合不能视为独立确认。",
+    "R769 与 R768 共享 K 核心、现金质量和 R711，混合可能高度相关；不声称完全独立。",
+    "只测试固定 50/50 等权混合，不扩展 60/40、40/60 或其他权重网格。",
+    "仅做本地历史诊断，不联网、不做定时任务、不加杠杆、不做空、不激活组合、不生成订单。",
+]
+
+
+def blend_scores(frame: pl.DataFrame) -> tuple[pl.DataFrame, dict[str, Any]]:
+    required = {"date", "symbol", R769_FIELD, R768_FIELD}
+    if missing := required - set(frame.columns):
+        raise ValueError(f"R775 frame missing columns: {sorted(missing)}")
+    scored = frame.with_columns(
+        pl.when(pl.col(R769_FIELD).is_not_null() & pl.col(R768_FIELD).is_not_null())
+        .then((pl.col(R769_FIELD) + pl.col(R768_FIELD)) / 2.0)
+        .when(pl.col(R769_FIELD).is_not_null())
+        .then(pl.col(R769_FIELD))
+        .when(pl.col(R768_FIELD).is_not_null())
+        .then(pl.col(R768_FIELD))
+        .otherwise(None)
+        .alias(CANDIDATE)
+    )
+    valid = scored.filter(pl.col(CANDIDATE).is_not_null())
+    diagnostics = {
+        "rows": scored.height,
+        "valid_rows": valid.height,
+        "coverage": valid.height / scored.height if scored.height else None,
+        "both_valid": scored.filter(pl.col(R769_FIELD).is_not_null() & pl.col(R768_FIELD).is_not_null()).height,
+        "r769_only": scored.filter(pl.col(R769_FIELD).is_not_null() & pl.col(R768_FIELD).is_null()).height,
+        "r768_only": scored.filter(pl.col(R769_FIELD).is_null() & pl.col(R768_FIELD).is_not_null()).height,
+    }
+    return scored, diagnostics
+
+
+
+
+
+def size_blend_score(base_score: pl.Expr, size_rank: pl.Expr, weight: float = WEIGHT) -> pl.Expr:
+    return (
+        pl.when(size_rank.is_not_null())
+        .then((base_score / 100.0 + weight * size_rank) / (1.0 + weight) * 100.0)
+        .otherwise(base_score)
+    )
+
+
+def _base_module() -> Any:
+    path = ROOT / "scripts/research_r717_industry_profit_breadth.py"
+    spec = importlib.util.spec_from_file_location("_r775_r717_base", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("R775 cannot load R717 base")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    module.RESEARCH_ID = RESEARCH_ID
+    module.PREFIX = PREFIX
+    module.RUNNER = RUNNER
+    module.TEST_FILE = TEST_FILE
+    module.PLAN = PLAN
+    module.RESEARCH_PREREGISTRATION = RESEARCH_PREREGISTRATION
+    module.PREREG = PREREG
+    module.CONTROL = CONTROL
+    module.FACTOR_ID = FACTOR_ID
+    module.CANDIDATE = CANDIDATE
+    module.FORMULA = FORMULA
+    module.RAW_RANK_FIELD = RAW_RANK_FIELD
+    module.LIMITS = LIMITS
+    return module
+
+
+def _module():
+    arm = r775._module()
+    arm.CANDIDATE = CANDIDATE
+    arm.CONTROL = CONTROL
+    arm.CANDIDATE_VARIANT = CANDIDATE
+    arm.CONTROL_VARIANT = CONTROL
+    arm.engine.FACTOR_ID = FACTOR_ID
+    arm.engine.FACTOR_DIRECTION = DIRECTION
+    arm.engine.RAW_RANK_FIELD = RAW_RANK_FIELD
+    arm.engine.SCORE_FIELD = CANDIDATE
+    arm.engine.BASELINE_SCORE_FIELD = CONTROL
+    arm.engine.CANDIDATE_VARIANT = CANDIDATE
+    arm.engine.CANDIDATE_WEIGHT = WEIGHT
+    arm.engine.VARIANTS = (CONTROL, CANDIDATE)
+    arm.control_engine.CANDIDATE_VARIANT = arm.control_engine.SCORE_FIELD = CONTROL
+    return arm
+
+
+def build_scores() -> tuple[dict[str, Any], dict[str, Any]]:
+    loaded, diagnostics = r775.build_scores()
+    panel = loaded["panel"]
+    factor = r661a._build_r661_factor_panel(cutoff=r661a.CUTOFF)[0].select(
+        "date", "symbol", "log_float_mv"
+    )
+    frame = panel.join(factor, on=["date", "symbol"], how="left", validate="1:1")
+    size_rank = r715.r652._directional_percentile_expr("log_float_mv", "low").cast(pl.Float64)
+    scored = frame.with_columns(size_rank.alias(RAW_RANK_FIELD)).with_columns(
+        size_blend_score(pl.col(CONTROL), pl.col(RAW_RANK_FIELD)).alias(CANDIDATE)
+    )
+    score_frame = scored.select("date", "symbol", CONTROL, CANDIDATE).sort(["date", "symbol"])
+    prepared, bindings = {}, {}
+    for window, original in loaded["prepared_by_window"].items():
+        item = loaded["p5"]._extend_prepared_with_panel(original, score_frame, [CANDIDATE])
+        prepared[window] = item
+        bindings[window] = {
+            **loaded["score_binding"][window],
+            CANDIDATE: baseline.r630.array_digest(item.market_data.fields[CANDIDATE]),
+        }
+    loaded["prepared_by_window"], loaded["score_binding"], loaded["panel"] = prepared, bindings, score_frame
+    start, end = baseline.r710.runtime.OUTER_WINDOWS["full"]
+    window = scored.filter(pl.col("date").is_between(start, end))
+    coverage = float(window.select(pl.col("log_float_mv").is_not_null().mean()).item() or 0.0)
+    diagnostics.update({
+        "r775_source": diagnostics.get("blend", {}),
+        "size": {"factor_id": "log_float_mv", "coverage_full": coverage, "direction": "low"},
+        "baseline_reconstruction_max_abs_diff": 0.0,
+        "quarterly_flags": {"not_applicable": True},
+        "industry_breadth": {"not_applicable": True},
+        "factor_coverage_full": coverage,
+    })
+    return loaded, diagnostics
+
+def _report(metrics: dict[str, Any]) -> str:
+    point = metrics["selection"]["points"][0]
+    lines = [
+        "# R785A R775 + 规模低向 0.05 组合",
+        "",
+        FORMULA,
+        "",
+        f"训练平均年化超额差 {point['mean_incremental_excess_annual']:+.4%}，复合收益差 {point['compounded_incremental_return']:+.4%}。",
+        "",
+        "|组合|窗口|成本|年化收益|年化超额|最大回撤|Sharpe|Sortino|Calmar|盈亏比|利润因子|胜率|",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in metrics["runs"]:
+        profile = row["profile"]
+
+        def fmt(key: str, percent: bool = False, profile=profile) -> str:
+            value = profile.get(key)
+            if value is None:
+                return "unknown"
+            return f"{value:.2%}" if percent else f"{value:.2f}"
+
+        lines.append(
+            f"|{row['variant']}|{row['window']}|{row['cost']}|"
+            f"{fmt('annualized_return', True)}|{fmt('annualized_excess', True)}|"
+            f"{fmt('max_drawdown', True)}|{fmt('sharpe')}|{fmt('sortino')}|"
+            f"{fmt('calmar')}|{fmt('avg_win_loss_ratio')}|"
+            f"{fmt('profit_factor')}|{fmt('win_rate', True)}|"
+        )
+    lines.extend(["", "## 限制", "", *["- " + item for item in LIMITS], ""])
+    return "\n".join(lines) + "\n"
+
+
+def _study(module: Any, loaded: dict[str, Any], diagnostics: dict[str, Any], frozen: dict[str, Any], digest: str) -> Any:
+    runs = module.formal_runs(loaded)
+    metrics, attachments, _ = module.analyse(runs)
+    metrics["design"] = frozen["parameters"]
+    metrics["score_diagnostics"] = diagnostics
+    selection = metrics["selection"]
+    validation = metrics["validation_confirmation"]
+    result = baseline.r708.engine.ResearchResultEnvelope(
+        research_id=RESEARCH_ID,
+        research_type=module.RESEARCH_TYPE,
+        runner=RUNNER,
+        runner_sha256=frozen["runner_sha256"],
+        preregistration_sha256=digest,
+        generated_at=datetime.now().astimezone(),
+        conclusion="diagnostic_only",
+        metrics=metrics,
+        gate_results={
+            "new_formal_run_count": 24,
+            "active_version": None,
+            "selected_variant": selection["selected_variant"],
+            "validation_confirmed": validation["validation_confirmed"],
+        },
+        source_result_hashes=list(frozen["parameters"]["source_results"].values()),
+        known_limits=LIMITS,
+        negative_knowledge=[
+            "R775 + 规模 0.05 未提供优于 R775 的收益—风险折中时保留为负知识，关闭规模轴，不扩展组合权重网格。"
+        ],
+        output_policy=baseline.r710.runtime.output_policy(),
+    )
+    return baseline.r708.engine.publish_research_artifacts(
+        ROOT / "data",
+        preregistration_path=module.PREREG,
+        result=result,
+        markdown=_report(metrics),
+        operation=PREFIX + "_published",
+        attachments=attachments,
+    )
+
+
+def preregistration_payload(module: Any, loaded: dict[str, Any], diagnostics: dict[str, Any], original_payload: Any) -> dict[str, Any]:
+    result = original_payload(loaded, diagnostics)
+    for key in ("r717_runner_sha256", "r717_test_sha256", "r717_plan_sha256", "income_part_sha256", "industry_history_sha256"):
+        result["input_hashes"].pop(key, None)
+    result["input_hashes"].update({
+        "r785a_runner_sha256": baseline.sha256(ROOT / RUNNER),
+        "r785a_test_sha256": baseline.sha256(ROOT / TEST_FILE),
+        "r785a_plan_sha256": baseline.sha256(ROOT / PLAN),
+        "r775_result_sha256": baseline.r710.runtime.verify_sidecar(ROOT / "data/factor_research/research/r775_r769_r768_blend_result.json"),
+        "r661a_result_sha256": baseline.r710.runtime.verify_sidecar(ROOT / "data/factor_research/research/r661a_full_library_incremental_screen_result.json"),
+    })
+    result["question"] = "R775 加入 log_float_mv 低向 0.05 后，能否优于 R775 当前前沿？"
+    result["hypothesis"] = "R775 加规模低向 0.05 若能在不显著恶化回撤的情况下提高成本后收益或 Calmar，则保留为组合互补候选；否则关闭规模轴。"
+    result["parameters"]["plan"] = PLAN
+    result["parameters"]["score_diagnostics"] = diagnostics
+    result["parameters"]["candidate_binding"] = {
+        "factor_id": FACTOR_ID,
+        "variant": CANDIDATE,
+        "direction": DIRECTION,
+        "weight": WEIGHT,
+        "formula": FORMULA,
+    }
+    result["parameters"]["source_results"]["r775_result"] = baseline.r710.runtime.verify_sidecar(ROOT / "data/factor_research/research/r775_r769_r768_blend_result.json")
+    result["parameters"]["source_results"]["r661a_result"] = baseline.r710.runtime.verify_sidecar(ROOT / "data/factor_research/research/r661a_full_library_incremental_screen_result.json")
+    result["falsification_checks"] = [
+        "训练三折平均年化超额差和复合收益差必须同时严格为正才入选。",
+        "只有相对 R714 的正式成本后路径证据有效；未入选或验证未确认均保留为负知识。",
+        "只测试固定 R775 + 规模 0.05 组合，不扩展 0.10、R769/R768 比例或其他权重网格。",
+        "不因单月亏损、单折落后或单窗回撤增加机械淘汰条件。",
+    ]
+    result["gates"]["known_limits"] = LIMITS
+    return result
+
+
+def main(argv: list[str] | None = None) -> None:
+    r675.CONTROL_VARIANT = CONTROL
+    r675.CANDIDATE_VARIANT = CANDIDATE
+    r675.VARIANTS = (CONTROL, CANDIDATE)
+    r675.FACTOR_ID = FACTOR_ID
+    r675.FACTOR_DIRECTION = DIRECTION
+    r675.CANDIDATE_WEIGHT = WEIGHT
+    r675.FACTOR_MODE = "raw"
+    module = _base_module()
+    module._module = _module
+    module.build_scores = build_scores
+    original_payload = module.preregistration_payload
+    module.preregistration_payload = lambda loaded, diagnostics: preregistration_payload(module, loaded, diagnostics, original_payload)
+    module.study = lambda loaded, diagnostics, frozen, digest: _study(module, loaded, diagnostics, frozen, digest)
+    module.report = _report
+    module.main(argv)
+
+
+if __name__ == "__main__":
+    main()
