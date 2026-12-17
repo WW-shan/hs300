@@ -392,6 +392,7 @@ async def _application_lifespan(app: FastAPI):
     strategy_dirs = [
         Path(__file__).resolve().parent / "strategy" / "research",
         store.data_dir / "strategies" / "custom",
+        store.data_dir / "strategies" / "paper_ready",
         store.data_dir / "strategies" / "ai",
         store.data_dir / "strategies" / "composite",
     ]

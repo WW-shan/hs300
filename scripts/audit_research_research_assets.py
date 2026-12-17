@@ -18,6 +18,7 @@ OUTPUT = RESEARCH / "research_asset_ledger_2026-12-18_v321.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
+    DATA / "strategies" / "paper_ready",
     ROOT / "backend" / "app" / "strategy" / "seeds",
 )
 FACTOR_SET_DIR = DATA / "factor_research" / "sets"

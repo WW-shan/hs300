@@ -3,7 +3,7 @@
 ## 当前导航（2026-12-18）
 
 - **唯一当前对照**：R714 修复财务口径后的 R659A p10/c3，2x 全期年化 19.11%、年化超额 18.79%、最大回撤 −15.59%、Sharpe 1.28、Calmar 1.23。
-- **整体阶段与模拟盘状态**：17 个既定阶段已完成到当前证据边界；没有 active 版本。R578 只是历史 `admitted_for_research`，当前宏观输入陈旧且不满足 paper 链路；R608/R615 最近 shadow 记录为 `data_gap`。因此当前不能启动模拟盘，详见[整体准入核对](research-audits/2026-12-18-overall-research-readiness.md)。
+- **整体阶段与模拟盘状态**：17 个既定阶段已完成到当前证据边界；研究侧没有 active 版本。R578 只是历史 `admitted_for_research`，当前宏观输入陈旧且不满足 paper 链路；R608/R615 最近 shadow 记录为 `data_gap`。paper-ready 执行基准已新增并可被 snapshot preview 验收，但它不是 alpha 或生产可用结论；当前仍不应自动绑定账户/订单，详见[整体准入核对](research-audits/2026-12-18-overall-research-readiness.md)和[paper-ready 执行准入审计](research-audits/2026-12-18-paper-ready-execution-audit.md)。
 - **权威进度**：ResearchLedger 最新记录 #486；R714–R793 已逐条登记（含 R771 amendment、R773 失败尝试、R774 前沿修正、R777 2025 归因、R791 流程失效、R792 事后审计和 R793 coverage-limited）。A–F、E1/E4、F5/F6、R711/F5 和 R711/F6 风险互补组合均已发布，尚无历史确认的增强项。核心非等权方案由 R753 完成，仍保留 R714 等权对照。
 - **训练入选但验证未确认**：R735、R737、R740、R741、R742、R743、R744、R745、R750 B6、R757、R765；其中 R765 修正 K7 全期 2x 年化 19.92%、回撤 −15.19%，收益与回撤均优于 R714 对照，但 validation 绝对超额仍为负，只能作为高收益进攻候选，不能晋级。
 - **停止扩展**：E1/E4 相关 0.99997、Top20 重合 99.4%，不再重复叠加；同一历史样本上的权重、止损、持有期网格停止；R714/R715 已有逐笔归因，R742/R743 只有交易哈希和画像，逐笔路径归因保持受限。

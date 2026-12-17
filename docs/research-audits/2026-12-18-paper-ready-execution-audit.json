@@ -1,0 +1,642 @@
+{
+  "schema_version": 1,
+  "audit_id": "2026-12-18-paper-ready-execution-audit",
+  "audit_date": "2026-12-18",
+  "title": "模拟盘执行基准（paper-ready execution harness）准入审计",
+  "markdown_report": "docs/research-audits/2026-12-18-paper-ready-execution-audit.md",
+  "authority": "static_code_and_existing_test_evidence_audit",
+  "scope": {
+    "in_scope": [
+      "backend/app/custom/paper_execution/snapshot.py",
+      "backend/app/custom/paper_execution/service.py",
+      "backend/app/custom/paper_execution/routes.py",
+      "backend/app/strategy/paper.py",
+      "backend/app/strategy/engine.py",
+      "backend/app/strategy/ai_generator.py",
+      "backend/app/services/quote_service.py",
+      "backend/app/jobs/daily_pipeline.py"
+    ],
+    "out_of_scope": [
+      "alpha, return, factor efficacy or strategy selection",
+      "real-market capacity, liquidity, market impact and participation-rate validation",
+      "live brokerage integration or production trading",
+      "fundamental PIT/vintage data-layer audit",
+      "new research runs, backtests, forward collection or scheduled jobs"
+    ]
+  },
+  "verdict": {
+    "harness_role": "execution baseline for paper trading mechanics, not alpha validation",
+    "paper_execution_mechanics_code_bindable": true,
+    "alpha_or_return_validated": false,
+    "production_ready": false,
+    "active_strategy_version": null,
+    "orders_generated": false,
+    "accounts_or_orders_created_by_audit": false,
+    "network_used": false,
+    "profitability_or_capacity_claim": false,
+    "core_statement": "The paper-ready harness is an execution benchmark, not evidence of alpha, profitability, capacity or production readiness. Code bindability must not be written as strategy admission or expected return."
+  },
+  "status_definitions": {
+    "guaranteed_by_code_and_tests": "Existing code path enforces the requirement and existing tests cover the core behavior.",
+    "guaranteed_by_code_simplified_model": "Existing code enforces a simplified market model; known differences from real markets remain.",
+    "known_gap": "Code or contract explicitly does not model or skips this condition.",
+    "requires_real_data_validation": "Needs real market, real market-rule, capacity or end-to-end runtime validation; not verified by this static audit."
+  },
+  "items": [
+    {
+      "id": "PE-01",
+      "area": "snapshot_freeze_and_validation",
+      "requirement": "Reject unsupported or silently-normalized strategy/backtest configs; freeze all execution-relevant inputs.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "make_snapshot rejects research_only/composite/minute_filter, non-stock/non-1d, unknown config fields, close_t/minute_fill/regime_filter/position_policy/unsupported sizing, and non-open_t+1 fills; validates params instead of clamping; freezes fees, max_positions (1..50), max_exposure_pct (0..1), position_sizing, dependency hashes, definition_revision and revision digest.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "DIFFERENCES, RISK_FIELDS, make_snapshot, definition_revision, digest"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "preview, bind, _load"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_snapshot_freezes_saved_params_and_backtest_explicit_params_win",
+        "backend/tests/test_paper_execution_extension.py::test_unsupported_or_silently_normalized_parameters_are_rejected",
+        "backend/tests/test_paper_execution_extension.py::test_negative_trailing_thresholds_normalize_like_backtest",
+        "backend/tests/test_paper_execution_extension.py::test_matrix_native_and_legacy_negative_stop_loss_are_supported"
+      ],
+      "limitations": [
+        "Historical backtest reports/candidates may not preserve the exact strategy code version; dependency/definition fingerprints bind the current engine view only."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-02",
+      "area": "binding_preconditions_and_state_integrity",
+      "requirement": "Only bind clean active accounts with matching capital; prevent mixing with foreign orders or enabled legacy rules; reject stale revision or corrupt state.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "bind requires matching preview revision, active account with matching initial_cash, no holdings/pending orders, no non-extension historical orders and no enabled legacy rules unless disable_legacy; fees can change only before first order; failed bind rolls back legacy flags and fees. _load checks version/account/snapshot digest; missing optional fields default paused; corrupt/newer version blocks.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "bind, _load, _check_account"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "check_revision"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_preview_revision_prevents_stale_binding",
+        "backend/tests/test_paper_execution_extension.py::test_existing_rules_require_explicit_takeover_and_new_conflict_blocks",
+        "backend/tests/test_paper_execution_extension.py::test_newer_or_corrupt_state_is_not_executed",
+        "backend/tests/test_paper_execution_extension.py::test_missing_optional_runtime_fields_default_to_paused",
+        "backend/tests/test_paper_execution_extension.py::test_fee_drift_and_manual_orders_pause_only_managed_account"
+      ],
+      "limitations": [
+        "Single snapshot per account and no automatic migration of accounts with holdings or pending orders."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-03",
+      "area": "strategy_safe_loading_and_revision_binding",
+      "requirement": "Load only validated strategy code and fail closed on code/dependency drift.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "StrategyEngine._validate_file runs AST safety validation before exec_module for strategy and local _*.py dependencies and fails closed on read errors. _validate_safety uses module whitelist and blocks known dangerous references/dunder traversal/attribute escape. definition_revision fingerprints META/filters/signals/risk/backend/functions; check_revision re-verifies before and during evaluation and hashes dependency files.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/engine.py",
+          "focus": "_validate_file, _load_file, exec_module"
+        },
+        {
+          "path": "backend/app/strategy/ai_generator.py",
+          "focus": "_ALLOWED_IMPORT_MODULES, _validate_safety"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "definition_revision, check_revision"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_strategy_safety_validation.py",
+        "backend/tests/test_paper_execution_extension.py::test_definition_revision_is_stable_across_processes_and_reload",
+        "backend/tests/test_paper_execution_extension.py::test_changed_strategy_pauses_instead_of_using_new_code",
+        "backend/tests/test_paper_execution_extension.py::test_definition_change_during_evaluation_prevents_orders",
+        "backend/tests/test_paper_execution_extension.py::test_dependency_fingerprint_uses_original_files_not_export_serialization"
+      ],
+      "limitations": [
+        "AST whitelist is explicitly documented as not a true sandbox; strategies execute in-process via exec_module.",
+        "Suitable only for trusted local or reviewed generated code; untrusted strategies need process/container isolation.",
+        "Whitelisted app.strategy.market_data allows index/ETF daily reads; strategy authors must preserve point-in-time discipline."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-04",
+      "area": "t_plus_1_sell_availability",
+      "requirement": "Shares bought today cannot be sold until the next trading day; pending sells reserve available quantity.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "Buy fills create lots by buy date. sell_capacity computes available_qty as sum of lots with date < today and subtracts pending sell qty. _fill_order rechecks availability on the fill date and earlier pending sells. Protective risk skips same-day entry but records peak; exit intents persist for next pre-open submission.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "sell_capacity, _available_of, _fill_order, replay_positions"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_risk_tick, _sell_intents"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_trading.py::test_sell_requires_holding_and_t1",
+        "backend/tests/test_paper_trading.py::test_pending_sell_occupies_available_quota",
+        "backend/tests/test_paper_t1_available_at_order.py::test_sell_next_day_without_rematerialize",
+        "backend/tests/test_paper_t1_available_at_order.py::test_sell_next_day_after_settle_fill",
+        "backend/tests/test_paper_t1_available_at_order.py::test_pending_sell_quota_uses_current_day_availability",
+        "backend/tests/test_paper_t1_available_at_order.py::test_api_sell_next_day_returns_200",
+        "backend/tests/test_paper_execution_extension.py::test_entry_day_sell_intent_survives_restart_and_queues_before_next_open"
+      ],
+      "limitations": [
+        "Models share T+1 only; does not model cash-settlement T+1, dividend tax, margin or other broker settlement rules."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-05",
+      "area": "fees_and_slippage",
+      "requirement": "Apply frozen commission, sell-only stamp tax, minimum commission and adverse slippage consistently.",
+      "status": "guaranteed_by_code_simplified_model",
+      "mechanism": "Defaults: commission_pct 0.00025 both sides, MIN_COMMISSION 5.0, stamp_tax_pct 0.001 sell-only, slippage_bps 5.0. buy_fee/sell_fee and apply_slippage are applied in _fill_order and cash prechecks; snapshot freezes fees and bind syncs to empty accounts; fee drift pauses the binding.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "DEFAULT_COMMISSION_PCT, MIN_COMMISSION, DEFAULT_STAMP_TAX_PCT, DEFAULT_SLIPPAGE_BPS, buy_fee, sell_fee, apply_slippage, _fill_order"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "fees validation and snapshot"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_trading.py::test_fees_min_commission_and_stamp_tax_sell_only",
+        "backend/tests/test_paper_trading.py::test_slippage_direction_adverse",
+        "backend/tests/test_paper_execution_extension.py::test_fee_drift_and_manual_orders_pause_only_managed_account"
+      ],
+      "limitations": [
+        "Minimum commission 5 yuan differs from backtest engine which has no such floor; same fee rates do not guarantee same cost or return.",
+        "No transfer fee, exchange/regulatory fees, changing broker fee schedule or dividend tax.",
+        "Slippage is a fixed bps adjustment, not size/ADV/volatility dependent."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-06",
+      "area": "daily_signal_and_next_open_fill",
+      "requirement": "Evaluate daily signals after confirmed close data and fill on next trading day raw open; never fill with already-known prices.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "Snapshot permits only open_t+1 entry/exit. Service waits for latest_date==day and confirmed final_sync_done with no final_sync_failed. Orders are next_open; settle_day uses raw_open with slippage. _placed_after_price_time prevents next_open orders placed after 09:30 from using same-day open and close/market orders placed after 15:00 from using same-day close.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "matching validation, entry_fill/exit_fill"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_tick_account, _daily_orders, _submit"
+        },
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "_placed_after_price_time, settle_day, evaluate_intraday"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_wait_for_confirmed_current_bar_and_do_not_replay_past_signal",
+        "backend/tests/test_paper_execution_extension.py::test_six_signals_are_not_truncated_or_merged_and_restart_does_not_duplicate",
+        "backend/tests/test_paper_settle_price_time.py::test_next_open_placed_after_open_waits_for_next_trading_day",
+        "backend/tests/test_paper_settle_price_time.py::test_next_open_placed_before_open_fills_same_day_open",
+        "backend/tests/test_paper_settle_price_time.py::test_close_order_placed_after_close_waits_for_next_close",
+        "backend/tests/test_paper_settle_price_time.py::test_market_order_placed_after_close_not_filled_by_close_fallback",
+        "backend/tests/test_paper_trading.py::test_settle_next_open_close_and_postpone_expire"
+      ],
+      "limitations": [
+        "Full fill at raw open with slippage is a simulation model; ignores auction queue position, order-book depth, partial fills and market impact.",
+        "Pending market orders not filled intraday may fall back to raw close at settle_day under the existing timing guard."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-07",
+      "area": "price_limits_and_queueing",
+      "requirement": "Reject or queue orders that would trade at limit-up/limit-down prices.",
+      "status": "guaranteed_by_code_simplified_model",
+      "mechanism": "limit_pct: main board 10%, ChiNext/STAR 20%, BSE 30%, ETF 10%; limit_prices rounds stock to 2 decimals and ETF to 3. _fill_order rejects buy at/above limit up and sell at/below limit down; queue_limit_orders false expires immediately, true converts to next_open with postponed counter and queued_at and expires after MAX_POSTPONE_DAYS=3.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "limit_pct, limit_prices, _fill_order, _queue_or_expire"
+        },
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "_prev_close"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_trading.py::test_limit_prices_by_board",
+        "backend/tests/test_paper_trading.py::test_limit_pct_chinext_302",
+        "backend/tests/test_paper_trading.py::test_limit_pct_star_689",
+        "backend/tests/test_paper_trading.py::test_limit_up_buy_rejected",
+        "backend/tests/test_paper_trading.py::test_limit_down_sell_rejected",
+        "backend/tests/test_paper_trading.py::test_limit_queue_default_off_rejects_immediately",
+        "backend/tests/test_paper_trading.py::test_limit_queue_retries_next_open_then_expires",
+        "backend/tests/test_paper_trading.py::test_limit_queue_fills_when_open_below_limit",
+        "backend/tests/test_paper_settle_price_time.py::test_limit_queue_intraday_waits_for_next_open"
+      ],
+      "limitations": [
+        "ST/*ST 5% limit is explicitly not recognized (V1 simplification; no name data).",
+        "Limit check is skipped when _prev_close is missing (new listing or data gap).",
+        "Board percentages and price rounding are simplified; no IPO no-limit period, delisting period, rule-change handling or queue-position probability."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-08",
+      "area": "suspension_and_missing_bar_postponement",
+      "requirement": "Postpone and eventually expire orders when daily bars are missing due to suspension/data gap.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "settle_day increments postponed for pending orders when read_daily_bar returns None and expires after MAX_POSTPONE_DAYS=3 trading days with reason; evaluate_intraday skips symbols with no fresh snapshot.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "settle_day, evaluate_intraday, MAX_POSTPONE_DAYS"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_trading.py::test_settle_next_open_close_and_postpone_expire",
+        "backend/tests/test_paper_settle_price_time.py::test_etf_market_order_intraday_waits_for_next_open"
+      ],
+      "limitations": [
+        "Missing daily bar is used as a proxy for suspension and cannot distinguish suspension from data gaps.",
+        "Real suspension announcements, intraday halts and resumption timing require real data validation."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-09",
+      "area": "st_special_treatment",
+      "requirement": "Apply ST/*ST 5% price limit and other special treatments.",
+      "status": "known_gap",
+      "mechanism": "Not implemented. paper.py limit_pct docstring explicitly states ST is not recognized because name data is unavailable; ETF is uniformly 10%.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "limit_pct docstring: V1 simplification, ST not recognized"
+        }
+      ],
+      "tests": [],
+      "limitations": [
+        "ST/*ST 5% limit is not modeled.",
+        "No special handling for delisting consolidation, IPO no-limit days or other special boards beyond prefix-based percentages."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-10",
+      "area": "protective_risk_controls",
+      "requirement": "Apply stop loss, take profit, trailing stops and max holding days using fresh raw prices and T+1.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "Snapshot freezes RISK_FIELDS. _risk_tick runs only in continuous session, requires quote_age_ms in [0,90000] and per-symbol quote_ts in [0,90000], uses raw_close and real entry fill adjusted by corp action factor and observed peak. Entry day does not trigger (T+1) but peak is recorded. max_hold_days counts actual trading bars from repository data and blocks if missing data.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_risk_tick, risk_reason, _holding_days, _sell_intents"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "RISK_FIELDS, overrides validation"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_risk_uses_raw_prices_and_fresh_per_symbol_timestamp",
+        "backend/tests/test_paper_execution_extension.py::test_stale_symbol_quote_does_not_trigger_protection",
+        "backend/tests/test_paper_execution_extension.py::test_risk_thresholds",
+        "backend/tests/test_paper_execution_extension.py::test_max_hold_uses_trading_bars_not_calendar_days"
+      ],
+      "limitations": [
+        "Only observations from polled snapshots are available; cannot replay the price path between snapshots or guarantee stopping through gaps.",
+        "No protective exit guarantee while the worker is stopped or quotes are stale.",
+        "No portfolio-level drawdown kill switch, daily loss cap, sector/style concentration or volatility target."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-11",
+      "area": "position_limits_exposure_and_cash_reservation",
+      "requirement": "Enforce position count/exposure caps and reserve cash for pending buys.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "paper.create_order enforces MAX_POSITION_SYMBOLS=50 for new symbols, cash precheck with slippage and fee, and sell availability. Snapshot max_positions 1..50 and max_exposure_pct 0..1. _daily_orders counts held symbols and pending buys in slots, reserves pending buy cash via _reserved (qty*ref_price*(1+slippage)+buy_fee) and capacity/target budgets. _fill_order also checks earlier pending buys and earlier pending sells to prevent overspend/oversell.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "MAX_POSITION_SYMBOLS, create_order, _fill_order"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_daily_orders, _reserved"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_trading.py::test_position_symbol_cap",
+        "backend/tests/test_paper_trading.py::test_pending_buy_occupies_cash_at_fill",
+        "backend/tests/test_paper_trading.py::test_qty_from_amount_floors_to_lot",
+        "backend/tests/test_paper_trading.py::test_create_order_rejects_bad_qty_and_insufficient_cash",
+        "backend/tests/test_paper_execution_extension.py::test_reserved_buys_are_counted_in_cash_and_position_limit",
+        "backend/tests/test_paper_auto_max_positions.py",
+        "backend/tests/test_paper_auto_sell_cap.py"
+      ],
+      "limitations": [
+        "Caps are count/exposure based; no per-name percent cap, sector concentration, ADV participation cap or liquidity constraint.",
+        "Budget uses reference prices; next-day gaps can cause fill-time rejects or deviations."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-12",
+      "area": "data_freshness_and_final_sync",
+      "requirement": "Only evaluate after confirmed same-day close data; wait on stale or unconfirmed quotes.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "Service waits until weekday after 15:05, latest_date==day, quotes final_sync_done true and final_sync_failed empty. QuoteService.status exposes quote_age_ms and final sync flags; final sync requires boundary timestamp confirmation else marks final_sync_failed and stops polling. Risk tick checks per-symbol quote_ts and quote_age_ms <= 90s; monitor evaluation requires stock_ready (same-day non-empty snapshot).",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_tick_account, _risk_tick"
+        },
+        {
+          "path": "backend/app/services/quote_service.py",
+          "focus": "status, _should_poll_for_phase, _evaluate_monitors, stock_ready, evaluate_intraday hook"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_wait_for_confirmed_current_bar_and_do_not_replay_past_signal",
+        "backend/tests/test_paper_execution_extension.py::test_stale_symbol_quote_does_not_trigger_protection",
+        "backend/tests/test_paper_execution_extension.py::test_risk_uses_raw_prices_and_fresh_per_symbol_timestamp"
+      ],
+      "limitations": [
+        "Real vendor behavior, timestamp skew, holiday probe accuracy, partial-symbol coverage and reconnect behavior require real-market end-to-end validation.",
+        "evaluate_intraday consumes enriched_today snapshot and does not re-check per-symbol quote_ts inside the function; its freshness depends on stock_ready and polling gates.",
+        "paper_settle is a soft-failing pipeline stage (recorded in stage_errors, non-blocking); failed settlement must be monitored and rerun."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-13",
+      "area": "no_future_data_and_no_historical_replay",
+      "requirement": "Do not replay expired dates or use prices already printed before order placement; preserve next-open semantics.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "Snapshot permits open_t+1 only and rejects close_t/minute_fill/minute strategies. Service evaluates only current confirmed day after 15:05 and does not backfill missed days. _placed_after_price_time prevents using already-printed open/close prices based on order/queue timestamp. next_open reference price is for sizing only; actual fill is confirmed next-day raw_open with slippage.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/snapshot.py",
+          "focus": "matching and fill restrictions"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_tick_account, _daily_orders"
+        },
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "_placed_after_price_time, settle_day"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_wait_for_confirmed_current_bar_and_do_not_replay_past_signal",
+        "backend/tests/test_paper_settle_price_time.py"
+      ],
+      "limitations": [
+        "Execution layer cannot prevent strategy code from misusing future data inside filter/filter_history; whitelisted polars/numpy/market_data are available.",
+        "Historical backtest reports may not preserve code version; fundamental/announcement vintage is a data-layer responsibility.",
+        "No generic static lookahead audit or isolation of strategy computation."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-14",
+      "area": "fail_closed_and_account_isolation",
+      "requirement": "Block the binding instead of degrading when strategy, account, data or state is uncertain; isolate accounts.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "_tick_account catches exceptions and sets enabled=False, status=blocked with reason. check_revision, missing signals, fee drift, foreign orders, re-enabled legacy rules and corrupt/newer state all block. Routes hold a SQLite exclusive lease so only one execution worker runs; unavailable worker returns 503. stopping event prevents new submissions during shutdown. Ledger is single fills.jsonl.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_tick_account exception handling, check_revision, _check_account, _submit stopping"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/routes.py",
+          "focus": "lifespan SQLite lease, background worker, require_service"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_changed_strategy_pauses_instead_of_using_new_code",
+        "backend/tests/test_paper_execution_extension.py::test_missing_signal_blocks_account_instead_of_silently_ignoring_it",
+        "backend/tests/test_paper_execution_extension.py::test_fee_drift_and_manual_orders_pause_only_managed_account",
+        "backend/tests/test_paper_execution_extension.py::test_newer_or_corrupt_state_is_not_executed",
+        "backend/tests/test_paper_execution_extension.py::test_definition_change_during_evaluation_prevents_orders",
+        "backend/tests/test_paper_execution_extension.py::test_extension_api_and_lifecycle",
+        "backend/tests/test_paper_trading.py::test_multi_account_isolation"
+      ],
+      "limitations": [
+        "Fail-closed requires manual review and re-enable; operational monitoring of blocked status is needed.",
+        "paper_settle soft-fail is not converted into an execution block."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-15",
+      "area": "ledger_consistency_idempotency_and_corporate_actions",
+      "requirement": "Maintain append-only fills ledger, replayable positions/cash, idempotent settlement and ex-factor adjustments.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "fills.jsonl is append-only source of truth; replay_positions derives positions/cash; rebuild_positions recovers committed fills; settle_day is idempotent via order status and same-day corp_action guard. Ex-factor adjusts qty and avg_cost while preserving buy date for T+1. daily_nav falls back to cost for missing prices with warning.",
+      "evidence": [
+        {
+          "path": "backend/app/strategy/paper.py",
+          "focus": "replay_positions, rebuild_positions, _materialize, settle_day, daily_nav"
+        },
+        {
+          "path": "backend/app/jobs/daily_pipeline.py",
+          "focus": "paper_settle stage"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_trading.py::test_immediate_fill_cash_and_positions_consistent",
+        "backend/tests/test_paper_trading.py::test_committed_fill_recovers_before_next_quote",
+        "backend/tests/test_paper_trading.py::test_legacy_committed_order_recovered_before_cancel",
+        "backend/tests/test_paper_trading.py::test_partial_ledger_line_does_not_swallow_retried_fill",
+        "backend/tests/test_paper_trading.py::test_settle_idempotent_no_double_fill",
+        "backend/tests/test_paper_trading.py::test_corporate_action_adjusts_position_and_idempotent",
+        "backend/tests/test_paper_trading.py::test_nav_and_overview_math",
+        "backend/tests/test_paper_daily_scan_schema.py"
+      ],
+      "limitations": [
+        "Cash dividends, rights issues and dividend tax are not modeled; only ex_factor qty/cost adjustment exists.",
+        "Missing quote valuation falls back to cost; this is conservative but not a tradable NAV."
+      ],
+      "needs_real_data_validation": true
+    },
+    {
+      "id": "PE-16",
+      "area": "state_events_and_auditability",
+      "requirement": "Persist binding state, decision events, risk peaks and exit intents for restart recovery and audit.",
+      "status": "guaranteed_by_code_and_tests",
+      "mechanism": "Extension state JSON stores version, snapshot, revision, enabled/status/message, events (recent 100), risk peaks and exits; atomic writes; order source fingerprint dedupes restart submissions; paper core retains fills/orders/nav under account directories.",
+      "evidence": [
+        {
+          "path": "backend/app/custom/paper_execution/service.py",
+          "focus": "_load, _save, _event, _submit source token"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/README.md",
+          "focus": "Data and upgrade contract"
+        }
+      ],
+      "tests": [
+        "backend/tests/test_paper_execution_extension.py::test_six_signals_are_not_truncated_or_merged_and_restart_does_not_duplicate",
+        "backend/tests/test_paper_execution_extension.py::test_concurrent_ticks_submit_once",
+        "backend/tests/test_paper_execution_extension.py::test_entry_day_sell_intent_survives_restart_and_queues_before_next_open",
+        "backend/tests/test_paper_execution_extension.py::test_extension_api_and_lifecycle"
+      ],
+      "limitations": [
+        "Events are capped at 100; full audit trail for orders/fills remains in paper core and logs, not in extension event list."
+      ],
+      "needs_real_data_validation": false
+    },
+    {
+      "id": "PE-17",
+      "area": "alpha_profitability_and_production_readiness",
+      "requirement": "Do not present code bindability as alpha validation, profitability, capacity or production readiness.",
+      "status": "requires_real_data_validation",
+      "mechanism": "Out of scope for this harness. Research readiness doc reports no active version, fixed 283-stock current pool survivorship bias, price-index benchmark and no independent OOS confirmation; docs list known differences and 5-tier cost ladder incompleteness.",
+      "evidence": [
+        {
+          "path": "docs/research-audits/2026-12-18-overall-research-readiness.md",
+          "focus": "current readiness and minimum admission conditions"
+        },
+        {
+          "path": "backend/app/custom/paper_execution/README.md",
+          "focus": "known differences and harness boundary"
+        },
+        {
+          "path": "docs/paper-trading-plan.md",
+          "focus": "paper trading design"
+        }
+      ],
+      "tests": [],
+      "limitations": [
+        "No alpha, factor efficacy or return validation from this harness.",
+        "Capacity/impact/liquidity, OOS and production brokerage integration remain unverified.",
+        "Do not create accounts/orders, activate versions, run research or start services based on this audit."
+      ],
+      "needs_real_data_validation": true
+    }
+  ],
+  "real_market_and_capacity_gaps": [
+    {
+      "id": "RM-01",
+      "topic": "alpha_and_oos",
+      "detail": "Paper execution is mechanics only; there is no active strategy version and no independent forward/unobserved OOS confirmation. Fixed current 283-stock pool carries survivorship bias; benchmark is 000300.SH price index rather than official total-return index.",
+      "evidence_paths": [
+        "docs/research-audits/2026-12-18-overall-research-readiness.md",
+        "docs/research-audits/2026-12-17-r789-hs300-total-return-audit-results.md",
+        "docs/research-audits/2026-12-17-r790-survivorship-audit-results.md"
+      ]
+    },
+    {
+      "id": "RM-02",
+      "topic": "st_new_listing_delisting_rules",
+      "detail": "ST/*ST 5% limit is explicitly unrecognized; IPO no-limit period, delisting consolidation, board rule changes and exchange tick rounding are not modeled.",
+      "evidence_paths": [
+        "backend/app/strategy/paper.py"
+      ]
+    },
+    {
+      "id": "RM-03",
+      "topic": "capacity_liquidity_and_market_impact",
+      "detail": "No ADV participation cap, order-book depth, partial fill or size-dependent impact model; fixed bps slippage cannot validate capacity or extreme-turnover stress.",
+      "evidence_paths": [
+        "backend/app/strategy/paper.py",
+        "backend/app/custom/paper_execution/service.py",
+        "docs/research-audits/2026-12-18-overall-research-readiness.md"
+      ]
+    },
+    {
+      "id": "RM-04",
+      "topic": "real_quote_freshness_and_final_sync",
+      "detail": "Needs real vendor validation for final-sync confirmation, timestamp skew, holiday probe, partial-symbol gaps, reconnect behavior and intraday market-order freshness (evaluate_intraday does not recheck quote_ts per symbol).",
+      "evidence_paths": [
+        "backend/app/services/quote_service.py",
+        "backend/app/custom/paper_execution/service.py"
+      ]
+    },
+    {
+      "id": "RM-05",
+      "topic": "fees_corporate_actions_and_taxes",
+      "detail": "Transfer/exchange/regulatory fees, dividend tax and policy changes not modeled; cash dividends not modeled; minimum commission floor differs from backtest; only ex_factor qty/cost adjustment exists.",
+      "evidence_paths": [
+        "backend/app/strategy/paper.py",
+        "backend/app/custom/paper_execution/README.md"
+      ]
+    },
+    {
+      "id": "RM-06",
+      "topic": "risk_path_and_portfolio_limits",
+      "detail": "Protective risk only observes polled snapshots and cannot replay intra-snapshot paths; worker outage/stale quotes leave protection unguaranteed; no portfolio drawdown kill switch or concentration/correlation constraints.",
+      "evidence_paths": [
+        "backend/app/custom/paper_execution/service.py",
+        "backend/app/custom/paper_execution/README.md"
+      ]
+    },
+    {
+      "id": "RM-07",
+      "topic": "operations_and_settlement_recovery",
+      "detail": "SQLite exclusive lease needs real failure/restart validation; paper_settle soft-fails into stage_errors without blocking pipeline; blocked bindings require monitoring and manual re-enable.",
+      "evidence_paths": [
+        "backend/app/custom/paper_execution/routes.py",
+        "backend/app/jobs/daily_pipeline.py"
+      ]
+    },
+    {
+      "id": "RM-08",
+      "topic": "strategy_code_trust_and_pit",
+      "detail": "AST safety validation is not a true sandbox; in-process execution is only for trusted code. Strategy author must preserve point-in-time use of whitelisted market data.",
+      "evidence_paths": [
+        "backend/app/strategy/ai_generator.py",
+        "backend/app/strategy/engine.py",
+        "backend/app/strategy/market_data.py"
+      ]
+    }
+  ],
+  "required_before_real_paper_run": [
+    "An explicitly active, paper-ready strategy object that passes the snapshot gates and has no research_only/unsupported settings.",
+    "Pre-registered and independently confirmed validation/OOS evidence; do not treat this execution audit as alpha confirmation.",
+    "Real-market and capacity validation for limit/ST/suspension/new-listing rules, ADV participation, impact, partial fills and real quote freshness.",
+    "Broker fee/company-action/tax assumptions verified or explicitly disclosed and modeled as limitations.",
+    "Operational verification of single-worker lease, restart recovery, settlement rerun/monitoring and blocked-binding alerting.",
+    "Trusted strategy code review; use process/container isolation if executing untrusted strategies.",
+    "Explicit authorization to start services, create accounts/orders or activate versions (not granted by this audit)."
+  ],
+  "documents_and_validation": {
+    "markdown_relative_links_checked": true,
+    "json_parsed": true,
+    "sha256_sidecars": [
+      "docs/research-audits/2026-12-18-paper-ready-execution-audit.md.sha256",
+      "docs/research-audits/2026-12-18-paper-ready-execution-audit.json.sha256"
+    ],
+    "audit_actions_not_performed": [
+      "no service launch",
+      "no network access",
+      "no account or order creation",
+      "no return research or backtest replay",
+      "no git commit or push",
+      "no edits to shared code"
+    ]
+  }
+}
