@@ -98,3 +98,4 @@
 - [2026-12-18 研究审计与历史绑定收口](2026-12-18-research-audit-cleanup.md)：补齐 failed-attempt 和合同声明，恢复 R785 冻结节；合同审计 0 error，conformance 非项目回测 0。
 - [2026-12-18 R793 历史成分重组事件统计筛选方案](2026-12-18-r793-index-reconstitution-event-screen-plan.md)：R381 重建代理识别纳入/剔除转点，下一交易日开盘进入，5/10/20 日相对历史成员基准；先冻结再运行，不做组合回测。
 - [2026-12-18 R793 历史成分重组事件筛选结果](2026-12-18-r793-index-reconstitution-event-results.md)：14 个变更日、136+136 事件；剔除仅 10 个有效 20 日事件，追加 coverage_limited amendment（台账 #486），不作因子推断。
+- [2026-12-18 项目整体研究状态与模拟盘准入核对](2026-12-18-overall-research-readiness.md)：17 个既定阶段完成到证据边界；当前无 active 版本，R578 不是当前可运行策略，R608/R615 为 data_gap；暂不启动模拟盘。
