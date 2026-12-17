@@ -89,3 +89,4 @@
 
 - [2026-12-17 R786 营业利润率低向结果](2026-12-17-r786-operating-margin-results.md)：训练 +1.7223pp/+6.1835% 入选；validation −18.74% vs −15.26%、full 16.49%/−14.75%，利润率水平同族关闭。
 - [2026-12-17 R787 资产周转率高向结果](2026-12-17-r787-asset-turnover-results.md)：训练 −2.6906pp/−8.5606% 未入选；full 18.90%/−11.94%/Calmar 1.58 vs R714 19.11%/−15.59%/1.23，保留 risk_complement_only，允许一次 R775+资产周转率组合检验。
+- [2026-12-17 R787–R788 资产周转率与组合收束](2026-12-17-r785-r785a-failure.md)：R787 full 18.90%/−11.94%/Calmar 1.58 保留 risk_complement_only；R788 组合因 CONTROL_VARIANT 绑定失败未形成结果；当前本地独立轴穷尽。
