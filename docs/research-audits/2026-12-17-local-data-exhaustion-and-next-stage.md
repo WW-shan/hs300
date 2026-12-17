@@ -43,3 +43,21 @@
 3. **对 R775 的外部验证**：在真正未使用的样本外数据或未来纸面跟踪中确认；当前 validation 仍未确认，不能把 full 23.01% 当作可交易结论。
 
 在上述条件出现前，研究台保持：R714 唯一对照、R775 最高收益/最高 Calmar 候选、R768 最低回撤风险互补、R769/R767/R765 前沿参照；全部 `active_version=null`，无订单、无纸面目标、无定时任务、无联网采集。
+
+## R780–R786 穷尽复核结果（2026-12-17 续）
+
+按“独立轴代表 + 轴去重”原则，对 R661A 剩余候选中 5 个独立轴代表完成正式 0.05 测试；另 3 个技术兄弟轴因与代表相关 0.59–0.88 未重复测试；R785 组合因共享引擎 CONTROL_VARIANT 绑定失败，未形成组合结论。
+
+| 轮次 | 因子/方向 | 训练增量 | 训练结果 | validation/full | 处置 |
+|---|---|---|---|---|---|
+| R780A | `roe_latest` low | +0.3804pp / +1.5101% | 入选 | validation −21.41% vs −15.26%；full 17.65%/−15.20% | ROE/价值同轴关闭 |
+| R781 | `revenue_yoy_latest` low | −2.9794pp / −9.6203% | 未入选 | full 17.85%/−13.35% | 营收增长水平轴关闭 |
+| R782 | `net_income_yoy_latest` low | −2.8951pp / −9.2493% | 未入选 | full 17.06%/−15.23% | 净利润增长水平轴关闭 |
+| R783 | `intraday_ret_20d` low | −1.4741pp / −3.8584% | 未入选 | full 16.17%/−14.38% | 日内/短周期价格行为簇关闭 |
+| R784 | `log_float_mv` low | +0.6523pp / +1.6302% | 入选 | validation 与对照相同；full 19.18%/−15.68%、Calmar 1.224 vs 1.226 | 规模轴 `no_risk_compensation` 关闭 |
+| R785/R785A | R775 + size 0.05 | 未形成结果 | 编排失败 | 无结果/无台账 | 不再第三次重跑；规模组合关闭 |
+| R786 | `operating_margin_ttm` low | +1.7223pp / +6.1835% | 入选 | validation −18.74% vs −15.26%；full 16.49%/−14.75% | 利润率水平同族关闭 |
+
+**剩余候选处置**：`macd_dea_pct`/`momentum_20d`/`up_days_20d`/`obv_trend_20d`/`rsi_14`/`rsi_24`/`kdj_*` 归入已关闭的短周期价格行为轴；`amount_mean_20d`/`uf_r550_amount_120`/`log_amount` 归入 R682 low_amount 轴；`cf_r550_cash_quality`/`cf_r550_cash_safety`/`uf_r550_cash_safety_rank`/`fcf_proxy_to_revenue_ttm`/`ocf_to_revenue_ttm`/`ocf_margin_4q`/`cash_flow_stability` 归入现金质量核心轴；`uf_r550_fund_holding_n005`/fund_count/fund_holding 归入基金拥挤核心轴；`inventory_*`/`receivable_*` 归入 R584/R697 营运资本轴；`net_debt_to_equity_improvement_yoy` 归入 R681 负知识；`distance_to_high_60d` 归入 R686；`price_delay_60d` 归入 R664；`pb_latest`/`uf_ep_roe_pb` 归入价值/ROE 复合；`atr_14`/`boll_width`/`downside_vol_20d`/`turnover_rate` 归入低波/流动性核心或已测风险轴；`gross_margin_latest`/`net_margin_latest` 与 R786 同族关闭。其余低 |t|、低覆盖或事件稀疏候选不再逐个机械测试。
+
+因此，在当前本地历史数据约束下，**可执行的独立轴正式测试已全部完成或明确关闭**；没有剩余“覆盖足够、PIT 可解释、与核心/已测轴不重合、且统计强度足以值得 24 条正式路径”的候选。下一步仍需新的本地 PIT vintage 或新经济机制，重启条件见本文开头。
