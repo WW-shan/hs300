@@ -101,3 +101,4 @@
 - [2026-12-18 项目整体研究状态与模拟盘准入核对](2026-12-18-overall-research-readiness.md)：17 个既定阶段完成到证据边界；当前无 active 版本，R578 不是当前可运行策略，R608/R615 为 data_gap；暂不启动模拟盘。
 - [2026-12-18 paper-ready 执行准入审计](2026-12-18-paper-ready-execution-audit.md)：新增独立 `paper_ready` 策略目录与 `paper_ready_hs300_liquidity_anchor_v1` 执行基准；执行机制可绑定，但不证明 alpha、容量或生产可用。
 - [2026-12-18 R794 R775+资产周转率组合（绑定修复重开）方案](2026-12-18-r794-r775-asset-turnover-blend-plan.md)：R788 因引擎模块 `CONTROL_VARIANT` 未绑定 R775 而失败；显式绑定后按同一固定定义重开一次。
+- [2026-12-18 R795 R775+规模低向组合（绑定修复重开）方案](2026-12-18-r795-r775-size-blend-plan.md)：R785/R785A 因引擎模块 `CONTROL_VARIANT` 未绑定 R775 而失败；显式绑定后按同一固定定义重开一次。
