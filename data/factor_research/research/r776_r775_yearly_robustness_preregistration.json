@@ -1,0 +1,78 @@
+{
+  "created_at": "2026-12-17T13:15:33+08:00",
+  "data_source": "frozen_r714_r775_deterministic_replay",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "两条重放曲线/成交 SHA 必须与冻结结果一致。",
+    "逐年或滚动超额若集中在少数窗口，不得称广泛稳健。",
+    "只读归因，不改变 R775 的训练/验证状态。"
+  ],
+  "gates": {
+    "active_version": null,
+    "all_curve_hashes_match": true,
+    "all_trade_hashes_match": true,
+    "factor_promoted": false,
+    "known_limits": [
+      "只确定性回放 R775/R714 的 full 2x 曲线与成交，不新增参数搜索或候选。",
+      "逐年和滚动窗口是同一历史路径的披露，不是独立样本或验证期确认。",
+      "HS300 按项目 aligned_profile 的同一收益日对齐；首个净值建立日排除。",
+      "R775 的 validation 绝对超额仍为负，R776 不改变训练入选/验证未确认状态。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0,
+    "replay_count": 2
+  },
+  "hypothesis": "若 R775 的年度超额或 252 日滚动超额集中在少数窗口，则其 full 23.01% 不能解释为广泛稳健；若多年和多数滚动窗口为正，才保留为收益增强候选。",
+  "input_hashes": {
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "cost": "2x",
+    "plan": "docs/research-audits/2026-12-17-r776-r775-yearly-robustness-plan.md",
+    "replay_count": 2,
+    "rolling_window": 252,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无新路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样、不重选参",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读确定性回放归因，不产生新的参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": "full"
+  },
+  "question": "R775 的 full 2x 收益是否依赖少数年份或少数滚动窗口？",
+  "research_id": "R776",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r776_r775_yearly_robustness.py",
+  "runner_sha256": "8534c580d20955a664763dbfa78f24afc5662566e51e331a1e3cf3350146842f",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 symbols"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
