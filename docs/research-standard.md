@@ -92,6 +92,13 @@
 - 预测标签必须记录 `label_end`，训练和验证按标签完成日切分；跨边界标签进入 purge 区，recent 只能披露。
 - 正式试验进入 `app.factor_research.trial_registry`。一个 `trial_family` 完成后必须关闭，关闭后不得再加入新候选；审计重算该 family 的 BH-FDR 与 scope hash。
 
+### 2.2 幸存者偏差披露（2026-12-17 起）
+
+- 当前 R630 固定 283 池结果必须标注 `current_constituent_research`，不得直接称为可交易历史 alpha。
+- R790 审计显示：当前 283 池等权年化 14.48%，R381 历史全成员等权 8.92%，偏差约 +5.56pp/年；历史∩当前 9.11%，偏差约 +5.37pp/年。
+- 规模、流动性、质量、低波等可能受成分选择影响的因子，若没有历史成员动态池敏感性，只能用于机制研究，不得用于实盘权重决策。
+- 后续优先建立历史成员动态池的因子重算能力，而不是继续在固定池上调参。详见 [R790 审计](research-audits/2026-12-17-r790-survivorship-audit-results.md)。
+
 ## 3. 正式回测的硬门禁
 
 `backend/app/factor_research/evidence_guard.py` 的 `require_formal_evidence()` 必须直接跟在 `run_with_evidence()` 之后调用。除 `evidence`、持久化、前视和执行时点检查外，还必须验证实际 `data/backtest_runs/<run_id>.json` 的 SHA-256。合同生效后的 `project_formal` 结果使用 `formal_evidence.schema_version=2` 并携带 `manifest_path`、`manifest_sha256`。
