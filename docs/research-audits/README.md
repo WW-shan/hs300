@@ -96,3 +96,4 @@
 - [2026-12-17 R792 事后多重检验审计方案](2026-12-17-r792-post-hoc-multiple-testing-audit-plan.md)：R791 失效后的纯设计重审；先冻结并推送，再以单一 trial family 计算 DSR，固定权重仅作描述性披露。
 - [2026-12-18 R792 事后多重检验审计结果](2026-12-18-r792-post-hoc-multiple-testing-audit-results.md)：台账 #484；N=82 同族抽样 DSR 0.7135，固定 ±5pp 敏感性曲线相同；post-hoc diagnostic，不改变 R775/R714 状态。
 - [2026-12-18 研究审计与历史绑定收口](2026-12-18-research-audit-cleanup.md)：补齐 failed-attempt 和合同声明，恢复 R785 冻结节；合同审计 0 error，conformance 非项目回测 0。
+- [2026-12-18 R793 历史成分重组事件统计筛选方案](2026-12-18-r793-index-reconstitution-event-screen-plan.md)：R381 重建代理识别纳入/剔除转点，下一交易日开盘进入，5/10/20 日相对历史成员基准；先冻结再运行，不做组合回测。

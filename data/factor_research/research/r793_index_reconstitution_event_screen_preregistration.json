@@ -1,0 +1,114 @@
+{
+  "created_at": "2026-12-18T01:10:24+08:00",
+  "data_source": "local R381 reconstruction_proxy membership snapshots + local kline_daily_enriched through 2026-11-05",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": 1.0,
+    "cost_warning_multiplier": 1.0,
+    "leverage": "none",
+    "matching": "none_statistical_open_to_open",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "相邻 membership 快照的集合差必须唯一且可复现；重复 event/symbol/type 即停止。",
+    "事件日之后的下一交易会话才可进入；entry/exit 缺失不得前值填充。",
+    "每个事件的基准成员数至少 30，且必须先排除事件股票本身。",
+    "事件日均值和事件级明细必须分别报告，不能把同日股票当作独立试验。",
+    "任何结果都只能是 statistical_screen，不得生成订单、纸面目标或 active 版本。"
+  ],
+  "gates": {
+    "active_version": null,
+    "factor_promoted": false,
+    "known_limits": [
+      "R381 daily_snapshots 是 reconstruction_proxy，不是严格历史 vintage 或官方实时公告；事件研究不能称为严格 PIT 或可交易 alpha。",
+      "事件按相邻日度快照集合差识别，事件日只用于下一交易日开盘；未确认交易所正式纳入/剔除公告日。",
+      "本地 Kline 是截至 2026-11-05 的历史快照，使用 qfq open；不联网、不新增采集、不做定时任务。",
+      "结果只做 statistical_screen；没有组合净值、交易成本、滑点、杠杆、做空、订单、纸面目标或 active 版本。",
+      "同日多个事件按事件日均值聚合；事件窗口可能重叠，t 值只是描述性近似，不构成独立显著性。",
+      "当前 R793 不改变 R714 对照、R775 候选、R790 固定池偏差和任何既有 frozen 结果。"
+    ],
+    "orders_generated": false,
+    "portfolio_backtest_executed": false,
+    "statistical_screen_only": true
+  },
+  "hypothesis": "若存在指数纳入需求效应，纳入事件后异常收益偏高、剔除事件后偏低；方向不一致或事件日聚类不显著时只保留为混合/描述性结果。",
+  "input_hashes": {
+    "r381_membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r793_plan_sha256": "9f62765f223836ca51a134c293b19f3b5bb4d1ea5f0a08e2dfbe99cdc7f63ed0",
+    "r793_runner_sha256": "ee5883a8bc56df8432b11c8993dc8b10a7ae0b861a08d113a320323bbad84fc0",
+    "r793_test_sha256": "6a719bea701ab686c78400dda4333756f3fd0128b85260c121d47b6357d54f21"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "benchmark": "equal_weight_previous_members_excluding_event_symbol",
+    "coverage": {
+      "event_dates": 14,
+      "event_rows_by_type": {
+        "addition": 136,
+        "removal": 136
+      },
+      "membership_union_symbols": 422,
+      "missing_price_symbols": [
+        "600837.SH",
+        "601989.SH"
+      ],
+      "price_dates": 1094,
+      "price_rows": 324341,
+      "price_symbols": 420
+    },
+    "end": "2026-11-05",
+    "entry": "open_t_plus_1",
+    "event_aggregation": "same_date_mean_then_event_date_distribution",
+    "event_counts": {
+      "addition": 136,
+      "removal": 136
+    },
+    "exit": "open_after_h_sessions",
+    "horizons": [
+      5,
+      10,
+      20
+    ],
+    "minimum_benchmark_symbols": 30,
+    "plan": "docs/research-audits/2026-12-18-r793-index-reconstitution-event-screen-plan.md",
+    "primary_horizon": 20,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "no path selection",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no resampling",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "event study statistical screen, no parameter selection or portfolio backtest",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "start": "2022-05-05"
+  },
+  "question": "HS300 历史成分快照的纳入与剔除转点之后，5/10/20 日相对历史成员等权基准是否表现出可区分的事件收益？",
+  "research_id": "R793",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r793_index_reconstitution_event_screen.py",
+  "runner_sha256": "ee5883a8bc56df8432b11c8993dc8b10a7ae0b861a08d113a320323bbad84fc0",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "reconstruction_proxy": true,
+    "strict_pit_claim": false,
+    "survivorship_bias": "historical union reduces but does not eliminate membership vintage uncertainty",
+    "universe": "R381 historical membership union (reconstruction_proxy)"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
