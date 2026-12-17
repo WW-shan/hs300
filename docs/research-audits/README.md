@@ -66,3 +66,4 @@
 - [2026-12-17 R766 12-1 动量结果](2026-12-17-r766-momentum-12-1-results.md)：训练 −2.2904pp/−7.4080pp 未入选；full 14.07%/−17.78%，保留负知识。
 - [2026-12-17 R767 K6 修正财务重放结果](2026-12-17-r767-k6-cq-corrected-results.md)：训练 +1.2732pp/+6.3502pp 入选；full 20.86%/−16.74%；与 R765 K7 形成收益/回撤前沿，validation 未确认。
 - [2026-12-17 R768 K6+R711 风险互补结果](2026-12-17-r768-k6-r711-risk-complement-results.md)：训练 +1.5642pp/+7.0192pp 入选；full 19.58%/−12.51%/Calmar 1.57；validation 未确认，保留风险互补候选。
+- [2026-12-17 R769 K7+R711 风险互补结果](2026-12-17-r769-k7-r711-risk-complement-results.md)：训练 +1.0984pp/+5.0741pp 入选；full 21.83%/−14.51%/Sharpe 1.37/Calmar 1.51，最高收益候选；validation 未确认。
