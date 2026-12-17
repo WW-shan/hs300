@@ -67,3 +67,4 @@
 - [2026-12-17 R767 K6 修正财务重放结果](2026-12-17-r767-k6-cq-corrected-results.md)：训练 +1.2732pp/+6.3502pp 入选；full 20.86%/−16.74%；与 R765 K7 形成收益/回撤前沿，validation 未确认。
 - [2026-12-17 R768 K6+R711 风险互补结果](2026-12-17-r768-k6-r711-risk-complement-results.md)：训练 +1.5642pp/+7.0192pp 入选；full 19.58%/−12.51%/Calmar 1.57；validation 未确认，保留风险互补候选。
 - [2026-12-17 R769 K7+R711 风险互补结果](2026-12-17-r769-k7-r711-risk-complement-results.md)：训练 +1.0984pp/+5.0741pp 入选；full 21.83%/−14.51%/Sharpe 1.37/Calmar 1.51，最高收益候选；validation 未确认。
+- [2026-12-17 R770 R769/R765 归因结果](2026-12-17-r770-r769-r765-attribution-results.md)：full 成本轴收益/回撤改善，但 validation 完全相同、recent/F3 更差；全期增益来自连续路径，不是验证期新信息。
