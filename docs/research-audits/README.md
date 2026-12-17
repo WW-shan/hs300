@@ -71,3 +71,4 @@
 - [2026-12-17 R771 R768/R767 归因结果](2026-12-17-r771-r768-r767-attribution-results.md)：full 收益 −1.27/−1.20/−1.24pp、回撤改善 +4.23/+4.29/+4.20pp；validation 相同、recent/F3 更差；R768 为风险互补候选。
 - [2026-12-17 R772 R769/R765 交易级归因结果](2026-12-17-r772-r769-trade-attribution-results.md)：2 条 full 2x 确定性重放，曲线/成交 SHA 匹配；新增 129/移除 123，净 PnL +156,379；增益来自广泛替换，不是少数交易。
 - [2026-12-17 R773A R769 p8/c2 结果](2026-12-17-r773a-r769-p8c2-results.md)：R773 原尝试因 run_id 编排失败；R773A 训练入选但 full 19.17%/−16.36%、validation/recent 恶化，p8/c2 关闭。
+- [2026-12-17 R774 候选前沿处置](2026-12-17-r774-candidate-frontier-disposition.md)：R714 唯一对照；R769 最高收益进攻，R768 风险互补；p8/c2 关闭；验证未确认、active=null。
