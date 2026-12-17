@@ -74,3 +74,4 @@
 - [2026-12-17 R774 候选前沿处置](2026-12-17-r774-candidate-frontier-disposition.md)：R714 唯一对照；R769 最高收益进攻，R768 风险互补；p8/c2 关闭；验证未确认、active=null。
 - [2026-12-17 R775 R769/R768 50/50 混合结果](2026-12-17-r775-r769-r768-blend-results.md)：训练 +2.2675pp/+9.5974pp 入选；full 23.01%/−14.34%/Calmar 1.60，最高收益/Calmar；validation 未确认。
 - [2026-12-17 R774 前沿追加修正](../data/factor_research/research/r774_frontier_amendment_2026-12-17.md)：将 R775 加入候选前沿；R714 仍唯一对照，R775 validation 未确认。
+- [2026-12-17 R776 R775 年度/滚动稳健性结果](2026-12-17-r776-r775-yearly-robustness-results.md)：4/5 年跑赢 HS300，2025 仅落后 1.55pp；252 日滚动超额正比例 74.67%；最深回撤 121 日恢复。
