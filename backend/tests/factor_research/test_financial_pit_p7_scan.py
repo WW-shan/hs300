@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -69,30 +68,45 @@ def test_p7_promotes_only_audited_financial_taxonomy_records() -> None:
     assert records["uf_cash_quality"]["pit_hint"] == "declared"
 
 
-@pytest.mark.skipif(
-    not (DATA / "financials" / "metrics" / "part.parquet").exists(),
-    reason="local financial source data is not present",
-)
-def test_p7_rerun_is_idempotent() -> None:
-    latest = json.loads((PIT / "latest.json").read_text(encoding="utf-8"))
-    paths = [
-        PIT / "latest.json",
-        DATA / latest["run_json"],
-        DATA / latest["run_markdown"],
-        DATA / "factor_research" / "ledger" / "head.json",
-        DATA / "factor_research" / "ledger" / "records.jsonl",
-    ]
+def test_p7_rerun_is_idempotent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Exercise publishing against a private ledger, never rerun the real audit
+    # or append evidence to the repository's runtime research directory.
+    spec = importlib.util.spec_from_file_location("isolated_p7_audit", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    pit = tmp_path / "factor_research" / "pit"
+    monkeypatch.setattr(runner, "DATA", tmp_path)
+    monkeypatch.setattr(runner, "PIT_DIR", pit)
+    monkeypatch.setattr(runner, "RUNS", pit / "runs")
+    monkeypatch.setattr(runner, "LATEST", pit / "latest.json")
+    audit_roots = []
+
+    def stub_audit(data_dir):
+        audit_roots.append(data_dir)
+        assert data_dir == tmp_path
+        return {
+            "schema_version": 1,
+            "period": {"start": "2026-04-01", "end": "2026-04-08"},
+            "universe": {"symbol_count": 1},
+            "inputs": {},
+            "factors": {"roe_latest": {"status": "verified"}},
+            "verified_factor_ids": ["roe_latest"],
+            "status": "verified",
+        }
+
+    monkeypatch.setattr(runner, "audit_financial_pit", stub_audit)
+    assert runner.main() == 0
+    paths = sorted(path for path in tmp_path.rglob("*") if path.is_file())
+    assert any(path.name == "head.json" for path in paths)
+    assert any(path.name == "latest.json" for path in paths)
     before = _hash(paths)
 
-    subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=ROOT / "backend",
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    assert runner.main() == 0
 
+    assert sorted(path for path in tmp_path.rglob("*") if path.is_file()) == paths
     assert _hash(paths) == before
+    assert audit_roots == [tmp_path, tmp_path]
 
 
 def _assert_sidecar(path: Path) -> None:

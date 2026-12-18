@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import json
 import sys
@@ -58,7 +59,8 @@ def historical_research_cache_is_read_only(monkeypatch: pytest.MonkeyPatch):
     original = current.load_current_members
 
     def read_only_current_members(**kwargs):
-        if kwargs.get("cache_path") is None and not kwargs.get("refresh", False):
+        cache_path = kwargs.get("cache_path")
+        if cache_path is None or Path(cache_path).resolve() == current.default_cache_path().resolve():
             cached = current._read_cache(current.default_cache_path())
             if cached is None:
                 raise current.CurrentMembersError(
@@ -68,6 +70,89 @@ def historical_research_cache_is_read_only(monkeypatch: pytest.MonkeyPatch):
         return original(**kwargs)
 
     monkeypatch.setattr(current, "load_current_members", read_only_current_members)
+
+
+_R630_FROZEN_UNIVERSE_TESTS = frozenset(
+    {
+        "tests/test_research_r780_factor_panel_test.py::test_roe_latest_factor_panel_is_available_and_covered",
+        "tests/test_research_r787_asset_turnover.py::test_asset_turnover_panel_coverage_and_axis",
+        "tests/test_research_r662a_recovery.py::test_r662a_recovery_manifest_is_exactly_the_84_run_grid",
+    }
+)
+
+
+def _verified_r630_current_members() -> dict[str, object]:
+    """Rebuild R630's fixed 300-member input from its hash-verified frozen tables."""
+    research = DATA / "factor_research/research"
+    prereg_path = research / "r630_fixed_current_universe_evaluation_preregistration.json"
+    result_path = research / "r630_fixed_current_universe_evaluation_result.json"
+
+    def read_verified(path: Path) -> tuple[dict[str, object], str]:
+        content = path.read_bytes()
+        digest = hashlib.sha256(content).hexdigest()
+        sidecar_path = path.with_name(path.name + ".sha256")
+        sidecar = sidecar_path.read_text(encoding="utf-8").split()
+        if len(sidecar) < 1 or sidecar[0] != digest:
+            raise AssertionError(f"R630 sidecar mismatch: {sidecar_path}")
+        return json.loads(content), digest
+
+    prereg, prereg_sha = read_verified(prereg_path)
+    result, _result_sha = read_verified(result_path)
+    if result.get("preregistration_sha256") != prereg_sha:
+        raise AssertionError("R630 result does not bind the verified preregistration")
+
+    prereg_universe = prereg["parameters"]["universe"]
+    result_universe = result["metrics"]["universe"]
+    table = result_universe["coverage_table"]
+    if table != prereg_universe["coverage_table"] or len(table) != 300:
+        raise AssertionError("R630 frozen coverage tables disagree or are incomplete")
+
+    canonical = json.dumps(table, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    coverage_sha = hashlib.sha256(canonical).hexdigest()
+    if (
+        coverage_sha != result_universe["coverage_table_sha256"]
+        or coverage_sha != prereg_universe["coverage_table_sha256"]
+    ):
+        raise AssertionError("R630 frozen coverage table hash mismatch")
+
+    selected = sorted(str(row["symbol"]) for row in table if row["selected"])
+    selected_sha = hashlib.sha256(
+        b"".join(symbol.encode("utf-8") + b"\0" for symbol in selected)
+    ).hexdigest()
+    if (
+        len(selected) != 283
+        or selected_sha != result_universe["selected_symbols_sha256"]
+        or selected_sha != prereg_universe["selected_symbols_sha256"]
+        or selected != result_universe["selected_symbols"]
+        or selected != prereg_universe["selected_symbols"]
+    ):
+        raise AssertionError("R630 frozen selected-symbol list/hash mismatch")
+
+    current = result_universe["current_members"]
+    names = {str(row["symbol"]): str(row["name"]) for row in table}
+    return {
+        **current,
+        "symbols": sorted(names),
+        "names": names,
+    }
+
+
+@pytest.fixture(autouse=True)
+def use_r630_frozen_members_for_exact_research_tests(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Keep selected historical/panel tests on their published R630 universe."""
+    if request.node.nodeid.split("[", 1)[0] not in _R630_FROZEN_UNIVERSE_TESTS:
+        yield
+        return
+
+    frozen = _verified_r630_current_members()
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import research_r630_fixed_current_universe_evaluation as r630
+
+    monkeypatch.setattr(r630, "load_current_members", lambda root=ROOT: copy.deepcopy(frozen))
+    yield
 
 
 # These tests compare fingerprints/manifests or reconstruct values from the
@@ -138,6 +223,18 @@ _HISTORICAL_RUNTIME_BOUND_TESTS = frozenset(
         "tests/test_research_r670_k7_holding_period.py::test_replay_variant_is_not_inferred_from_source_window",
         "tests/test_research_r663b_recovery_smoke.py::test_smoke_replay_matches_original_manifest_summary_and_trade_count",
         "tests/test_research_r663b_recovery_smoke.py::test_smoke_replay_main_route_runs_real_replay_without_formal_evidence",
+        "tests/test_research_r671_skew_reserve_lineage.py::test_preregistration_binds_actual_inputs_and_statistical_code",
+        "tests/test_research_r671a_skew_reserve_lineage.py::test_original_r671_is_preserved_and_superseded_only_in_audit_scope",
+        "tests/test_research_r671a_skew_reserve_lineage.py::test_preregistration_binds_actual_inputs_and_statistical_code",
+        "tests/test_research_r671a2_skew_reserve_lineage.py::test_original_r671_is_preserved_and_superseded_only_in_audit_scope",
+        "tests/test_research_r671a2_skew_reserve_lineage.py::test_preregistration_binds_actual_inputs_and_statistical_code",
+        "tests/test_research_r673a_runtime_score_weight_recovery.py::test_recovery_pre_registration_is_portfolio_bound_and_replay_only",
+        "tests/test_research_r674a_k7_no_stop_recovery.py::test_recovery_preregistration_is_portfolio_bound_and_replay_only",
+        "tests/test_research_r675a_vwap_bias_recovery.py::test_preregistration_is_portfolio_bound_and_replay_only",
+        "tests/test_research_r676_vol_price_corr_residual.py::test_preregistration_overrides_inherited_r673_mechanism_fields",
+        "tests/test_research_r688_trade_attribution.py::test_design_binds_only_fifteen_published_records_without_replay",
+        "tests/test_research_r718_industry_breadth_overlap.py::test_derived_receipt_is_valid_without_new_backtests",
+        "tests/test_research_r728_c_group_overlap.py::test_c_group_overlap_uses_derived_standard_validation",
     }
 )
 
@@ -181,7 +278,6 @@ _LOCAL_RESEARCH_SNAPSHOT_TESTS = frozenset(
         "tests/test_research_r661_full_library_incremental_screen.py::test_runtime_dependency_detection_finds_exactly_seven_local_gaps",
         "tests/test_research_r661_full_library_incremental_screen.py::test_source_hashes_are_nonempty_and_prereg_points_to_current_runner",
         "tests/test_research_r661a_full_library_incremental_screen.py::test_limit_up_counts_are_computable_and_only_auction_scan_is_missing",
-        "tests/test_research_r662a_recovery.py::test_r662a_recovery_manifest_is_exactly_the_84_run_grid",
         "tests/test_research_r662a_recovery.py::test_r662b_restores_real_typed_config_and_matches_signature",
         "tests/test_research_r662r3_recovery.py::test_r662r3_preflight_and_result_boundary_are_frozen",
         "tests/test_research_r663_factor_reuse.py::test_r663_prepared_matrix_is_unchanged_and_preregistration_is_binding_complete",

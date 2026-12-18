@@ -146,7 +146,7 @@ def test_shared_filter_comparison_counts_member_day_cap_changes() -> None:
                 "total_shares": [None, None],
             }
         ),
-        field_columns={"total_shares"},
+        field_columns={"total_shares", "raw_close"},
     )
     populated = module.with_total_shares(
         base,
@@ -162,9 +162,12 @@ def test_shared_filter_comparison_counts_member_day_cap_changes() -> None:
     )
 
     assert report["member_days"] == 2
-    assert report["base_eligible_member_days"] == 2
+    # Missing shares now fail closed; adding PIT shares makes only the valid
+    # above-threshold member eligible.
+    assert report["base_eligible_member_days"] == 0
     assert report["share_eligible_member_days"] == 1
-    assert report["excluded_by_share_filter_member_days"] == 1
+    assert report["excluded_by_share_filter_member_days"] == 0
+    assert report["eligibility_widened_member_days"] == 1
     assert report["total_shares_valid_member_days"] == 2
 
 
@@ -194,8 +197,9 @@ def test_shared_filter_comparison_uses_actual_shares_without_vendor_unit_scaling
         np.asarray([[True]]),
         {"enabled": True, "market_cap_min": 1_000_000_000.0},
     )
+    assert result["base_eligible_member_days"] == 0
     assert result["share_eligible_member_days"] == 0
-    assert result["excluded_by_share_filter_member_days"] == 1
+    assert result["excluded_by_share_filter_member_days"] == 0
 
 
 def test_all_r802_windows_are_required_for_summary() -> None:
@@ -258,11 +262,11 @@ def test_raw_close_vs_shared_close_cap_disagreement_is_reported() -> None:
         np.asarray([[True]]),
         {"enabled": True, "market_cap_min": 1_000_000_000.0},
     )
-    assert report["shared_close_basis"] == "close"
+    assert report["shared_close_basis"] == "raw_close"
     assert report["raw_cap_below_min_member_days"] == 0
-    assert report["shared_cap_below_min_member_days"] == 1
-    assert report["raw_vs_shared_cap_disagreements"] == 1
-    assert report["excluded_by_share_filter_member_days"] == 1
+    assert report["shared_cap_below_min_member_days"] == 0
+    assert report["raw_vs_shared_cap_disagreements"] == 0
+    assert report["excluded_by_share_filter_member_days"] == 0
 
 
 def test_member_total_matrix_preserves_original_symbol_order() -> None:
@@ -291,3 +295,47 @@ def test_invalid_output_path_rejected_before_running(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(module, "build_report", lambda: pytest.fail("must not run"))
     with pytest.raises(ValueError, match="new direct /tmp"):
         module.main(["--output", str(ROOT / "r806.json")])
+
+
+def test_shared_market_cap_filter_uses_raw_close_without_replay_scale() -> None:
+    from app.backtest.matrix import build_basic_filter_mask, build_market_data_matrix
+
+    market = build_market_data_matrix(
+        pl.DataFrame(
+            {
+                "symbol": ["A"],
+                "date": [date(2024, 1, 2)],
+                "open": [5.0],
+                "high": [5.0],
+                "low": [5.0],
+                "close": [5.0],
+                "raw_close": [10.0],
+                "total_shares": [150_000_000.0],
+            }
+        ),
+        field_columns={"total_shares", "raw_close"},
+    )
+    mask = build_basic_filter_mask(
+        market, {"enabled": True, "market_cap_min": 1_000_000_000.0}
+    )
+    assert mask.tolist() == [[True]]
+
+
+def test_cap_comparison_detects_a_broken_shared_filter() -> None:
+    from app.backtest.matrix import build_market_data_matrix
+
+    module = _module()
+    market = build_market_data_matrix(
+        pl.DataFrame({
+            "symbol": ["A"], "date": [date(2024, 1, 2)],
+            "open": [5.0], "high": [5.0], "low": [5.0], "close": [5.0],
+            "raw_close": [10.0], "total_shares": [50_000_000.0],
+        }),
+        field_columns={"raw_close", "total_shares"},
+    )
+    report = module.compare_filters(
+        market, market, np.asarray([[True]]),
+        {"enabled": True, "market_cap_min": 1e9},
+        build_basic_filter_mask=lambda *_: np.ones((1, 1), dtype=bool),
+    )
+    assert report["raw_vs_shared_cap_disagreements"] == 1

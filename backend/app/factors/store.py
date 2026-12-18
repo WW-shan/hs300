@@ -180,6 +180,14 @@ def load_into_registry(data_dir: Path) -> list[str]:
     """
     loaded: list[str] = []
     pending = list(load_all(data_dir))
+
+    def log_registration_failure(definition: dict, error: Exception) -> None:
+        # Drafts are editable research artifacts and may intentionally refer to
+        # inputs that have since been removed. Keep them on disk/UI, but avoid
+        # presenting their expected non-registration as a startup warning.
+        log = logger.debug if str(definition.get("status", "draft")) == "draft" else logger.warning
+        log("custom factor 注册失败 %s: %s", definition.get("id"), error)
+
     while pending:
         deferred: list[dict] = []
         errors: list[tuple[dict, ValueError]] = []
@@ -191,10 +199,10 @@ def load_into_registry(data_dir: Path) -> list[str]:
                 deferred.append(definition)
                 errors.append((definition, exc))
             except Exception as exc:  # noqa: BLE001 — 单个损坏定义只隔离自身, 不阻断其余因子加载
-                logger.warning("custom factor 注册失败 %s: %s", definition.get("id"), exc)
+                log_registration_failure(definition, exc)
         if len(deferred) == len(pending):
             for definition, exc in errors:
-                logger.warning("custom factor 注册失败 %s: %s", definition.get("id"), exc)
+                log_registration_failure(definition, exc)
             break
         pending = deferred
     return loaded

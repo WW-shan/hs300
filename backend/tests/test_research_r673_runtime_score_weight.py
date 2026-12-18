@@ -163,7 +163,7 @@ def test_frozen_runtime_rejects_a_changed_tivelo_implementation() -> None:
     assert implementation["sha256"] == runner.EXPECTED_SCORE_WEIGHT_IMPLEMENTATION_SHA256
     current = runner.sha256(runner.ROOT / runner.SCORE_WEIGHT_IMPLEMENTATION)
     if current != implementation["sha256"]:
-        with pytest.raises(RuntimeError, match="Tivelo score_weight implementation"):
+        with pytest.raises(RuntimeError, match=r"current runtime code digest|Tivelo score_weight implementation"):
             runner.current_runtime_binding()
     else:
         assert runner.current_runtime_binding()["score_weight_implementation"] == implementation

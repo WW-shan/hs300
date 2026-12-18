@@ -10,6 +10,7 @@ import threading
 from datetime import datetime, time
 from pathlib import Path
 
+from app.hs300.current import CACHE_TTL_SECONDS, CurrentMembersError, load_current_members
 from app.market_time import CN_TZ, cn_now, in_continuous_session
 from app.services.fs_utils import atomic_write_text
 from app.strategy import paper, paper_auto
@@ -18,6 +19,12 @@ from .snapshot import DIFFERENCES, check_revision, digest, make_snapshot
 
 logger = logging.getLogger(__name__)
 PREFIX = "strategy-exec:"
+
+
+def _membership_refresh_required():
+    # Execution ticks hold the service lock: refresh via the current-members API,
+    # never start network work (synchronous or background) from this path.
+    raise CurrentMembersError("请先刷新当前沪深300成分缓存")
 
 
 class ExecutionService:
@@ -211,6 +218,31 @@ class ExecutionService:
             raise ValueError("检测到其他来源委托，已暂停；请使用独立策略账户")
         return acc, paper.load_positions(self.data_dir, account), orders
 
+    def _execution_params(self, snapshot: dict, now: datetime) -> dict:
+        params = dict(snapshot["params"])
+        if snapshot["strategy_id"] != "paper_ready_hs300_liquidity_anchor_v1":
+            return params
+        try:
+            membership = load_current_members(
+                cache_path=self.data_dir / "hs300" / "current_members.json",
+                fetcher=_membership_refresh_required,
+                background_refresh=False,
+            )
+            fetched_at = datetime.fromisoformat(membership.fetched_at)
+            if fetched_at.tzinfo is None or fetched_at.utcoffset() is None:
+                raise ValueError("名单抓取时间缺少时区")
+            age = (now - fetched_at).total_seconds()
+            if not 0 <= age < CACHE_TTL_SECONDS:
+                raise ValueError("名单缓存已过期或抓取时间在未来，请先刷新当前沪深300成分")
+            if membership.source not in {"csindex", "em"}:
+                raise ValueError("名单缓存来源无效，请先刷新当前沪深300成分")
+        except (CurrentMembersError, ValueError) as exc:
+            raise ValueError(f"当前沪深300成分不可用，已停止跟单: {exc}") from exc
+        if snapshot.get("symbols") is not None and set(snapshot["symbols"]) != set(membership.symbols):
+            raise ValueError("固定股票池与当前成分不一致，请用策略来源重新预览")
+        params["current_members_snapshot"] = membership.to_dict()
+        return params
+
     def tick(self, now: datetime | None = None) -> None:
         now = (now or cn_now()).astimezone(CN_TZ)
         if self.stopping.is_set():
@@ -295,7 +327,7 @@ class ExecutionService:
                         snapshot["strategy_id"],
                         context,
                         pool=snapshot["symbols"],
-                        params=snapshot["params"],
+                        params=self._execution_params(snapshot, now),
                         overrides=snapshot["overrides"],
                     )
                     results[key] = (result, context.current)

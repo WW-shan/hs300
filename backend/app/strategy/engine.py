@@ -1489,6 +1489,8 @@ class StrategyEngine:
                 or basic_filter.get(f"{prefix}_max") is not None
             ):
                 fields.add(field_name)
+                if prefix in {"market_cap", "float_cap"}:
+                    fields.add("raw_close")
         scoring = effective_scoring(strategy.meta.get("scoring"), overrides)
         fields.update(scoring_dependencies(scoring))
         order_by = strategy.meta.get("order_by")
@@ -1832,23 +1834,21 @@ class StrategyEngine:
             exprs.append(pl.col("close") >= bf["price_min"])
         if bf.get("price_max") is not None:
             exprs.append(pl.col("close") <= bf["price_max"])
-        if bf.get("market_cap_min") is not None and "total_shares" in df.columns:
-            exprs.append(
-                pl.col("close") * pl.col("total_shares") >= bf["market_cap_min"]
-            )
-        if bf.get("market_cap_max") is not None and "total_shares" in df.columns:
-            exprs.append(
-                pl.col("close") * pl.col("total_shares") <= bf["market_cap_max"]
-            )
-        # 流通市值
-        if bf.get("float_cap_min") is not None and "float_shares" in df.columns:
-            exprs.append(
-                pl.col("close") * pl.col("float_shares") >= bf["float_cap_min"]
-            )
-        if bf.get("float_cap_max") is not None and "float_shares" in df.columns:
-            exprs.append(
-                pl.col("close") * pl.col("float_shares") <= bf["float_cap_max"]
-            )
+        cap_price = pl.col("raw_close") if "raw_close" in df.columns else None
+        for prefix, share_field in (("market_cap", "total_shares"), ("float_cap", "float_shares")):
+            for bound, compare in (("min", "ge"), ("max", "le")):
+                threshold = bf.get(f"{prefix}_{bound}")
+                if threshold is not None:
+                    if share_field not in df.columns or cap_price is None:
+                        exprs.append(pl.lit(False))
+                        continue
+                    shares = pl.col(share_field)
+                    cap = cap_price * shares
+                    exprs.append(
+                        cap_price.is_finite() & (cap_price > 0)
+                        & shares.is_finite() & (shares > 0) & cap.is_finite()
+                        & (cap.ge(threshold) if compare == "ge" else cap.le(threshold))
+                    )
         if bf.get("amount_min") is not None:
             exprs.append(pl.col("amount") >= bf["amount_min"])
         if bf.get("amount_max") is not None:

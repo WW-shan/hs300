@@ -126,3 +126,4 @@
 - [末端执行与宏观校准条件性影响设计](2026-12-19-terminal-macro-impact-design.md)：R804、A、B 六份未运行草稿均已归档，见[处置记录](../../data/factor_research/research/r804_unrun_disposition_amendment.json)。B 草稿时间戳错误，早期未提交且校验失败的版本被删除后重新生成，无法恢复原字节。
 - [模拟前执行缺口及实现接续](2026-12-19-simulation-readiness-gaps.md)：初始B1–B4审查保留，末尾记录价格/时间、末端撮合和公司行动pending修复及验收边界。
 - [全项目研究路线与模拟前收口](2026-12-19-whole-project-research-and-simulation-readiness.md)：当前权威导航；区分原17阶段已完成、冻结收益限制、有限历史收口和仍具性价比的新增信息方向。
+- [2026-12-19 R806 市值过滤共享逻辑修正追加说明](2026-12-19-r806-cap-filter-correction-amendment.md)：统一总市值与流通市值 raw-close 口径、坏值过滤及独立 mask 诊断；新影响预检被冻结 R804C binding guard 拦截，R802/R806 修正后信号影响仍未确认，旧零差异不可外推。

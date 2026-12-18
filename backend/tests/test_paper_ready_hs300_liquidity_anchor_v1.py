@@ -4,8 +4,9 @@ import ast
 import hashlib
 import importlib.util
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import polars as pl
@@ -13,7 +14,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 STRATEGY = ROOT / "data" / "strategies" / "paper_ready" / "paper_ready_hs300_liquidity_anchor_v1.py"
-SNAPSHOT = ROOT / "data" / "hs300" / "current_members.json"
 CONFIG = (
     ROOT
     / "data"
@@ -122,20 +122,19 @@ def test_strategy_loads_as_non_research_and_paper_snapshot_previews() -> None:
     assert hashlib.sha256(STRATEGY.read_bytes()).hexdigest() in snapshot["dependencies"].values()
 
 
-@pytest.mark.skipif(
-    not SNAPSHOT.is_file(),
-    reason="data/hs300/current_members.json 是本地运行时缓存，clean checkout 不入库",
-)
-def test_embedded_snapshot_matches_local_current_members_file() -> None:
+def test_embedded_fallback_snapshot_is_stable_and_runtime_cache_is_not_its_identity() -> None:
     module = _load_strategy_module()
-    raw = SNAPSHOT.read_bytes()
-    payload = json.loads(raw)
-    assert hashlib.sha256(raw).hexdigest() == module.MEMBERSHIP_SNAPSHOT_SHA256
-    assert {member["symbol"] for member in payload["members"]} == set(module.MEMBERS)
     assert len(module.MEMBERS) == 300
-    assert module.MEMBERSHIP_AS_OF == date.fromisoformat(payload["as_of"]) == AS_OF
+    assert module.MEMBERSHIP_AS_OF == AS_OF
     expected_valid_until = AS_OF + timedelta(days=module.MAX_MEMBERSHIP_AGE_DAYS)
     assert expected_valid_until == module.MEMBERSHIP_VALID_UNTIL
+    # Current-members is a mutable runtime cache, not the frozen research input.
+    assert module.MEMBERSHIP_SNAPSHOT_SHA256 == (
+        "10249d5ed94ffd03fb2802013bf22da35ff2bb2300d478c3da606fa285403139"
+    )
+    assert hashlib.sha256("\n".join(sorted(module.MEMBERS)).encode()).hexdigest() == (
+        "5b8799d6abe45516e717bb3094b3ff01fd018f5173153c4e41553ffd4e057ca4"
+    )
     assert module.MEMBERSHIP_VALID_UNTIL == VALID_UNTIL
 
 
@@ -212,6 +211,201 @@ def test_filter_history_validates_inputs_and_fails_closed_outside_snapshot_windo
         ]
     )
     assert module.filter_history(mixed, {})["date"].to_list() == [date(2026, 12, 18)]
+
+
+def test_filter_history_accepts_injected_current_members_and_rejects_stale_snapshot() -> None:
+    module = _load_strategy_module()
+    members = [{"symbol": f"{i:06d}.SZ"} for i in range(2, 302)]
+    params = {
+        "current_members_snapshot": {
+            "as_of": "2026-12-18",
+            "source": "csindex",
+            "count": 300,
+            "members": members,
+        }
+    }
+    frame = _frame(
+        [
+            _row(date(2026, 12, 18), "000001.SZ"),
+            _row(date(2026, 12, 18), "000002.SZ"),
+            _row(date(2026, 12, 18), "000003.SZ"),
+        ]
+    )
+    assert module.filter_history(frame, params)["symbol"].to_list() == ["000002.SZ", "000003.SZ"]
+    params["current_members_snapshot"]["as_of"] = "2026-11-01"
+    with pytest.raises(ValueError, match="freshness limit"):
+        module.filter_history(frame, params)
+
+
+def _current_members_payload(now: datetime) -> dict:
+    return {
+        "as_of": now.date().isoformat(),
+        "source": "csindex",
+        "fetched_at": now.isoformat(),
+        "count": 300,
+        "members": [{"symbol": f"{i:06d}.SZ"} for i in range(2, 302)],
+    }
+
+
+@pytest.mark.parametrize("invalid", ["null", "count", "duplicate", "symbol", "future", "source"])
+def test_injected_membership_fails_closed_instead_of_using_embedded_fallback(invalid: str) -> None:
+    from app.market_time import CN_TZ
+
+    module = _load_strategy_module()
+    now = datetime(2026, 12, 18, 16, tzinfo=CN_TZ)
+    payload = _current_members_payload(now)
+    if invalid == "count":
+        payload["count"] = 299
+    elif invalid == "duplicate":
+        payload["members"][-1] = payload["members"][0]
+    elif invalid == "symbol":
+        payload["members"][-1] = {"symbol": "000301"}
+    elif invalid == "future":
+        payload["as_of"] = "2026-12-19"
+    elif invalid == "source":
+        payload["source"] = "snapshot"
+    frame = _frame([_row(now.date(), "000001.SZ")])
+    with pytest.raises(ValueError):
+        module.filter_history(frame, {"current_members_snapshot": None if invalid == "null" else payload})
+
+
+def _write_membership(data_dir: Path, payload: dict) -> Path:
+    path = data_dir / "hs300" / "current_members.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("source", ["csindex", "em"])
+def test_execution_membership_uses_local_fresh_cache_without_mutating_snapshot(
+    tmp_path: Path, source: str
+) -> None:
+    from app.custom.paper_execution.service import ExecutionService
+    from app.market_time import CN_TZ
+
+    now = datetime(2027, 1, 8, 16, tzinfo=CN_TZ)
+    payload = _current_members_payload(now)
+    payload["source"] = source
+    payload["fetched_at"] = (now - timedelta(hours=5, minutes=59)).isoformat()
+    path = _write_membership(tmp_path, payload)
+    original = path.read_bytes()
+    snapshot = {"strategy_id": STRATEGY_ID, "params": {}}
+    service = ExecutionService(tmp_path, None, None)
+    params = service._execution_params(snapshot, now)
+    assert params["current_members_snapshot"]["members"] == [
+        {**member, "name": ""} for member in payload["members"]
+    ]
+    assert snapshot["params"] == {}
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("fetched_at", "2027-01-08T10:00:00+08:00"),  # exactly six hours old
+        ("fetched_at", "2027-01-08T16:00:01+08:00"),
+        ("fetched_at", "2027-01-08T15:00:00"),
+        ("fetched_at", "invalid"),
+        ("source", "snapshot"),
+        ("source", "untrusted"),
+    ],
+)
+def test_execution_rejects_stale_future_naive_or_untrusted_cache(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    from app.custom.paper_execution.service import ExecutionService
+    from app.market_time import CN_TZ
+
+    now = datetime(2027, 1, 8, 16, tzinfo=CN_TZ)
+    payload = _current_members_payload(now)
+    payload[field] = value
+    _write_membership(tmp_path, payload)
+    service = ExecutionService(tmp_path, None, None)
+    with pytest.raises(ValueError, match="当前沪深300成分不可用"):
+        service._execution_params({"strategy_id": STRATEGY_ID, "params": {}}, now)
+
+
+def test_execution_with_missing_cache_fails_closed_and_other_strategies_skip_lookup(
+    tmp_path: Path,
+) -> None:
+    from app.custom.paper_execution.service import ExecutionService
+    from app.market_time import CN_TZ
+
+    now = datetime(2027, 1, 8, 16, tzinfo=CN_TZ)
+    service = ExecutionService(tmp_path, None, None)
+    with pytest.raises(ValueError, match="当前沪深300成分不可用"):
+        service._execution_params({"strategy_id": STRATEGY_ID, "params": {}}, now)
+    assert service._execution_params({"strategy_id": "other", "params": {"x": 3}}, now) == {
+        "x": 3
+    }
+    assert not list(tmp_path.iterdir())
+
+
+def test_execution_rejects_frozen_pool_that_differs_from_current_members(tmp_path: Path) -> None:
+    from app.custom.paper_execution.service import ExecutionService
+    from app.market_time import CN_TZ
+
+    now = datetime(2027, 1, 8, 16, tzinfo=CN_TZ)
+    payload = _current_members_payload(now)
+    _write_membership(tmp_path, payload)
+    service = ExecutionService(tmp_path, None, None)
+    snapshot = {
+        "strategy_id": STRATEGY_ID, "params": {},
+        "symbols": sorted(_load_strategy_module().MEMBERS),
+    }
+    with pytest.raises(ValueError, match="固定股票池与当前成分不一致，请用策略来源重新预览"):
+        service._execution_params(snapshot, now)
+    snapshot["symbols"] = [member["symbol"] for member in payload["members"]]
+    assert "current_members_snapshot" in service._execution_params(snapshot, now)
+
+
+@pytest.mark.parametrize("cache_present", [False, True])
+def test_execution_tick_injects_current_members_or_blocks_without_orders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cache_present: bool
+) -> None:
+    from app.custom.paper_execution import service as service_module
+    from app.market_time import CN_TZ
+    from app.strategy.engine import StrategyDataContext, StrategyEngine
+
+    now = datetime(2027, 1, 8, 16, tzinfo=CN_TZ)
+    day = now.date()
+    if cache_present:
+        _write_membership(tmp_path, _current_members_payload(now))
+    engine = StrategyEngine(strategy_dirs=[STRATEGY.parent])
+    frame = _frame([_row(day, "000001.SZ"), _row(day, "000003.SZ")])
+    context = StrategyDataContext("stock", "1d", day, current=frame, history=frame)
+    screener = SimpleNamespace(
+        latest_date=lambda: day,
+        build_strategy_context=lambda *args, **kwargs: context,
+    )
+    service = service_module.ExecutionService(
+        tmp_path, engine, screener,
+        quotes=SimpleNamespace(status=lambda: {"final_sync_done": True}),
+    )
+    monkeypatch.setattr(service_module, "check_revision", lambda *args: None)
+    monkeypatch.setattr(service, "_check_account", lambda state: ({}, {}, []))
+    monkeypatch.setattr(service, "_risk_tick", lambda *args: None)
+    monkeypatch.setattr(service, "_save", lambda state: None)
+    candidates = []
+    monkeypatch.setattr(
+        service, "_daily_orders",
+        lambda state, result, frame, day: candidates.extend(row["symbol"] for row in result.rows),
+    )
+    snapshot = {
+        "strategy_id": STRATEGY_ID, "params": {}, "symbols": None,
+        "overrides": {"entry_signals": [], "exit_signals": [], "basic_filter": {"enabled": False}},
+    }
+    state = {"snapshot": snapshot, "revision": "test", "account": "unused", "exits": {}}
+    service._tick_account(state, now, {})
+    assert snapshot["params"] == {}
+    if cache_present:
+        assert candidates == ["000003.SZ"]
+        assert state["last_bar"] == day.isoformat()
+    else:
+        assert candidates == []
+        assert state["status"] == "blocked"
+        assert state["enabled"] is False
+        assert "当前沪深300成分不可用" in state["message"]
 
 
 def test_strategy_engine_run_returns_current_day_candidates_for_paper() -> None:

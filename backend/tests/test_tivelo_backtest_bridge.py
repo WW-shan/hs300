@@ -49,4 +49,10 @@ def test_host_delegates_execution_and_replays_fixed_numeric_baseline(monkeypatch
     assert calls == [prepared]
     payload = asdict(result)
     payload["stats"].pop("statistics_ms", None)
+    # Terminal audit fields were added after this immutable numeric baseline.
+    # This fixture exits normally, so assert the new contract independently
+    # before comparing every original field to the frozen evidence.
+    assert payload["stats"].pop("terminal_valuations") == []
+    assert payload["stats"].pop("unexecuted_exit_intents") == []
+    assert payload["stats"].pop("unexecuted_exit_intent_count") == 0
     assert json.loads(json.dumps(payload, default=str)) == fixture["result"]

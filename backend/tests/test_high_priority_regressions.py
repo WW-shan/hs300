@@ -261,10 +261,16 @@ def _write_daily_kline(data_dir: Path, symbol: str, day: date, close: float) -> 
     df.write_parquet(part)
 
 
-def test_paper_valuation_uses_latest_close_consistent_with_nav(tmp_path: Path):
+def test_paper_valuation_uses_latest_close_consistent_with_nav(tmp_path: Path, monkeypatch):
     """非盘中时段 /overview /positions /compare 均按最近日K收盘价估值, 与定版净值一致, 不退化为成本价。"""
     day_buy = date(2026, 11, 20)
     day_end = date(2026, 11, 25)
+    # A historical order needs both an eligible placement time and a prior
+    # unadjusted close for the shared execution-limit check.
+    now = datetime(2026, 11, 20, 8, tzinfo=CN_TZ)
+    monkeypatch.setattr(paper, "cn_now", lambda: now)
+    monkeypatch.setattr(paper, "cn_today", lambda: now.date())
+    _write_daily_kline(tmp_path, "600519.SH", date(2026, 11, 19), 100.0)
     _write_daily_kline(tmp_path, "600519.SH", day_buy, 100.0)
     _write_daily_kline(tmp_path, "600519.SH", day_end, 125.0)
 
@@ -276,7 +282,10 @@ def test_paper_valuation_uses_latest_close_consistent_with_nav(tmp_path: Path):
         tmp_path, "600519.SH", "buy", account_id="acc1", qty=500, order_type="close", ref_price=100.0,
     )
     assert err is None and order is not None
-    paper.settle_day(tmp_path, day_buy.isoformat(), account_id="acc1")
+    settlement = paper.settle_day(tmp_path, day_buy.isoformat(), account_id="acc1")
+    assert settlement["filled"] == 1
+    assert paper.get_order(tmp_path, order["id"], account_id="acc1")["status"] == "filled"
+    now = datetime(2026, 11, 25, 16, tzinfo=CN_TZ)
     nav_end = paper.daily_nav(tmp_path, day_end.isoformat(), account_id="acc1")
     assert nav_end is not None
     # 买入扣除最低佣金 5 元: 现金 49,995 + 500 * 125 = 112,495

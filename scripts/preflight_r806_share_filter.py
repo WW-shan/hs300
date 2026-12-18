@@ -206,10 +206,7 @@ def compare_filters(
         share_market.fields.get("raw_close", share_market.close), dtype=np.float64
     )
     shared_close = np.asarray(
-        share_market.fields["raw_close"]
-        if "replay_scale" in share_market.fields
-        else share_market.close,
-        dtype=np.float64,
+        share_market.fields.get("raw_close", share_market.close), dtype=np.float64
     )
     raw_cap = raw_close * total_shares
     shared_cap = shared_close * total_shares
@@ -225,6 +222,20 @@ def compare_filters(
         if cap_min is not None
         else np.zeros_like(mask, dtype=bool)
     )
+    # Independently derive cap eligibility, then compare it with the actual
+    # shared filter. Comparing two copies of raw_close would be tautological.
+    no_cap = dict(basic_filter, market_cap_min=None, market_cap_max=None)
+    independent_filter = np.asarray(
+        build_basic_filter_mask(share_market, no_cap), dtype=bool
+    ).copy()
+    cap_max = basic_filter.get("market_cap_max")
+    if cap_min is not None or cap_max is not None:
+        independent_filter &= np.isfinite(raw_close) & (raw_close > 0)
+        independent_filter &= valid_shares & np.isfinite(raw_cap)
+        if cap_min is not None:
+            independent_filter &= raw_cap >= float(cap_min)
+        if cap_max is not None:
+            independent_filter &= raw_cap <= float(cap_max)
     raw_cap_vals = raw_cap[raw_valid]
     shared_cap_vals = shared_cap[shared_valid]
     return {
@@ -232,13 +243,13 @@ def compare_filters(
         "total_shares_valid_member_days": int((mask & valid_shares).sum()),
         "total_shares_missing_member_days": int((mask & ~valid_shares).sum()),
         "raw_close_missing_member_days": int((mask & ~np.isfinite(raw_close)).sum()),
-        "shared_close_basis": "raw_close" if "replay_scale" in share_market.fields else "close",
+        "shared_close_basis": "raw_close" if "raw_close" in share_market.fields else "close",
         "market_cap_min": float(cap_min) if cap_min is not None else None,
         "raw_cap_min_cny": float(raw_cap_vals.min()) if raw_cap_vals.size else None,
         "shared_cap_min_cny": float(shared_cap_vals.min()) if shared_cap_vals.size else None,
         "raw_cap_below_min_member_days": int(raw_below.sum()),
         "shared_cap_below_min_member_days": int(shared_below.sum()),
-        "raw_vs_shared_cap_disagreements": int((raw_below != shared_below).sum()),
+        "raw_vs_shared_cap_disagreements": int(((independent_filter != share_filter) & mask).sum()),
         "base_eligible_member_days": int((base_filter & mask).sum()),
         "share_eligible_member_days": int((share_filter & mask).sum()),
         "excluded_by_share_filter_member_days": int(cap_exclusions.sum()),
@@ -316,9 +327,10 @@ def build_report(root: Path | None = None) -> dict[str, Any]:
             sys.path.insert(0, directory)
 
     import research_r802_dynamic_membership as members
+    from preflight_r805_member_prefix import prepare_scoped
+
     from app.backtest.matrix import build_basic_filter_mask
     from app.factor_research.research_contract import ResearchPreregistration
-    from preflight_r805_member_prefix import prepare_scoped
 
     events_path = root / SHARE_PATH
     qa_path = root / SHARE_QA_PATH

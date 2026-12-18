@@ -3904,8 +3904,27 @@ def _build_basic_filter_mask_uncached(market: MarketDataMatrix, config: dict) ->
     if config.get("price_max") is not None:
         mask &= close <= float(config["price_max"])
 
-    _apply_bound(mask, close * _optional_field(market, "total_shares"), config, "market_cap")
-    _apply_bound(mask, close * _optional_field(market, "float_shares"), config, "float_cap")
+    # Capitalization is a nominal market value; adjusted historical close must
+    # not rescale shares' market value. Replay matrices expose raw_close too,
+    # while ordinary qfq matrices need the same field explicitly here.
+    raw_close = market.fields.get("raw_close")
+    for prefix, share_field in (("market_cap", "total_shares"), ("float_cap", "float_shares")):
+        if any(config.get(f"{prefix}_{bound}") is not None for bound in ("min", "max")):
+            # No raw close means nominal market value is not computable; never
+            # substitute an adjusted historical price.
+            cap_close = (
+                raw_close
+                if raw_close is not None
+                else np.full(market.shape, np.nan, dtype=np.float32)
+            )
+            mask &= np.isfinite(cap_close) & (cap_close > 0)
+            shares = _optional_field(market, share_field)
+            # A configured capitalization constraint cannot be evaluated when
+            # shares are absent; fail closed rather than treating missing data
+            # as permission to pass the filter.
+            values = cap_close * shares
+            mask &= np.isfinite(shares) & (shares > 0) & np.isfinite(values)
+            _apply_bound(mask, values, config, prefix)
     _apply_bound(mask, _required_field_for_bound(market, config, "amount"), config, "amount")
     _apply_bound(mask, _optional_field(market, "turnover_rate"), config, "turnover")
 

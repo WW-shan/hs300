@@ -32,7 +32,6 @@ CONFIG_PATH = (
     / f"{STRATEGY_ID}_config.json"
 )
 SIDECAR_PATH = CONFIG_PATH.with_name(CONFIG_PATH.name + ".sha256")
-MEMBERS_PATH = ROOT / "data" / "hs300" / "current_members.json"
 SYMBOL_RE = re.compile(r"^\d{6}\.(?:SZ|SH|BJ)$")
 
 
@@ -101,12 +100,8 @@ def test_config_matches_candidate_contract_and_sidecar(tmp_path: Path) -> None:
     start = date.fromisoformat(config["start"])
     end = date.fromisoformat(config["end"])
     assert start <= end
-    if MEMBERS_PATH.is_file():
-        payload = json.loads(MEMBERS_PATH.read_bytes())
-        assert symbols == [member["symbol"] for member in payload["members"]]
-        assert hashlib.sha256(MEMBERS_PATH.read_bytes()).hexdigest() == (
-            module.MEMBERSHIP_SNAPSHOT_SHA256
-        )
+    # This config is a frozen historical pool. Runtime current-members refreshes
+    # must not change its identity or make offline acceptance depend on a cache.
 
     from app.backtest.candidates import CandidateStore
 
@@ -221,6 +216,10 @@ def test_preview_entry_points_accept_config_and_candidate(tmp_path: Path) -> Non
     engine = StrategyEngine(strategy_dirs=[strategy_file.parent])
     config = _load_config()
     service = ExecutionService(data_dir, engine, screener=None, quotes=None)
+
+    via_strategy = service.preview({"strategy_id": STRATEGY_ID})
+    assert via_strategy["snapshot"]["symbols"] is None
+    assert via_strategy["snapshot"]["params"] == {}
 
     config_source = Source(config=config).model_dump(exclude_none=True)
     assert config_source == {"config": config}

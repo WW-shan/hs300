@@ -198,6 +198,33 @@ def test_load_into_registry_isolated_failure(tmp_path, cleanup_registry) -> None
     cleanup_registry.add("uf_good")
 
 
+def test_stale_draft_is_kept_without_startup_warning(tmp_path, caplog) -> None:
+    """An obsolete draft remains editable on disk but does not warn on startup."""
+    store.save_one(tmp_path, {
+        "id": "uf_stale_draft", "kind": "custom", "label": "旧草稿",
+        "formula": "removed_extension_column", "status": "draft",
+    })
+
+    with caplog.at_level("WARNING", logger="app.factors.store"):
+        assert store.load_into_registry(tmp_path) == []
+
+    assert "uf_stale_draft" not in caplog.text
+    assert store.load_all(tmp_path)[0]["id"] == "uf_stale_draft"
+    assert get_factor("uf_stale_draft") is None
+
+
+def test_stale_active_factor_still_warns(tmp_path, caplog) -> None:
+    store.save_one(tmp_path, {
+        "id": "uf_stale_active", "kind": "custom", "label": "旧正式因子",
+        "formula": "removed_extension_column", "status": "active",
+    })
+
+    with caplog.at_level("WARNING", logger="app.factors.store"):
+        assert store.load_into_registry(tmp_path) == []
+
+    assert "uf_stale_active" in caplog.text
+
+
 def test_load_into_registry_syncs_ext_factors_before_composites(
     tmp_path, cleanup_registry
 ) -> None:

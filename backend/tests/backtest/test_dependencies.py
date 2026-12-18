@@ -235,3 +235,29 @@ def test_matrix_native_resolves_raw_fields_and_protocol_warmup_without_indicator
     assert {"open", "high", "low", "close", "volume", "amount"} <= set(plan.base_columns)
     assert plan.warmup_bars == 120
     assert plan.full_feature_fallback is False
+
+
+def test_resolver_loads_raw_close_for_nominal_market_cap_filter():
+    plan = StrategyDependencyResolver().resolve(
+        _strategy(),
+        params={"rsi_max": 30},
+        basic_filter={"enabled": True, "market_cap_min": 1e9},
+        entry_signals=[],
+        exit_signals=[],
+    )
+
+    assert {"raw_close", "close"} <= set(plan.base_columns)
+    assert "total_shares" in plan.instrument_columns
+
+
+def test_resolver_loads_raw_close_for_nominal_float_cap_filter():
+    plan = StrategyDependencyResolver().resolve(
+        _strategy(),
+        params={"rsi_max": 30},
+        basic_filter={"enabled": True, "float_cap_max": 1e12},
+        entry_signals=[],
+        exit_signals=[],
+    )
+
+    assert {"raw_close", "close"} <= set(plan.base_columns)
+    assert "float_shares" in plan.instrument_columns

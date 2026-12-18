@@ -2,8 +2,9 @@
 
 This is an execution-harness strategy, not an alpha research conclusion. It
 holds the most liquid current HS300 members (ranked by daily amount) and uses
-the existing paper snapshot/order/account contract. The membership snapshot
-is embedded so the strategy loader never performs filesystem I/O.
+the existing paper snapshot/order/account contract. Paper execution injects
+current membership; offline historical calls retain an embedded frozen snapshot.
+The strategy never performs network or filesystem I/O.
 """
 
 from __future__ import annotations
@@ -374,13 +375,11 @@ REQUIRED_FEATURES = frozenset(_REQUIRED_COLUMNS)
 def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
     """Return eligible current-member rows for every visible market date.
 
-    Point-in-time contract: each row is judged only by its own date and values.
-    The embedded current-member snapshot applies solely to market dates inside
-    [MEMBERSHIP_AS_OF, MEMBERSHIP_VALID_UNTIL]; dates before the snapshot are
-    never backfilled with future membership, and a window whose latest visible
-    market date is outside that range fails closed instead of trading blind.
+    A runtime-injected snapshot takes precedence; offline/research calls retain
+    the embedded frozen snapshot. Either snapshot is limited to 30 calendar
+    days from its as_of date, and dates before it are never backfilled.
     """
-    del params
+    params = params or {}
     if not isinstance(df, pl.DataFrame):
         raise ValueError("paper-ready history must be a polars DataFrame")
     missing = [name for name in _REQUIRED_COLUMNS if name not in df.columns]
@@ -393,22 +392,54 @@ def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
         latest = df.get_column("date").cast(pl.Date).max()
         if latest is None:
             raise ValueError("paper-ready history has no valid visible date")
-        if latest < MEMBERSHIP_AS_OF:
+        snapshot = params.get("current_members_snapshot")
+        if "current_members_snapshot" not in params:
+            member_as_of = MEMBERSHIP_AS_OF
+            valid_until = MEMBERSHIP_VALID_UNTIL
+            member_symbols = _MEMBER_SYMBOLS
+        else:
+            if not isinstance(snapshot, dict):
+                raise ValueError("current HS300 membership snapshot is invalid")
+            try:
+                member_as_of = date.fromisoformat(str(snapshot["as_of"]))
+                raw_members = snapshot["members"]
+                if not isinstance(raw_members, list):
+                    raise ValueError("members must be a list")
+                symbols = [item["symbol"] for item in raw_members]
+                if any(
+                    not isinstance(symbol, str)
+                    or len(symbol) != 9
+                    or not symbol[:6].isascii()
+                    or not symbol[:6].isdigit()
+                    or symbol[6:] not in {".SH", ".SZ", ".BJ"}
+                    for symbol in symbols
+                ):
+                    raise ValueError("member symbols must use normalized exchange suffixes")
+                member_symbols = tuple(sorted(set(symbols)))
+                count = snapshot["count"]
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("current HS300 membership snapshot is incomplete") from exc
+            if snapshot.get("source") not in {"csindex", "em"}:
+                raise ValueError("current HS300 membership snapshot source is invalid")
+            if count != 300 or len(raw_members) != 300 or len(member_symbols) != 300:
+                raise ValueError("current HS300 membership snapshot must contain 300 unique members")
+            valid_until = member_as_of + timedelta(days=MAX_MEMBERSHIP_AGE_DAYS)
+        if latest < member_as_of:
             raise ValueError(
-                f"membership snapshot as_of {MEMBERSHIP_AS_OF.isoformat()} is newer than "
+                f"membership snapshot as_of {member_as_of.isoformat()} is newer than "
                 f"visible market history ({latest.isoformat()}); refusing future membership"
             )
-        if latest > MEMBERSHIP_VALID_UNTIL:
+        if latest > valid_until:
             raise ValueError(
-                f"membership snapshot as_of {MEMBERSHIP_AS_OF.isoformat()} exceeds freshness "
+                f"membership snapshot as_of {member_as_of.isoformat()} exceeds freshness "
                 f"limit ({MAX_MEMBERSHIP_AGE_DAYS}d) for visible market history "
                 f"({latest.isoformat()})"
             )
         name = pl.col("name").cast(pl.Utf8)
         eligible = (
-            (date_col >= MEMBERSHIP_AS_OF)
-            & (date_col <= MEMBERSHIP_VALID_UNTIL)
-            & pl.col("symbol").cast(pl.Utf8).is_in(_MEMBER_SYMBOLS)
+            (date_col >= member_as_of)
+            & (date_col <= valid_until)
+            & pl.col("symbol").cast(pl.Utf8).is_in(member_symbols)
             & name.is_not_null()
             & ~name.str.contains(_ST_NAME_PATTERN)
             & pl.col("open").is_not_null()
@@ -437,7 +468,7 @@ def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
 
 
 RULES = """
-1. 候选池固定为嵌入的 2026-12-07 HS300 当前成员快照（与 data/hs300/current_members.json 逐字一致）；快照仅作用于 [2026-12-07, 2027-01-06] 内的可见市场日期，窗口最新日期早于快照或超过 30 天新鲜度上限时 fail-closed，不联网补齐。
+1. 模拟执行注入来自现有当前成分缓存的新鲜名单，抓取时间须在6小时内；策略校验300个唯一标准代码、官方或降级来源、as_of可见性与30天上限。离线历史调用未注入时，保留嵌入的2026-12-07冻结名单及截至2027-01-06的窗口；策略不联网或读文件补齐。
 2. 每个可见交易日逐行判定，只使用该行当日数据：缺少 open/close/raw_close/volume/amount/ma20、数值无效、ST 或停牌标的不产生候选；不引用未来日期的成员或行情。
 3. 候选经现有 basic_filter 过滤，按当日成交额评分选出前 10 名，等权目标持仓；该排序只是模拟盘执行基准，不是已确认 alpha。
 4. 已有 paper 执行扩展负责 T+1 次日开盘、费用、持仓上限、风控（STOP_LOSS=-0.12 / MAX_HOLD_DAYS=60）和账户账务；不修改这些共享规则。
