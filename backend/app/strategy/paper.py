@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import shutil
 import threading
@@ -37,10 +38,18 @@ from datetime import datetime
 from datetime import time as _time
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 
 from app.market_time import CN_TZ, cn_now, cn_today
-from app.parquet import parquet_glob, scan_daily_parquet
+from app.parquet import parquet_glob, scan_daily_parquet, scan_parquet_compat
+from app.price_limits import (
+    is_no_limit_day,
+    is_risk_warning_name,
+    numpy_limit_price,
+    parse_listing_date,
+    price_limit_pct,
+)
 from app.services.fs_utils import atomic_write_text
 
 logger = logging.getLogger(__name__)
@@ -53,6 +62,8 @@ DEFAULT_COMMISSION_PCT = 0.00025   # 双边佣金 万2.5
 MIN_COMMISSION = 5.0               # 佣金最低 5 元
 DEFAULT_STAMP_TAX_PCT = 0.001      # 印花税, 仅卖出
 DEFAULT_SLIPPAGE_BPS = 5.0         # 滑点 (bps, 万分之5)
+# 与 indicators.pipeline 的权威限价约定一致：达到此阈值的是无涨跌停占位值。
+_NO_LIMIT_SENTINEL = 10_000.0
 
 MAX_POSTPONE_DAYS = 3             # 顺延上限: 连续 N 个交易日无法成交自动过期
 # 结算价格的打印时刻 (北京墙钟): 开盘价 09:30 / 收盘价 15:00。下单晚于该时刻的单
@@ -63,6 +74,7 @@ LOT_SIZE = 100                     # 一手 100 股 (股票/ETF 同)
 MAX_POSITION_SYMBOLS = 50          # 持仓标的数上限 (防误操作)
 DEFAULT_ACCOUNT_ID = "default"
 _ACCOUNT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+_FEE_BOUNDS = {"commission_pct": (0.0, 0.01), "stamp_tax_pct": (0.0, 0.05), "slippage_bps": (0.0, 200.0)}
 
 _MIGRATION_DONE = False
 
@@ -141,7 +153,7 @@ def _new_id(prefix: str) -> str:
 
 def _order_sort_key(order: dict) -> tuple:
     """撮合顺序: created_at 先到先得; 同刻则按 id (内含毫秒戳+随机后缀, 稳定)。"""
-    return (order.get("created_at", ""), order.get("id", ""))
+    return (str(order.get("created_at") or ""), str(order.get("id") or ""))
 
 
 # ── 账户 ────────────────────────────────────────────────
@@ -170,6 +182,39 @@ def _read_account(data_dir: Path, account_id: str) -> dict | None:
         return None
 
 
+def _finite_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _positive_price(value: object) -> bool:
+    return _finite_number(value) and value > 0
+
+
+def _validate_fee(key: str, value: object) -> float:
+    lo, hi = _FEE_BOUNDS[key]
+    if not _finite_number(value) or not lo <= value <= hi:
+        raise ValueError(f"{key} 超出合理范围 ({lo}~{hi}), 必须是有限数值")
+    return float(value)
+
+
+def validate_account_parameters(
+    initial_cash: float,
+    *,
+    commission_pct: float = DEFAULT_COMMISSION_PCT,
+    stamp_tax_pct: float = DEFAULT_STAMP_TAX_PCT,
+    slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
+) -> dict[str, float]:
+    """单账户与对比批量创建共用的无写入参数校验。"""
+    if not _positive_price(initial_cash):
+        raise ValueError("初始资金必须是有限正数")
+    return {
+        "initial_cash": float(initial_cash),
+        "commission_pct": _validate_fee("commission_pct", commission_pct),
+        "stamp_tax_pct": _validate_fee("stamp_tax_pct", stamp_tax_pct),
+        "slippage_bps": _validate_fee("slippage_bps", slippage_bps),
+    }
+
+
 def create_account(
     data_dir: Path,
     initial_cash: float,
@@ -184,19 +229,20 @@ def create_account(
     """创建账户 (同 id 已存在则原样返回, 不覆盖 — 幂等)。"""
     validate_account_id(account_id)
     with PAPER_LOCK:
-        existing = get_account(data_dir, account_id)
-        if existing is not None:
-            return existing
-        if isinstance(initial_cash, bool) or not isinstance(initial_cash, (int, float)) or initial_cash <= 0:
-            raise ValueError("初始资金必须是正数")
+        existing_path = accounts_base(data_dir) / account_id / "account.json"
+        legacy_exists = account_id == DEFAULT_ACCOUNT_ID and (Path(data_dir) / "paper" / "account.json").exists()
+        if existing_path.exists() or legacy_exists:
+            existing = get_account(data_dir, account_id)
+            if existing is not None:
+                return existing
+        values = validate_account_parameters(
+            initial_cash, commission_pct=commission_pct, stamp_tax_pct=stamp_tax_pct, slippage_bps=slippage_bps,
+        )
         acc = {
             "id": account_id,
             "name": (name or "").strip() or account_id,
-            "initial_cash": float(initial_cash),
-            "cash": float(initial_cash),
-            "commission_pct": float(commission_pct),
-            "stamp_tax_pct": float(stamp_tax_pct),
-            "slippage_bps": float(slippage_bps),
+            **values,
+            "cash": values["initial_cash"],
             "queue_limit_orders": bool(queue_limit_orders),
             "status": "active",  # active / frozen
             "created_at": _now_iso(),
@@ -256,22 +302,12 @@ def update_settings(data_dir: Path, account_id: str = DEFAULT_ACCOUNT_ID, **fiel
         acc = get_account(data_dir, account_id)
         if acc is None:
             raise ValueError("尚未创建模拟账户")
+        fees = {key: _validate_fee(key, fields[key]) for key in _FEE_BOUNDS if fields.get(key) is not None}
         if fields.get("frozen") is not None:
             acc["status"] = "frozen" if fields["frozen"] else "active"
         if "queue_limit_orders" in fields and fields["queue_limit_orders"] is not None:
             acc["queue_limit_orders"] = bool(fields["queue_limit_orders"])
-        for key, lo, hi in (
-            ("commission_pct", 0.0, 0.01),    # 佣金率 ≤1% (100‱)
-            ("stamp_tax_pct", 0.0, 0.05),     # 印花税 ≤5% (仅卖出)
-            ("slippage_bps", 0.0, 200.0),     # 滑点 ≤200bps
-        ):
-            v = fields.get(key)
-            if v is None:
-                continue
-            v = float(v)
-            if not (lo <= v <= hi):
-                raise ValueError(f"{key} 超出合理范围 ({lo}~{hi})")
-            acc[key] = v
+        acc.update(fees)
         save_account(data_dir, acc, account_id)
         return acc
 
@@ -335,11 +371,18 @@ def limit_pct(symbol: str, asset_type: str) -> float:
     return 0.10
 
 
-def limit_prices(prev_close: float, symbol: str, asset_type: str) -> tuple[float, float]:
+def limit_prices(
+    prev_close: float, symbol: str, asset_type: str, *,
+    trade_date: _date | None = None, is_risk_warning: bool = False,
+) -> tuple[float, float]:
     """(涨停价, 跌停价)。股票 2 位小数, 基金 3 位小数。"""
     pct = limit_pct(symbol, asset_type)
-    digits = 3 if asset_type == "etf" else 2
-    return round(prev_close * (1 + pct), digits), round(prev_close * (1 - pct), digits)
+    if asset_type == "etf":
+        return round(prev_close * (1 + pct), 3), round(prev_close * (1 - pct), 3)
+    if trade_date is not None:
+        pct = price_limit_pct(symbol, trade_date, is_risk_warning=is_risk_warning)
+    previous, limits = np.array([prev_close]), np.array([pct])
+    return float(numpy_limit_price(previous, limits, up=True)[0]), float(numpy_limit_price(previous, limits, up=False)[0])
 
 
 # ── 数量 (纯函数) ───────────────────────────────────────
@@ -695,18 +738,26 @@ def _fill_order(data_dir: Path, order: dict, raw_price: float, day: str, account
     acc = get_account(data_dir, account_id)
     symbol, side, qty = order["symbol"], order["side"], int(order["qty"])
     asset_type = order.get("asset_type", "stock")
+    if not _positive_price(raw_price):
+        _defer(data_dir, order, "原始价格缺失或无效, 等待有效价格", account_id)
+        return None
     price = apply_slippage(raw_price, side, float(acc["slippage_bps"]))
+    if not _positive_price(price):
+        _defer(data_dir, order, "成交价格无效, 等待有效价格", account_id)
+        return None
 
-    # 涨跌停检查 (基于上一交易日 raw close; 无上日收盘则跳过检查 — 新股/数据缺失)
-    prev = _prev_close(data_dir, symbol, asset_type, day)
-    if prev is not None:
-        up, down = limit_prices(prev, symbol, asset_type)
-        if side == "buy" and price >= up:
-            _queue_or_expire(data_dir, order, acc, f"触及涨停 {up} 买不进 (模拟)", account_id)
-            return None
-        if side == "sell" and price <= down:
-            _queue_or_expire(data_dir, order, acc, f"触及跌停 {down} 卖不出 (模拟)", account_id)
-            return None
+    # 当日权威限价优先; 否则以前收及已落库的当日除权事件计算。缺参考不可跳过检查。
+    bounds = _execution_limit_prices(data_dir, symbol, asset_type, day)
+    if bounds is None:
+        _defer(data_dir, order, "涨跌停参考价格缺失或无效, 等待有效参考", account_id)
+        return None
+    up, down = bounds
+    if side == "buy" and price >= up:
+        _queue_or_expire(data_dir, order, acc, f"触及涨停 {up} 买不进 (模拟)", account_id)
+        return None
+    if side == "sell" and price <= down:
+        _queue_or_expire(data_dir, order, acc, f"触及跌停 {down} 卖不出 (模拟)", account_id)
+        return None
 
     fee = buy_fee(qty, price, acc["commission_pct"]) if side == "buy" else sell_fee(qty, price, acc["commission_pct"], acc["stamp_tax_pct"])
     gross = qty * price
@@ -790,6 +841,12 @@ def _fill_order(data_dir: Path, order: dict, raw_price: float, day: str, account
     return fill
 
 
+def _defer(data_dir: Path, order: dict, reason: str, account_id: str) -> None:
+    """数据不完整时保持待成交并留痕，不伪造涨跌停排队时间。"""
+    order["reason"] = reason
+    save_order(data_dir, order, account_id)
+
+
 def _expire(data_dir: Path, order: dict, reason: str, account_id: str = DEFAULT_ACCOUNT_ID) -> None:
     """拒单置 expired 并立即落盘 (撮合拒绝必须留痕, 不允许静默丢弃)。"""
     order["status"] = "expired"
@@ -856,15 +913,24 @@ def evaluate_intraday(data_dir: Path, snapshot: dict[str, float], account_id: st
     events: list[dict] = []
     with PAPER_LOCK:
         today = cn_today().isoformat()
+        now = cn_now()
         pending_orders = sorted(
             (o for o in load_orders(data_dir, account_id) if o["status"] == "pending" and o["order_type"] == "market"),
             key=_order_sort_key,
         )
         for order in pending_orders:
+            if order["symbol"] not in snapshot:
+                continue
+            try:
+                placed_later = _order_placed_at(order) > now
+            except ValueError as e:
+                _defer(data_dir, order, str(e), account_id)
+                continue
+            if placed_later:
+                _defer(data_dir, order, "订单时间晚于当前时刻, 等待后续行情", account_id)
+                continue
             price = snapshot.get(order["symbol"])
-            if price is None or price <= 0:
-                continue  # 无快照顺延
-            fill = _fill_order(data_dir, order, float(price), today, account_id)
+            fill = _fill_order(data_dir, order, price, today, account_id)
             if fill is not None:
                 events.append(_fill_event(fill, account_id))
     return events
@@ -893,6 +959,8 @@ def read_daily_bar(data_dir: Path, symbol: str, asset_type: str, day: str) -> di
         return None
     if df.is_empty():
         return None
+    if not all(_positive_price(df[key][0]) for key in ("open", "close")):
+        return None
     return {"open": float(df["open"][0]), "close": float(df["close"][0])}
 
 
@@ -914,7 +982,60 @@ def _prev_close(data_dir: Path, symbol: str, asset_type: str, day: str) -> float
         return None
     if df.is_empty() or df["close"][0] is None:
         return None
-    return float(df["close"][0])
+    return float(df["close"][0]) if _positive_price(df["close"][0]) else None
+
+
+def _current_instrument(data_dir: Path, symbol: str, asset_type: str, day: str) -> dict:
+    """取截至撮合日已知的最近元数据；限价是否当日有效由调用方再检查。"""
+    sub = "instruments_etf" if asset_type == "etf" else "instruments"
+    base = data_dir / sub
+    if not base.exists():
+        return {}
+    try:
+        frame = scan_parquet_compat(parquet_glob(base))
+        if "as_of" not in frame.collect_schema():
+            return {}
+        rows = frame.filter(
+            (pl.col("symbol") == symbol)
+            & (pl.col("as_of").cast(pl.Date, strict=False) <= _date.fromisoformat(day))
+        ).sort(pl.col("as_of").cast(pl.Date, strict=False)).collect()
+        return rows.row(-1, named=True) if not rows.is_empty() else {}
+    except (OSError, ValueError, pl.exceptions.PolarsError) as e:
+        logger.warning("paper instrument reference read failed %s: %s", symbol, e)
+        return {}
+
+
+def _execution_limit_prices(data_dir: Path, symbol: str, asset_type: str, day: str) -> tuple[float, float] | None:
+    instrument = _current_instrument(data_dir, symbol, asset_type, day)
+    trade_date = _date.fromisoformat(day)
+    current_reference = parse_listing_date(instrument.get("as_of")) == trade_date
+    up, down = instrument.get("limit_up"), instrument.get("limit_down")
+    # 当日权威限价优先于缺交易日历时的上市日期近似。
+    if current_reference and _positive_price(up) and _positive_price(down) and down < up < _NO_LIMIT_SENTINEL:
+        return float(up), float(down)
+    if asset_type != "etf":
+        # 沿用共享实时规则的日历边际近似；不能把未知参考与已知无涨跌幅混为一谈。
+        listing_date = parse_listing_date(instrument.get("listing_date"))
+        if (current_reference and _positive_price(up) and up >= _NO_LIMIT_SENTINEL) or is_no_limit_day(
+            symbol, listing_date, trade_date,
+        ):
+            return math.inf, 0.0
+    previous = _prev_close(data_dir, symbol, asset_type, day)
+    if previous is None:
+        return None
+    try:
+        factor = _factor_on(data_dir, symbol, asset_type, day, strict=True)
+    except ValueError as e:
+        logger.warning("paper execution reference failed %s %s: %s", symbol, day, e)
+        return None
+    reference = previous / factor if factor is not None else previous
+    if not _positive_price(reference):
+        return None
+    bounds = limit_prices(
+        reference, symbol, asset_type, trade_date=trade_date,
+        is_risk_warning=current_reference and is_risk_warning_name(instrument.get("name")),
+    )
+    return bounds if all(_positive_price(value) for value in bounds) and bounds[1] < bounds[0] else None
 
 
 def _index_close(data_dir: Path, day: str) -> float | None:
@@ -937,8 +1058,8 @@ def _index_close(data_dir: Path, day: str) -> float | None:
     return float(df["close"][0])
 
 
-def _factor_on(data_dir: Path, symbol: str, asset_type: str, day: str) -> float | None:
-    """symbol 在 day 的除权因子 (无因子文件/无当日事件返回 None)。"""
+def _factor_on(data_dir: Path, symbol: str, asset_type: str, day: str, *, strict: bool = False) -> float | None:
+    """当日事件的除权因子; strict 撮合路径区分无事件与事件损坏。"""
     sub = "adj_factor_etf" if asset_type == "etf" else "adj_factor"
     p = data_dir / sub / "all.parquet"
     if not p.exists():
@@ -950,35 +1071,50 @@ def _factor_on(data_dir: Path, symbol: str, asset_type: str, day: str) -> float 
             .select("ex_factor")
             .collect()
         )
-    except Exception as e:
+    except (OSError, ValueError, pl.exceptions.PolarsError) as e:
         logger.warning("paper factor read failed %s: %s", symbol, e)
+        if strict:
+            raise ValueError("除权参考数据读取失败") from e
         return None
-    if df.is_empty() or df["ex_factor"][0] is None:
+    if df.is_empty():
         return None
-    f = float(df["ex_factor"][0])
-    return f if f > 0 else None
+    factor = df["ex_factor"][0]
+    if not _positive_price(factor) or (strict and df.height != 1):
+        if strict:
+            raise ValueError("当日除权参考因子缺失、无效或重复")
+        return None
+    return float(factor)
 
 
 # ── 盘后结算 ────────────────────────────────────────────
+def _order_placed_at(order: dict) -> datetime:
+    """返回创建/排队的较晚时刻；旧无时区记录按北京时间解释。"""
+    stamps = []
+    for field in ("created_at", "queued_at"):
+        if field == "queued_at" and field not in order:
+            continue
+        stamp = order.get(field)
+        try:
+            if not isinstance(stamp, str) or len(stamp) < 19:
+                raise ValueError("missing timestamp")
+            ts = datetime.fromisoformat(stamp)
+            ts = ts.replace(tzinfo=CN_TZ) if ts.tzinfo is None else ts.astimezone(CN_TZ)
+        except (TypeError, ValueError, OverflowError) as e:
+            raise ValueError(f"{field} 时间缺失或无效, 等待核对订单时间") from e
+        stamps.append(ts)
+    return max(stamps)
+
+
 def _placed_after_price_time(order: dict, day: str) -> bool:
     """订单 (盘中排队的按排队时刻) 是否晚于 day 结算价格的打印时刻。
 
     next_open 用当日 09:30 开盘价, close / market 兜底用当日 15:00 收盘价。下单或
     排队发生在同一交易日该时刻之后, 说明这个价格在下单时已经打印过, 按它成交等于
     拿已知价格回填 (次日开盘单的口径是次一交易日 raw_open), 应留到下一交易日结算。
-    更早日期的订单不受影响; 时间戳缺失或无法解析时不拦截 (沿用原行为)。
+    更早日期的订单不受影响; 未来日期不得回填历史价, 缺失/损坏的时间戳抛 ValueError。
     """
-    stamp = order.get("queued_at") or order.get("created_at")
-    try:
-        ts = datetime.fromisoformat(str(stamp))
-    except (TypeError, ValueError):
-        return False
-    if ts.tzinfo is not None:
-        ts = ts.astimezone(CN_TZ)
-    if ts.date().isoformat() != day:
-        return False
     price_time = _SESSION_OPEN if order.get("order_type") == "next_open" else _SESSION_CLOSE
-    return ts.time() >= price_time
+    return _order_placed_at(order) >= datetime.combine(_date.fromisoformat(day), price_time, tzinfo=CN_TZ)
 
 
 def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -> dict:
@@ -999,6 +1135,12 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
             key=_order_sort_key,
         )
         for order in pending_orders:
+            try:
+                if _placed_after_price_time(order, day):
+                    continue  # 下单/排队时该价已打印, 留到下一交易日 (不计顺延)
+            except ValueError as e:
+                _defer(data_dir, order, str(e), account_id)
+                continue
             bar = read_daily_bar(data_dir, order["symbol"], order.get("asset_type", "stock"), day)
             if bar is None:
                 order["postponed"] = int(order.get("postponed", 0)) + 1
@@ -1008,10 +1150,9 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
                     save_order(data_dir, order, account_id)
                     summary["expired"] += 1
                 else:
+                    order["reason"] = "原始价格缺失或无效, 等待有效行情"
                     save_order(data_dir, order, account_id)
                 continue
-            if _placed_after_price_time(order, day):
-                continue  # 下单/排队时该价已打印, 留到下一交易日 (不计顺延)
             # next_open 用开盘价; close 与 market 兜底用收盘价
             raw = bar["open"] if order["order_type"] == "next_open" else bar["close"]
             before = order["status"]

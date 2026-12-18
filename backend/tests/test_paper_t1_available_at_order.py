@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.paper import router
+from app.market_time import CN_TZ
 from app.strategy import paper
 from app.tickflow.repository import DataStore, KlineRepository
 
@@ -66,6 +67,7 @@ def test_sell_next_day_without_rematerialize(tmp_path, monkeypatch):
 def test_sell_next_day_after_settle_fill(tmp_path, monkeypatch):
     """盘后结算成交 (close 单) 的买入, 次日同样可卖。"""
     monkeypatch.setattr(paper, "cn_today", lambda: DAY)
+    monkeypatch.setattr(paper, "cn_now", lambda: datetime.combine(DAY, time(14), tzinfo=CN_TZ))
     _write_daily(tmp_path, [(DAY - timedelta(days=1), 10.0, 10.0), (DAY, 10.2, 10.8)])
     paper.create_account(tmp_path, 1_000_000)
     _, err = paper.create_order(tmp_path, SYM, "buy", qty=100, order_type="close", ref_price=10.0)

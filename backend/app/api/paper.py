@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictFloat
 
 from app.parquet import parquet_glob
 from app.strategy import paper
@@ -34,12 +34,12 @@ def _acc(request: Request, account: str) -> str:
 
 
 class AccountModel(BaseModel):
-    initial_cash: float
+    initial_cash: StrictFloat
     account_id: str = paper.DEFAULT_ACCOUNT_ID
     name: str | None = None
-    commission_pct: float = paper.DEFAULT_COMMISSION_PCT
-    stamp_tax_pct: float = paper.DEFAULT_STAMP_TAX_PCT
-    slippage_bps: float = paper.DEFAULT_SLIPPAGE_BPS
+    commission_pct: StrictFloat = paper.DEFAULT_COMMISSION_PCT
+    stamp_tax_pct: StrictFloat = paper.DEFAULT_STAMP_TAX_PCT
+    slippage_bps: StrictFloat = paper.DEFAULT_SLIPPAGE_BPS
     queue_limit_orders: bool = False
 
 
@@ -54,9 +54,9 @@ class OrderModel(BaseModel):
 
 class SettingsModel(BaseModel):
     queue_limit_orders: bool | None = None
-    commission_pct: float | None = None   # 佣金率 (0.00025 = 万2.5)
-    stamp_tax_pct: float | None = None    # 印花税 (0.001 = 千1, 仅卖出)
-    slippage_bps: float | None = None     # 滑点 (5 = 5bps)
+    commission_pct: StrictFloat | None = None   # 佣金率 (0.00025 = 万2.5)
+    stamp_tax_pct: StrictFloat | None = None    # 印花税 (0.001 = 千1, 仅卖出)
+    slippage_bps: StrictFloat | None = None     # 滑点 (5 = 5bps)
 
 
 def _resolve_asset_type(request: Request, symbol: str) -> str:
@@ -438,12 +438,12 @@ class ArenaSourceModel(BaseModel):
 
 
 class ArenaBatchModel(BaseModel):
-    initial_cash: float
+    initial_cash: StrictFloat
     sources: list[ArenaSourceModel]
     name_prefix: str = ""                # 账户名前缀 (如 "第一期-", 可空)
-    commission_pct: float = paper.DEFAULT_COMMISSION_PCT
-    stamp_tax_pct: float = paper.DEFAULT_STAMP_TAX_PCT
-    slippage_bps: float = paper.DEFAULT_SLIPPAGE_BPS
+    commission_pct: StrictFloat = paper.DEFAULT_COMMISSION_PCT
+    stamp_tax_pct: StrictFloat = paper.DEFAULT_STAMP_TAX_PCT
+    slippage_bps: StrictFloat = paper.DEFAULT_SLIPPAGE_BPS
     queue_limit_orders: bool = False
 
 
@@ -464,6 +464,10 @@ def arena_batch_create(request: Request, body: ArenaBatchModel):
 
     data_dir = _data_dir(request)
     try:
+        paper.validate_account_parameters(
+            body.initial_cash, commission_pct=body.commission_pct,
+            stamp_tax_pct=body.stamp_tax_pct, slippage_bps=body.slippage_bps,
+        )
         prepared = []
         for src in body.sources:
             rule = {

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -96,6 +97,26 @@ def test_arena_batch_create_bounds(tmp_path: Path):
     assert c.post("/api/paper/arena/batch_create", json={"initial_cash": 100000, "sources": []}).status_code == 400
     many = [{"match_kind": "strategy", "match_id": f"s{i}"} for i in range(21)]
     assert c.post("/api/paper/arena/batch_create", json={"initial_cash": 100000, "sources": many}).status_code == 400
+
+
+@pytest.mark.parametrize("field,value", [
+    ("initial_cash", 0), ("initial_cash", float("nan")), ("initial_cash", float("inf")),
+    ("initial_cash", True), ("commission_pct", True), ("slippage_bps", "5"),
+    ("commission_pct", -0.001), ("commission_pct", 0.02),
+    ("stamp_tax_pct", 0.06), ("slippage_bps", 201),
+])
+def test_arena_invalid_common_settings_write_no_accounts_or_rules(tmp_path, field, value):
+    c = _client(tmp_path)
+    body = {"initial_cash": 100000, field: value, "sources": [
+        {"match_kind": "strategy", "match_id": "a"},
+        {"match_kind": "strategy", "match_id": "b"},
+    ]}
+    with TestClient(c.app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/api/paper/arena/batch_create", content=json.dumps(body), headers={"content-type": "application/json"},
+        )
+    assert 400 <= response.status_code < 500
+    assert list(tmp_path.rglob("*")) == []
 
 
 def test_compare_arena_fields_with_nav(tmp_path: Path):

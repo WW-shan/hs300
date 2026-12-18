@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 from app.market_time import CN_TZ
@@ -22,6 +23,12 @@ DAY = date(2026, 9, 24)
 
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
+    path = tmp_path / "kline_daily" / "previous.parquet"
+    path.parent.mkdir()
+    pl.DataFrame({
+        "symbol": [SYM, SYM2], "date": [DAY - timedelta(days=1)] * 2,
+        "open": [10.0, 10.0], "close": [10.0, 10.0],
+    }).write_parquet(path)
     return tmp_path
 
 

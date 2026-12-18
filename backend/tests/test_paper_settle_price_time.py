@@ -172,17 +172,53 @@ def test_market_order_placed_after_close_not_filled_by_close_fallback(data_dir, 
     assert paper.get_order(data_dir, order["id"])["fill_price"] == pytest.approx(paper.apply_slippage(10.6, "buy", 5.0))
 
 
-def test_naive_stamp_is_beijing_and_unparseable_stamp_keeps_old_behavior(data_dir, monkeypatch):
-    """兼容: 无时区的时间戳按北京墙钟判定; 时间戳缺失/损坏的旧订单不拦截 (沿用原行为)。"""
+def test_naive_stamp_is_beijing(data_dir, monkeypatch):
+    """兼容: 无时区的有效时间戳按北京墙钟判定。"""
     _freeze(monkeypatch, DAY, time(14, 0))
     paper.create_account(data_dir, 1_000_000)
     naive, _ = paper.create_order(data_dir, SYM, "buy", qty=100, order_type="next_open", ref_price=10.8)
-    broken, _ = paper.create_order(data_dir, SYM, "buy", qty=100, order_type="next_open", ref_price=10.8)
     naive["created_at"] = f"{DAY.isoformat()}T14:00:00"
     paper.save_order(data_dir, naive)
-    broken["created_at"] = ""
-    paper.save_order(data_dir, broken)
-
-    assert paper.settle_day(data_dir, DAY.isoformat())["filled"] == 1
+    assert paper.settle_day(data_dir, DAY.isoformat())["filled"] == 0
     assert paper.get_order(data_dir, naive["id"])["status"] == "pending"
-    assert paper.get_order(data_dir, broken["id"])["status"] == "filled"
+
+
+@pytest.mark.parametrize("field,stamp", [
+    ("created_at", ""), ("created_at", None), ("created_at", "broken"),
+    ("queued_at", ""), ("queued_at", None), ("queued_at", "broken"),
+])
+def test_invalid_order_timestamp_blocks_settlement(data_dir, monkeypatch, field, stamp):
+    _freeze(monkeypatch, DAY, time(8, 0))
+    paper.create_account(data_dir, 1_000_000)
+    order, _ = paper.create_order(data_dir, SYM, "buy", qty=100, order_type="next_open", ref_price=10)
+    order[field] = stamp
+    paper.save_order(data_dir, order)
+    assert paper.settle_day(data_dir, DAY.isoformat())["filled"] == 0
+    got = paper.get_order(data_dir, order["id"])
+    assert got["status"] == "pending" and got["postponed"] == 0
+    assert "时间" in got["reason"]
+    assert paper.get_account(data_dir)["cash"] == 1_000_000
+    assert paper.load_fills(data_dir) == []
+
+
+@pytest.mark.parametrize("field", ["created_at", "queued_at"])
+def test_future_order_timestamp_cannot_fill_a_historical_price(data_dir, monkeypatch, field):
+    _freeze(monkeypatch, DAY, time(8, 0))
+    paper.create_account(data_dir, 1_000_000)
+    order, _ = paper.create_order(data_dir, SYM, "buy", qty=100, order_type="next_open", ref_price=10)
+    order[field] = f"{NEXT.isoformat()}T08:00:00+08:00"
+    paper.save_order(data_dir, order)
+    assert paper.settle_day(data_dir, DAY.isoformat())["filled"] == 0
+    assert paper.get_order(data_dir, order["id"])["status"] == "pending"
+    assert paper.load_fills(data_dir) == []
+    assert paper.settle_day(data_dir, NEXT.isoformat())["filled"] == 1
+
+
+def test_earlier_queue_timestamp_cannot_override_later_creation(data_dir, monkeypatch):
+    _freeze(monkeypatch, DAY, time(14, 0))
+    paper.create_account(data_dir, 1_000_000)
+    order, _ = paper.create_order(data_dir, SYM, "buy", qty=100, order_type="next_open", ref_price=10)
+    order["queued_at"] = f"{DAY.isoformat()}T08:00:00+08:00"
+    paper.save_order(data_dir, order)
+    assert paper.settle_day(data_dir, DAY.isoformat())["filled"] == 0
+    assert paper.get_order(data_dir, order["id"])["status"] == "pending"

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -67,6 +68,20 @@ def test_account_create_idempotent(client: TestClient):
     r2 = client.post("/api/paper/account", json={"initial_cash": 900000})
     assert r2.status_code == 200
     assert r2.json()["account"]["cash"] == 500000  # 幂等: 不覆盖
+
+
+@pytest.mark.parametrize("field,value", [
+    ("initial_cash", float("nan")), ("initial_cash", float("inf")),
+    ("initial_cash", True), ("commission_pct", True), ("slippage_bps", "5"),
+    ("commission_pct", -0.001), ("commission_pct", 0.02),
+    ("stamp_tax_pct", 0.06), ("slippage_bps", 201),
+])
+def test_account_rejects_invalid_numbers_without_writes(client, tmp_path, field, value):
+    body = {"initial_cash": 100000, field: value}
+    with TestClient(client.app, raise_server_exceptions=False) as c:
+        response = c.post("/api/paper/account", content=json.dumps(body), headers={"content-type": "application/json"})
+    assert 400 <= response.status_code < 500
+    assert list(tmp_path.rglob("*")) == []
 
 
 def test_account_rejects_non_positive_cash(client: TestClient):

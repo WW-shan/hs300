@@ -21,6 +21,11 @@ def _cap_account(tmp_path, cash: float = 1_000_000.0) -> dict:
     return paper.create_account(tmp_path, cash)
 
 
+def _freeze(monkeypatch, day: date, hour: int = 8) -> None:
+    monkeypatch.setattr(paper, "cn_today", lambda: day)
+    monkeypatch.setattr(paper, "cn_now", lambda: datetime.combine(day, time(hour), tzinfo=CN_TZ))
+
+
 def _write_daily(tmp_path, rows: list[tuple[date, float, float]]) -> None:
     """写 kline_daily 分区: [(day, open, close)] (不复权 raw 价)。"""
     repo = KlineRepository(DataStore(tmp_path))
@@ -207,8 +212,9 @@ def test_limit_down_sell_rejected(tmp_path, monkeypatch):
     assert got["status"] == "expired" and "跌停" in got["reason"]
 
 
-def test_settle_next_open_close_and_postpone_expire(tmp_path):
+def test_settle_next_open_close_and_postpone_expire(tmp_path, monkeypatch):
     day = date(2026, 9, 24)
+    _freeze(monkeypatch, day)
     _cap_account(tmp_path)
     _write_daily(tmp_path, [
         (day - timedelta(days=1), 10.0, 10.0),
@@ -256,13 +262,14 @@ def test_pending_sell_occupies_available_quota(tmp_path, monkeypatch):
 def test_pending_buy_occupies_cash_at_fill(tmp_path, monkeypatch):
     """资金占用兜底: 两张 pending 买入, 第一张成交后现金不够第二张 → 第二张拒单留痕。"""
     day = date(2026, 9, 24)
-    monkeypatch.setattr(paper, "cn_today", lambda: day)
+    _freeze(monkeypatch, day)
     _write_daily(tmp_path, [
         (day - timedelta(days=1), 10.0, 10.0),
         (day, 10.0, 10.0),  # 当日有行情, close 单才会在 settle 撮合
     ])
     _cap_account(tmp_path, 10_000.0)  # 只够一张 500 股 x 10 元 + 费用
     a, _ = paper.create_order(tmp_path, SYM, "buy", qty=500, order_type="close", ref_price=10.0)
+    _freeze(monkeypatch, day, hour=9)  # 明确先后，避免冻结时钟下按随机订单 ID 排序。
     b, err = paper.create_order(tmp_path, SYM, "buy", qty=500, order_type="close", ref_price=10.0)
     assert err is None  # 预检按单张各自通过, 由撮合侧 (资金/占用双闸) 兜底
     paper.settle_day(tmp_path, day.isoformat())
@@ -303,6 +310,7 @@ def test_position_symbol_cap(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("failed_write", ["save_order", "save_account", "positions"])
 def test_committed_fill_recovers_before_next_quote(tmp_path, monkeypatch, failed_write):
+    _write_daily(tmp_path, [(paper.cn_today() - timedelta(days=1), 10.0, 10.0)])
     paper.create_account(tmp_path, 100_000, slippage_bps=0)
     paper.rebuild_positions(tmp_path)  # 中断时磁盘上仍有旧的空持仓快照
     order, _ = paper.create_order(tmp_path, SYM, "buy", qty=100, ref_price=10)
@@ -351,6 +359,7 @@ def test_legacy_committed_order_recovered_before_cancel(tmp_path):
 
 
 def test_partial_ledger_line_does_not_swallow_retried_fill(tmp_path):
+    _write_daily(tmp_path, [(paper.cn_today() - timedelta(days=1), 10.0, 10.0)])
     paper.create_account(tmp_path, 100_000, slippage_bps=0)
     order, _ = paper.create_order(tmp_path, SYM, "buy", qty=100, ref_price=10)
     paper._fills_path(tmp_path).write_bytes(b'{"order_id":"')
@@ -360,10 +369,11 @@ def test_partial_ledger_line_does_not_swallow_retried_fill(tmp_path):
     assert paper.load_positions(tmp_path)[SYM]["qty"] == 100
 
 
-def test_settle_idempotent_no_double_fill(tmp_path):
+def test_settle_idempotent_no_double_fill(tmp_path, monkeypatch):
     day = date(2026, 9, 24)
+    _freeze(monkeypatch, day)
     _cap_account(tmp_path)
-    _write_daily(tmp_path, [(day, 10.0, 10.5)])
+    _write_daily(tmp_path, [(day - timedelta(days=1), 10.0, 10.0), (day, 10.0, 10.5)])
     paper.create_order(tmp_path, SYM, "buy", qty=100, order_type="next_open", ref_price=10.0)
     paper.settle_day(tmp_path, day.isoformat())
     paper.settle_day(tmp_path, day.isoformat())  # 重跑同日
@@ -373,10 +383,12 @@ def test_settle_idempotent_no_double_fill(tmp_path):
     assert cash == pytest.approx(1_000_000 - fills[0]["qty"] * fills[0]["price"] - fills[0]["fee"])
 
 
-def test_corporate_action_adjusts_position_and_idempotent(tmp_path):
+def test_corporate_action_adjusts_position_and_idempotent(tmp_path, monkeypatch):
     day = date(2026, 9, 24)
+    _freeze(monkeypatch, day - timedelta(days=1))
     _cap_account(tmp_path)
     _write_daily(tmp_path, [
+        (day - timedelta(days=2), 10.0, 10.0),
         (day - timedelta(days=1), 10.0, 10.0),
         (day, 8.0, 8.0),  # 除权后价格
     ])
