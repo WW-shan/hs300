@@ -117,6 +117,6 @@
 - [R802前序评分与信号等价预检](2026-12-19-r802-signal-equivalence-preflight.md)：原283全轴七窗评分哈希复现，五截点真实引擎信号一致；PIT与paper迁移仍未通过，不含收益/IC。
 - [R803严格过去宏观阈值合成预检](2026-12-19-r803-macro-calibration-preflight.md)：复用R707、精确缓存模块适配与纯叶评分正控制，37项相关测试通过；真实输入/收益/PIT与模拟迁移尚未通过。
 - [R803真实输入宏观阈值预检](2026-12-19-r803-real-input-macro-preflight.md)：283只固定池真实本地输入、旧/新 gate 纯叶评分差异与 R714 静态不变通过；标记 reconstruction_proxy，未计算收益/IC。
-- [末端执行与宏观校准条件性影响设计](2026-12-19-terminal-macro-impact-design.md)：未冻结；两轴固定其余条件，不扩完整2×2网格，真实旧曲线重放亦须先签署推送预注册。
+- [末端执行与宏观校准条件性影响设计](2026-12-19-terminal-macro-impact-design.md)：R804、A、B 六份未运行草稿均已归档，见[处置记录](../../data/factor_research/research/r804_unrun_disposition_amendment.json)。B 草稿时间戳错误，早期未提交且校验失败的版本被删除后重新生成，无法恢复原字节。
 - [模拟前执行缺口及实现接续](2026-12-19-simulation-readiness-gaps.md)：初始B1–B4审查保留，末尾记录价格/时间、末端撮合和公司行动pending修复及验收边界。
 - [全项目研究路线与模拟前收口](2026-12-19-whole-project-research-and-simulation-readiness.md)：当前权威导航；区分原17阶段已完成、冻结收益限制、有限历史收口和仍具性价比的新增信息方向。

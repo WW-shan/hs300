@@ -25,6 +25,8 @@ from app.factor_research.trial_registry import TrialRegistry  # noqa: E402
 RESEARCH = ROOT / "data/factor_research/research"
 GRANDFATHER = RESEARCH / "research_contract_grandfather_2026-11-24.json"
 DECLARATION_AMENDMENT = RESEARCH / "research_contract_declaration_amendment.json"
+SUPERSEDED_UNRUN = RESEARCH / "r804_superseded_unrun_amendment.json"
+UNRUN_DISPOSITION = RESEARCH / "r804_unrun_disposition_amendment.json"
 OUTPUT = RESEARCH / "research_contract_audit_2026-11-24.json"
 
 RECOVERY_ATTEMPT_ALIASES = {
@@ -403,6 +405,150 @@ def _load_declaration_amendments(
     return amendments, errors
 
 
+def _load_superseded_unrun(root: Path) -> tuple[set[str], list[str]]:
+    """Validate the original R804-to-R804A supersession record."""
+    path = root / "data/factor_research/research/r804_superseded_unrun_amendment.json"
+    if not path.is_file():
+        return set(), []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        amendment_hash = payload.get("amendment_sha256")
+        body = {key: value for key, value in payload.items() if key != "amendment_sha256"}
+        expected_hash = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        if payload.get("schema_version") != 1 or amendment_hash != expected_hash:
+            raise ValueError("amendment hash/schema")
+        runner_rel = payload["superseded_runner"]
+        runner = root / runner_rel
+        if digest(runner) != payload["superseded_runner_sha256"]:
+            raise ValueError("superseded runner SHA-256")
+        preregs = payload["superseded_preregistrations"]
+        if not isinstance(preregs, list) or len(preregs) != 2:
+            raise ValueError("two superseded preregistrations required")
+        for item in preregs:
+            p = root / item["path"]
+            if digest(p) != item["sha256"]:
+                raise ValueError(f"preregistration SHA-256: {item['path']}")
+            model = ResearchPreregistration.model_validate_json(p.read_bytes())
+            if model.runner != runner_rel or model.runner_sha256 != payload["superseded_runner_sha256"]:
+                raise ValueError("superseded preregistration runner binding")
+            if model.parameters.get("run_status") != "blocked_pending_research_review_and_verified_push" or model.gates.get("execution_enabled") is not False:
+                raise ValueError("superseded preregistration is not blocked")
+            stem = p.name.removesuffix("_preregistration.json")
+            if p.with_name(stem + "_result.json").exists() or p.with_name(stem + "_result.md").exists():
+                raise ValueError("superseded preregistration has result artifact")
+        for item in payload["replacement_runners"]:
+            rp, pp = root / item["runner"], root / item["preregistration"]
+            if digest(rp) != item["runner_sha256"] or digest(pp) != item["preregistration_sha256"]:
+                raise ValueError("replacement SHA-256")
+            assigned = top_level_assignments(rp)
+            if assigned.get("RESEARCH_TYPE") != item["research_type"] or assigned.get("RESEARCH_PREREGISTRATION") != item["preregistration"]:
+                raise ValueError("replacement declaration mismatch")
+        return {runner_rel}, []
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        return set(), [f"superseded_unrun_invalid:{exc}"]
+
+
+def _load_unrun_disposition(root: Path) -> tuple[dict[str, str], list[str]]:
+    """Validate the append-only, hash-pinned disposition of six blocked drafts."""
+    path = root / UNRUN_DISPOSITION.relative_to(ROOT)
+    if not path.is_file():
+        return {}, []
+    try:
+        side = path.with_name(path.name + ".sha256")
+        if digest(path) != "2aac731439fc0fef960fa3263bd7f1416f3717ffc82a600eb32e9567f86b44cc":
+            raise ValueError("unrecognized R804 disposition")
+        if not side.is_file() or side.read_text(encoding="ascii").split()[:1] != [digest(path)]:
+            raise ValueError("amendment sidecar")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        body = {k: v for k, v in payload.items() if k != "amendment_sha256"}
+        expected = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        if payload.get("schema_version") != 1 or payload.get("amendment_sha256") != expected:
+            raise ValueError("amendment hash/schema")
+        prior = payload.get("prior_supersession_amendment")
+        if (
+            not isinstance(prior, dict)
+            or prior.get("path") != SUPERSEDED_UNRUN.relative_to(ROOT).as_posix()
+            or not _is_sha256(prior.get("sha256"))
+        ):
+            raise ValueError("prior supersession binding")
+        prior_path = root / prior["path"]
+        if not prior_path.is_file() or digest(prior_path) != prior["sha256"]:
+            raise ValueError("prior supersession SHA-256")
+        old_pending, old_errors = _load_superseded_unrun(root)
+        if old_errors or "scripts/research_r804_execution_macro_impact.py" not in old_pending:
+            raise ValueError("prior supersession amendment invalid")
+        expected = {
+            "T-R714": ("scripts/research_r804_execution_macro_impact.py", "data/factor_research/research/r804_t_r714_terminal_impact_preregistration.json", None),
+            "M-R775": ("scripts/research_r804_execution_macro_impact.py", "data/factor_research/research/r804_m_r775_macro_impact_preregistration.json", None),
+            "T-R714A": ("scripts/research_r804a_terminal_impact.py", "data/factor_research/research/r804a_t_r714_terminal_impact_preregistration.json", True),
+            "M-R775A": ("scripts/research_r804a_macro_impact.py", "data/factor_research/research/r804a_m_r775_macro_impact_preregistration.json", True),
+            "T-R714B": ("scripts/research_r804b_terminal_impact.py", "data/factor_research/research/r804b_t_r714_terminal_impact_preregistration.json", True),
+            "M-R775B": ("scripts/research_r804b_macro_impact.py", "data/factor_research/research/r804b_m_r775_macro_impact_preregistration.json", True),
+        }
+        runner_rows = payload.get("superseded_runners")
+        if not isinstance(runner_rows, list) or len(runner_rows) != 5:
+            raise ValueError("five exact runner rows required")
+        runner_hashes: dict[str, str] = {}
+        for item in runner_rows:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not _is_sha256(item.get("sha256")):
+                raise ValueError("runner binding row")
+            runner = root / item["path"]
+            if item["path"] in runner_hashes or not runner.is_file() or digest(runner) != item["sha256"]:
+                raise ValueError(f"runner SHA-256: {item.get('path')}")
+            runner_hashes[item["path"]] = item["sha256"]
+        expected_runners = {runner for runner, _, _ in expected.values()}
+        if set(runner_hashes) != expected_runners:
+            raise ValueError("runner set does not match six studies")
+        rows = payload.get("studies")
+        if not isinstance(rows, list) or len(rows) != 6:
+            raise ValueError("six exact study rows required")
+        actual: set[tuple[str, str, str]] = set()
+        seen_ids: set[str] = set()
+        superseded: dict[str, str] = {}
+        for item in rows:
+            if not isinstance(item, dict):
+                raise ValueError("study row")
+            for key in ("research_id", "runner", "preregistration", "preregistration_sha256", "status"):
+                if key not in item or not isinstance(item[key], str) or not item[key]:
+                    raise ValueError("study row fields")
+            research_id = item["research_id"]
+            if research_id not in expected or research_id in seen_ids or item["status"] != "superseded_unrun":
+                raise ValueError("duplicate or invalid study status")
+            expected_runner, expected_prereg, expected_freeze_flag = expected[research_id]
+            if item["runner"] != expected_runner or item["preregistration"] != expected_prereg:
+                raise ValueError("study identity mismatch")
+            actual.add((research_id, item["runner"], item["preregistration"]))
+            seen_ids.add(research_id)
+            runner, prereg_path = root / item["runner"], root / item["preregistration"]
+            runner_sha = runner_hashes[item["runner"]]
+            if not prereg_path.is_file() or digest(prereg_path) != item["preregistration_sha256"]:
+                raise ValueError(f"study preregistration SHA-256: {item['preregistration']}")
+            side = prereg_path.with_name(prereg_path.name + ".sha256")
+            if not side.is_file() or side.read_text(encoding="ascii").split()[:1] != [digest(prereg_path)]:
+                raise ValueError(f"study preregistration sidecar: {item['preregistration']}")
+            model = ResearchPreregistration.model_validate_json(prereg_path.read_bytes())
+            if model.research_id != research_id or model.runner != item["runner"] or model.runner_sha256 != runner_sha:
+                raise ValueError("study preregistration identity binding")
+            if model.parameters.get("run_status") != "blocked_pending_research_review_and_verified_push" or model.parameters.get("freeze_only_pending") is not expected_freeze_flag or model.gates.get("execution_enabled") is not False:
+                raise ValueError("study is not explicitly blocked")
+            stem = prereg_path.name.removesuffix("_preregistration.json")
+            attempts = [
+                candidate
+                for pattern in (stem + "_attempt*.json", stem + "_attempt.json", stem + "_attempt*.md")
+                for candidate in prereg_path.parent.glob(pattern)
+            ]
+            if any(prereg_path.with_name(stem + suffix).exists() for suffix in ("_result.json", "_result.md")) or attempts:
+                raise ValueError(f"study has result or attempt: {item['runner']}")
+            superseded[item["runner"]] = "superseded_unrun"
+        if len(seen_ids) != 6 or actual != {
+            (research_id, runner, prereg) for research_id, (runner, prereg, _) in expected.items()
+        }:
+            raise ValueError("study rows do not match exact R804/R804A/R804B set")
+        return superseded, []
+    except (OSError, UnicodeDecodeError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        return {}, [f"unrun_disposition_invalid:{exc}"]
+
+
 def _load_prereg(
     root: Path, relative: str, runner_sha: str
 ) -> tuple[ResearchPreregistration | None, str | None]:
@@ -730,14 +876,20 @@ def audit_repository(root: Path) -> dict[str, Any]:
     grandfather = json.loads(grandfather_path.read_text(encoding="utf-8"))
     frozen = {row["path"]: row["sha256"] for row in grandfather["rows"]}
     amendments, amendment_errors = _load_declaration_amendments(root)
+    _, superseded_errors = _load_superseded_unrun(root)
+    unrun_disposition, disposition_errors = _load_unrun_disposition(root)
     rows: list[dict[str, Any]] = []
-    errors: list[str] = list(amendment_errors)
+    errors: list[str] = [*amendment_errors, *superseded_errors, *disposition_errors]
     for path in runner_paths(root):
         relative = _relative(root, path)
         current = digest(path)
         assigned = top_level_assignments(path)
         declared_type = assigned.get("RESEARCH_TYPE")
         declared_prereg = assigned.get("RESEARCH_PREREGISTRATION")
+        disposition_status = unrun_disposition.get(relative)
+        if disposition_status is not None:
+            rows.append({"path": relative, "sha256": current, "status": disposition_status, "contract_required": True})
+            continue
         # R673A declares its shared research type via an imported base runner;
         # the contract audit cannot resolve that imported constant from AST.
         if relative in {
@@ -1058,6 +1210,7 @@ def audit_repository(root: Path) -> dict[str, Any]:
             "contract_invalid": sum(row["status"] == "contract_invalid" for row in rows),
             "contract_required": sum(row["status"] == "contract_required" for row in rows),
             "failed_attempt": sum(row["status"] == "failed_attempt" for row in rows),
+            "superseded_unrun": sum(row["status"] == "superseded_unrun" for row in rows),
             "trial_registry_errors": len(trial_audit["errors"]),
             "trial_families_closed": sum(row["closed"] for row in trial_audit["families"].values()),
         },

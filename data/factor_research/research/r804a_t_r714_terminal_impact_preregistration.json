@@ -1,0 +1,65 @@
+{
+  "created_at": "2026-12-18T11:57:21+00:00",
+  "data_source": "project_historical_snapshot",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "Fail closed when the R803 artifact, artifact SHA, macro source fingerprint, formula definitions, or extended factor and macro dataset binding is missing or changed."
+  ],
+  "gates": {
+    "execution_enabled": false,
+    "known_limits": [
+      "Input-only preflight; no returns, IC, matcher, account, order, publication, or activation."
+    ],
+    "macro_applicability": "not_applicable",
+    "run_status": "blocked_pending_research_review_and_verified_push"
+  },
+  "hypothesis": "Input bindings are complete and fail closed before any return run.",
+  "input_hashes": {
+    "r803_macro_binding_sha256": "9cc95697db98b847ae2f09078a8808d41d2f5375cdd6918fa271960335532903"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "axis": "terminal",
+    "freeze_only_pending": true,
+    "macro_binding": {
+      "reason": "T-R714A terminal axis fixes macro input and does not compare macro calibration",
+      "status": "not_applicable"
+    },
+    "run_status": "blocked_pending_research_review_and_verified_push",
+    "standard_validation": {
+      "gbm": {
+        "reason": "No portfolio path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "No search path",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    }
+  },
+  "question": "R804A input binding preflight for a single frozen comparison axis.",
+  "research_id": "T-R714A",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r804a_terminal_impact.py",
+  "runner_sha256": "7d4a9410e7e2881557a248cd8843e8cd912af005c7a235398edc9d129e17b426",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "fixed_symbols": 283,
+    "historical_pit_claim": false,
+    "survivorship_bias": true
+  },
+  "study_scope": "research_only"
+}

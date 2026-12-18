@@ -52,10 +52,10 @@ def test_run_is_blocked_before_review_push() -> None:
         runner.main(["--run"])
 
 
-def test_freeze_targets_are_new_and_runner_does_not_create_them_during_checks() -> None:
+def test_frozen_targets_are_immutable_and_preflight_is_clean() -> None:
     runner = module()
-    assert not runner.T_PREREG.exists()
-    assert not runner.M_PREREG.exists()
+    assert runner.T_PREREG.exists()
+    assert runner.M_PREREG.exists()
     runner.main(["--design-check"])
-    assert not runner.T_PREREG.exists()
-    assert not runner.M_PREREG.exists()
+    result = runner.preflight(ROOT)
+    assert set(result) == {"T-R714", "M-R775"}
