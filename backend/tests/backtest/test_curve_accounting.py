@@ -1,4 +1,4 @@
-"""Adjusted-curve accounting: terminal settlement and reported money reconcile."""
+"""Adjusted-curve accounting: terminal holdings and reported money reconcile."""
 
 from datetime import date
 
@@ -47,28 +47,34 @@ def _run(*, blocked=False, suspended=False, legacy=False, independent=False, cur
 
 @pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("kind", ["limit_down", "suspension"])
-def test_terminal_settlement_reconciles_curve_cash_and_trades(legacy, kind):
+def test_terminal_valuation_preserves_cash_and_open_holdings(legacy, kind):
     result = _run(blocked=kind == "limit_down", suspended=kind == "suspension", legacy=legacy)
-    trade, = result.trades
-    expected = round(1100 + sum(t.pnl_amount for t in result.trades), 2)
-    assert expected == 998.10
+    assert result.trades == []
+    valuation, = result.stats["terminal_valuations"]
+    expected = 999.0
     assert result.stats["final_equity"] == expected
     assert result.equity_curve[-1]["value"] == expected
-    assert result.equity_curve[-1]["cash"] == expected
-    assert result.equity_curve[-1]["positions"] == 0
-    assert result.equity_curve[-1]["exposure"] == 0
+    assert result.equity_curve[-1]["cash"] == 99.0
+    assert result.equity_curve[-1]["positions"] == 1
+    assert result.equity_curve[-1]["exposure"] == pytest.approx(round(900 / expected, 4))
+    assert valuation["market_value"] == 900.0
+    assert valuation["entry_value"] == 1001.0
+    assert valuation["unrealized_pnl_amount"] == -101.0
+    assert result.equity_curve[-1]["cash"] + valuation["market_value"] == expected
     assert result.stats["pending_exit_positions"] == 1
     assert result.stats["terminal_settlement_count"] == 1
-    assert trade.blocked_exit_days == 1
+    assert valuation["blocked_exit_days"] == 1
     assert result.drawdown_curve[-1]["value"] == round(expected / 1100 - 1, 4)
     assert result.stats["max_drawdown"] == result.drawdown_curve[-1]["value"]
 
 
-def test_terminal_settlement_reconciles_when_curves_are_omitted():
+def test_terminal_valuation_is_preserved_when_curves_are_omitted():
     result = _run(blocked=True, curves=False)
     assert result.equity_curve == []
     assert result.drawdown_curve == []
-    assert result.stats["final_equity"] == round(1100 + result.trades[0].pnl_amount, 2)
+    assert result.trades == []
+    assert result.stats["final_equity"] == 999.0
+    assert result.stats["terminal_valuations"][0]["market_value"] == 900.0
 
 
 @pytest.mark.parametrize("legacy", [False, True])

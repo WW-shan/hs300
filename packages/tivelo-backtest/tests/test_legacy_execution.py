@@ -340,10 +340,13 @@ def test_terminal_liquidation_obeys_exit_time(fill, reason, price):
 def test_terminal_settlement_preserves_deferred_signal(path):
     frame = panel().with_columns(pl.col("date").is_in(DAYS[3:]).alias("signal_limit_down"))
     result = getattr(LegacySimulator(), path)(frame, *signals(), config())
-    (a,) = result.trades
-    assert (a.exit_reason, a.blocked_exit_days) == ("signal", 3)
-    assert a.exit_signal_date == str(DAYS[2]) and a.exit_date == str(DAYS[-1])
-    assert result.equity_curve[-1]["positions"] == 0
+    assert result.trades == []
+    (valuation,) = result.stats["terminal_valuations"]
+    assert (valuation["pending_exit_reason"], valuation["blocked_exit_days"]) == ("signal", 3)
+    assert valuation["pending_exit_signal_date"] == str(DAYS[2])
+    assert valuation["valuation_date"] == str(DAYS[-1])
+    assert result.equity_curve[-1]["positions"] == 1
+    assert result.equity_curve[-1]["cash"] < result.equity_curve[-1]["value"]
 
 
 def test_equal_scores_with_cash_for_one_position_have_stable_symbol_order():

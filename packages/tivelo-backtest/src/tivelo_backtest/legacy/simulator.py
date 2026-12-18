@@ -18,6 +18,47 @@ from ..research.matrix import MarketMatrix, build_market_matrix
 logger = logging.getLogger(__name__)
 
 
+def _terminal_position_valuation(
+    symbol: str,
+    pos: dict,
+    valuation_date: str,
+    price_source_date: str,
+    valuation_basis: str,
+    valuation_price: float,
+    shares: float,
+    market_value: float,
+    entry_price: float,
+    unexecuted_exit_intents: list[dict],
+) -> dict:
+    """Mark an open position without inventing a sale or spendable cash."""
+    record = {
+        "symbol": symbol,
+        "entry_date": pos["entry_date"],
+        "entry_price": round(entry_price, 4),
+        "entry_value": pos["entry_value"],
+        "entry_signal_date": pos.get("entry_signal_date"),
+        "entry_signal_id": pos.get("entry_signal_id"),
+        "valuation_date": valuation_date,
+        "price_source_date": price_source_date,
+        "valuation_basis": valuation_basis,
+        "valuation_price": round(valuation_price, 4),
+        "shares": float(shares),
+        "market_value": round(market_value, 2),
+        "unrealized_pnl_amount": round(market_value - pos["entry_value"], 2),
+        "unrealized_pnl_pct": round(
+            market_value / pos["entry_value"] - 1 if pos["entry_value"] > 0 else 0.0, 6
+        ),
+        "duration": int(pos["hold_days"]),
+        "pending_exit_reason": pos.get("pending_exit_reason"),
+        "pending_exit_signal_date": pos.get("pending_exit_signal_date"),
+        "pending_exit_signal_id": pos.get("pending_exit_signal_id"),
+        "blocked_exit_days": int(pos.get("blocked_exit_days", 0)),
+    }
+    if unexecuted_exit_intents:
+        record["unexecuted_exit_intents"] = unexecuted_exit_intents
+    return record
+
+
 def _matrix_entry_score(matrix: MarketMatrix, time_id: int, asset_id: int) -> float:
     source_time = int(matrix.entry_signal_time[time_id, asset_id])
     if source_time < 0:
@@ -1484,6 +1525,7 @@ class LegacySimulator:
         max_exposure_pct = min(max(float(config.max_exposure_pct), 0.0), 1.0)
         positions: dict[int, dict] = {}
         last_close = np.full(asset_count, np.nan, dtype=np.float64)
+        last_close_time = np.full(asset_count, -1, dtype=np.int32)
         trades: list[TradeRecord] = []
         equity_curve: list[dict] = []
         drawdown_curve: list[dict] = []
@@ -1939,6 +1981,7 @@ class LegacySimulator:
                             cash = round(cash - entry_value, 2)
                             positions[asset_id] = {
                                 "entry_date": date_text,
+                                "entry_time": time_id,
                                 "entry_signal_date": _signal_date(
                                     int(matrix.entry_signal_time[time_id, asset_id]), date_text
                                 ),
@@ -1979,6 +2022,7 @@ class LegacySimulator:
                     pos["max_high"] = max(float(pos["max_high"]), high_price)
             valid_closes = np.isfinite(matrix.close[time_id]) & (matrix.close[time_id] > 0)
             last_close[valid_closes] = matrix.close[time_id, valid_closes]
+            last_close_time[valid_closes] = time_id
 
             market_value = _market_value()
             equity = cash + market_value
@@ -2006,39 +2050,46 @@ class LegacySimulator:
                     }
                 )
 
-        # 期末仍持仓 (含被封板/停牌递延的): 不再只计入 pending_exit_positions 而
-        # 静默丢弃交易记录 — 按该标的最后一个价格有效日强制落账,
-        # blocked_exit_days 保留"曾受阻"痕迹 (与独立路径的期末兜底同口径,
-        # n_trades/win_rate 与权益口径不再分裂)。先取 pending 计数再清仓。
         pending_exit_count = sum(1 for pos in positions.values() if pos.get("pending_exit_reason"))
-        trades_before_settlement = len(trades)
-        for asset_id in list(positions):
-            last_time = None
-            for t in range(time_count - 1, -1, -1):
-                if _valid_price(exit_prices[t, asset_id]):
-                    last_time = t
-                    break
-            if last_time is None:
-                continue
-            _sell(
-                last_time,
-                asset_id,
-                str(positions[asset_id].get("pending_exit_reason") or "end"),
-                positions[asset_id].get("pending_exit_signal_date") or matrix.timestamp_labels[last_time][:10],
-                set(),
-            )
-
-        if len(trades) > trades_before_settlement:
-            self._reconcile_terminal_curve(
-                equity_values,
-                exposure_values,
-                equity_curve,
-                drawdown_curve,
-                initial_capital=config.initial_capital,
-                cash=cash,
-                market_value=_market_value(),
-                positions=len(positions),
-            )
+        processed_count = len(equity_values)
+        unexecuted_exit_sources = set(matrix.unexecuted_exit_intents)
+        # Cancellation can stop between an observed source and its scheduled target.
+        # Keep that intent as metadata; its execution has not been attempted.
+        target_offsets, target_assets = np.nonzero(matrix.exit[processed_count:])
+        for offset, asset_id in zip(target_offsets, target_assets, strict=True):
+            target_time = processed_count + int(offset)
+            source_time = int(matrix.exit_signal_time[target_time, asset_id])
+            if 0 <= source_time < processed_count:
+                unexecuted_exit_sources.add((
+                    int(asset_id), source_time, int(matrix.exit_signal_code[target_time, asset_id]),
+                ))
+        unexecuted_exit_intents = [
+            {
+                "symbol": matrix.symbols[asset_id],
+                "signal_date": matrix.timestamp_labels[source_time][:10],
+                "signal_id": _signal_id(code, matrix.exit_signal_ids),
+            }
+            for asset_id, source_time, code in sorted(unexecuted_exit_sources)
+            if 0 <= source_time < processed_count
+        ]
+        terminal_valuations = []
+        for asset_id, pos in sorted(positions.items()):
+            mark = float(last_close[asset_id])
+            source_time = int(last_close_time[asset_id])
+            basis = "last_close"
+            if not _valid_price(mark):
+                mark = float(pos["entry_price"])
+                source_time = int(pos["entry_time"])
+                basis = "entry_price"
+            symbol = matrix.symbols[asset_id]
+            scale = matrix.scale_at(source_time, asset_id)
+            terminal_valuations.append(_terminal_position_valuation(
+                symbol, pos, matrix.timestamp_labels[processed_count - 1][:10],
+                matrix.timestamp_labels[source_time][:10], basis,
+                mark / scale, pos["shares"] * scale, pos["shares"] * mark,
+                float(pos["fill_price"]),
+                [intent for intent in unexecuted_exit_intents if intent["symbol"] == symbol],
+            ))
 
         statistics_started = time.perf_counter()
         stats = self._calc_portfolio_stats_from_values(
@@ -2054,7 +2105,11 @@ class LegacySimulator:
         )
         stats["execution"] = execution_stats
         stats["pending_exit_positions"] = pending_exit_count
-        stats["terminal_settlement_count"] = len(trades) - trades_before_settlement
+        # Compatibility name: counts open-position valuation records, not sale fills.
+        stats["terminal_settlement_count"] = len(terminal_valuations)
+        stats["terminal_valuations"] = terminal_valuations
+        stats["unexecuted_exit_intents"] = unexecuted_exit_intents
+        stats["unexecuted_exit_intent_count"] = len(unexecuted_exit_intents)
         stats["market_matrix_shape"] = [time_count, asset_count]
         stats["market_matrix_bytes"] = matrix.nbytes
         return SimResult(
@@ -2096,7 +2151,6 @@ class LegacySimulator:
             return self._empty_result()
 
         entry_signal_dates = np.array([None] * n, dtype=object)
-        exit_signal_dates = np.array([None] * n, dtype=object)
         same_prev_symbol = panel_symbols[1:] == panel_symbols[:-1]
 
         # 建仓口径: close_t 用信号日收盘, open_t+1 右移到次日 open 成交。
@@ -2109,17 +2163,6 @@ class LegacySimulator:
             ent = ent_raw
             for idx in np.flatnonzero(ent):
                 entry_signal_dates[idx] = self._date_str(panel_dates[idx])
-
-        # 清仓口径: 独立于建仓。
-        ext = np.zeros(n, dtype=bool)
-        if config.exit_fill == "open_t+1":
-            ext[1:] = ext_raw[:-1] & same_prev_symbol
-            for idx in np.flatnonzero(ext):
-                exit_signal_dates[idx] = self._date_str(panel_dates[idx - 1])
-        else:
-            ext = ext_raw
-            for idx in np.flatnonzero(ext):
-                exit_signal_dates[idx] = self._date_str(panel_dates[idx])
 
         open_prices = panel["open"].to_numpy()
         high_prices = panel["high"].to_numpy() if "high" in panel.columns else open_prices
@@ -2162,6 +2205,18 @@ class LegacySimulator:
             d_str = self._date_str(d)
             date_to_indices.setdefault(d_str, []).append(i)
         all_dates = sorted(date_to_indices.keys())
+        global_day_index = {day: day_id for day_id, day in enumerate(all_dates)}
+        exit_events: dict[str, dict[str, tuple[str, str | None]]] = {}
+        exit_ids_by_source: dict[tuple[str, str], str | None] = {}
+        exit_delay = int(config.exit_fill == "open_t+1")
+        for idx in np.flatnonzero(ext_raw):
+            symbol = str(panel_symbols[idx])
+            signal_date = self._date_str(panel_dates[idx])
+            signal_id = _resolve_signal_id(panel, int(idx), exit_signal_ids)
+            exit_ids_by_source[(symbol, signal_date)] = signal_id
+            target_day = global_day_index[signal_date] + exit_delay
+            if target_day < len(all_dates):
+                exit_events.setdefault(all_dates[target_day], {})[symbol] = (signal_date, signal_id)
         if not all_dates:
             return self._empty_result()
 
@@ -2175,6 +2230,7 @@ class LegacySimulator:
         score_max = getattr(config, "score_max", None)
         positions: dict[str, dict] = {}
         last_close: dict[str, float] = {}
+        last_close_date: dict[str, str] = {}
         trades: list[TradeRecord] = []
         # 仓位策略 recent_returns 切片用: 面板按 symbol 连续排序, 记录每标的首行。
         symbol_first_row: dict[str, int] = {}
@@ -2189,7 +2245,9 @@ class LegacySimulator:
             trigger_dates: set[str] = set()
             trigger_symbols: set[str] = set()
             for idx in range(n):
-                if ent[idx] or ext[idx]:
+                if ent[idx] or str(panel_symbols[idx]) in exit_events.get(
+                    self._date_str(panel_dates[idx]), {}
+                ):
                     trigger_dates.add(self._date_str(panel_dates[idx]))
                     trigger_symbols.add(str(panel_symbols[idx]))
             if trigger_dates and trigger_symbols:
@@ -2349,6 +2407,9 @@ class LegacySimulator:
             if not pos.get("pending_exit_reason"):
                 pos["pending_exit_reason"] = reason
                 pos["pending_exit_signal_date"] = signal_date
+                pos["pending_exit_signal_id"] = (
+                    exit_ids_by_source.get((sym, signal_date)) if reason == "signal" else None
+                )
                 _count("pending_exit")
             pos["blocked_exit_days"] = int(pos.get("blocked_exit_days", 0)) + 1
 
@@ -2399,9 +2460,9 @@ class LegacySimulator:
                     exit_signal_date=signal_date,
                     blocked_exit_days=int(pos.get("blocked_exit_days", 0)),
                     entry_signal_id=pos.get("entry_signal_id"),
-                    exit_signal_id=_resolve_signal_id(panel, idx, exit_signal_ids)
-                    if reason == "signal"
-                    else None,
+                    exit_signal_id=(
+                        pos.get("pending_exit_signal_id") or exit_ids_by_source.get((sym, signal_date))
+                    ) if reason == "signal" else None,
                 )
             )
 
@@ -2460,9 +2521,9 @@ class LegacySimulator:
                     reason = str(pos["pending_exit_reason"])
                     signal_date = str(pos.get("pending_exit_signal_date") or d_str)
                 # 卖点信号优先于到期: 策略主动离场先于 max_hold 兜底。
-                elif idx is not None and ext[idx]:
+                elif sym in exit_events.get(d_str, {}):
                     reason = "signal"
-                    signal_date = str(exit_signal_dates[idx] or d_str)
+                    signal_date = exit_events[d_str][sym][0]
                 elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
                     reason = "max_hold"
                 elif d_idx == len(all_dates) - 1:
@@ -2603,6 +2664,7 @@ class LegacySimulator:
                     "hold_days": 0,
                     "pending_exit_reason": None,
                     "pending_exit_signal_date": None,
+                    "pending_exit_signal_id": None,
                     "blocked_exit_days": 0,
                 }
 
@@ -2656,6 +2718,7 @@ class LegacySimulator:
                 c = float(close_prices[i])
                 if c > 0 and np.isfinite(c):
                     last_close[str(panel_symbols[i])] = c
+                    last_close_date[str(panel_symbols[i])] = d_str[:10]
 
             market_value = _market_value()
             equity = cash + market_value
@@ -2673,42 +2736,35 @@ class LegacySimulator:
             )
             drawdown_curve.append({"date": d_str[:10], "value": round(float(dd), 4)})
 
-        # 期末仍持仓 (含递延): 与矩阵路径同口径, 按最后一个价格有效日强制落账。
-        # 先取 pending 计数再清仓。
-        pending_exit_count = sum(1 for p in positions.values() if p.get("pending_exit_reason"))
-        trades_before_settlement = len(trades)
-        for sym in list(positions):
-            last_idx = None
-            for i in range(n - 1, -1, -1):
-                if str(panel_symbols[i]) == sym and _valid_price(exit_prices[i]):
-                    last_idx = i
-                    break
-            if last_idx is None:
-                continue
-            _sell(
-                sym,
-                last_idx,
-                str(positions[sym].get("pending_exit_reason") or "end"),
-                positions[sym].get("pending_exit_signal_date") or self._date_str(panel_dates[last_idx]),
-                set(),
-            )
-
-        if len(trades) > trades_before_settlement:
-            self._reconcile_terminal_curve(
-                [row["value"] for row in equity_curve],
-                [row["exposure"] for row in equity_curve],
-                equity_curve,
-                drawdown_curve,
-                initial_capital=config.initial_capital,
-                cash=cash,
-                market_value=_market_value(),
-                positions=len(positions),
-            )
+        pending_exit_count = sum(1 for pos in positions.values() if pos.get("pending_exit_reason"))
+        processed_count = len(equity_curve)
+        valuation_date = all_dates[processed_count - 1][:10] if processed_count else None
+        # Retain observed sources whose targets were beyond the run or cancellation.
+        unexecuted_exit_intents = [
+            {"symbol": symbol, "signal_date": signal_date, "signal_id": signal_id}
+            for (symbol, signal_date), signal_id in exit_ids_by_source.items()
+            if global_day_index[signal_date] < processed_count
+            <= global_day_index[signal_date] + exit_delay
+        ]
+        terminal_valuations = []
+        for sym, pos in sorted(positions.items()):
+            mark = float(last_close.get(sym, pos["entry_price"]))
+            source_date = last_close_date.get(sym, pos["entry_date"])
+            basis = "last_close" if sym in last_close_date else "entry_price"
+            terminal_valuations.append(_terminal_position_valuation(
+                sym, pos, valuation_date, source_date, basis, mark,
+                pos["shares"], pos["shares"] * mark, pos["entry_price"],
+                [intent for intent in unexecuted_exit_intents if intent["symbol"] == sym],
+            ))
 
         stats = self._calc_portfolio_stats(equity_curve, trades, config.initial_capital)
         stats["execution"] = execution_stats
         stats["pending_exit_positions"] = pending_exit_count
-        stats["terminal_settlement_count"] = len(trades) - trades_before_settlement
+        # Compatibility name: counts open-position valuation records, not sale fills.
+        stats["terminal_settlement_count"] = len(terminal_valuations)
+        stats["terminal_valuations"] = terminal_valuations
+        stats["unexecuted_exit_intents"] = unexecuted_exit_intents
+        stats["unexecuted_exit_intent_count"] = len(unexecuted_exit_intents)
         per_symbol = self._calc_per_symbol(trades)
         return SimResult(
             equity_curve=equity_curve,

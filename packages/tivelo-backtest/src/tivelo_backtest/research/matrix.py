@@ -184,6 +184,8 @@ class MarketMatrix:
     # 信号在盘中第 m 根触发, 入场价 = 触发分钟收盘价, 而非当日开盘/收盘。
     entry_price: np.ndarray | None = None
     price_scale: np.ndarray | None = None
+    # (asset_id, source_time, signal_code) when the earliest exit is beyond this window.
+    unexecuted_exit_intents: tuple[tuple[int, int, int], ...] = ()
 
     def scale_at(self, time_id: int, asset_id: int) -> float:
         return 1.0 if self.price_scale is None else float(self.price_scale[time_id, asset_id])
@@ -401,7 +403,7 @@ def build_market_matrix_from_signals(
     minute_exit_trigger: bool = False,
     entry_price_override: np.ndarray | None = None,
 ) -> MarketMatrix:
-    """Combine base data and strategy signals into the matcher input matrix."""
+    """Combine signals; entry delays use asset bars, exit delays use the global axis."""
     if entry_delay_bars not in (0, 1) or exit_delay_bars not in (0, 1):
         raise ValueError("phase-two MarketMatrix supports only zero or one bar delay")
     validate_signal_matrix(signals, market.shape)
@@ -420,6 +422,7 @@ def build_market_matrix_from_signals(
         signals.exit_signal_code,
         present,
         exit_delay_bars,
+        global_delay=True,
     )
 
     if reference_price is not None:
@@ -487,6 +490,10 @@ def build_market_matrix_from_signals(
         exit_signal_code=exit_signal_code,
         entry_signal_ids=signals.entry_signal_ids,
         exit_signal_ids=signals.exit_signal_ids,
+        unexecuted_exit_intents=tuple(
+            (int(asset), market.shape[0] - 1, int(signals.exit_signal_code[-1, asset]))
+            for asset in np.flatnonzero(signals.exit[-1])
+        ) if exit_delay_bars and market.shape[0] else (),
         price_scale=market.fields.get(LEGACY_PRICE_SCALE),
         entry_price=(
             np.array(entry_price_override, dtype=np.float32, copy=True)
@@ -850,11 +857,22 @@ def _delay_signal_matrix(
     codes: np.ndarray,
     present: np.ndarray,
     delay_bars: int,
+    *,
+    global_delay: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     shape = raw.shape
     output = np.zeros(shape, dtype=np.uint8)
     signal_time = np.full(shape, -1, dtype=np.int32)
     signal_code = np.full(shape, -1, dtype=np.int16)
+    if global_delay:
+        # An exit intent survives missing quotes; the matcher defers its fill.
+        source_count = shape[0] - delay_bars
+        sources, assets = np.nonzero(raw[:source_count])
+        targets = sources + delay_bars
+        output[targets, assets] = 1
+        signal_time[targets, assets] = sources
+        signal_code[targets, assets] = codes[sources, assets]
+        return output, signal_time, signal_code
     for asset_id in range(shape[1]):
         rows = np.flatnonzero(present[:, asset_id])
         if len(rows) <= delay_bars:

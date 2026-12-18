@@ -816,6 +816,9 @@ class BacktestResultPolicy:
             "panel_columns",
             "feature_columns",
             "full_feature_fallback",
+            "terminal_settlement_count",
+            "pending_exit_positions",
+            "unexecuted_exit_intent_count",
         }
         keep = set(self.required_stats) | diagnostic
         return {key: value for key, value in stats.items() if key in keep}

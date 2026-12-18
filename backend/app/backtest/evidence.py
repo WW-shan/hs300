@@ -543,6 +543,7 @@ class EvidenceRecorder:
             "result_summary": {
                 key: _scalar(result.stats.get(key)) for key in (
                     "total_return", "annual_return", "max_drawdown", "sharpe", "win_rate", "n_trades",
+                    "terminal_settlement_count", "pending_exit_positions", "unexecuted_exit_intent_count",
                 )
             },
             "limitations": [
