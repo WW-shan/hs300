@@ -209,7 +209,10 @@ def cancel_order(request: Request, order_id: str, account: str = Query(paper.DEF
 
 @router.get("/trades")
 def list_trades(request: Request, account: str = Query(paper.DEFAULT_ACCOUNT_ID)):
-    fills = paper.load_fills(_data_dir(request), _acc(request, account))
+    fills = [
+        fill for fill in paper.load_fills(_data_dir(request), _acc(request, account))
+        if fill.get("kind") != "corp_action_pending"
+    ]
     fills.sort(key=lambda f: f.get("seq", 0), reverse=True)
     return {"fills": fills}
 
@@ -309,7 +312,9 @@ def compare_accounts(request: Request):
         rows.append({
             "live_total": live_total,
             "live_pnl_pct": live_pnl_pct,
-            "estimating": live_total is not None,
+            "estimating": live_total is not None or bool(ov.get("estimating")),
+            "nav_blocked_reason": ov.get("nav_blocked_reason"),
+            "nav_blocked_symbols": ov.get("nav_blocked_symbols", []),
             "account": acc_id,
             "name": acc.get("name") or acc_id,
             "status": acc.get("status"),

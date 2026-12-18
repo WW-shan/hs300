@@ -383,7 +383,7 @@ def test_settle_idempotent_no_double_fill(tmp_path, monkeypatch):
     assert cash == pytest.approx(1_000_000 - fills[0]["qty"] * fills[0]["price"] - fills[0]["fee"])
 
 
-def test_corporate_action_adjusts_position_and_idempotent(tmp_path, monkeypatch):
+def test_legacy_corporate_action_replay_and_idempotent(tmp_path, monkeypatch):
     day = date(2026, 9, 24)
     _freeze(monkeypatch, day - timedelta(days=1))
     _cap_account(tmp_path)
@@ -397,6 +397,13 @@ def test_corporate_action_adjusts_position_and_idempotent(tmp_path, monkeypatch)
     assert paper.load_positions(tmp_path)[SYM]["qty"] == 1000
 
     _write_factor(tmp_path, day, 1.25)
+    # 历史台账保留原经济效果；新源事件不再按价格因子发股。
+    paper._append_fill(tmp_path, {
+        "kind": "corp_action", "side": "corp_action", "order_id": None,
+        "symbol": SYM, "asset_type": "stock", "date": day.isoformat(),
+        "factor": 1.25,
+    })
+    paper.rebuild_positions(tmp_path)
     paper.settle_day(tmp_path, day.isoformat())
     pos = paper.load_positions(tmp_path)[SYM]
     assert pos["qty"] == pytest.approx(1250)

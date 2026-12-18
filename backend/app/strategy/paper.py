@@ -3,7 +3,7 @@
 设计文档: docs/paper-trading-plan.md。与回测互补: 回测重放历史, 模拟盘实时向前。
 
 账务正确性原则: fills.jsonl 成交台账是唯一事实源 (append-only), 持仓/现金/净值
-全部可由台账重放推导; 修复一律以追加记录表达 (除权 corp_action / 冲正), 不改历史行。
+全部可由台账重放推导; 修复一律以追加记录表达，不改历史行。
 
 价格口径: 全程不复权 raw 价 (与真实交易一致)。费用参数与回测引擎
 (app/backtest/engine.py) 同名同默认值: commission_pct 双边佣金 / stamp_tax_pct
@@ -21,11 +21,12 @@
   - 涨跌停: 触及涨停的买单 / 跌停的卖单默认拒单 (expired 留痕); 账户开启
     queue_limit_orders 后转「排队次日重试」(转 next_open, 计顺延, 超限过期);
   - 停牌/缺行情: 顺延, 连续顺延超过 max_postpone 日自动过期;
-  - 除权: 按 ex_factor 调整持仓数量(乘 factor)与成本(除以 factor), 台账记 corp_action;
-    现金分红金额不在因子数据中, 不处理。
+  - 除权: ex_factor 仅为价格参考；权益证据不足时追加 corp_action_pending，
+    不改变股数/现金，阻断事件日起净值定版；旧 corp_action 仍按历史约定重放。
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -75,6 +76,8 @@ MAX_POSITION_SYMBOLS = 50          # 持仓标的数上限 (防误操作)
 DEFAULT_ACCOUNT_ID = "default"
 _ACCOUNT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _FEE_BOUNDS = {"commission_pct": (0.0, 0.01), "stamp_tax_pct": (0.0, 0.05), "slippage_bps": (0.0, 200.0)}
+_CORP_DETAIL_FIELDS = ("dividend", "bonus", "allot", "allot_price", "prev_close")
+_CORP_OBSERVATION_CACHE: dict[tuple[Path, str], tuple] = {}
 
 _MIGRATION_DONE = False
 
@@ -281,14 +284,16 @@ def list_accounts(data_dir: Path) -> list[dict]:
         if acc is None:
             continue
         nav = load_nav(data_dir, aid)
+        blocked = _pending_nav_status(data_dir, cn_today().isoformat(), aid)
         out.append({
             "id": acc["id"],
             "name": acc.get("name", acc["id"]),
             "status": acc.get("status", "active"),
             "initial_cash": acc.get("initial_cash"),
             "cash": acc.get("cash"),
-            "latest_nav": nav[-1]["nav"] if nav else acc.get("cash"),
+            "latest_nav": None if blocked else nav[-1]["nav"] if nav else acc.get("cash"),
             "created_at": acc.get("created_at"),
+            **blocked,
         })
     return out
 
@@ -593,13 +598,15 @@ def replay_positions(
 
     持仓结构: {symbol: {asset_type, qty, avg_cost, available_qty,
                         lots: [{date: 'YYYY-MM-DD', qty}]}}
-    corp_action 行: 数量乘 factor、成本除以 factor、日期归属保持原 buy_date。
+    旧 corp_action 行按原约定重放；corp_action_pending 只保留证据，无记账效果。
     """
     acc = _read_account(data_dir, account_id)
     cash = float(acc["initial_cash"]) if acc else 0.0
     positions: dict[str, dict] = {}
     for f in fills if fills is not None else load_fills(data_dir, account_id):
         kind = f.get("kind", "fill")
+        if kind == "corp_action_pending":
+            continue
         symbol = f["symbol"]
         if kind == "corp_action":
             pos = positions.get(symbol)
@@ -933,6 +940,7 @@ def evaluate_intraday(data_dir: Path, snapshot: dict[str, float], account_id: st
             fill = _fill_order(data_dir, order, price, today, account_id)
             if fill is not None:
                 events.append(_fill_event(fill, account_id))
+        _observe_corporate_actions(data_dir, today, account_id)
     return events
 
 
@@ -1086,6 +1094,166 @@ def _factor_on(data_dir: Path, symbol: str, asset_type: str, day: str, *, strict
     return float(factor)
 
 
+def _pending_corporate_action(row: dict, asset_type: str) -> dict | None:
+    """价格事件只形成待核验的原始证据，不能推导登记权益或可用资金。"""
+    details = {}
+    invalid = {}
+    for field in (*_CORP_DETAIL_FIELDS, "ex_factor"):
+        value = row.get(field)
+        valid = _finite_number(value) and (value > 0 if field == "ex_factor" else value >= 0)
+        details[field] = value if valid else None
+        if value is not None and not valid:
+            invalid[field] = str(value)
+    factor = details.pop("ex_factor")
+    if factor == 1 and not invalid and all(value is not None for value in details.values()) and all(
+        details[field] == 0 for field in ("dividend", "bonus", "allot")
+    ):
+        return None
+    reasons = ["missing_record_date"]
+    if any(row.get(field) is None for field in _CORP_DETAIL_FIELDS):
+        reasons.append("missing_event_details")
+    if invalid or factor is None:
+        reasons.append("invalid_event_details")
+    for field, reason in (
+        ("dividend", "missing_cash_pay_date"),
+        ("bonus", "missing_bonus_listing_date"),
+        ("allot", "rights_subscription_unverified"),
+    ):
+        if details[field] is not None and details[field] > 0:
+            reasons.append(reason)
+    evidence = {
+        "date": row["trade_date"].isoformat(), "symbol": row["symbol"],
+        "asset_type": asset_type, "ex_factor": factor, "details": details,
+    }
+    if invalid:
+        evidence["invalid_details"] = invalid
+    digest = hashlib.sha256(
+        json.dumps(evidence, sort_keys=True, allow_nan=False).encode("utf-8"),
+    ).hexdigest()
+    return {
+        **evidence, "kind": "corp_action_pending", "order_id": None,
+        "source_digest": digest, "reasons": reasons,
+        "seq": int(datetime.now().timestamp() * 1000), "ts": _now_iso(),
+    }
+
+
+def _observe_corporate_actions(
+    data_dir: Path, day: str, account_id: str, *, include_history: bool = False,
+) -> int:
+    """按资产批读本地事件；盘后还回查曾有敞口的日期以发现迟到的源数据。"""
+    sources = {
+        asset: data_dir / directory / "all.parquet"
+        for asset, directory in (("stock", "adj_factor"), ("etf", "adj_factor_etf"))
+    }
+
+    def file_state(path: Path) -> tuple | None:
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            return None
+        return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    cache_key = (data_dir.resolve(), account_id)
+    state = (day, file_state(_fills_path(data_dir, account_id)), *(file_state(p) for p in sources.values()))
+    if all(source is None for source in state[2:]):
+        return 0
+    # 行情重复到达时只 stat；成交、跨日或源文件回填后重新观察，盘后始终回查。
+    if not include_history and _CORP_OBSERVATION_CACHE.get(cache_key) == state:
+        return 0
+    fills = load_fills(data_dir, account_id)
+    history = sorted(
+        (f for f in fills if f.get("kind", "fill") in {"fill", "corp_action"} and f["date"] <= day),
+        key=lambda f: f["date"],
+    )
+    pending = [f for f in fills if f.get("kind") == "corp_action_pending" and f["date"] <= day]
+    observed = {f.get("source_digest") for f in pending}
+
+    def identity(fill: dict) -> tuple[str, str, str]:
+        return fill.get("asset_type", "stock"), fill["symbol"], fill["date"]
+
+    pending_keys = {identity(f) for f in pending}
+    legacy_keys = {identity(f) for f in history if f.get("kind") == "corp_action"}
+    traded = {identity(f) for f in history if f.get("kind", "fill") == "fill"}
+    targets = set(pending_keys)
+    if include_history:
+        targets.update(identity(f) for f in history)
+    else:
+        targets.update(key for key in traded if key[2] == day)
+        targets.update(
+            (p.get("asset_type", "stock"), symbol, day)
+            for symbol, p in load_positions(data_dir, account_id).items() if p["qty"] > 0
+        )
+    by_asset: dict[str, set[str]] = {}
+    for asset_type, symbol, _ in targets:
+        by_asset.setdefault(asset_type, set()).add(symbol)
+    rows = []
+    read_failed = False
+    for asset_type, symbols in by_asset.items():
+        source = sources[asset_type]
+        if not source.exists():
+            continue
+        dates = [_date.fromisoformat(key[2]) for key in targets if key[0] == asset_type]
+        try:
+            frame = pl.scan_parquet(source.as_posix(), glob=False)
+            columns = frame.collect_schema().names()
+            date_filter = pl.col("trade_date").is_between(min(dates), _date.fromisoformat(day)) if include_history else (
+                pl.col("trade_date").is_in(dates)
+            )
+            events = (
+                frame.filter(pl.col("symbol").is_in(sorted(symbols)) & date_filter)
+                .select(["symbol", "trade_date", *[c for c in ("ex_factor", *_CORP_DETAIL_FIELDS) if c in columns]])
+                .collect()
+            )
+        except (OSError, ValueError, pl.exceptions.PolarsError) as e:
+            logger.warning("paper corporate action evidence read failed (%s): %s", asset_type, e)
+            read_failed = True
+            continue
+        rows.extend((row, asset_type) for row in events.iter_rows(named=True))
+    # 以事件日初敞口或当日实际成交识别；日末为零不能抹去应核验的历史。
+    quantities: dict[tuple[str, str], float] = {}
+    cursor = added = 0
+    for row, asset_type in sorted(rows, key=lambda item: item[0]["trade_date"]):
+        event_day = row["trade_date"].isoformat()
+        key = (asset_type, row["symbol"], event_day)
+        while cursor < len(history) and history[cursor]["date"] < event_day:
+            fill = history[cursor]
+            holding_key = (fill.get("asset_type", "stock"), fill["symbol"])
+            qty = quantities.get(holding_key, 0)
+            if fill.get("kind") == "corp_action":
+                quantities[holding_key] = qty * float(fill["factor"])
+            else:
+                quantities[holding_key] = max(0, qty + int(fill["qty"]) * (1 if fill["side"] == "buy" else -1))
+            cursor += 1
+        if key in legacy_keys or (not include_history and key not in targets):
+            continue
+        if key not in pending_keys and key not in traded and quantities.get(key[:2], 0) <= 0:
+            continue
+        notice = _pending_corporate_action(row, asset_type)
+        if notice is None or notice["source_digest"] in observed:
+            continue
+        _append_fill(data_dir, notice, account_id)
+        observed.add(notice["source_digest"])
+        added += 1
+    if added:
+        _materialize(data_dir, account_id)
+    if not include_history and not read_failed:
+        _CORP_OBSERVATION_CACHE[cache_key] = (day, file_state(_fills_path(data_dir, account_id)), *state[2:])
+    return added
+
+
+def _pending_nav_status(data_dir: Path, day: str, account_id: str) -> dict:
+    symbols = sorted({
+        f["symbol"] for f in load_fills(data_dir, account_id)
+        if f.get("kind") == "corp_action_pending" and f["date"] <= day
+    })
+    if not symbols:
+        return {}
+    return {
+        "nav_blocked_reason": "除权权益待核验，分红送配尚未结算，净值不能定版：" + "、".join(symbols),
+        "nav_blocked_symbols": symbols,
+    }
+
+
 # ── 盘后结算 ────────────────────────────────────────────
 def _order_placed_at(order: dict) -> datetime:
     """返回创建/排队的较晚时刻；旧无时区记录按北京时间解释。"""
@@ -1118,7 +1286,7 @@ def _placed_after_price_time(order: dict, day: str) -> bool:
 
 
 def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -> dict:
-    """盘后管道阶段: 撮合顺延单 → 除权调整 → 定版净值。幂等 (重跑同日安全)。
+    """盘后管道阶段: 撮合顺延单 → 除权证据观察 → 无待核验权益时定版净值。
 
     撮合顺序: close 单用 raw_close; next_open 单用 raw_open; 仍 pending 的
     market 单 (当日无快照) 也按 raw_close 兜底成交 — 避免停牌外无限顺延。
@@ -1161,36 +1329,10 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
             elif before == "pending" and order["status"] == "expired":
                 summary["expired"] += 1
 
-        # 除权调整 (仅持仓标的; 幂等: 同一 symbol 同日只应用一次 — 重跑结算不二次乘因子)
-        positions = load_positions(data_dir, account_id)
-        applied = {
-            (f["symbol"], f["date"])
-            for f in load_fills(data_dir, account_id)
-            if f.get("kind") == "corp_action"
-        }
-        for symbol, pos in positions.items():
-            if pos["qty"] <= 0:
-                continue
-            factor = _factor_on(data_dir, symbol, pos.get("asset_type", "stock"), day)
-            if factor is None or factor == 1.0 or (symbol, day) in applied:
-                continue
-            before_qty, before_cost = pos["qty"], pos["avg_cost"]
-            _append_fill(data_dir, {
-                "seq": int(datetime.now().timestamp() * 1000),
-                "ts": _now_iso(),
-                "date": day,
-                "order_id": None,
-                "symbol": symbol,
-                "asset_type": pos.get("asset_type", "stock"),
-                "side": "corp_action",
-                "kind": "corp_action",
-                "factor": factor,
-                "qty_before": before_qty,
-                "cost_before": before_cost,
-            }, account_id)
-            summary["corp_actions"] += 1
-        if summary["corp_actions"]:
-            _materialize(data_dir, account_id)
+        summary["corp_actions_pending"] = _observe_corporate_actions(
+            data_dir, day, account_id, include_history=True,
+        )
+        summary.update(_pending_nav_status(data_dir, day, account_id))
 
         # 定版净值 (幂等: 重写当日行); 顺带记录沪深300 收盘作基准对比
         nav = daily_nav(data_dir, day, account_id=account_id)
@@ -1262,9 +1404,11 @@ def daily_nav(
     price_map: dict[str, float] | None = None,
     account_id: str = DEFAULT_ACCOUNT_ID,
 ) -> dict | None:
-    """某日定版净值 {date, cash, mv, nav}; 缺行情的持仓按成本计 (保守, 留痕调用方)。"""
+    """某日定版净值；待核验权益阻断定版，缺行情仍沿用成本估值。"""
     acc = get_account(data_dir, account_id)
     if acc is None:
+        return None
+    if _pending_nav_status(data_dir, day, account_id):
         return None
     positions = load_positions(data_dir, account_id)
     prices = price_map if price_map is not None else latest_prices_from_daily(data_dir, day, account_id)
@@ -1281,6 +1425,8 @@ def daily_nav(
 
 
 def _write_nav_line(data_dir: Path, day: str, nav: dict, account_id: str = DEFAULT_ACCOUNT_ID) -> None:
+    if _pending_nav_status(data_dir, day, account_id):
+        return
     p = _nav_dir(data_dir, account_id) / "daily.jsonl"
     lines: list[str] = []
     if p.exists():
@@ -1296,13 +1442,19 @@ def _write_nav_line(data_dir: Path, day: str, nav: dict, account_id: str = DEFAU
 
 
 def load_nav(data_dir: Path, account_id: str = DEFAULT_ACCOUNT_ID) -> list[dict]:
+    # 迟到事件可使已存在的投影失效；只过滤读取，不改冻结/历史投影字节。
+    blocked_from = min((
+        f["date"] for f in load_fills(data_dir, account_id) if f.get("kind") == "corp_action_pending"
+    ), default=None)
     p = _nav_dir(data_dir, account_id) / "daily.jsonl"
     if not p.exists():
         return []
     out: list[dict] = []
     for line in p.read_text(encoding="utf-8").splitlines():
         try:
-            out.append(json.loads(line))
+            row = json.loads(line)
+            if blocked_from is None or row["date"] < blocked_from:
+                out.append(row)
         except Exception:
             continue
     return out
@@ -1321,6 +1473,7 @@ def overview(
         return {"initialized": False}
     positions = load_positions(data_dir, account_id)
     today = cn_today().isoformat()
+    blocked = _pending_nav_status(data_dir, today, account_id)
     holdings = []
     mv = 0.0
     for symbol, pos in sorted(positions.items()):
@@ -1351,8 +1504,9 @@ def overview(
         "total": round(float(acc["cash"]) + mv, 2),
         "total_pnl": round(float(acc["cash"]) + mv - float(acc["initial_cash"]), 2),
         "initial_cash": float(acc["initial_cash"]),
-        "estimating": (price_map is not None) if estimating is None else bool(estimating),
+        "estimating": bool(blocked) or ((price_map is not None) if estimating is None else bool(estimating)),
         "holdings": holdings,
+        **blocked,
     }
 
 

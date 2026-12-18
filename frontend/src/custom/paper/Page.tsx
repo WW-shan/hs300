@@ -1632,9 +1632,9 @@ function CompareView({ onCreateSingle }: { onCreateSingle: () => void }) {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard label="对比账户" value={String(rows.length)} icon={Wallet} iconCls="text-accent" />
-              <StatCard label="合计虚拟资产" value={fmtMoney(totalAssets, 0)} icon={Banknote} iconCls="text-muted" />
+              <StatCard label={rows.some(r => r.estimating) ? '合计虚拟资产 (估算)' : '合计虚拟资产'} value={fmtMoney(totalAssets, 0)} icon={Banknote} iconCls="text-muted" />
               <StatCard
-                label="平均累计收益"
+                label={rows.some(r => r.estimating) ? '平均累计收益 (估算)' : '平均累计收益'}
                 value={avgPct == null ? '—' : fmtPct(avgPct / 100)}
                 valueClass={priceColorClass((avgPct ?? 0) / 100)}
                 icon={TrendingUp}
@@ -1661,8 +1661,10 @@ function CompareView({ onCreateSingle }: { onCreateSingle: () => void }) {
               <div className="flex items-center gap-2">
                 <div className="text-sm font-medium">收益对比</div>
                 <span className="text-[10px] text-muted">点表头排序 · 点行展开完整账户操作</span>
-                <span className="ml-auto text-[10px] text-muted" title="定版字段结算后更新; 盘中快照就绪时总资产/收益显示实时估算 (估 徽标)">
-                  {rows.some(r => r.estimating) ? '总资产 / 收益为盘中实时估算 · 其余截至最近结算日' : '数据截至最近结算日'}
+                <span className="ml-auto text-[10px] text-muted" title="估算资产和收益尚未定版；权益待核验时，净值曲线仅保留事件前的定版记录">
+                  {rows.some(r => r.nav_blocked_reason)
+                    ? '含除权权益待核验账户 · 资产与收益仅供估算'
+                    : rows.some(r => r.estimating) ? '总资产 / 收益为盘中实时估算 · 其余截至最近结算日' : '数据截至最近结算日'}
                 </span>
               </div>
               <div className="mt-2 overflow-x-auto">
@@ -1671,7 +1673,7 @@ function CompareView({ onCreateSingle }: { onCreateSingle: () => void }) {
                     <tr className="border-b border-border text-left text-[10px] text-muted">
                       <th className="py-1.5 pr-1 font-medium">#</th>
                       <SortTh label="账户" sortKey="name" sort={sort} onSort={onSortCmp} />
-                      <SortTh label="总资产" sortKey="total" sort={sort} onSort={onSortCmp} align="right" title="定版口径; 盘中快照就绪时显示实时估算" />
+                      <SortTh label="总资产" sortKey="total" sort={sort} onSort={onSortCmp} align="right" title="实时快照或权益待核验时为估算，以账户状态提示为准" />
                       <SortTh label="累计收益" sortKey="pnl_pct" sort={sort} onSort={onSortCmp} align="right" />
                       <SortTh label="最新日" sortKey="day_change_pct" sort={sort} onSort={onSortCmp} align="right" title="最近两个定版净值的涨跌" />
                       <SortTh label="已实现" sortKey="realized_pnl" sort={sort} onSort={onSortCmp} align="right" title="FIFO 回合已落袋盈亏 (含费用)" />
@@ -1726,7 +1728,7 @@ function CompareView({ onCreateSingle }: { onCreateSingle: () => void }) {
                             <td className="py-2 text-right font-mono tabular">
                               <span className="inline-flex items-baseline justify-end gap-1">
                                 {fmtMoney(cmpTotal(r), 0)}
-                                {r.estimating && <span className="text-[9px] font-sans text-accent" title="盘中快照价实时估算, 收盘后定版">估</span>}
+                                {r.estimating && <span className="text-[9px] font-sans text-accent" title={r.nav_blocked_reason || '盘中快照价实时估算, 收盘后定版'}>{r.nav_blocked_reason ? '权益待核验' : '估'}</span>}
                               </span>
                             </td>
                             <td className="py-2 text-right font-mono font-semibold tabular">
@@ -2084,7 +2086,7 @@ function BatchCreateModal({ onClose, onCreated }: { onClose: () => void; onCreat
         </div>
         {m.isError && <div className="mt-2 rounded-btn bg-danger/10 px-2 py-1.5 text-[11px] text-danger">{String((m.error as Error).message)}</div>}
         <div className="mt-2 text-[10px] leading-relaxed text-muted">
-          创建后各账户立即参与盘中自动跟单 (规则触发 → 下单 → T+1 约束), 每交易日盘后管道统一结算定版净值, 对比榜单自动更新。
+          创建后各账户立即参与盘中自动跟单 (规则触发 → 下单 → T+1 约束)，无待核验权益时盘后定版净值，对比榜单自动更新。
         </div>
       </div>
     </Modal>
@@ -2256,9 +2258,14 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
         </button>
       </div>
       <div>
+        {ov.nav_blocked_reason && (
+          <div role="status" className="mb-3 rounded-btn border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+            {ov.nav_blocked_reason}。以下资产、持仓和盈亏为估算，权益核验完成前暂停净值定版。
+          </div>
+        )}
         {/* 总览卡片 */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="总资产 (虚拟)" value={fmtMoney(ov.total)} icon={Wallet} iconCls="text-accent" />
+          <StatCard label={ov.estimating ? '总资产 (估算)' : '总资产 (虚拟)'} value={fmtMoney(ov.total)} icon={Wallet} iconCls="text-accent" />
           <StatCard label="现金" value={fmtMoney(ov.cash)} icon={Banknote} iconCls="text-muted" />
           <StatCard label="持仓市值" value={fmtMoney(ov.market_value)} icon={PieChart} iconCls="text-muted" />
           <StatCard
@@ -2274,8 +2281,8 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
           {/* 左列: 净值 + 持仓 + 流水 */}
           <div className="min-w-0 space-y-4">
             <div className="rounded-card border border-border bg-surface p-4">
-              <div className="text-sm font-medium">净值曲线 <span className="ml-1 text-[10px] text-muted">按交易日收盘定版</span></div>
-              {nav.length > 0 ? <NavChart nav={nav} /> : <div className="py-10 text-center text-xs text-muted">暂无定版净值 — 交易日盘后管道自动结算</div>}
+              <div className="text-sm font-medium">净值曲线 <span className="ml-1 text-[10px] text-muted">{ov.nav_blocked_reason ? '仅显示权益待核验前的定版记录' : '按交易日收盘定版'}</span></div>
+              {nav.length > 0 ? <NavChart nav={nav} /> : <div className="py-10 text-center text-xs text-muted">{ov.nav_blocked_reason ? '除权权益待核验，暂无可展示的定版净值' : '暂无定版净值 — 交易日盘后管道自动结算'}</div>}
             </div>
 
             <div className="rounded-card border border-border bg-surface p-4">
@@ -2501,7 +2508,7 @@ function AccountPanel({ acc, name, onDeleted }: { acc: string; name?: string; on
               <div className="mt-1">· 即时单: 交易时段按最新快照价 + 滑点成交</div>
               <div>· 次日开盘 / 当日收盘单: 盘后管道按真实开盘/收盘价成交</div>
               <div>· T+1: 当日买入次一交易日可卖</div>
-              <div>· 停牌顺延 3 日自动过期; 除权按因子调整数量与成本, 台账留痕</div>
+              <div>· 停牌顺延 3 日自动过期；分红送配权益待核验时保留台账证据，暂停净值定版</div>
               <div className="mt-2 flex items-center justify-between border-t border-border/40 pt-2">
                 <span title="开启后, 触及涨停的买入/触及跌停的卖出不再直接过期, 转次日开盘重试 (最多顺延 3 日)">
                   涨跌停排队次日重试

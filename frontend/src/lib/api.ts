@@ -1308,6 +1308,8 @@ export interface PaperCompareRow {
   live_total?: number | null
   live_pnl_pct?: number | null
   estimating?: boolean
+  nav_blocked_reason?: string | null
+  nav_blocked_symbols?: string[]
 }
 
 /** FIFO 配对回合 (GET /api/paper/rounds): 开仓成本含买入费, 平仓净额扣卖出费 */
@@ -1367,6 +1369,8 @@ export interface PaperOverview {
   total_pnl?: number
   initial_cash?: number
   estimating?: boolean
+  nav_blocked_reason?: string | null
+  nav_blocked_symbols?: string[]
   holdings?: PaperHolding[]
   fees?: { commission_pct: number; stamp_tax_pct: number; slippage_bps: number }
 }
