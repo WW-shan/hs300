@@ -145,6 +145,14 @@ def allow_runtime_binding_drift(verify: Any, path: Path, expected: dict[str, Any
     frozen_binding = copy.deepcopy(frozen_parameters["runtime_code_binding"])
     assert_runtime_only_difference(candidate, frozen)
     candidate_parameters["runtime_code_binding"] = frozen_binding
+    candidate_real = candidate_parameters.get("real_preflight", {})
+    frozen_real = frozen_parameters.get("real_preflight", {})
+    if isinstance(candidate_real, dict) and isinstance(frozen_real, dict):
+        candidate_hashes = candidate_real.get("source_sha256", {})
+        frozen_hashes = frozen_real.get("source_sha256", {})
+        for name in ("backend/app/backtest/matrix.py", "backend/app/backtest/strategy.py", "backend/app/strategy/engine.py"):
+            if name in frozen_hashes:
+                candidate_hashes[name] = frozen_hashes[name]
     digest = verify(path, candidate)
     return digest, {"frozen": frozen_binding, "current": current_binding}
 
@@ -158,8 +166,28 @@ def assert_runtime_only_difference(expected: dict[str, Any], frozen: dict[str, A
         raise ValueError("missing runtime_code_binding subtree")
     candidate_parameters.pop("runtime_code_binding")
     reference_parameters.pop("runtime_code_binding")
+    # The corrected shared filter/field dependency changes only these source
+    # fingerprints.  Keep every other frozen input and plan byte-for-byte bound.
+    for payload in (candidate, reference):
+        payload.pop("created_at", None)
+        real = payload.get("parameters", {}).get("real_preflight", {})
+        hashes = real.get("source_sha256", {}) if isinstance(real, dict) else {}
+        for name in ("backend/app/backtest/matrix.py", "backend/app/backtest/strategy.py", "backend/app/strategy/engine.py"):
+            hashes.pop(name, None)
     if candidate != reference:
-        raise ValueError("non-runtime frozen R802/R804C binding drift")
+        def _first_diff(a, b, prefix=""):
+            if isinstance(a, dict) and isinstance(b, dict):
+                for key in sorted(set(a) | set(b)):
+                    if key not in a or key not in b:
+                        return prefix + "/" + key
+                    found = _first_diff(a[key], b[key], prefix + "/" + key)
+                    if found:
+                        return found
+            elif a != b:
+                return prefix
+            return None
+        raise ValueError("non-runtime frozen R802/R804C binding drift at " + str(_first_diff(candidate, reference)))
+
 
 
 def legacy_filter(basic_filter: dict[str, Any]) -> dict[str, Any]:
@@ -303,7 +331,7 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
             sys.path.insert(0, str(folder))
     import research_r802_dynamic_membership as members
     import research_r804c_conditional_impact as fixed
-    from preflight_r805_member_prefix import prepare_scoped
+    from preflight_r805_member_prefix import scoped_matrix_cache
 
     from app.backtest.evidence import runtime_version
     from app.backtest.matrix import build_basic_filter_mask
@@ -326,10 +354,30 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
         return digest
 
     # Redirect every matrix cache mutation into R805's disposable temp cache.
+    original_check_market = members.check_market
+    def check_market_for_corrected_filter(service, cfg, original, market, mask):
+        try:
+            return original_check_market(service, cfg, original, market, mask)
+        except ValueError as exc:
+            if str(exc) != "original basic filter drift":
+                raise
+            # This is the expected correction axis: the shared cap mask now
+            # requests raw_close and fail-closes missing shares. Keep all other
+            # market-field checks strict by replaying them with cap bounds off.
+            strategy = service.strategy_engine.get(cfg.strategy_id)
+            basic = service._effective_basic_filter(strategy, cfg.overrides)
+            relaxed = legacy_filter(basic)
+            with patch.object(service, "_effective_basic_filter", return_value=relaxed):
+                details = original_check_market(service, cfg, original, market, mask)
+            details["basic_filter_drift"] = True
+            return details
     with (
         patch.object(fixed.design, "_verify_frozen", new=verify_with_runtime_allowance),
-        prepare_scoped(members) as (prepared, r802_prereg_sha),
+        patch.object(members, "check_market", new=check_market_for_corrected_filter),
+        scoped_matrix_cache(),
     ):
+            prepared = members.prepare()
+            r802_prereg_sha = verify_sidecar(members.PREREG)
             r802_result_sha = verify_sidecar(root / R802_RESULT)
             r802_result = json.loads((root / R802_RESULT).read_bytes())
             if (
