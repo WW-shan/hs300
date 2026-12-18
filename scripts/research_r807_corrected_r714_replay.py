@@ -25,6 +25,7 @@ OLD = ROOT / "data/factor_research/research/r714_financial_correction_replay_pre
 OLD_SHA = OLD.with_name(OLD.name + ".sha256")
 RESEARCH_ID = "R807"
 RUNNER = "scripts/research_r807_corrected_r714_replay.py"
+PREREG = ROOT / "data/factor_research/research/r807_corrected_r714_replay_preregistration.json"
 
 
 def sha256(p: Path) -> str:
@@ -87,11 +88,21 @@ def design_check() -> dict[str, Any]:
     }
 
 
+def freeze() -> None:
+    raw = (json.dumps(payload(), ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    r714.r710.source.engine._write_immutable(PREREG, raw)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--design-check", action="store_true")
     ap.add_argument("--schema-preflight", action="store_true")
+    ap.add_argument("--freeze-preregistration", action="store_true")
     args = ap.parse_args(argv)
+    if args.freeze_preregistration:
+        freeze()
+        print(str(PREREG))
+        return 0
     if not (args.design_check or args.schema_preflight):
         ap.error("design-only runner; choose --design-check or --schema-preflight")
     print(json.dumps(design_check(), ensure_ascii=False, indent=2, sort_keys=True))

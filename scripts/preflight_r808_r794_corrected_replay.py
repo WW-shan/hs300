@@ -15,6 +15,8 @@ for d in (ROOT / "scripts", ROOT / "backend"):
         sys.path.insert(0, str(d))
 from app.backtest.evidence import runtime_version  # noqa: E402
 
+PREREG = ROOT / "data/factor_research/research/r808_corrected_r794_replay_preregistration.json"
+
 INPUTS = {
     "r714_result": "data/factor_research/research/r714_financial_correction_replay_result.json",
     "r714_prereg": "data/factor_research/research/r714_financial_correction_replay_preregistration.json",
@@ -61,13 +63,26 @@ def payload() -> dict:
     }
 
 
+def freeze() -> None:
+    raw = (json.dumps(payload(), ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    if PREREG.exists() or PREREG.with_name(PREREG.name + ".sha256").exists():
+        raise FileExistsError(PREREG)
+    PREREG.write_bytes(raw)
+    PREREG.with_name(PREREG.name + ".sha256").write_text(sha(PREREG) + "  " + PREREG.name + "\n", encoding="ascii")
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--design-check", action="store_true")
     g.add_argument("--schema-preflight", action="store_true")
     g.add_argument("--preflight", action="store_true")
+    g.add_argument("--freeze-preregistration", action="store_true")
     a = p.parse_args(argv)
+    if a.freeze_preregistration:
+        freeze()
+        print(str(PREREG))
+        return 0
     out = payload()
     if a.design_check:
         print(
