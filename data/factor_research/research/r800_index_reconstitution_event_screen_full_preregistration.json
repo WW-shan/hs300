@@ -1,0 +1,115 @@
+{
+  "created_at": "2026-12-18T06:44:25+08:00",
+  "data_source": "local R381 reconstruction_proxy membership snapshots + kline_daily_enriched union R797 membership price supplement through 2026-11-05",
+  "execution": {
+    "cost_multiplier": 1.0,
+    "cost_stress_multiplier": 1.0,
+    "cost_warning_multiplier": 1.0,
+    "leverage": "none",
+    "matching": "none_statistical_open_to_open",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "相邻 membership 快照的集合差必须唯一且可复现；重复 event/symbol/type 即停止。",
+    "事件日之后的下一交易会话才可进入；entry/exit 缺失不得前值填充。",
+    "每个事件的基准成员数至少 30，且必须先排除事件股票本身。",
+    "事件日均值和事件级明细必须分别报告，不能把同日股票当作独立试验。",
+    "任何结果都只能是 statistical_screen，不得生成订单、纸面目标或 active 版本。"
+  ],
+  "gates": {
+    "active_version": null,
+    "factor_promoted": false,
+    "known_limits": [
+      "R381 daily_snapshots 是 reconstruction_proxy，不是严格历史 vintage 或官方实时公告；事件研究不能称为严格 PIT 或可交易 alpha。",
+      "事件按相邻日度快照集合差识别，事件日只用于下一交易日开盘；未确认交易所正式纳入/剔除公告日。",
+      "价格来自本地 kline_daily_enriched 与 R797 历史成员价格补齐（§1.7，用户批准）的并集；补齐段为腾讯 hfq 锚定的 qfq 等价口径，与项目 adj_factor 管道口径可能略有差异。",
+      "补齐符号（R797 中出现的 160 只历史成员）在整个窗口统一使用补齐序列（符号级优先），避免与 enriched 的复权锚点混用；其余符号仍用本地 enriched。",
+      "结果只做 statistical_screen；没有组合净值、交易成本、滑点、杠杆、做空、订单、纸面目标或 active 版本。",
+      "同日多个事件按事件日均值聚合；事件窗口可能重叠，t 值只是描述性近似，不构成独立显著性。",
+      "R800 只用补齐后价格重开 R793 的覆盖受限检验；R793 原始结果字节不变，本结果不改变 R714 对照、R775/R794 候选状态和任何既有 frozen 结果。"
+    ],
+    "orders_generated": false,
+    "portfolio_backtest_executed": false,
+    "statistical_screen_only": true
+  },
+  "hypothesis": "若存在指数纳入需求效应，纳入事件后异常收益偏高、剔除事件后偏低；方向不一致或事件日聚类不显著时只保留为混合/描述性结果。",
+  "input_hashes": {
+    "r381_membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r793_result_sha256": "3119260600f5d1ab4dba8e9cf2bb747e3e102c2e5ab9b7050d0dc5a95cdc8ac6",
+    "r797_manifest_sha256": "7640d2024cec48e1a2bd12bc367c16158159df8a3ee802df592169fd1a29fd4f",
+    "r797_supplement_sha256": "7dd80ab3cadb5bc274226882d0ca6aa2db30c01716b051492535ef305991845b",
+    "r800_plan_sha256": "b4b43fd20aefbff6e316580333a744feb50d6d04428013e448dac24560dfb6a0",
+    "r800_runner_sha256": "71b8951c0305f5499790f3c1e8279bdb4a6fad93fd41628a93ae6b1b76831ca8",
+    "r800_test_sha256": "b2c9227cb5c2de64d04c7317517da8060f0020676c00c02ed0a070a183f1757a"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "benchmark": "equal_weight_previous_members_excluding_event_symbol",
+    "coverage": {
+      "event_dates": 14,
+      "event_rows_by_type": {
+        "addition": 136,
+        "removal": 136
+      },
+      "membership_union_symbols": 422,
+      "missing_price_symbols": [],
+      "price_dates": 1094,
+      "price_rows": 456330,
+      "price_symbols": 422
+    },
+    "end": "2026-11-05",
+    "entry": "open_t_plus_1",
+    "event_aggregation": "same_date_mean_then_event_date_distribution",
+    "event_counts": {
+      "addition": 136,
+      "removal": 136
+    },
+    "exit": "open_after_h_sessions",
+    "horizons": [
+      5,
+      10,
+      20
+    ],
+    "minimum_benchmark_symbols": 30,
+    "plan": "docs/research-audits/2026-12-19-r800-index-reconstitution-event-screen-full-plan.md",
+    "primary_horizon": 20,
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "no path selection",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "no resampling",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "event study statistical screen, no parameter selection or portfolio backtest",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "start": "2022-05-05"
+  },
+  "question": "HS300 历史成分快照的纳入与剔除转点之后，5/10/20 日相对历史成员等权基准是否表现出可区分的事件收益？",
+  "research_id": "R800",
+  "research_type": "statistical_screen",
+  "runner": "scripts/research_r800_index_reconstitution_event_screen_full.py",
+  "runner_sha256": "71b8951c0305f5499790f3c1e8279bdb4a6fad93fd41628a93ae6b1b76831ca8",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "reconstruction_proxy": true,
+    "strict_pit_claim": false,
+    "survivorship_bias": "historical union reduces but does not eliminate membership vintage uncertainty",
+    "universe": "R381 historical membership union (reconstruction_proxy)"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}

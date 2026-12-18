@@ -1,0 +1,49 @@
+# R801A 运行前独立补充绑定
+
+首次冻结遗漏真实计划、测试和实际调用模块的直接绑定。保留原 runner/预注册字节，按独立清单核验后才执行；本轮已见旧初算，只作事后 gross 方法敏感性诊断。
+
+- 原预注册 SHA-256：c315656327a793c89f23e7d1936a92c3bd21522bd400ec179ee5947206f2c912
+- 补充 JSON SHA-256：97b9613963d53fa2aaf149b330d36a3a8882f4f38727ac3d4f36484c398dc749
+- 合并价格内容 SHA-256：5d3bf45f36845c675d4527d817d42cf5ecefefc93fb678df0c042734a2604395
+- 共同收益日：1092；轴 SHA-256：58677ff1934a3483f1ccb5488a10ade2c9adf132b7a4eaeaee581086e2e53e04
+
+## 必须核验的文件
+
+|用途|路径|SHA-256|
+|---|---|---|
+|backend_pyproject|backend/pyproject.toml|e923ba5da7c574c2dbb41da52075273eda6d38d67c75fd3323b45d443129b526|
+|backend_uv_lock|backend/uv.lock|097d7b2c7eddaa8c9dd78deea806303ef1527fba153f21deeffb95d6e419d025|
+|r381_membership|data/research/r381_membership/daily_snapshots.parquet|3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d|
+|r630_result|data/factor_research/research/r630_fixed_current_universe_evaluation_result.json|76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b|
+|r714_imported_runner|scripts/research_r714_financial_correction_replay.py|9a67a2758ede6b06cf6466ab15e791414db7316d4f27cfb68accce948bf61d83|
+|r790_method_reference|scripts/research_r790_survivorship_audit.py|fa2a1408a824c0c6c72dfcf946832933c7f0c01b68469728d1907c650ef27a7b|
+|r790_result|data/factor_research/research/r790_survivorship_audit_result.json|65c1149b8b56d0ef686bfb8398479de78c6817ea8cc173ac916d94c76e07d52c|
+|r797_manifest|data/research/r797_membership_price_supplement/manifest.json|7640d2024cec48e1a2bd12bc367c16158159df8a3ee802df592169fd1a29fd4f|
+|r797_supplement|data/research/r797_membership_price_supplement/part.parquet|7dd80ab3cadb5bc274226882d0ca6aa2db30c01716b051492535ef305991845b|
+|r801_actual_runner|scripts/research_r801_survivorship_audit_full.py|f033539727e68112439d449269f49b3620c4dbd2e1d6c95c56e16fa292959df5|
+|r801_actual_test|backend/tests/test_research_r801_survivorship_audit_full.py|24f8b85c5fa992c775b189ed2ef48dff6378fbb804bb2271cec9097caa75b6e2|
+|r801_draft_preregistration|data/factor_research/research/r801_survivorship_audit_full_preregistration.json|1b722608f1bb7b34c22cab97ba86e53cc561eae0533fd12cbccc6c99d3bfed0b|
+|r801_invalidation|data/factor_research/research/r801_process_invalidation.json|69cfdfa48a7e0b81b16a9f9077507e9afe3ac535d39111ad3a331fd8a6d2dc38|
+|r801_invalidation_annotation|docs/research-audits/2026-12-19-r801-process-invalidation.md|80ff04fe459a6a06f6d3b9a88de30d7bed2881316dfb42eb6a3700887dda0334|
+|r801_original_plan|docs/research-audits/2026-12-19-r801-survivorship-audit-full-plan.md|bed9f140edced52fd9108cfbf6e2ce5cae067ba1ac560d524696d457af335dd2|
+|r801a_actual_plan|docs/research-audits/2026-12-19-r801a-survivorship-price-recheck-plan.md|2db88add36b0be4d7b4b35059d64e135d3c0b54c6117655c30ac941d50735e81|
+|r801a_preregistration|data/factor_research/research/r801a_survivorship_price_recheck_preregistration.json|c315656327a793c89f23e7d1936a92c3bd21522bd400ec179ee5947206f2c912|
+|r801a_runner|scripts/research_r801a_survivorship_price_recheck.py|374e73a70dd6fb51b1ec548afc4799d7a6b2f2d0b00b13e3d6df1ade87246824|
+|r801a_test|backend/tests/test_research_r801a_survivorship_price_recheck.py|558fc00d4ed111a95c24e713bfc8dbf24deb27d6d027539c7368b443156979f5|
+|shared_contract|backend/app/factor_research/research_contract.py|278a390b2ca11e10d827300be791927b5ae6ed9910e1b12450986ceb31470f78|
+|shared_fingerprints|backend/app/factor_research/fingerprints.py|ccb0652b6bb6cc5fb18f2ea956023a566195b756b9c71324ab93a8cf0df49814|
+|shared_ledger|backend/app/factor_research/ledger.py|ef01247c293cd70c01a61cf26291b7a9b4cc9c452ae66e93139270181c766f6f|
+|shared_locking|backend/app/factor_research/locking.py|2bf803605cff63e9a4879844f0645860dcf251889f93a6876cd6a53071b7346e|
+|shared_models|backend/app/factor_research/models.py|4df2a5ed3bd7c338b8294a18d9d83246405e0c0e83a0f6a609353cdc8be8808c|
+
+## 执行约束
+
+- Commit and push original artifacts and this supplement; verify origin/main before calculating any real return.
+- Require every required_sources path and sidecar to exist and match; do not iterate only currently present files.
+- Run frozen preflight plus recompute merged close content and common return axis immediately before and after execution.
+- Verify all required sources and sidecars again after execution; abort publication upon any drift.
+- Publish via existing ResearchResultEnvelope and publish_research_artifacts; bind this supplement and execution verification in an append-only ledger note.
+
+原预注册记录的 underscore 计划路径从未存在，继续保持不存在；实际 hyphen 计划及 sidecar 已纳入本补充。合并前已检查原输入键唯一性和正有限 close；未运行真实收益、IC 或回测。
+
+这份绑定不构成策略确认，也不改变研究规范。成员重建、同日成员、缺价重分配、间断价格对与退市终值等局限继续保留。

@@ -1,0 +1,82 @@
+{
+  "created_at": "2026-12-18T06:34:27+08:00",
+  "data_source": "R630 selected symbols + R381 daily membership + local enriched kline + R797 historical-member price supplement",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "daily_close_equal_weight",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "R630 与 R381 的日期/symbol 必须对齐。",
+    "有效收益覆盖不足或交易日不一致则不发布。",
+    "该审计不改变 R714/R775 的训练/验证状态。"
+  ],
+  "gates": {
+    "active_version": null,
+    "factor_promoted": false,
+    "known_limits": [
+      "R381 日度成员是 reconstruction_proxy，不是严格历史 vintage。",
+      "等权组合不是 R714/R775 因子策略，偏差只说明固定池方向和量级，不作因果 alpha 结论。",
+      "历史成员 160 只的价格来自 R797（akshare 腾讯历史行情，hfq 重锚 qfq 等价）补齐快照；本地 enriched 对这 160 只没有复权因子，因而是不同口径的复权近似，日收益存在取整噪声。",
+      "本审计不联网、不做定时任务、不加杠杆、不做空、不激活组合、不生成订单；数据补齐已在 R797 完成并冻结。"
+    ],
+    "new_backtests_executed": 0,
+    "new_run_ids_created": 0
+  },
+  "hypothesis": "补齐缺失历史成员价格后，若当前固定池等权收益仍显著高于历史成员等权组合，则固定池正向幸存者偏差的方向与量级应在更完整历史上重新确认；否则偏差被高估。",
+  "input_hashes": {
+    "r381_membership_sha256": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "r797_supplement_manifest_sha256": "7640d2024cec48e1a2bd12bc367c16158159df8a3ee802df592169fd1a29fd4f",
+    "r797_supplement_sha256": "7dd80ab3cadb5bc274226882d0ca6aa2db30c01716b051492535ef305991845b",
+    "r801_plan_sha256": "bed9f140edced52fd9108cfbf6e2ce5cae067ba1ac560d524696d457af335dd2",
+    "r801_runner_sha256": "f033539727e68112439d449269f49b3620c4dbd2e1d6c95c56e16fa292959df5",
+    "r801_test_sha256": "24f8b85c5fa992c775b189ed2ef48dff6378fbb804bb2271cec9097caa75b6e2"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "equal_weight": true,
+    "historical_membership": "r381_daily_snapshots_reconstruction_proxy",
+    "plan": "docs/research-audits/2026-12-19-r801-survivorship-audit-full-plan.md",
+    "standard_validation": {
+      "artifacts": [],
+      "gbm": {
+        "reason": "无路径选择",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "不重采样",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "reason": "只读幸存者偏差审计，无参数选择。",
+      "schema_version": 1,
+      "status": "not_applicable",
+      "suite_version": "v1"
+    },
+    "window": {
+      "end": "2026-11-05",
+      "start": "2022-05-05"
+    }
+  },
+  "question": "补齐 R797 缺失历史成员价格后，R630 固定 283 池相对 R381 历史成员等权组合的收益偏差还有多大？",
+  "research_id": "R801",
+  "research_type": "derived_analysis_only",
+  "runner": "scripts/research_r801_survivorship_audit_full.py",
+  "runner_sha256": "f033539727e68112439d449269f49b3620c4dbd2e1d6c95c56e16fa292959df5",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "universe": "R630 fixed 283 vs R381 historical members"
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
