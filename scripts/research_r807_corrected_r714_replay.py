@@ -12,6 +12,7 @@ import copy
 import hashlib
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -62,12 +63,19 @@ def payload() -> dict[str, Any]:
         research_id=RESEARCH_ID,
         runner=RUNNER,
         runner_sha256=sha256(ROOT / RUNNER),
-        created_at=old.get("created_at"),
+        created_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
     out["question"] = (
         "在共享市值过滤与执行路径修复后，按R714原冻结输入重新测量对照及四候选；本阶段仅冻结设计。"
     )
     out["hypothesis"] = "修复可能改变信号或收益，方向不预设。"
+    out["parameters"]["standard_validation"] = {
+        "suite_version": "v1",
+        "gbm": {"required": False, "status": "not_applicable", "reason": "固定历史重放，不进行路径选择。"},
+        "parameter_mc": {"required": False, "status": "not_applicable", "reason": "固定冻结候选，不进行参数重采样。"},
+        "status": "not_applicable",
+        "reason": "本轮仅复测共享修复影响，不进行模型或参数选择。",
+    }
     out["parameters"]["runtime_code_binding"] = current_runtime()
     out["parameters"]["source_r714_preregistration_sha256"] = old_sha
     out["gates"]["execution_enabled"] = False
@@ -83,7 +91,7 @@ def design_check() -> dict[str, Any]:
         "research_id": RESEARCH_ID,
         "schema_valid": True,
         "source_r714_preregistration_sha256": p["parameters"]["source_r714_preregistration_sha256"],
-        "planned_runs": p["parameters"]["run_budget"].get("new_formal_run_count"),
+        "planned_runs": p["gates"]["formal_chain"]["new_runs"],
         "execution_enabled": False,
     }
 

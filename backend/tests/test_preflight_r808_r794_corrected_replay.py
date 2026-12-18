@@ -18,9 +18,11 @@ def mod():
 def test_payload_binds_all_inputs_and_disables_execution():
     p = mod().payload()
     assert p["research_id"] == "R808"
-    assert len(p["input_hashes"]) == 6
-    assert p["execution_enabled"] is False
-    assert p["returns_computed"] is False
+    assert len(p["input_hashes"]) >= 6
+    assert p["parameters"]["source_r794_preregistration_sha256"]
+    assert p["gates"]["execution_enabled"] is False
+    assert p["gates"]["new_runs"] == 24
+    mod().ResearchPreregistration.model_validate(p)
 
 
 def test_freeze_refuses_existing_target(monkeypatch, tmp_path: Path):

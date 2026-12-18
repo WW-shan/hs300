@@ -28,6 +28,7 @@ def test_design_check_reports_no_execution():
     out = mod().design_check()
     assert out["schema_valid"] is True
     assert out["execution_enabled"] is False
+    assert out["planned_runs"] == 60
 
 
 def test_freeze_uses_explicit_target(monkeypatch, tmp_path: Path):
