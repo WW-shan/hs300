@@ -73,7 +73,7 @@
 - [2026-12-17 R773A R769 p8/c2 结果](2026-12-17-r773a-r769-p8c2-results.md)：R773 原尝试因 run_id 编排失败；R773A 训练入选但 full 19.17%/−16.36%、validation/recent 恶化，p8/c2 关闭。
 - [2026-12-17 R774 候选前沿处置](2026-12-17-r774-candidate-frontier-disposition.md)：R714 唯一对照；R769 最高收益进攻，R768 风险互补；p8/c2 关闭；验证未确认、active=null。
 - [2026-12-17 R775 R769/R768 50/50 混合结果](2026-12-17-r775-r769-r768-blend-results.md)：训练 +2.2675pp/+9.5974pp 入选；full 23.01%/−14.34%/Calmar 1.60，最高收益/Calmar；validation 未确认。
-- [2026-12-17 R774 前沿追加修正](../data/factor_research/research/r774_frontier_amendment_2026-12-17.md)：将 R775 加入候选前沿；R714 仍唯一对照，R775 validation 未确认。
+- [2026-12-17 R774 前沿追加修正](../../data/factor_research/research/r774_frontier_amendment_2026-12-17.md)：将 R775 加入候选前沿；R714 仍唯一对照，R775 validation 未确认。
 - [2026-12-17 R776 R775 年度/滚动稳健性结果](2026-12-17-r776-r775-yearly-robustness-results.md)：4/5 年跑赢 HS300，2025 仅落后 1.55pp；252 日滚动超额正比例 74.67%；最深回撤 121 日恢复。
 - [2026-12-17 R777 R775 2025 年相对落后归因结果](2026-12-17-r777-r775-2025-attribution-results.md)：2 条 full 2x 确定性重放，SHA 全部匹配；2025 年相对 −1.55pp 集中在 Q3（−9.39pp），平均仓位利用率 98.46%，主因是成长/行业领涨参与不足而非现金拖累。
 - [2026-12-17 R778 MA60 乖离低向结果](2026-12-17-r778-ma60-bias-results.md)：24 条正式路径；训练 −1.4697pp/−4.7547% 未入选；full 2x 16.74%/−14.77% 弱于 R714，按预注册关闭 ma60/macd/ema60/momentum 同族扩展。
@@ -113,7 +113,9 @@
 - [2026-12-19 R801A 方法诊断方案](2026-12-19-r801a-survivorship-price-recheck-plan.md)：只复核价格补齐后的 gross 等权方法敏感性，已见初算数字，不是独立 alpha 确认。
 - [R800 实际输入与端点覆盖绑定](2026-12-19-r800-index-reconstitution-event-screen-full-input-binding.md)、[R801A 独立补充绑定](2026-12-19-r801a-survivorship-price-recheck-input-binding.md)与[两轮发布前核验命令](2026-12-19-r800-r801a-bound-execution.md)：保留冻结字节，先提交推送，再核验、计算及发布。
 - [R800/R801A发布结果与限制](2026-12-19-r800-r801a-results.md)：台账#492–#495；事件计数和路径勘误追加保留，gross等权差9.5225pp/年不能机械扣减策略收益。
-- [R802动态成员设计](2026-12-19-r802-dynamic-membership-recheck-design.md)与[覆盖预检](2026-12-19-r802-coverage-preflight.md)：422成员输入与原池字段对照；仅设计/覆盖，无正式预注册、IC或组合收益。
+- [R802动态成员设计](2026-12-19-r802-dynamic-membership-recheck-design.md)与[覆盖预检](2026-12-19-r802-coverage-preflight.md)：422成员输入与原池字段对照；设计、覆盖与原定义复现已完成，无正式预注册、IC或组合收益。
 - [R802前序评分与信号等价预检](2026-12-19-r802-signal-equivalence-preflight.md)：原283全轴七窗评分哈希复现，五截点真实引擎信号一致；PIT与paper迁移仍未通过，不含收益/IC。
+- [R803严格过去宏观阈值合成预检](2026-12-19-r803-macro-calibration-preflight.md)：复用R707、精确缓存模块适配与纯叶评分正控制，37项相关测试通过；真实输入/收益/PIT与模拟迁移尚未通过。
+- [末端执行与宏观校准条件性影响设计](2026-12-19-terminal-macro-impact-design.md)：未冻结；两轴固定其余条件，不扩完整2×2网格，真实旧曲线重放亦须先签署推送预注册。
 - [模拟前执行缺口及实现接续](2026-12-19-simulation-readiness-gaps.md)：初始B1–B4审查保留，末尾记录价格/时间、末端撮合和公司行动pending修复及验收边界。
 - [全项目研究路线与模拟前收口](2026-12-19-whole-project-research-and-simulation-readiness.md)：当前权威导航；区分原17阶段已完成、冻结收益限制、有限历史收口和仍具性价比的新增信息方向。
