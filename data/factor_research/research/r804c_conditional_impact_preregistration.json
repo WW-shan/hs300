@@ -1,0 +1,3978 @@
+{
+  "created_at": "2026-12-18T14:23:51Z",
+  "data_source": "project_historical_snapshot",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "旧端必须精确复现冻结curve/trades摘要及profile，否则停止比较。",
+    "只改变本预注册声明的单一轴；窗口、成本、评分、成员和执行配置不得漂移。",
+    "终态未知项不得补零；未平仓估值、现金、真实成交、待退出意图和闭合交易分别披露。",
+    "不以收益改善、验证转正或单窗盈利作为验收条件，不扩展完整2x2网格或权重搜索。"
+  ],
+  "gates": {
+    "active_version": null,
+    "exact_legacy_before_current": 24,
+    "known_limits": [
+      "固定 R630 当前283池与2026-11-05截止；该历史样本有幸存者偏差，不构成独立前向样本外证据。",
+      "T轴只比较旧/修复撮合，固定R714/R775评分、成员池、窗口和配置；M轴只比较原全训练阈值与R707严格过去252个有限观测阈值，固定修复撮合及其他输入。",
+      "R577A宏观配对曾使用validation；严格过去阈值不能恢复独立OOS。",
+      "结果不要求收益改善或验证转正；不激活版本、不建账户、不生成目标/订单、不采集前向数据、不创建任务。",
+      "宏观为 reconstruction_proxy。旧端使用固定 Git 对象，manifest 记录宿主运行时，每条结果另记实际模拟器摘要。"
+    ],
+    "planned_execution_count": 60
+  },
+  "hypothesis": "受阻退出与末端持仓估值可能改变成交和收益。门控校准只改变增强候选，不预设方向。",
+  "input_hashes": {
+    "current_simulator_sha256": "41f437aa410645c5b2b09d5b8231e5c4dd925a7aaa637fadca21dd55b9e19992",
+    "kline_daily_enriched_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_daily_enriched_through_2026_11_05": "f2bdfb14cbd6e1e1a002d104b13717bd2ea84991acf197292d0ed28c806a7de3",
+    "kline_daily_enriched_window_f1": "1fd1b46ebed688487515fceb66fb5c2d57c62489f2143196694b29d14fe8b02c",
+    "kline_daily_enriched_window_f2": "3ce95c1499f29223f9d80d38b93a20d4e0f9559d1a39e8073c46d1087c4a7f31",
+    "kline_daily_enriched_window_f3": "ffa4100d54198e7f12072aceaa023ee6d0157797698b1cefe5827fad0178dab7",
+    "kline_daily_enriched_window_full": "b5f7ebaf1eefb5e24bdd636a0aadff6938047654e9ffc75ce99e1efb003a1e98",
+    "kline_daily_enriched_window_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_daily_enriched_window_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_daily_enriched_window_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "legacy_simulator_sha256": "b39ef1017bcd02e8d2c55568f97e936392fa9b124ca8377b8c1eb5ea3e82ec94",
+    "official_index_sha256": "794ff4da6987632447855acbe0226eebbb6f97af8361ff4814cc03b3b210374f",
+    "official_manifest_sha256": "5f110d808d4e74f07b616c6f461e1090b9e9f93318a613f3987cfa34cfe01e5e",
+    "price_index_sha256": "eb73563b23a8975194f41eeadc90cc1486a3c5deebb1bfbf7e037ddc271bc0fd",
+    "r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "r775_result_sha256": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "r804_replay": "558a93a4eb5db83c2b230ce405dc4eb75e622084a834a5890a5d0ed15bdcc3b1",
+    "research_factor_increment_p5": "a5f683a0bb55214029f3e5d7fb1b1c6ce0b9822cd310ebf722c45ea4be8559ea",
+    "research_r708_margin_flow": "143efcb366a814a583a2a6c6b65ff97fd27e1ad77a4230ce17600d34b27b3eef",
+    "research_r710_opening_retest": "1693750ec4ca88ee398918eb1f5c4da24c9580e548f3815578c96521451e40ac",
+    "research_r714_financial_correction_replay": "9a67a2758ede6b06cf6466ab15e791414db7316d4f27cfb68accce948bf61d83",
+    "research_r798_hs300_total_return_official": "e517a6b68ba8fc03184ce40ff0135aafe3c32fd5470117dfc0539a0b304f6a2d",
+    "source_file_docs_research-audits_2026-12-19-terminal-macro-impact-design_md": "6a74f0a8e58e4ddfebcd8a4e425d7525abd7695e3d9cc9c2ab3f633508655ad8",
+    "source_file_scripts_preflight_r802_signal_equivalence_py": "fcf826b59eed9e8972f39efcf563d1b323ea76e74581c403db0ebd493eb6c716",
+    "source_file_scripts_preflight_r803_macro_calibration_py": "f97db52fb600fff342cd251d79e834f5df602f9590b2e460984b800eccbc4d3b",
+    "source_file_scripts_preflight_r803_real_inputs_py": "bdf6ae0a68a680e70accb92b4776ddeb27c359f2320d341a6d97a18824731f41",
+    "source_file_scripts_research_r707_macro_timing_py": "31a005778be24f247ddc0480ed5d3d710a35e652ab360504a7da0630312f7158",
+    "source_file_scripts_research_r804_execution_macro_impact_py": "e09ba4410f1e9c9c967bb5d01dac4735eb7328b51701f977b33f2383cdd8a10b",
+    "source_r714_preregistration_sha256": "47aead570e24d01b2d8e8b2148e39277a546f6553178945f4a300096a6d0fdd9",
+    "source_r714_r710_sha256": "b5065652d190a74c846a0899be71123f34c5b1bfb1d4ad874a8c0d89389b10f9",
+    "source_r714_r711_sha256": "fa8aee784be252bd96b7145858d5906b63cf2da4714c21482eafb8da6e41e249",
+    "source_r714_r712_sha256": "9f4c925d439ad05ffabeca9dc4bea518121807c9697d9a2a405636a143498974",
+    "source_r714_r713_sha256": "313c8f32e4c539654932a0fcd728bb17d1b19d4834b91c7505ce824e7f9d2b77",
+    "source_r775_preregistration_sha256": "62f9e3867d8551b0c788786b40c957389ba0c152ae8481ee499bcf17e366d016",
+    "source_r775_r714_result_sha256": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "source_r775_r768_result_sha256": "32deb8e0a52c5d9e28f164b39e01d0fcc3f186dfb20ba99eadef000be8d68b60",
+    "source_r775_r769_result_sha256": "281d5aa8ff7c253d8f10ca8309d70bd54885244b268890d524ae904dc4c7fddb",
+    "unrun_disposition_sha256": "2aac731439fc0fef960fa3263bd7f1416f3717ffc82a600eb32e9567f86b44cc"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "axis": [
+      "terminal",
+      "macro"
+    ],
+    "comparison": {
+      "corrected_increment": {
+        "after": "past252 R775",
+        "before": "current R714",
+        "interpretation": "whole corrected candidate against static control, not isolated macro effect"
+      },
+      "macro": {
+        "execution": "same corrected simulator",
+        "new_macro_threshold": "R707 trailing 252 finite observations strictly before signal date",
+        "old_macro_threshold": "R576 full-training calibration frozen by R775",
+        "only_changed_axis": "macro threshold calibration"
+      },
+      "terminal": {
+        "new_simulator_sha256": "41f437aa410645c5b2b09d5b8231e5c4dd925a7aaa637fadca21dd55b9e19992",
+        "old_simulator_revision": "96151ea1980351fcdf72538e7938c462050a0f3c",
+        "old_simulator_sha256": "b39ef1017bcd02e8d2c55568f97e936392fa9b124ca8377b8c1eb5ea3e82ec94",
+        "only_changed_axis": "legacy versus corrected terminal execution"
+      }
+    },
+    "configuration_rule": "reuse frozen source windows/costs/configuration verbatim; no added search",
+    "cutoff": "2026-11-05",
+    "execution_config_sha256": {
+      "00f27c6171": "a57c86742d7d6825550f00d6b536f0be4df22ed0bb50b3dc60e8ecc2860dcf02",
+      "04e4f3e640": "9332cfaf86f8c6146beb5e7889d3831db4e80af216bd98022112357616523554",
+      "09baec7117": "9a936c8437704faddabc0ab2ae3aec9138c8370c39bbba8b7507b4a20502d652",
+      "0b18bbbc3b": "9146ff2060a77618089edef12c49acc68a49445cc6146394bad8f52c9b332609",
+      "2046c28d24": "bb76c240c70299f366490f58a9fb7dc19b137901d3dd5d70a5f37a535d75fed3",
+      "2858fb57e5": "7676426e633ddb7b587a6b5903ffa115d7c039d69abed6130be40deebb4d14bb",
+      "30cbf541f2": "194238baf70b55f71d9ccd789f76170e0a0c54f05add54942238f9bff15a7613",
+      "501ca167f5": "036b8753c3d8399b2fa91794ecf2780286f7a7d1ecf28bfc6b5b8dc7b01bc953",
+      "51c4962ec8": "24465160a571b8b5a7cc7039f67c17d6619eb3615e9d44255b892c40dfd66397",
+      "52b920a6f3": "7ca2d35d7f8b292f9493f61d1be3b4722bd96183262605131e5ddf21883ef32c",
+      "5e793b39e5": "37ed3ad86794e6df4f2f00a91e547e3e6c13ba34c35d8b6a3134cbf518bd91ef",
+      "60f24cefc6": "5131e9c567afdd015f4a951064d0cd4d4337a42b4077271aeb859cc4c1ca628d",
+      "682f151cac": "17486a32f2a4562743cdb02457e2245f19305e7135d62b56d11d210f0fa5caa6",
+      "6dd18d38e6": "7f8769182be0c98fe8103adb85b6d6122f9b0b09d17616eade82bfb721c3d9f9",
+      "6df3a191a8": "bf50eff44a0bb1a2ebd665f1de52b81627f44b392bbfab02d70e124dc13bbac2",
+      "749da870b5": "e3f7952c5cf34689ce33bcda37abfe4b03f0cab9df24afdc866a715f024dba1d",
+      "90ae58c78d": "085d840f1eec5d25f4e25abcd424bb4edb06486653d65b767522e1a1098a9bb1",
+      "a21ae97da3": "c6d139450b082f14e5c2e3ad01464c2133d87f9b9869954ed0a021bb9892d68f",
+      "a837faf9b3": "f99f68e295d423c63d79882f969d64fd2455fb69f6a03081d40b785bbe4c2d89",
+      "c0699a0026": "5b546ea6eb5f7941cee07242278dea80bb0448ee81a43e2c2a85411cb9460ea5",
+      "ce76626c9a": "21138cb1c2b6d60e7c37c91e0803626d938a9736570451a1455d63c9f10cd508",
+      "dadd930173": "9fba055e46f6741eacb0c2759e71809b7141b366f3b621e77d1c4e68f0d66ea1",
+      "edd02ef4a9": "6f621c498aa65923f90381dc5843a5fedfc61fde18d09b45341a2e19e91f0b46",
+      "fe4e55fd15": "a04199a551dcf6b7a1456a36275f95ac65d3a01a780bbfd866f69ca30e075f5e"
+    },
+    "fixed_symbols": 283,
+    "historical_pit_claim": false,
+    "matrix_fields": {
+      "f1": {
+        "amount": "13c861d1a37172a3acd548836cd17e18a73e8a740c884beb4c57ec6271efc626",
+        "close": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+        "high": "90ae2be3c78df71887445dae9ce13d3ecb3c024e8e2ae8bc873a5428fb5a7af7",
+        "limit_down_locked": "a5f39e967de10f8028e52b7025acd111227a8590cd381107cdf31553924319fc",
+        "limit_up_locked": "cacb71fc3d63213ecb4559973834808543ebb2c5e986b11d527c79ccc5f8a323",
+        "low": "9fd92f193d32871f68e55c3e0b58edda2cc2dbe22aae9e46eb23faf19568d068",
+        "open": "479716c8b8fdd7776382ac04469737eaae9d19c095078f3e02558c57755d5a1b",
+        "raw_close": "3a3a630cd3212e3e4d204873fa3e97bb836aceb4b72d2abbf7eb012cc57661c9",
+        "raw_high": "a8233ff66c82cf3ddf7aadeffec8470f6c102fabffbdc942b775e83933052f29",
+        "raw_low": "6c8a2fcdf2f4dcc2a11d99ab98db1ce329102a35d6934110c4c6dddfdba65ae5",
+        "static13_cq": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+        "static13_cq_past252": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+        "static13_cq_r769_r768_equal_blend": "38158ac88197716ff4cea08ec5d345e916612f96aff1d32c93c176b96ca82fab",
+        "static13_cq_r769_r768_equal_blend_past252": "6d9ec9d9d25db2e5e5a89f7f6ac5a2d5d6795c7e0c1ed67ea18bf87d890c563b",
+        "total_shares": "31ea65755b81813411032899d0ad444949f39ccc1e8e7eb282ed3a79a2947a07",
+        "tradable": "813b75562dd6a164d39ca8ede59fc501e54f44c03ef3737777f267210d45e6d2",
+        "turnover_rate": "66a35e6d6cb9e2ce9381382f68068d92622898ee3bc22908295200e152996428",
+        "volume": "fe5b2e3254d60eed92eacf580b060fa49a46d83ac561e512113e2654d6d6baf1"
+      },
+      "f2": {
+        "amount": "55fc2e493d49242298efd560698209f1b831ce64dada128a68e4d1d9fd026f9e",
+        "close": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+        "high": "9d521580365f86c2f02aba61489d8aad5647c4e9f182383daa6829567baa5617",
+        "limit_down_locked": "ea02b9a0a5f2fe0b8c5b13c60e4f835ab98a90ea3021975957dcd6b80373e37a",
+        "limit_up_locked": "963dcd91b4b3612648da0a2a557c424b4640febe0b5044c07d4ca154991c40b1",
+        "low": "45b2198891e0d1fb2a8ac8ec2297d190792b4b1a4702d2a9be663623b9e71f53",
+        "open": "627009f23afd5adfa9fb60dd4bc05645731b6e7ec18ed54b6b9477b764333ca8",
+        "raw_close": "c6d09cd0d151420ec1d543d16c58da19c56e8b58d4c62be064cb13a98d5f03a6",
+        "raw_high": "52c3e493683fed05f594676c2609ef5d35a49a333b7537a4122f4f5479b3b516",
+        "raw_low": "ae9fd621662f77672d4ba88ac641e790f88366ae1133ec1c2c8fed74ca737b04",
+        "static13_cq": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+        "static13_cq_past252": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+        "static13_cq_r769_r768_equal_blend": "4ac4a7505f58fecd3261bd1c569f40e3873415e51ba2d9774f1da52b50388d4b",
+        "static13_cq_r769_r768_equal_blend_past252": "64bca425369636a9418fc3f67e50318a968de5bcd49917350c16525921129a32",
+        "total_shares": "8a6f83be3bf1d7229deb8d0035dda31db741474a02bfe459e9a53880b7354c88",
+        "tradable": "1f179d24400327924726905c1ba99a608fcee5fb67438547114dc5b9d71b6d40",
+        "turnover_rate": "bc5681b3d06dd2747003a4f3b19464874cef59249067b64af82d54eafd464101",
+        "volume": "bbfb06785b5ec9893bf904b3616d9422b48638fdaa3bf10842b88a0a2d64369d"
+      },
+      "f3": {
+        "amount": "9c08794b45492f13ceee65e6fcf9e6298b0060b17b25811e9e7d454e8f8af99c",
+        "close": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+        "high": "9617eeeb5429922564f000038dc6f481f142ade72c136afce87d954618b90ee4",
+        "limit_down_locked": "ad17e2fc66a6c67f692e3c72bc90afc9dfd13591f4361fa65b51813c396b145b",
+        "limit_up_locked": "0703f0c4eefce6552d04ff1f76233175573bc4b80b5ff8001ae65971abb94b55",
+        "low": "d35e37498fd9d548cdc7068be309b0e46453d813255302a228d53fcea93e6e97",
+        "open": "811324e775b22b3ad024f92a157b052d91692c83939b392c1e9ce2193996ff68",
+        "raw_close": "26def35b85a4d87c19353fa877f77916a2df210b9151332a29f90339626abc13",
+        "raw_high": "9d92152ba57a787e27646a9191f57931f8a89b67d76eb10f14f7bce154e48219",
+        "raw_low": "0c2736ccfc2044ef8fb868191d3074867669c917344aa9ff208649768791d769",
+        "static13_cq": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+        "static13_cq_past252": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+        "static13_cq_r769_r768_equal_blend": "e5ae08f6aa6d4dcaa9c02491693cf1cd7f5053f2cfd1b0d30d5d3bb7b5dfb91e",
+        "static13_cq_r769_r768_equal_blend_past252": "6ad5011de3127b0eb9d557198885e50fc7a9272d63f8ab6c4c95263bfe12be87",
+        "total_shares": "c58d5cf9600a1f6854368b913d61c254ab90e681726eee1c2faa7ac4cb228a9c",
+        "tradable": "78cebac9066e6f4a080f4d83d13022221ff0f2c82cf8b0476ed80832b571a813",
+        "turnover_rate": "14d2b0c207749abf294016e961bde40a0a6828681f8f1012a8b4b82dcaea18bb",
+        "volume": "efb5cc020ab8244bac71ba7a5bf6348adaabcf88b998049d4791deccbafb6f2f"
+      },
+      "full": {
+        "amount": "38197b689a0ddc11d265b6c296e2a1376185caed0b900851814a7f5ab408e41a",
+        "close": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+        "high": "656883e369b03f4bbb582f6edf939ab213b7feab6aa4a4d148a1c55053eb0705",
+        "limit_down_locked": "f68abde9653d766602346449d4fed898b20ff293ceee57b566a658b3a34159b7",
+        "limit_up_locked": "77db00c8d8b911cdbd7a72b6619f464a83333d86f5cebfc20506ee8aad4bdefb",
+        "low": "29f9a8cd05491fa875b1282376bf3bc62fd8c60dba41cbb1a4473889a5a0e85f",
+        "open": "3a86138cdc0a391399041bd3cefe5bfe0c5ffbf1aec387e14960dc7a78aea9f3",
+        "raw_close": "a4115f9cbe87794a827218c2ade4a78de3f173dc595a28bc57483a5f6267aff3",
+        "raw_high": "2ae07ac25604ea83a9a8a6193fc0606bea15b822657a5ee9cc5df9ca32e35b61",
+        "raw_low": "aa164387800836cd9bada7784295184d29151cba378e3ab8d8bae5bf84401cb2",
+        "static13_cq": "8cc6174ba263516ebfce888e0a096646ed58db81e00cf6541235a21f5de12aad",
+        "static13_cq_past252": "8cc6174ba263516ebfce888e0a096646ed58db81e00cf6541235a21f5de12aad",
+        "static13_cq_r769_r768_equal_blend": "046d2ce2f6f7d55d684c8fb5fa91aca43c2915c710846fe5398fb7e4a715ee53",
+        "static13_cq_r769_r768_equal_blend_past252": "e9eb01def232dec220ab40446b1ea058fcb6f0e83ffb0daa387c2c9748b0cf16",
+        "total_shares": "e862f2cea7e3644603a7b3e2f7bcdf23d8a329f53a68c104f3d18b271a56870a",
+        "tradable": "b1e0135e42da05d9dfcb0b67f1e2d9ed72ced99263633a7f2309abba0c392e6c",
+        "turnover_rate": "ae885c33252fc3881b2fc9bab5e9991888bd782d8b64e63ed1ae2e683be9000c",
+        "volume": "d6ed026e898858d3415d47678975f00405b9d18326bfad877c87f0982d1f5c89"
+      },
+      "recent": {
+        "amount": "73e4fd5d346b79b636fdeac6271a6f4a5ae1a4e92840a19fda1b16abb03f9077",
+        "close": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+        "high": "9a4ff46ab6f21a2ec82da27323d6c4c18c3449fa8df6c8fdbd9130387217783b",
+        "limit_down_locked": "db2013222b51a170cbee5b82e1248873f53d05206719dc496bf04bb794c382bf",
+        "limit_up_locked": "461c8a5d7b47608bf1d150cc2975615cb8f3e12c1abe7e2384a0ab9991842a27",
+        "low": "73e572779ef6aef728cf196030410bb98a90bee34512cf0fbb9f685a7d273e7d",
+        "open": "ae7b98a62525c31b72f29cd547d5ed1f7dcaa39de2f356d6b78f304c0e184abf",
+        "raw_close": "4aa8eb016774e9e63a0ba7a676854ff97555d7bc1ea63984cc5a3657cae54486",
+        "raw_high": "8c7a129351c30d4748cf775037bb10179155722e93ca6bb15b509f9ea1269a08",
+        "raw_low": "6a872c095358f966e7bdf7ccbe11038f46c98891509e2f94374141686155a1cc",
+        "static13_cq": "7f2e0b67ddaa9ea4b6b534805a3a8afbb3ee4f5b8ebcee24a8b36832c4639add",
+        "static13_cq_past252": "7f2e0b67ddaa9ea4b6b534805a3a8afbb3ee4f5b8ebcee24a8b36832c4639add",
+        "static13_cq_r769_r768_equal_blend": "61f086d3cb7b9396fdf0df7b6a84499dbcfea0338a2471100ab308d34f8c50a5",
+        "static13_cq_r769_r768_equal_blend_past252": "dbd62e2c0709a0a1cabddafe36dbb8b4fafaed98be1d7e0e6ef104f1049acfed",
+        "total_shares": "0b9d984ba22de1f51f3c8fd3c07486d61abcfe04308232d633cadc5704cc60d8",
+        "tradable": "261333a3fed8b6a22bc971a557656c3347c887eba9ad78e8d73cdcb8892a0c97",
+        "turnover_rate": "3d198b57a2d1985e4b11b89215e999cd3c03554be776749dcff0d003574d5102",
+        "volume": "e9fada4e21a1e54f9e255ec1f2c6cc03062fde773e0b9f12061ee2c99b5fed46"
+      },
+      "train": {
+        "amount": "55ce5fae471788b83ae8cd04a48108476ffd846c588eba66a5f6acf48a27a4de",
+        "close": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+        "high": "fdbcf77a8c65c5bb9e0cc9da768c3b6de58f4f8aa5800f2f8ee5a02b6765d47d",
+        "limit_down_locked": "cabafabf8dc631c9cd8c3aea9ddfd57a0745e0f391cfe03c1b0f274a5f53184c",
+        "limit_up_locked": "ac6610e7a9f0bceb997a07a1ad80d5e73284c46fdee4f812030072e6ee064719",
+        "low": "c11ece1c638a0ee4abce24b1cb1493990f9f06b0d17d675a5ad8bcaeeb448078",
+        "open": "c47199e47f12dee9ca375bc41d995daa540d454ddbe353d9664b09f24aed478a",
+        "raw_close": "52c147876a0b3216f1aa679f85422daab71a0dce53d914d7dc02d8af62cab990",
+        "raw_high": "ee468d726b93e538fe42602668d4efed488df63bf9133e72f392384a58be86c1",
+        "raw_low": "4fd5381ad88c6bd00bce6df37d229eadc79b8d0503aa1cea205a2f4a4d493fb3",
+        "static13_cq": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+        "static13_cq_past252": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+        "static13_cq_r769_r768_equal_blend": "1771b9da84d97eb504fea26bd44e816d00149e9ee08d6350349f42511333479c",
+        "static13_cq_r769_r768_equal_blend_past252": "b53dc5a7e37b4ec5dd3504170f5ff30aaf8fd2e38949d88264828bcc8011b1a0",
+        "total_shares": "b902f0152b961735feea225e86d4f03be4537f01152eb3b889ce453f61f0bb0b",
+        "tradable": "662f691c98d964f991fca22a4e40b6b595141635bc530f953f391e6e64160abf",
+        "turnover_rate": "31d9f1daba88f64dcc33d77e4ec4a97536b043599f17df7be6eda786468bbca6",
+        "volume": "f6fdab7bea3633dd253b5fdc0da9e729aa41525b7de8c9f6f6b75ce40ec5cc99"
+      },
+      "validation": {
+        "amount": "77000ea9bef2cdeacb09944f75c7969a162993c56e13277c2cad925ccb70b8a9",
+        "close": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+        "high": "cbe840982c7c6b1d3530e239cc7d044011881d6225b2069e861876813389ed3c",
+        "limit_down_locked": "6d672d19f46b3f14bfaae6ac97b30b48df0146a27669ea8ad1f2036444a4f53c",
+        "limit_up_locked": "4325aa1466f303e7234adb1687cb7251a569bbdfcd6eb6f5c2b1fbff287d832a",
+        "low": "5c7a011c3901b5ce86db7039f1b19262e794c9295b3eb0aedbcf3b6b722c5813",
+        "open": "eb239d85c4d4471e55eb271e3cd85156e4d2d7bd3433a7b82ec23ecc604f3af0",
+        "raw_close": "3d144733b0a41091646703e6ad3abac2edcea681f7508bfcc6d959f41b01f5eb",
+        "raw_high": "ce0300e3f200ce3bfb0a6d614a696a89fa8b6e5116aa08859f1210f3f2cfbfdb",
+        "raw_low": "138a3386d23563748a30423d4c377feb0730bdb87839eb53bdb0311b35fee153",
+        "static13_cq": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3",
+        "static13_cq_past252": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3",
+        "static13_cq_r769_r768_equal_blend": "f726f11e248c02a24456f03746c8a05b3c435b03c9aaee0be759fad14df603ff",
+        "static13_cq_r769_r768_equal_blend_past252": "e38d93c0b903e44c0298e09f3152d29e870d4b5f3c99413187084655b8e43cb8",
+        "total_shares": "330ebb0cf2e3ac8661f6bb036c2ca2331d60f099c052d965496dabcbf5d899f2",
+        "tradable": "32bd042c318a3db64fc219ab61fecc94a949331c2e5a82b55e9606a13eafa51f",
+        "turnover_rate": "54f714a4df9fe4ba84689a356157268a3cc30aed4508cddfebfdea2fb24bf7a3",
+        "volume": "ce7ac9a56deda4e67cf8c4177602f890b531b33ef801b05983a32f082dab746d"
+      }
+    },
+    "planned_execution_count": 60,
+    "portfolio_binding_required": true,
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "score_binding": {
+        "current": {
+          "f1": {
+            "static13_cq": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+            "static13_cq_r769_r768_equal_blend": "38158ac88197716ff4cea08ec5d345e916612f96aff1d32c93c176b96ca82fab"
+          },
+          "f2": {
+            "static13_cq": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+            "static13_cq_r769_r768_equal_blend": "4ac4a7505f58fecd3261bd1c569f40e3873415e51ba2d9774f1da52b50388d4b"
+          },
+          "f3": {
+            "static13_cq": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+            "static13_cq_r769_r768_equal_blend": "e5ae08f6aa6d4dcaa9c02491693cf1cd7f5053f2cfd1b0d30d5d3bb7b5dfb91e"
+          },
+          "full": {
+            "static13_cq": "8cc6174ba263516ebfce888e0a096646ed58db81e00cf6541235a21f5de12aad",
+            "static13_cq_r769_r768_equal_blend": "046d2ce2f6f7d55d684c8fb5fa91aca43c2915c710846fe5398fb7e4a715ee53"
+          },
+          "recent": {
+            "static13_cq": "7f2e0b67ddaa9ea4b6b534805a3a8afbb3ee4f5b8ebcee24a8b36832c4639add",
+            "static13_cq_r769_r768_equal_blend": "61f086d3cb7b9396fdf0df7b6a84499dbcfea0338a2471100ab308d34f8c50a5"
+          },
+          "train": {
+            "static13_cq": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+            "static13_cq_r769_r768_equal_blend": "1771b9da84d97eb504fea26bd44e816d00149e9ee08d6350349f42511333479c"
+          },
+          "validation": {
+            "static13_cq": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3",
+            "static13_cq_r769_r768_equal_blend": "f726f11e248c02a24456f03746c8a05b3c435b03c9aaee0be759fad14df603ff"
+          }
+        },
+        "legacy": {
+          "f1": {
+            "static13_cq": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+            "static13_cq_r769_r768_equal_blend": "38158ac88197716ff4cea08ec5d345e916612f96aff1d32c93c176b96ca82fab"
+          },
+          "f2": {
+            "static13_cq": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+            "static13_cq_r769_r768_equal_blend": "4ac4a7505f58fecd3261bd1c569f40e3873415e51ba2d9774f1da52b50388d4b"
+          },
+          "f3": {
+            "static13_cq": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+            "static13_cq_r769_r768_equal_blend": "e5ae08f6aa6d4dcaa9c02491693cf1cd7f5053f2cfd1b0d30d5d3bb7b5dfb91e"
+          },
+          "full": {
+            "static13_cq": "8cc6174ba263516ebfce888e0a096646ed58db81e00cf6541235a21f5de12aad",
+            "static13_cq_r769_r768_equal_blend": "046d2ce2f6f7d55d684c8fb5fa91aca43c2915c710846fe5398fb7e4a715ee53"
+          },
+          "recent": {
+            "static13_cq": "7f2e0b67ddaa9ea4b6b534805a3a8afbb3ee4f5b8ebcee24a8b36832c4639add",
+            "static13_cq_r769_r768_equal_blend": "61f086d3cb7b9396fdf0df7b6a84499dbcfea0338a2471100ab308d34f8c50a5"
+          },
+          "train": {
+            "static13_cq": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+            "static13_cq_r769_r768_equal_blend": "1771b9da84d97eb504fea26bd44e816d00149e9ee08d6350349f42511333479c"
+          },
+          "validation": {
+            "static13_cq": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3",
+            "static13_cq_r769_r768_equal_blend": "f726f11e248c02a24456f03746c8a05b3c435b03c9aaee0be759fad14df603ff"
+          }
+        },
+        "past252": {
+          "f1": {
+            "static13_cq_r769_r768_equal_blend": "6d9ec9d9d25db2e5e5a89f7f6ac5a2d5d6795c7e0c1ed67ea18bf87d890c563b"
+          },
+          "f2": {
+            "static13_cq_r769_r768_equal_blend": "64bca425369636a9418fc3f67e50318a968de5bcd49917350c16525921129a32"
+          },
+          "f3": {
+            "static13_cq_r769_r768_equal_blend": "6ad5011de3127b0eb9d557198885e50fc7a9272d63f8ab6c4c95263bfe12be87"
+          },
+          "full": {
+            "static13_cq_r769_r768_equal_blend": "e9eb01def232dec220ab40446b1ea058fcb6f0e83ffb0daa387c2c9748b0cf16"
+          },
+          "recent": {
+            "static13_cq_r769_r768_equal_blend": "dbd62e2c0709a0a1cabddafe36dbb8b4fafaed98be1d7e0e6ef104f1049acfed"
+          },
+          "train": {
+            "static13_cq_r769_r768_equal_blend": "b53dc5a7e37b4ec5dd3504170f5ff30aaf8fd2e38949d88264828bcc8011b1a0"
+          },
+          "validation": {
+            "static13_cq_r769_r768_equal_blend": "e38d93c0b903e44c0298e09f3152d29e870d4b5f3c99413187084655b8e43cb8"
+          }
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 68203,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f2": {
+          "close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 90843,
+          "start": "2022-09-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f3": {
+          "close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 90843,
+          "start": "2023-09-04",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "real_preflight": {
+      "cutoff": "2026-11-05",
+      "fingerprints": {
+        "macro_source_value_sha256": {
+          "ah_premium_chg_1m": "89639fdd2a7842e9ff6ec76dcf5cae6e6c0edf5aea590df2e4684992bf038c4b",
+          "ah_premium_z": "9d64abe4f9e95559a63be1e2eda7f74e0114b20d0ec3acba53ed704391e17969",
+          "cpi_yoy": "c9661c4663d6bdc0b8c84a11191ff5bc627e97eaa241f3de7b520f4c4aa4d329",
+          "hs300_turnover_z": "6aee928da8c1b3eaf01dea9e3c9f762282e7ef53df09e8b9566ad4f36082adec",
+          "hsciei_mom_20d": "7f3c341fb3ee060521f9f3080f0d1edfd9349786f2af4516258df1ea0865c360",
+          "hsi_mom_20d": "373c0886402a4fcf88f7edd640ff10dae30ef8885e3b2b6641b15d528737f642",
+          "hsi_rel_hs300_20d": "3fb397aa8371a30ac96082d84bc7a36fedcf8c9f40a5056bda161561cad6fa3a",
+          "m1_m2_scissors": "a51455562bac94d31f1ca81bc1b90d342f61e4edb542217ecc7dfbe7f61e2626",
+          "m2_yoy": "9a1b94854ee7b5624733dfd32e57c63e4021d32368a0474d4770c83fa2626064",
+          "margin_safety_z": "d70283b0b8b7a14e60dff7afb1171a8684dcef88515efdb160e750a115514214",
+          "market_breadth_above_ma20": "7c84641ce4d2b0937816764152d842f6fbaec34e2a4f93f948746608214609eb",
+          "market_trend_score": "1fa45ae5d3939ad42b676c396c83252a39e0ce46d522e795b2b3221262eb8f26",
+          "nh_nl_diff_20d": "133d4f5105c4877ea5a4b55a6fea296ae4f1f3aa11f9d13768ad8e42b520f94f",
+          "nh_nl_diff_z": "796831ff87d0a8a34f2eb072c3c3591aba14fb5b63672d04e5f510041e436806",
+          "pmi": "82b1464a30194e860327d9701f52d160247b54b458f582be33ca34a05cab0033",
+          "qvix_z_252": "3326cdbced7c6b356810314a6fe9834a49727155fdf8bff7c09abd330669edd0",
+          "shibor_3m": "49f484fe2d82e513ae9b6035c2e9a570a888df066f0332e33cd28958ddb15e61",
+          "shibor_tightness_z": "4a8fe09764502c7410c7a9a969bbc99e613d6c441d70b63796473662d7186254"
+        },
+        "new_gate_sha256": "1765b4f3f38d83b025bc88d2ef1fd80c7bd88c16e02ac600e75382b1e46a1f7f",
+        "old_gate_sha256": "7678f63d6d4b5455a93e277b2ea508936b94feb0e1dac112063100789e6b25d9",
+        "score_sha256": {
+          "static13_cq": "452462c5a7cc56520bccae13c1ef602da5b4208ed1df07fb5b0c9902b66f450d",
+          "static13_cq_k6_corrected_r711_w0p05": "837acbd79e1b4ec67e690a9ae2c6a230944e17b87b5baf9ec333b1879db97f91",
+          "static13_cq_k6_corrected_r711_w0p05_past252": "81e5c641cf3c39174f49e9a913cab0adc9bbeab281b516d08f745140c7e4dbad",
+          "static13_cq_k7_corrected_r711_w0p05": "a01f43fda3d5b1164f127e6d639ce274517787f796850363ed93fff467cbd03f",
+          "static13_cq_k7_corrected_r711_w0p05_past252": "99a39969e7d914392816ea3b242dd00b161d92c6d9d7d4f4b5891b42ba907289",
+          "static13_cq_past252": "452462c5a7cc56520bccae13c1ef602da5b4208ed1df07fb5b0c9902b66f450d",
+          "static13_cq_r769_r768_equal_blend": "5b436ea170ecb5bda5f9d02c75c63829139752f54302e756f9270ae74066a844",
+          "static13_cq_r769_r768_equal_blend_past252": "25ed9cf066f8c391636f2d27b14b9b1a1403c0f2bd198871e913e28c5d336591"
+        }
+      },
+      "gate_changes": {
+        "ah_premium_chg_1m": {
+          "new_finite_thresholds": 1804,
+          "new_missing_states": 102,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1754
+        },
+        "ah_premium_z": {
+          "new_finite_thresholds": 1591,
+          "new_missing_states": 315,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1575
+        },
+        "cpi_yoy": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1892
+        },
+        "hs300_turnover_z": {
+          "new_finite_thresholds": 1649,
+          "new_missing_states": 257,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1629
+        },
+        "hsciei_mom_20d": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1892
+        },
+        "hsi_mom_20d": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1892
+        },
+        "hsi_rel_hs300_20d": {
+          "new_finite_thresholds": 1872,
+          "new_missing_states": 22,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1872
+        },
+        "m1_m2_scissors": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1873
+        },
+        "m2_yoy": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1830
+        },
+        "margin_safety_z": {
+          "new_finite_thresholds": 1844,
+          "new_missing_states": 62,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1825
+        },
+        "market_breadth_above_ma20": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1883
+        },
+        "market_trend_score": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1627
+        },
+        "nh_nl_diff_20d": {
+          "new_finite_thresholds": 1822,
+          "new_missing_states": 84,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1801
+        },
+        "nh_nl_diff_z": {
+          "new_finite_thresholds": 1649,
+          "new_missing_states": 257,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1532
+        },
+        "pmi": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1676
+        },
+        "qvix_z_252": {
+          "new_finite_thresholds": 1161,
+          "new_missing_states": 732,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1161
+        },
+        "shibor_3m": {
+          "new_finite_thresholds": 1892,
+          "new_missing_states": 1,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1892
+        },
+        "shibor_tightness_z": {
+          "new_finite_thresholds": 1844,
+          "new_missing_states": 62,
+          "old_finite_thresholds": 2144,
+          "threshold_changes": 1844
+        }
+      },
+      "historical_pit_pass": false,
+      "input_bindings": {
+        "ext_path": "data/ext_data/alt_hs300_v3_2026_12_02/timeseries",
+        "extended_factor_and_macro_dataset": {
+          "dataset_id": "alt_hs300_v3_2026_12_02",
+          "files": 2163,
+          "sha256": "ffd699175a2868e5990cc74c099806324624efe7b7b1b9f0501aa288186a1e86"
+        },
+        "financial_snapshot_tree": {
+          "files": 5,
+          "sha256": "a9fa065f429c525ebaf88313c1fbb4aaeff9fe62cd4bc276aa3d88ef40d65cb0"
+        },
+        "fixed_universe_file_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+        "formula_definitions": {
+          "data/user_data/custom_factors/uf_cash_quality.json": "8207de7153df11861cf4d763b5c12b4d087b7ee83bbb3c527a976da39c88ee67",
+          "data/user_data/custom_factors/uf_ep_roe_pb.json": "bc2b5cea6773c6eb336a2ae0a47725fdb38a7cc570c945f3597afaef3cfd5d19"
+        },
+        "holder_snapshot_tree": {
+          "files": 283,
+          "sha256": "e856ee8efe9b4a075838e895f502337dbf07c29041dd1bade2245515b785ed99"
+        },
+        "holder_symbols_missing_files": [],
+        "price_partition_tree": {
+          "files": 1901,
+          "sha256": "8b66d84af0d388547dec6a2d1762e03475e43f7a29abe1c38e6dff6855f38094"
+        },
+        "source_evidence": {
+          "data/factor_research/research/r577a_pair_level_gate_amendment_preregistration.json": "5f9d6c44fccf0a4dfbbad53157e71bfbfc396f6a43ccc6ab977ef1cf1baed3c0",
+          "data/factor_research/research/r577a_pair_level_gate_amendment_preregistration.json.sha256": "64bee5edaf6e99fb20ea12678baa4cd272d14706273f51e9f81e571dc555eb59",
+          "data/factor_research/research/r577a_pair_level_gate_amendment_result.json": "21f2dc282c64048abf09967df1de65430de9e796180342b42f6101175e4c8a0e",
+          "data/factor_research/research/r577a_pair_level_gate_amendment_result.json.sha256": "c4567c437b061fae0002745f420bcbce8927962593e713924c8d89c8c9b9ea35",
+          "data/factor_research/research/r714_financial_correction_replay_preregistration.json": "47aead570e24d01b2d8e8b2148e39277a546f6553178945f4a300096a6d0fdd9",
+          "data/factor_research/research/r714_financial_correction_replay_preregistration.json.sha256": "c69ee4e8ef330316438f2634ddab8e43bb8e7f3c4405f6e38df6e88a70ba82c9",
+          "data/factor_research/research/r714_financial_correction_replay_result.json": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+          "data/factor_research/research/r714_financial_correction_replay_result.json.sha256": "b898c3ec54f0dc91d6f9f921023b4eb3a21a2280b1ce5bc813650dda637ea1aa",
+          "data/factor_research/research/r768_k6_r711_risk_complement_preregistration.json": "07d7041371dff614889ce24e4d781d80b938b590fa457c8c68f657245e0f6783",
+          "data/factor_research/research/r768_k6_r711_risk_complement_preregistration.json.sha256": "66530025163ad68d15f37829a3654e7f626e0b2fbf5189b24f4f78fb916194c9",
+          "data/factor_research/research/r768_k6_r711_risk_complement_result.json": "32deb8e0a52c5d9e28f164b39e01d0fcc3f186dfb20ba99eadef000be8d68b60",
+          "data/factor_research/research/r768_k6_r711_risk_complement_result.json.sha256": "8860503487b209d11818c6b697ab90039be59e7dfd8c6d2b1bdc5d91f652dc45",
+          "data/factor_research/research/r769_k7_r711_risk_complement_preregistration.json": "655b7e371417fdf2e748df249f1d2d4b05708694c7a71a1c04639fa70c9d0ad7",
+          "data/factor_research/research/r769_k7_r711_risk_complement_preregistration.json.sha256": "74a97eb7dcdf939f46cbd46b9bc2099b89e3ecbdfda198ad87e1c5aa7faffe12",
+          "data/factor_research/research/r769_k7_r711_risk_complement_result.json": "281d5aa8ff7c253d8f10ca8309d70bd54885244b268890d524ae904dc4c7fddb",
+          "data/factor_research/research/r769_k7_r711_risk_complement_result.json.sha256": "97d0588ee07b3d58ffa1bdfe67662277ace4aa6692034bf9aeb66d96f95e75bc",
+          "data/factor_research/research/r775_r769_r768_blend_preregistration.json": "62f9e3867d8551b0c788786b40c957389ba0c152ae8481ee499bcf17e366d016",
+          "data/factor_research/research/r775_r769_r768_blend_preregistration.json.sha256": "c1e39cc11740ebf7a9bd0cfda43133bb4d3db16a63c64c2d593df69c74b631c6",
+          "data/factor_research/research/r775_r769_r768_blend_result.json": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+          "data/factor_research/research/r775_r769_r768_blend_result.json.sha256": "67d7908da8b9c9d4d9b864d136aa5badd4bdc763e291768ba77401d0acff8e95"
+        }
+      },
+      "limitations": [
+        "Macro inputs have no available_at/vintage chain and are reconstruction_proxy only.",
+        "R577A macro pairs used validation; rolling calibration does not create independent OOS.",
+        "No IC, returns, matcher, account, order, publication, or activation was run.",
+        "Financial, holder, member, industry and execution limitations remain."
+      ],
+      "macro_coverage": {
+        "date_max": "2026-11-05",
+        "date_min": "2018-01-02",
+        "fields": {
+          "ah_premium_chg_1m": {
+            "new_finite_thresholds": 1804,
+            "new_missing_states": 102,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1754
+          },
+          "ah_premium_z": {
+            "new_finite_thresholds": 1591,
+            "new_missing_states": 315,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1575
+          },
+          "cpi_yoy": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1892
+          },
+          "hs300_turnover_z": {
+            "new_finite_thresholds": 1649,
+            "new_missing_states": 257,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1629
+          },
+          "hsciei_mom_20d": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1892
+          },
+          "hsi_mom_20d": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1892
+          },
+          "hsi_rel_hs300_20d": {
+            "new_finite_thresholds": 1872,
+            "new_missing_states": 22,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1872
+          },
+          "m1_m2_scissors": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1873
+          },
+          "m2_yoy": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1830
+          },
+          "margin_safety_z": {
+            "new_finite_thresholds": 1844,
+            "new_missing_states": 62,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1825
+          },
+          "market_breadth_above_ma20": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1883
+          },
+          "market_trend_score": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1627
+          },
+          "nh_nl_diff_20d": {
+            "new_finite_thresholds": 1822,
+            "new_missing_states": 84,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1801
+          },
+          "nh_nl_diff_z": {
+            "new_finite_thresholds": 1649,
+            "new_missing_states": 257,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1532
+          },
+          "pmi": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1676
+          },
+          "qvix_z_252": {
+            "new_finite_thresholds": 1161,
+            "new_missing_states": 732,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1161
+          },
+          "shibor_3m": {
+            "new_finite_thresholds": 1892,
+            "new_missing_states": 1,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1892
+          },
+          "shibor_tightness_z": {
+            "new_finite_thresholds": 1844,
+            "new_missing_states": 62,
+            "old_finite_thresholds": 2144,
+            "threshold_changes": 1844
+          }
+        },
+        "pairs": 73
+      },
+      "paper_migration_complete": false,
+      "prefixes": {
+        "2022-12-30": {
+          "static13_cq": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k6_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k7_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_r769_r768_equal_blend": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          }
+        },
+        "2023-12-29": {
+          "static13_cq": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k6_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k7_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_r769_r768_equal_blend": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          }
+        },
+        "2024-12-31": {
+          "static13_cq": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k6_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k7_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_r769_r768_equal_blend": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          }
+        },
+        "2025-10-13": {
+          "static13_cq": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k6_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k7_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_r769_r768_equal_blend": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          }
+        },
+        "2026-11-05": {
+          "static13_cq": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k6_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_k7_corrected_r711_w0p05": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          },
+          "static13_cq_r769_r768_equal_blend": {
+            "changed_finite_values": 0,
+            "finite_mask_changes": 0,
+            "max_abs_difference": 0.0,
+            "shape_equal": true
+          }
+        }
+      },
+      "r714_control_unchanged": true,
+      "real_input_preflight_run": true,
+      "research_type": "feasibility_probe",
+      "sample": {
+        "available_at_status": "reconstruction_proxy",
+        "historical_pit_claim": false,
+        "macro_dates": 2144,
+        "raw_rows": 522385,
+        "survivorship_bias": true,
+        "symbols": 283
+      },
+      "scope": "real_input_macro_gate_pure_leaf_no_returns",
+      "score_differences": {
+        "static13_cq": {
+          "changed_finite_values": 0,
+          "finite_mask_changes": 0,
+          "max_abs_difference": 0.0,
+          "shape_equal": true
+        },
+        "static13_cq_k6_corrected_r711_w0p05": {
+          "changed_finite_values": 432760,
+          "finite_mask_changes": 1340,
+          "max_abs_difference": 62.140727236344375,
+          "shape_equal": true
+        },
+        "static13_cq_k7_corrected_r711_w0p05": {
+          "changed_finite_values": 431860,
+          "finite_mask_changes": 1343,
+          "max_abs_difference": 62.140727236344375,
+          "shape_equal": true
+        },
+        "static13_cq_r769_r768_equal_blend": {
+          "changed_finite_values": 432795,
+          "finite_mask_changes": 1343,
+          "max_abs_difference": 62.140727236344375,
+          "shape_equal": true
+        }
+      },
+      "source_sha256": {
+        "backend/app/backtest/fundamentals.py": "538663ba5cf05ad7519ec9e0f5d55bf155d883c6011994b13982ccfb876614de",
+        "backend/app/backtest/matrix.py": "5d6d1f1edc6d531b7d0b0a624b9b7e9182307f427aa22283900e8e044b1e7ee2",
+        "backend/app/backtest/strategy.py": "f046c04025adf4b6d54717bc26d3cdda878e38562788648d0eb2b61b289085e4",
+        "backend/app/factors/dsl.py": "44698df11dd28c421a27ad9685b74587e30018ddb07821481cb136819b53b57b",
+        "backend/app/strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "backend/app/strategy/research/factor_rank_research.py": "e193cc66e131be3d771dc938ed4eac52f547966292cd339db00626a790c4116d",
+        "backend/app/strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e",
+        "scripts/preflight_r802_dynamic_membership.py": "41a7ff0fc486d7c5e9ac9ffb554d308ca167e41046f9939266640b1743d33b77",
+        "scripts/preflight_r803_real_inputs.py": "bdf6ae0a68a680e70accb92b4776ddeb27c359f2320d341a6d97a18824731f41",
+        "scripts/research_r576_macro_conditional_ic.py": "d18126e811312b1b94774228447e5349551b3f32ba5664e58bcd8616558d77bb",
+        "scripts/research_r578_macro_gated_portfolio.py": "11343ffb05abd8739f3aa7eb971dabe42b95c0dabb620202edcb2f2d1c5bbdd3",
+        "scripts/research_r635_core_extension_portfolio.py": "23e532e3c980995f568bac70b5b973a4d4e22fdc88604ac72ea71c4b6fd8215f",
+        "scripts/research_r652a_factor_reuse_residual_grid.py": "a91d1e7086e8c105388f86d2964fa331422769c83f84f5ec3760ed18ec359596",
+        "scripts/research_r657a_k6_cash_quality.py": "037a0c1fdb00e365f5b0923e2e05ac4a979d0df6a44ea825a1bb528759e1b010",
+        "scripts/research_r664_factor_reuse.py": "764a4e6df16f8c9aa2eddd239e942775448e23c5056897ec279267c506fe8ed9",
+        "scripts/research_r707_macro_timing.py": "31a005778be24f247ddc0480ed5d3d710a35e652ab360504a7da0630312f7158",
+        "scripts/research_r711_holder_retention.py": "3555cb27c76826239af37eda86e5307aecbb04c432b97b45f99e9f4be9c429e4",
+        "scripts/research_r768_k6_r711_risk_complement.py": "7949fb1f99d0c90dc2f1b0c910c92c4fd69ffa5f1603173385b2ba75884f71f8",
+        "scripts/research_r769_k7_r711_risk_complement.py": "cdb582bf359f770aeed83d7847a075716b74d8744eed2a499ad082fdc4871946",
+        "scripts/research_r775_r769_r768_blend.py": "8ff09ad604e1345295709a624fc077a08e49ef9371ce3195c16e268db7d0cf74"
+      }
+    },
+    "run_plan": [
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "6f621c498aa65923f90381dc5843a5fedfc61fde18d09b45341a2e19e91f0b46",
+          "curve_sha256": "ef05e34ca105df52a405522a5013ec0ad383d90202e63dfcb2af111c5223eafe",
+          "manifest_sha256": "1b48a0b95fc1474693320c30f29c50e7ac42d5dfdfcaf1ccaee3d98c6acb9501",
+          "profile": {
+            "annualized_excess": 0.2732780381,
+            "annualized_return": 0.2145256558,
+            "avg_loss": -0.0377744,
+            "avg_win": 0.0777504091,
+            "avg_win_loss_ratio": 2.0582831,
+            "benchmark_return": -0.0345557963,
+            "calmar": 3.67655756,
+            "cumulative_excess": 0.1702627563,
+            "downside_capture": 0.36311669,
+            "downside_capture_hs300": 0.36311669,
+            "end": "2022-12-30",
+            "excess_sharpe": 1.66267213,
+            "loss_count": 10,
+            "max_drawdown": -0.058349598,
+            "mean_daily_excess": 0.000961170549,
+            "mean_daily_return": 0.000810224379,
+            "observations": 164,
+            "profit_factor": 4.37055306,
+            "sharpe": 1.55255864,
+            "sortino": 2.52237405,
+            "start": "2022-05-06",
+            "total_return": 0.13570696,
+            "tracking_error": 0.1456781373,
+            "trade_count": 32,
+            "upside_capture": 0.56698565,
+            "upside_capture_hs300": 0.56698565,
+            "win_count": 22,
+            "win_rate": 0.6875,
+            "worst_day": {
+              "date": "2022-09-26",
+              "return": -0.023727337
+            }
+          },
+          "run_id": "edd02ef4a9",
+          "trades_sha256": "388e9f4259c800792bae0928018dabc71a1193c47ae248ef38e98ebc021d4be7"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq",
+        "window": "f1"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "7f8769182be0c98fe8103adb85b6d6122f9b0b09d17616eade82bfb721c3d9f9",
+          "curve_sha256": "5f0da7dcb30643098a302410fc5bc43ff80d8820aa9d6d4faffdeab915784819",
+          "manifest_sha256": "27577f9d83f09fd355f4b9575994039bd1fc6ba347d5957099ce4cb38b423f91",
+          "profile": {
+            "annualized_excess": 0.2127489861,
+            "annualized_return": 0.08875869,
+            "avg_loss": -0.0476812941,
+            "avg_win": 0.06716204,
+            "avg_win_loss_ratio": 1.4085616,
+            "benchmark_return": -0.1174899348,
+            "calmar": 0.87164215,
+            "cumulative_excess": 0.2025807648,
+            "downside_capture": 0.54692764,
+            "downside_capture_hs300": 0.54692764,
+            "end": "2023-12-29",
+            "excess_sharpe": 2.16864381,
+            "loss_count": 17,
+            "max_drawdown": -0.1018292772,
+            "mean_daily_excess": 0.000851623034,
+            "mean_daily_return": 0.000369212015,
+            "observations": 241,
+            "profit_factor": 1.96305336,
+            "sharpe": 0.75030127,
+            "sortino": 1.16962972,
+            "start": "2023-01-04",
+            "total_return": 0.08509083,
+            "tracking_error": 0.098960006,
+            "trade_count": 42,
+            "upside_capture": 0.75051147,
+            "upside_capture_hs300": 0.75051147,
+            "win_count": 25,
+            "win_rate": 0.5952381,
+            "worst_day": {
+              "date": "2023-08-21",
+              "return": -0.0239771856
+            }
+          },
+          "run_id": "6dd18d38e6",
+          "trades_sha256": "b248737268bc6485baf40bc633d1e1cbcfee68231331aca1b694af549e7ef5d9"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq",
+        "window": "f2"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9a936c8437704faddabc0ab2ae3aec9138c8370c39bbba8b7507b4a20502d652",
+          "curve_sha256": "d2b3c6cdbe409f209762299dd32e4368e7413209be9b85fd4e6cb9091a81c1e3",
+          "manifest_sha256": "403b291fdbdc866d0e3ffaf4d7bc69ab55684d42178734f2243667db8701cb20",
+          "profile": {
+            "annualized_excess": 0.2929833799,
+            "annualized_return": 0.4624468971,
+            "avg_loss": -0.0792860588,
+            "avg_win": 0.1771026452,
+            "avg_win_loss_ratio": 2.23371735,
+            "benchmark_return": 0.1619911338,
+            "calmar": 4.67946178,
+            "cumulative_excess": 0.2785620862,
+            "downside_capture": 0.5787701,
+            "downside_capture_hs300": 0.5787701,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.03716158,
+            "loss_count": 17,
+            "max_drawdown": -0.0988248048,
+            "mean_daily_excess": 0.000875057557,
+            "mean_daily_return": 0.001587664877,
+            "observations": 241,
+            "profit_factor": 3.71178144,
+            "sharpe": 2.08928287,
+            "sortino": 3.53683442,
+            "start": "2024-01-03",
+            "total_return": 0.44055322,
+            "tracking_error": 0.1082459569,
+            "trade_count": 48,
+            "upside_capture": 0.83230642,
+            "upside_capture_hs300": 0.83230642,
+            "win_count": 31,
+            "win_rate": 0.64583333,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0593114262
+            }
+          },
+          "run_id": "09baec7117",
+          "trades_sha256": "a8bf50ed3f3bc7b5cb0a174e15716a96e48f53efed47acdf5e4d0e1c81da105b"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq",
+        "window": "f3"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "a57c86742d7d6825550f00d6b536f0be4df22ed0bb50b3dc60e8ecc2860dcf02",
+          "curve_sha256": "8bb0155dee1bca589714fa63cfa61fb183ccbbda7295813a4551e0e828a72698",
+          "manifest_sha256": "8a4000272e550c164af6847259ec5406f5d2da2a02ff281d8c4b66b7c8e3a2c8",
+          "profile": {
+            "annualized_excess": 0.1879356053,
+            "annualized_return": 0.1910741995,
+            "avg_loss": -0.0544782133,
+            "avg_win": 0.10302205,
+            "avg_win_loss_ratio": 1.89106881,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.22585583,
+            "cumulative_excess": 1.1091261875,
+            "downside_capture": 0.32770419,
+            "downside_capture_hs300": 0.32770419,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.1092887,
+            "loss_count": 75,
+            "max_drawdown": -0.1558700415,
+            "mean_daily_excess": 0.0006522388,
+            "mean_daily_return": 0.000736142037,
+            "observations": 1092,
+            "profit_factor": 2.62090602,
+            "sharpe": 1.28140291,
+            "sortino": 2.01627436,
+            "start": "2022-05-06",
+            "total_return": 1.13486075,
+            "tracking_error": 0.1481707856,
+            "trade_count": 195,
+            "upside_capture": 0.50677545,
+            "upside_capture_hs300": 0.50677545,
+            "win_count": 120,
+            "win_rate": 0.61538462,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0618634368
+            }
+          },
+          "run_id": "00f27c6171",
+          "trades_sha256": "244d4d3d5bec8a9eb055a6943f465ba059181aa39de2c7279a80a24d97fe2774"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "full"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "37ed3ad86794e6df4f2f00a91e547e3e6c13ba34c35d8b6a3134cbf518bd91ef",
+          "curve_sha256": "a8590dcd78e78dd6ae70de5f0a4cd4cc01fedd304e561d242445d2c0cad692b4",
+          "manifest_sha256": "25a1fda81f7b21dc46229037a2b417ea7b4dc5e974559fb7c1b1306afca33c96",
+          "profile": {
+            "annualized_excess": 0.1802466629,
+            "annualized_return": 0.1834658201,
+            "avg_loss": -0.0558012267,
+            "avg_win": 0.1014784583,
+            "avg_win_loss_ratio": 1.81857039,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.14248646,
+            "cumulative_excess": 1.0506051875,
+            "downside_capture": 0.33056215,
+            "downside_capture_hs300": 0.33056215,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.06606829,
+            "loss_count": 75,
+            "max_drawdown": -0.1605846772,
+            "mean_daily_excess": 0.000626778773,
+            "mean_daily_return": 0.000710682009,
+            "observations": 1092,
+            "profit_factor": 2.52375613,
+            "sharpe": 1.23694894,
+            "sortino": 1.94143439,
+            "start": "2022-05-06",
+            "total_return": 1.07633975,
+            "tracking_error": 0.1481595994,
+            "trade_count": 195,
+            "upside_capture": 0.5031392,
+            "upside_capture_hs300": 0.5031392,
+            "win_count": 120,
+            "win_rate": 0.61538462,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0619792424
+            }
+          },
+          "run_id": "5e793b39e5",
+          "trades_sha256": "8c760c0d11049ecf917bfcd4464bd6a3bd9b73853d77dc36a8e47195a239bc56"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "full"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "5x",
+        "old_replay_binding": {
+          "config_sha256": "5131e9c567afdd015f4a951064d0cd4d4337a42b4077271aeb859cc4c1ca628d",
+          "curve_sha256": "a21071c96b8e03b1419e5fd8e2e868dee454a772cbec4c956b79a28d154e06df",
+          "manifest_sha256": "5969faed733215d617295835bf172de5a632a3d82a9961590c54dc7c16894c9c",
+          "profile": {
+            "annualized_excess": 0.1657812126,
+            "annualized_return": 0.1691574208,
+            "avg_loss": -0.0569589351,
+            "avg_win": 0.1000883644,
+            "avg_win_loss_ratio": 1.75720217,
+            "benchmark_return": 0.0257345625,
+            "calmar": 0.9997598,
+            "cumulative_excess": 0.9438998775,
+            "downside_capture": 0.33631198,
+            "downside_capture_hs300": 0.33631198,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.98340173,
+            "loss_count": 77,
+            "max_drawdown": -0.1691980616,
+            "mean_daily_excess": 0.000578543487,
+            "mean_daily_return": 0.000662446724,
+            "observations": 1092,
+            "profit_factor": 2.35530181,
+            "sharpe": 1.1515269,
+            "sortino": 1.79796788,
+            "start": "2022-05-06",
+            "total_return": 0.96963444,
+            "tracking_error": 0.1482537134,
+            "trade_count": 195,
+            "upside_capture": 0.49657832,
+            "upside_capture_hs300": 0.49657832,
+            "win_count": 118,
+            "win_rate": 0.60512821,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0622082173
+            }
+          },
+          "run_id": "60f24cefc6",
+          "trades_sha256": "4eb9573a65e9f233de515dc2f437f05a34632d90fd1c014d638ef57f2de96fb4"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "full"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9fba055e46f6741eacb0c2759e71809b7141b366f3b621e77d1c4e68f0d66ea1",
+          "curve_sha256": "b8e115e6a91b716f2db2b00b428a0338aa7d06967ad90711f6532a18f8c19e02",
+          "manifest_sha256": "f3f5a3f4ff7e90c6e6c344f2ac2d7b84d935c9d043b595c21e666d9cdd362994",
+          "profile": {
+            "annualized_excess": 0.3060880327,
+            "annualized_return": 0.3007465922,
+            "avg_loss": -0.049215425,
+            "avg_win": 0.120974013,
+            "avg_win_loss_ratio": 2.45805076,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.70568156,
+            "cumulative_excess": 0.9870778022,
+            "downside_capture": 0.44747689,
+            "downside_capture_hs300": 0.44747689,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.20305061,
+            "loss_count": 40,
+            "max_drawdown": -0.1111537282,
+            "mean_daily_excess": 0.00105887116,
+            "mean_daily_return": 0.001092634196,
+            "observations": 648,
+            "profit_factor": 4.49357577,
+            "sharpe": 1.77992348,
+            "sortino": 3.02276879,
+            "start": "2022-05-06",
+            "total_return": 0.96830098,
+            "tracking_error": 0.121120927,
+            "trade_count": 117,
+            "upside_capture": 0.71952522,
+            "upside_capture_hs300": 0.71952522,
+            "win_count": 77,
+            "win_rate": 0.65811966,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0618634368
+            }
+          },
+          "run_id": "dadd930173",
+          "trades_sha256": "0e201473f6ef36825ab3ca6ef82a1e7ff237a7e9ba511a35260e239c17ad038a"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "train"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "bb76c240c70299f366490f58a9fb7dc19b137901d3dd5d70a5f37a535d75fed3",
+          "curve_sha256": "584d57df2e58b28757ce640d877457f4276975affc136a2b225d0b612b5102fc",
+          "manifest_sha256": "37a447ee1874857701954e25bf3b11165548d0047c3f343f4dc40e97245a304f",
+          "profile": {
+            "annualized_excess": 0.2980797617,
+            "annualized_return": 0.2927069844,
+            "avg_loss": -0.050545775,
+            "avg_win": 0.1194052727,
+            "avg_win_loss_ratio": 2.36231956,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.60503286,
+            "cumulative_excess": 0.9558989022,
+            "downside_capture": 0.45034367,
+            "downside_capture_hs300": 0.45034367,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.15162469,
+            "loss_count": 40,
+            "max_drawdown": -0.1123621085,
+            "mean_daily_excess": 0.001034246235,
+            "mean_daily_return": 0.00106800927,
+            "observations": 648,
+            "profit_factor": 4.31993127,
+            "sharpe": 1.73906619,
+            "sortino": 2.94606364,
+            "start": "2022-05-06",
+            "total_return": 0.93712208,
+            "tracking_error": 0.1211317438,
+            "trade_count": 117,
+            "upside_capture": 0.71615038,
+            "upside_capture_hs300": 0.71615038,
+            "win_count": 77,
+            "win_rate": 0.65811966,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0619792424
+            }
+          },
+          "run_id": "2046c28d24",
+          "trades_sha256": "620d3ae6fe3fc72e77b3ee59a200e895d79dfc13c123b1c537bd37ca5dde0495"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "train"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "bf50eff44a0bb1a2ebd665f1de52b81627f44b392bbfab02d70e124dc13bbac2",
+          "curve_sha256": "89e62985ac184cf8b5f14e252a2ab90627a10e281b622eaa1dae4d8d25214a3d",
+          "manifest_sha256": "2121b184cd9dae93b33d537f6171d5d7085e0d8429fd80fbf37bb05fcf330acf",
+          "profile": {
+            "annualized_excess": -0.1525573453,
+            "annualized_return": 0.1211368796,
+            "avg_loss": -0.0541424737,
+            "avg_win": 0.0931792381,
+            "avg_win_loss_ratio": 1.72100076,
+            "benchmark_return": 0.2024879626,
+            "calmar": 1.85850913,
+            "cumulative_excess": -0.1144280626,
+            "downside_capture": 0.59961208,
+            "downside_capture_hs300": 0.59961208,
+            "end": "2025-10-13",
+            "excess_sharpe": -1.42329935,
+            "loss_count": 19,
+            "max_drawdown": -0.065179599,
+            "mean_daily_excess": -0.000556213206,
+            "mean_daily_return": 0.000486851513,
+            "observations": 185,
+            "profit_factor": 1.8568492,
+            "sharpe": 0.99168476,
+            "sortino": 1.32044464,
+            "start": "2025-01-03",
+            "total_return": 0.0880599,
+            "tracking_error": 0.0984794432,
+            "trade_count": 40,
+            "upside_capture": 0.56197618,
+            "upside_capture_hs300": 0.56197618,
+            "win_count": 21,
+            "win_rate": 0.525,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0591026284
+            }
+          },
+          "run_id": "6df3a191a8",
+          "trades_sha256": "ac3309706304087bd60258a4c7f2e8b414dadc7e2b10f93848a4966ee5bf56c9"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "validation"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "7ca2d35d7f8b292f9493f61d1be3b4722bd96183262605131e5ddf21883ef32c",
+          "curve_sha256": "a88e915c9114b01b55dfd30a1bb5aecff4648e45741f08e44698b1dbaa1c6be4",
+          "manifest_sha256": "b895e1fe35569c6ee9a955e04dedc9fc97afc6905215395574da12d3536be67c",
+          "profile": {
+            "annualized_excess": -0.1604478182,
+            "annualized_return": 0.1126842743,
+            "avg_loss": -0.0554658421,
+            "avg_win": 0.0916494286,
+            "avg_win_loss_ratio": 1.65235801,
+            "benchmark_return": 0.2024879626,
+            "calmar": 1.7279747,
+            "cumulative_excess": -0.1204888226,
+            "downside_capture": 0.60508759,
+            "downside_capture_hs300": 0.60508759,
+            "end": "2025-10-13",
+            "excess_sharpe": -1.49959644,
+            "loss_count": 19,
+            "max_drawdown": -0.0652117616,
+            "mean_daily_excess": -0.000586476295,
+            "mean_daily_return": 0.000456588425,
+            "observations": 185,
+            "profit_factor": 1.77954546,
+            "sharpe": 0.93096871,
+            "sortino": 1.23443213,
+            "start": "2025-01-03",
+            "total_return": 0.08199914,
+            "tracking_error": 0.0985545329,
+            "trade_count": 40,
+            "upside_capture": 0.55768186,
+            "upside_capture_hs300": 0.55768186,
+            "win_count": 21,
+            "win_rate": 0.525,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0591458758
+            }
+          },
+          "run_id": "52b920a6f3",
+          "trades_sha256": "1a1c9a79892d5d43f35550051e66ea50afb3dcb1ebcd5112bfa4c43c97b3bd0d"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "validation"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9146ff2060a77618089edef12c49acc68a49445cc6146394bad8f52c9b332609",
+          "curve_sha256": "fddb4c9aedd8f9df30b4968443ecf5dc95031ab27fc17952b68962ffa4b9356e",
+          "manifest_sha256": "a346fa5954839e3e063e239d48484f6361bc033ec82a995f682d1ac18b73f631",
+          "profile": {
+            "annualized_excess": 0.0718793164,
+            "annualized_return": -0.01994883,
+            "avg_loss": -0.0585825357,
+            "avg_win": 0.0657181739,
+            "avg_win_loss_ratio": 1.12180487,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.12027623,
+            "cumulative_excess": 0.0733565809,
+            "downside_capture": -0.00689566,
+            "downside_capture_hs300": -0.00689566,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.31842771,
+            "loss_count": 28,
+            "max_drawdown": -0.1658584531,
+            "mean_daily_excess": 0.000271036134,
+            "mean_daily_return": -4.8679164e-05,
+            "observations": 257,
+            "profit_factor": 0.86983089,
+            "sharpe": -0.09707873,
+            "sortino": -0.13664063,
+            "start": "2025-10-15",
+            "total_return": -0.02041892,
+            "tracking_error": 0.2144948539,
+            "trade_count": 51,
+            "upside_capture": -0.01907605,
+            "upside_capture_hs300": -0.01907605,
+            "win_count": 23,
+            "win_rate": 0.45098039,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0304963389
+            }
+          },
+          "run_id": "0b18bbbc3b",
+          "trades_sha256": "f585994baf73ca9bfd3cf2f191e763373d2e76ae8aaa37c0042db5138e5d25e3"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "recent"
+      },
+      {
+        "arm": "legacy",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "17486a32f2a4562743cdb02457e2245f19305e7135d62b56d11d210f0fa5caa6",
+          "curve_sha256": "9a89a766dca19179ba04aba57bc0c0a23cdd3b1270638a4191c86271334b6f0d",
+          "manifest_sha256": "af5611f351064681c79d06244420c51c899f68d4218e3732e7db5536c423a0ec",
+          "profile": {
+            "annualized_excess": 0.0654676838,
+            "annualized_return": -0.0263476007,
+            "avg_loss": -0.0599,
+            "avg_win": 0.0642267391,
+            "avg_win_loss_ratio": 1.07223271,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.15625639,
+            "cumulative_excess": 0.0668091109,
+            "downside_capture": -0.00501249,
+            "downside_capture_hs300": -0.00501249,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.28762965,
+            "loss_count": 28,
+            "max_drawdown": -0.1686177518,
+            "mean_daily_excess": 0.000245034638,
+            "mean_daily_return": -7.468066e-05,
+            "observations": 257,
+            "profit_factor": 0.83152273,
+            "sharpe": -0.14871746,
+            "sortino": -0.20902144,
+            "start": "2025-10-15",
+            "total_return": -0.02696639,
+            "tracking_error": 0.2146813746,
+            "trade_count": 51,
+            "upside_capture": -0.0232729,
+            "upside_capture_hs300": -0.0232729,
+            "win_count": 23,
+            "win_rate": 0.45098039,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0305389671
+            }
+          },
+          "run_id": "682f151cac",
+          "trades_sha256": "20e5c0422c639861c218e23d24ef7c7e0138ad54c6e63be5df707f3e02a1e9d2"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "recent"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "7676426e633ddb7b587a6b5903ffa115d7c039d69abed6130be40deebb4d14bb",
+          "curve_sha256": "c8da35d51d23ca31b5b87fa4a340d28152888d6f711bf7dbf86949994485c20a",
+          "manifest_sha256": "2e59911125d8757ea6fbac664208673b780bd0eb1ffd756d1a590287713d3b8a",
+          "profile": {
+            "annualized_excess": 0.3057222779,
+            "annualized_return": 0.2462229185,
+            "avg_loss": -0.051927,
+            "avg_win": 0.0886128261,
+            "avg_win_loss_ratio": 1.70648846,
+            "benchmark_return": -0.0345557963,
+            "calmar": 3.68898711,
+            "cumulative_excess": 0.1895836163,
+            "downside_capture": 0.44995493,
+            "downside_capture_hs300": 0.44995493,
+            "end": "2022-12-30",
+            "excess_sharpe": 2.08289342,
+            "loss_count": 10,
+            "max_drawdown": -0.0667453996,
+            "mean_daily_excess": 0.001066992093,
+            "mean_daily_return": 0.000916045923,
+            "observations": 164,
+            "profit_factor": 3.85865,
+            "sharpe": 1.68662249,
+            "sortino": 2.70152985,
+            "start": "2022-05-06",
+            "total_return": 0.15502782,
+            "tracking_error": 0.1290906221,
+            "trade_count": 33,
+            "upside_capture": 0.68185282,
+            "upside_capture_hs300": 0.68185282,
+            "win_count": 23,
+            "win_rate": 0.6969697,
+            "worst_day": {
+              "date": "2022-09-26",
+              "return": -0.0225309707
+            }
+          },
+          "run_id": "2858fb57e5",
+          "trades_sha256": "78e0b38fa5a4d5f6655d588b90338102b180dda771c0fe6b05c8784a5902bd7a"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f1"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "c6d139450b082f14e5c2e3ad01464c2133d87f9b9869954ed0a021bb9892d68f",
+          "curve_sha256": "8974393003bdbb00f9af7d66e9b01931500a2c726bb032176eef17d016762515",
+          "manifest_sha256": "431e0adeaabee2d5c6e53f720174e5b44f5680fa2c2c4718ea35627191365e12",
+          "profile": {
+            "annualized_excess": 0.2784158167,
+            "annualized_return": 0.1538251815,
+            "avg_loss": -0.0612250556,
+            "avg_win": 0.085071129,
+            "avg_win_loss_ratio": 1.38948227,
+            "benchmark_return": -0.1174899348,
+            "calmar": 1.16662033,
+            "cumulative_excess": 0.2647823948,
+            "downside_capture": 0.52711079,
+            "downside_capture_hs300": 0.52711079,
+            "end": "2023-12-29",
+            "excess_sharpe": 2.66342373,
+            "loss_count": 18,
+            "max_drawdown": -0.1318553922,
+            "mean_daily_excess": 0.001087170034,
+            "mean_daily_return": 0.000604759015,
+            "observations": 241,
+            "profit_factor": 2.1350588,
+            "sharpe": 1.15304651,
+            "sortino": 1.80722946,
+            "start": "2023-01-04",
+            "total_return": 0.14729246,
+            "tracking_error": 0.1028626598,
+            "trade_count": 49,
+            "upside_capture": 0.80336959,
+            "upside_capture_hs300": 0.80336959,
+            "win_count": 31,
+            "win_rate": 0.63265306,
+            "worst_day": {
+              "date": "2023-10-19",
+              "return": -0.0253398988
+            }
+          },
+          "run_id": "a21ae97da3",
+          "trades_sha256": "88737fead62bc1ca5d56dde6c1b6211a0456f4d4397d11256f76fa7318e25323"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f2"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "24465160a571b8b5a7cc7039f67c17d6619eb3615e9d44255b892c40dfd66397",
+          "curve_sha256": "30ca2a7efdbcec8fc92c6b1353c7026cefa039930fd6fb9da06b92efab4cd077",
+          "manifest_sha256": "d6dc261e859b749e3fb0eca07d2a074e3580730564ff11123c5abf0254f78614",
+          "profile": {
+            "annualized_excess": 0.2628971402,
+            "annualized_return": 0.4323658403,
+            "avg_loss": -0.0760061667,
+            "avg_win": 0.171514129,
+            "avg_win_loss_ratio": 2.25658176,
+            "benchmark_return": 0.1619911338,
+            "calmar": 5.07361667,
+            "cumulative_excess": 0.2500954862,
+            "downside_capture": 0.59840575,
+            "downside_capture_hs300": 0.59840575,
+            "end": "2024-12-31",
+            "excess_sharpe": 1.80815957,
+            "loss_count": 18,
+            "max_drawdown": -0.0852184681,
+            "mean_daily_excess": 0.000800871794,
+            "mean_daily_return": 0.001513479113,
+            "observations": 241,
+            "profit_factor": 3.51858853,
+            "sharpe": 1.88479688,
+            "sortino": 3.07830937,
+            "start": "2024-01-03",
+            "total_return": 0.41208662,
+            "tracking_error": 0.111616085,
+            "trade_count": 49,
+            "upside_capture": 0.83291906,
+            "upside_capture_hs300": 0.83291906,
+            "win_count": 31,
+            "win_rate": 0.63265306,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0808188664
+            }
+          },
+          "run_id": "51c4962ec8",
+          "trades_sha256": "ad20fb1241416edff469d1da66e6c8e5ec81035438d7ebc17844a8125557bb27"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f3"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9332cfaf86f8c6146beb5e7889d3831db4e80af216bd98022112357616523554",
+          "curve_sha256": "15cac16b7205e43620339c8291d4d0c94bce757eb3e2ea3dbe066e620fc1d70f",
+          "manifest_sha256": "c63fd4c45c73cafbc4e91e6acfc6b1da62319820bfa73422c047a0ee49183a0e",
+          "profile": {
+            "annualized_excess": 0.2273555981,
+            "annualized_return": 0.2301101704,
+            "avg_loss": -0.0528537284,
+            "avg_win": 0.111258622,
+            "avg_win_loss_ratio": 2.10502883,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.60444642,
+            "cumulative_excess": 1.4296204475,
+            "downside_capture": 0.39040891,
+            "downside_capture_hs300": 0.39040891,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.41974202,
+            "loss_count": 81,
+            "max_drawdown": -0.1434202894,
+            "mean_daily_excess": 0.000783625891,
+            "mean_daily_return": 0.000867529128,
+            "observations": 1092,
+            "profit_factor": 2.89426125,
+            "sharpe": 1.45749494,
+            "sortino": 2.25486149,
+            "start": "2022-05-06",
+            "total_return": 1.45535501,
+            "tracking_error": 0.1390912727,
+            "trade_count": 208,
+            "upside_capture": 0.60135154,
+            "upside_capture_hs300": 0.60135154,
+            "win_count": 127,
+            "win_rate": 0.61057692,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869686764
+            }
+          },
+          "run_id": "04e4f3e640",
+          "trades_sha256": "ce36361f855c6bdde2fd99392f2265993e967cff89388f7f3d5062cde7a93e54"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "legacy",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "5b546ea6eb5f7941cee07242278dea80bb0448ee81a43e2c2a85411cb9460ea5",
+          "curve_sha256": "9f12f171cd6dbcd2f241170210e53362a9172197165c2cdfe6d148f1c2ba5c9c",
+          "manifest_sha256": "281b50e824a8b80994768e91d9dfc187bb09517b64d080c59e7cd84efd2e0781",
+          "profile": {
+            "annualized_excess": 0.2195488084,
+            "annualized_return": 0.2223757967,
+            "avg_loss": -0.0528852289,
+            "avg_win": 0.111466568,
+            "avg_win_loss_ratio": 2.10770702,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.52759391,
+            "cumulative_excess": 1.3633595975,
+            "downside_capture": 0.39326651,
+            "downside_capture_hs300": 0.39326651,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.37388811,
+            "loss_count": 83,
+            "max_drawdown": -0.1455725863,
+            "mean_daily_excess": 0.000758526367,
+            "mean_daily_return": 0.000842429604,
+            "observations": 1092,
+            "profit_factor": 2.79104261,
+            "sharpe": 1.41577306,
+            "sortino": 2.18612171,
+            "start": "2022-05-06",
+            "total_return": 1.38909416,
+            "tracking_error": 0.1391297033,
+            "trade_count": 208,
+            "upside_capture": 0.59780603,
+            "upside_capture_hs300": 0.59780603,
+            "win_count": 125,
+            "win_rate": 0.60096154,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869572253
+            }
+          },
+          "run_id": "c0699a0026",
+          "trades_sha256": "fff4ea54c1b2081987985f4cbb7e5a9101df08d7c61859a7807629d9cce68b9b"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "legacy",
+        "cost": "5x",
+        "old_replay_binding": {
+          "config_sha256": "f99f68e295d423c63d79882f969d64fd2455fb69f6a03081d40b785bbe4c2d89",
+          "curve_sha256": "0316578ded6994e36a774574cc72a3da55a9109548017b3752fa7419561333e1",
+          "manifest_sha256": "b3204b7802225e95c72a8f4ab5a74c0a4978790570f86e61917295bcae7af65e",
+          "profile": {
+            "annualized_excess": 0.2030232402,
+            "annualized_return": 0.2060093114,
+            "avg_loss": -0.0530764368,
+            "avg_win": 0.1120087273,
+            "avg_win_loss_ratio": 2.11032869,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.36199757,
+            "cumulative_excess": 1.2276865075,
+            "downside_capture": 0.40013098,
+            "downside_capture_hs300": 0.40013098,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.27603344,
+            "loss_count": 87,
+            "max_drawdown": -0.1512552708,
+            "mean_daily_excess": 0.000705024071,
+            "mean_daily_return": 0.000788927308,
+            "observations": 1092,
+            "profit_factor": 2.58587429,
+            "sharpe": 1.32474104,
+            "sortino": 2.03606549,
+            "start": "2022-05-06",
+            "total_return": 1.25342107,
+            "tracking_error": 0.1392330795,
+            "trade_count": 208,
+            "upside_capture": 0.59100521,
+            "upside_capture_hs300": 0.59100521,
+            "win_count": 121,
+            "win_rate": 0.58173077,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869793326
+            }
+          },
+          "run_id": "a837faf9b3",
+          "trades_sha256": "d902c85b40492144efb31944397a90b6cffaf95c859d4d74559ff0d1418bfe2a"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "a04199a551dcf6b7a1456a36275f95ac65d3a01a780bbfd866f69ca30e075f5e",
+          "curve_sha256": "2495846daeae71d111f83692942a8be930d9aaba80566711ad174cfe5849610a",
+          "manifest_sha256": "28a01478693a3903c7109d722e705fb8e3a2096ac6c32d1da9d16cdf832383eb",
+          "profile": {
+            "annualized_excess": 0.3257597071,
+            "annualized_return": 0.3204918144,
+            "avg_loss": -0.051188766,
+            "avg_win": 0.133390039,
+            "avg_win_loss_ratio": 2.60584596,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.96631232,
+            "cumulative_excess": 1.0649499322,
+            "downside_capture": 0.48628968,
+            "downside_capture_hs300": 0.48628968,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.37634067,
+            "loss_count": 47,
+            "max_drawdown": -0.1080438537,
+            "mean_daily_excess": 0.001124066331,
+            "mean_daily_return": 0.001157829366,
+            "observations": 648,
+            "profit_factor": 3.95448388,
+            "sharpe": 1.79447625,
+            "sortino": 2.88232429,
+            "start": "2022-05-06",
+            "total_return": 1.04617311,
+            "tracking_error": 0.1192020651,
+            "trade_count": 124,
+            "upside_capture": 0.77446729,
+            "upside_capture_hs300": 0.77446729,
+            "win_count": 77,
+            "win_rate": 0.62096774,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869686764
+            }
+          },
+          "run_id": "fe4e55fd15",
+          "trades_sha256": "efc9d2517df78ad43110a0bae5e403b1945dda840abdf23e9f774bb21e65fcb8"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "train"
+      },
+      {
+        "arm": "legacy",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "194238baf70b55f71d9ccd789f76170e0a0c54f05add54942238f9bff15a7613",
+          "curve_sha256": "eaf911ccff2a0494ef637f3d3bd733b43426d39bd3819df86b70e24ffd656e8e",
+          "manifest_sha256": "7d6ec70b31a1c2ff90375002eae947a71516a80ced66e5642fe93a10f9f04762",
+          "profile": {
+            "annualized_excess": 0.3170542399,
+            "annualized_return": 0.3117543909,
+            "avg_loss": -0.05143,
+            "avg_win": 0.1335431053,
+            "avg_win_loss_ratio": 2.59659936,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.78809622,
+            "cumulative_excess": 1.0302628622,
+            "downside_capture": 0.48964958,
+            "downside_capture_hs300": 0.48964958,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.31939953,
+            "loss_count": 48,
+            "max_drawdown": -0.1118162237,
+            "mean_daily_excess": 0.001097644386,
+            "mean_daily_return": 0.001131407421,
+            "observations": 648,
+            "profit_factor": 3.81048084,
+            "sharpe": 1.75369034,
+            "sortino": 2.81098342,
+            "start": "2022-05-06",
+            "total_return": 1.01148604,
+            "tracking_error": 0.1192577567,
+            "trade_count": 124,
+            "upside_capture": 0.77112767,
+            "upside_capture_hs300": 0.77112767,
+            "win_count": 76,
+            "win_rate": 0.61290323,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869572253
+            }
+          },
+          "run_id": "30cbf541f2",
+          "trades_sha256": "aef35b5d26960127b47d1283b87a0b5064b085de7e93b64942ea8eba9e95e661"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "train"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "085d840f1eec5d25f4e25abcd424bb4edb06486653d65b767522e1a1098a9bb1",
+          "curve_sha256": "8adfd85051244397ca1d774257817d113b4cf44eaa0a7d7cea6ccbd772cd5362",
+          "manifest_sha256": "5c38edd0cccce052bb79816d446223ad6563021f7dc02eaaed43aab21ec14dd2",
+          "profile": {
+            "annualized_excess": -0.0901771548,
+            "annualized_return": 0.1878168386,
+            "avg_loss": -0.0376549333,
+            "avg_win": 0.07740296,
+            "avg_win_loss_ratio": 2.05558616,
+            "benchmark_return": 0.2024879626,
+            "calmar": 2.72309802,
+            "cumulative_excess": -0.0670269326,
+            "downside_capture": 0.48104874,
+            "downside_capture_hs300": 0.48104874,
+            "end": "2025-10-13",
+            "excess_sharpe": -0.71887196,
+            "loss_count": 15,
+            "max_drawdown": -0.0689717509,
+            "mean_daily_excess": -0.000329692552,
+            "mean_daily_return": 0.000713372168,
+            "observations": 185,
+            "profit_factor": 3.33396279,
+            "sharpe": 1.55657938,
+            "sortino": 2.13844841,
+            "start": "2025-01-03",
+            "total_return": 0.13546103,
+            "tracking_error": 0.1155734649,
+            "trade_count": 40,
+            "upside_capture": 0.53851643,
+            "upside_capture_hs300": 0.53851643,
+            "win_count": 25,
+            "win_rate": 0.625,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0367042849
+            }
+          },
+          "run_id": "90ae58c78d",
+          "trades_sha256": "eda9d241ad6e9502ef470a4fe2ddea7280f49886cd7b644b59e68579cd46e06b"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "validation"
+      },
+      {
+        "arm": "legacy",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "21138cb1c2b6d60e7c37c91e0803626d938a9736570451a1455d63c9f10cd508",
+          "curve_sha256": "0c08e23979430d3fd1457053de4f3d5fbd3bcb248d96f23307ad5137834b759e",
+          "manifest_sha256": "e2fc76886df27db5eb7d2aa07c7a4726fd8d0fc59eb2b1fcbd1db016eef693ed",
+          "profile": {
+            "annualized_excess": -0.0989083747,
+            "annualized_return": 0.1784986441,
+            "avg_loss": -0.0366394375,
+            "avg_win": 0.0791077917,
+            "avg_win_loss_ratio": 2.1590886,
+            "benchmark_return": 0.2024879626,
+            "calmar": 2.55948922,
+            "cumulative_excess": -0.0736082726,
+            "downside_capture": 0.48330805,
+            "downside_capture_hs300": 0.48330805,
+            "end": "2025-10-13",
+            "excess_sharpe": -0.78744493,
+            "loss_count": 16,
+            "max_drawdown": -0.0697399477,
+            "mean_daily_excess": -0.000361352183,
+            "mean_daily_return": 0.000681712537,
+            "observations": 185,
+            "profit_factor": 3.1399703,
+            "sharpe": 1.49370425,
+            "sortino": 2.04489186,
+            "start": "2025-01-03",
+            "total_return": 0.12887969,
+            "tracking_error": 0.1156407847,
+            "trade_count": 40,
+            "upside_capture": 0.53153771,
+            "upside_capture_hs300": 0.53153771,
+            "win_count": 24,
+            "win_rate": 0.6,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0367947184
+            }
+          },
+          "run_id": "ce76626c9a",
+          "trades_sha256": "8f8b4c5bd6cbc95830836f8afbd4b50129f5e29a4e0b21539ca45653b380dcb6"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "validation"
+      },
+      {
+        "arm": "legacy",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "036b8753c3d8399b2fa91794ecf2780286f7a7d1ecf28bfc6b5b8dc7b01bc953",
+          "curve_sha256": "3f9d90d75b058c62f2454318ffddc27570c2703dab52262c1b0088279335dc0a",
+          "manifest_sha256": "14f658112868e08d185f1386c383b16dccae2048daa5fe64374bc91aa61ee75b",
+          "profile": {
+            "annualized_excess": 0.085153102,
+            "annualized_return": -0.0067024174,
+            "avg_loss": -0.0653924815,
+            "avg_win": 0.0747678333,
+            "avg_win_loss_ratio": 1.14337049,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.03975321,
+            "cumulative_excess": 0.0869140509,
+            "downside_capture": 0.01276898,
+            "downside_capture_hs300": 0.01276898,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.3905088,
+            "loss_count": 27,
+            "max_drawdown": -0.1686006652,
+            "mean_daily_excess": 0.000320536582,
+            "mean_daily_return": 8.21284e-07,
+            "observations": 257,
+            "profit_factor": 0.95857161,
+            "sharpe": 0.00175112,
+            "sortino": 0.00251632,
+            "start": "2025-10-15",
+            "total_return": -0.00686145,
+            "tracking_error": 0.2068460892,
+            "trade_count": 51,
+            "upside_capture": 0.01394281,
+            "upside_capture_hs300": 0.01394281,
+            "win_count": 24,
+            "win_rate": 0.47058824,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0295529893
+            }
+          },
+          "run_id": "501ca167f5",
+          "trades_sha256": "8f4f44939b39c1016d3af8544d43bdae9febd0206a347826f1c987fe2dc88a07"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "recent"
+      },
+      {
+        "arm": "legacy",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "e3f7952c5cf34689ce33bcda37abfe4b03f0cab9df24afdc866a715f024dba1d",
+          "curve_sha256": "d033b0ad05e916a3a8d0fbe4432155184fdddee71ca5480d32e665557b673bf8",
+          "manifest_sha256": "b750474a85408672c322650d8588a09817baf293f68165aef698567648a2977d",
+          "profile": {
+            "annualized_excess": 0.0783163392,
+            "annualized_return": -0.0135249566,
+            "avg_loss": -0.0667003333,
+            "avg_win": 0.073263625,
+            "avg_win_loss_ratio": 1.09839968,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.07883847,
+            "cumulative_excess": 0.0799307609,
+            "downside_capture": 0.01434521,
+            "downside_capture_hs300": 0.01434521,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.35682434,
+            "loss_count": 27,
+            "max_drawdown": -0.1715527634,
+            "mean_daily_excess": 0.00029315522,
+            "mean_daily_return": -2.6560078e-05,
+            "observations": 257,
+            "profit_factor": 0.91791503,
+            "sharpe": -0.05655543,
+            "sortino": -0.08107328,
+            "start": "2025-10-15",
+            "total_return": -0.01384474,
+            "tracking_error": 0.2070349687,
+            "trade_count": 51,
+            "upside_capture": 0.00908522,
+            "upside_capture_hs300": 0.00908522,
+            "win_count": 24,
+            "win_rate": 0.47058824,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.029667142
+            }
+          },
+          "run_id": "749da870b5",
+          "trades_sha256": "746e11f13cf8618b4f2af5df2bf6e7d56c65a555ad702f474fc40b019b7277ae"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "recent"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "6f621c498aa65923f90381dc5843a5fedfc61fde18d09b45341a2e19e91f0b46",
+          "curve_sha256": "ef05e34ca105df52a405522a5013ec0ad383d90202e63dfcb2af111c5223eafe",
+          "manifest_sha256": "1b48a0b95fc1474693320c30f29c50e7ac42d5dfdfcaf1ccaee3d98c6acb9501",
+          "profile": {
+            "annualized_excess": 0.2732780381,
+            "annualized_return": 0.2145256558,
+            "avg_loss": -0.0377744,
+            "avg_win": 0.0777504091,
+            "avg_win_loss_ratio": 2.0582831,
+            "benchmark_return": -0.0345557963,
+            "calmar": 3.67655756,
+            "cumulative_excess": 0.1702627563,
+            "downside_capture": 0.36311669,
+            "downside_capture_hs300": 0.36311669,
+            "end": "2022-12-30",
+            "excess_sharpe": 1.66267213,
+            "loss_count": 10,
+            "max_drawdown": -0.058349598,
+            "mean_daily_excess": 0.000961170549,
+            "mean_daily_return": 0.000810224379,
+            "observations": 164,
+            "profit_factor": 4.37055306,
+            "sharpe": 1.55255864,
+            "sortino": 2.52237405,
+            "start": "2022-05-06",
+            "total_return": 0.13570696,
+            "tracking_error": 0.1456781373,
+            "trade_count": 32,
+            "upside_capture": 0.56698565,
+            "upside_capture_hs300": 0.56698565,
+            "win_count": 22,
+            "win_rate": 0.6875,
+            "worst_day": {
+              "date": "2022-09-26",
+              "return": -0.023727337
+            }
+          },
+          "run_id": "edd02ef4a9",
+          "trades_sha256": "388e9f4259c800792bae0928018dabc71a1193c47ae248ef38e98ebc021d4be7"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq",
+        "window": "f1"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "7f8769182be0c98fe8103adb85b6d6122f9b0b09d17616eade82bfb721c3d9f9",
+          "curve_sha256": "5f0da7dcb30643098a302410fc5bc43ff80d8820aa9d6d4faffdeab915784819",
+          "manifest_sha256": "27577f9d83f09fd355f4b9575994039bd1fc6ba347d5957099ce4cb38b423f91",
+          "profile": {
+            "annualized_excess": 0.2127489861,
+            "annualized_return": 0.08875869,
+            "avg_loss": -0.0476812941,
+            "avg_win": 0.06716204,
+            "avg_win_loss_ratio": 1.4085616,
+            "benchmark_return": -0.1174899348,
+            "calmar": 0.87164215,
+            "cumulative_excess": 0.2025807648,
+            "downside_capture": 0.54692764,
+            "downside_capture_hs300": 0.54692764,
+            "end": "2023-12-29",
+            "excess_sharpe": 2.16864381,
+            "loss_count": 17,
+            "max_drawdown": -0.1018292772,
+            "mean_daily_excess": 0.000851623034,
+            "mean_daily_return": 0.000369212015,
+            "observations": 241,
+            "profit_factor": 1.96305336,
+            "sharpe": 0.75030127,
+            "sortino": 1.16962972,
+            "start": "2023-01-04",
+            "total_return": 0.08509083,
+            "tracking_error": 0.098960006,
+            "trade_count": 42,
+            "upside_capture": 0.75051147,
+            "upside_capture_hs300": 0.75051147,
+            "win_count": 25,
+            "win_rate": 0.5952381,
+            "worst_day": {
+              "date": "2023-08-21",
+              "return": -0.0239771856
+            }
+          },
+          "run_id": "6dd18d38e6",
+          "trades_sha256": "b248737268bc6485baf40bc633d1e1cbcfee68231331aca1b694af549e7ef5d9"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq",
+        "window": "f2"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9a936c8437704faddabc0ab2ae3aec9138c8370c39bbba8b7507b4a20502d652",
+          "curve_sha256": "d2b3c6cdbe409f209762299dd32e4368e7413209be9b85fd4e6cb9091a81c1e3",
+          "manifest_sha256": "403b291fdbdc866d0e3ffaf4d7bc69ab55684d42178734f2243667db8701cb20",
+          "profile": {
+            "annualized_excess": 0.2929833799,
+            "annualized_return": 0.4624468971,
+            "avg_loss": -0.0792860588,
+            "avg_win": 0.1771026452,
+            "avg_win_loss_ratio": 2.23371735,
+            "benchmark_return": 0.1619911338,
+            "calmar": 4.67946178,
+            "cumulative_excess": 0.2785620862,
+            "downside_capture": 0.5787701,
+            "downside_capture_hs300": 0.5787701,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.03716158,
+            "loss_count": 17,
+            "max_drawdown": -0.0988248048,
+            "mean_daily_excess": 0.000875057557,
+            "mean_daily_return": 0.001587664877,
+            "observations": 241,
+            "profit_factor": 3.71178144,
+            "sharpe": 2.08928287,
+            "sortino": 3.53683442,
+            "start": "2024-01-03",
+            "total_return": 0.44055322,
+            "tracking_error": 0.1082459569,
+            "trade_count": 48,
+            "upside_capture": 0.83230642,
+            "upside_capture_hs300": 0.83230642,
+            "win_count": 31,
+            "win_rate": 0.64583333,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0593114262
+            }
+          },
+          "run_id": "09baec7117",
+          "trades_sha256": "a8bf50ed3f3bc7b5cb0a174e15716a96e48f53efed47acdf5e4d0e1c81da105b"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq",
+        "window": "f3"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "a57c86742d7d6825550f00d6b536f0be4df22ed0bb50b3dc60e8ecc2860dcf02",
+          "curve_sha256": "8bb0155dee1bca589714fa63cfa61fb183ccbbda7295813a4551e0e828a72698",
+          "manifest_sha256": "8a4000272e550c164af6847259ec5406f5d2da2a02ff281d8c4b66b7c8e3a2c8",
+          "profile": {
+            "annualized_excess": 0.1879356053,
+            "annualized_return": 0.1910741995,
+            "avg_loss": -0.0544782133,
+            "avg_win": 0.10302205,
+            "avg_win_loss_ratio": 1.89106881,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.22585583,
+            "cumulative_excess": 1.1091261875,
+            "downside_capture": 0.32770419,
+            "downside_capture_hs300": 0.32770419,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.1092887,
+            "loss_count": 75,
+            "max_drawdown": -0.1558700415,
+            "mean_daily_excess": 0.0006522388,
+            "mean_daily_return": 0.000736142037,
+            "observations": 1092,
+            "profit_factor": 2.62090602,
+            "sharpe": 1.28140291,
+            "sortino": 2.01627436,
+            "start": "2022-05-06",
+            "total_return": 1.13486075,
+            "tracking_error": 0.1481707856,
+            "trade_count": 195,
+            "upside_capture": 0.50677545,
+            "upside_capture_hs300": 0.50677545,
+            "win_count": 120,
+            "win_rate": 0.61538462,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0618634368
+            }
+          },
+          "run_id": "00f27c6171",
+          "trades_sha256": "244d4d3d5bec8a9eb055a6943f465ba059181aa39de2c7279a80a24d97fe2774"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "full"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "37ed3ad86794e6df4f2f00a91e547e3e6c13ba34c35d8b6a3134cbf518bd91ef",
+          "curve_sha256": "a8590dcd78e78dd6ae70de5f0a4cd4cc01fedd304e561d242445d2c0cad692b4",
+          "manifest_sha256": "25a1fda81f7b21dc46229037a2b417ea7b4dc5e974559fb7c1b1306afca33c96",
+          "profile": {
+            "annualized_excess": 0.1802466629,
+            "annualized_return": 0.1834658201,
+            "avg_loss": -0.0558012267,
+            "avg_win": 0.1014784583,
+            "avg_win_loss_ratio": 1.81857039,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.14248646,
+            "cumulative_excess": 1.0506051875,
+            "downside_capture": 0.33056215,
+            "downside_capture_hs300": 0.33056215,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.06606829,
+            "loss_count": 75,
+            "max_drawdown": -0.1605846772,
+            "mean_daily_excess": 0.000626778773,
+            "mean_daily_return": 0.000710682009,
+            "observations": 1092,
+            "profit_factor": 2.52375613,
+            "sharpe": 1.23694894,
+            "sortino": 1.94143439,
+            "start": "2022-05-06",
+            "total_return": 1.07633975,
+            "tracking_error": 0.1481595994,
+            "trade_count": 195,
+            "upside_capture": 0.5031392,
+            "upside_capture_hs300": 0.5031392,
+            "win_count": 120,
+            "win_rate": 0.61538462,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0619792424
+            }
+          },
+          "run_id": "5e793b39e5",
+          "trades_sha256": "8c760c0d11049ecf917bfcd4464bd6a3bd9b73853d77dc36a8e47195a239bc56"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "full"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "5x",
+        "old_replay_binding": {
+          "config_sha256": "5131e9c567afdd015f4a951064d0cd4d4337a42b4077271aeb859cc4c1ca628d",
+          "curve_sha256": "a21071c96b8e03b1419e5fd8e2e868dee454a772cbec4c956b79a28d154e06df",
+          "manifest_sha256": "5969faed733215d617295835bf172de5a632a3d82a9961590c54dc7c16894c9c",
+          "profile": {
+            "annualized_excess": 0.1657812126,
+            "annualized_return": 0.1691574208,
+            "avg_loss": -0.0569589351,
+            "avg_win": 0.1000883644,
+            "avg_win_loss_ratio": 1.75720217,
+            "benchmark_return": 0.0257345625,
+            "calmar": 0.9997598,
+            "cumulative_excess": 0.9438998775,
+            "downside_capture": 0.33631198,
+            "downside_capture_hs300": 0.33631198,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.98340173,
+            "loss_count": 77,
+            "max_drawdown": -0.1691980616,
+            "mean_daily_excess": 0.000578543487,
+            "mean_daily_return": 0.000662446724,
+            "observations": 1092,
+            "profit_factor": 2.35530181,
+            "sharpe": 1.1515269,
+            "sortino": 1.79796788,
+            "start": "2022-05-06",
+            "total_return": 0.96963444,
+            "tracking_error": 0.1482537134,
+            "trade_count": 195,
+            "upside_capture": 0.49657832,
+            "upside_capture_hs300": 0.49657832,
+            "win_count": 118,
+            "win_rate": 0.60512821,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0622082173
+            }
+          },
+          "run_id": "60f24cefc6",
+          "trades_sha256": "4eb9573a65e9f233de515dc2f437f05a34632d90fd1c014d638ef57f2de96fb4"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "full"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9fba055e46f6741eacb0c2759e71809b7141b366f3b621e77d1c4e68f0d66ea1",
+          "curve_sha256": "b8e115e6a91b716f2db2b00b428a0338aa7d06967ad90711f6532a18f8c19e02",
+          "manifest_sha256": "f3f5a3f4ff7e90c6e6c344f2ac2d7b84d935c9d043b595c21e666d9cdd362994",
+          "profile": {
+            "annualized_excess": 0.3060880327,
+            "annualized_return": 0.3007465922,
+            "avg_loss": -0.049215425,
+            "avg_win": 0.120974013,
+            "avg_win_loss_ratio": 2.45805076,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.70568156,
+            "cumulative_excess": 0.9870778022,
+            "downside_capture": 0.44747689,
+            "downside_capture_hs300": 0.44747689,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.20305061,
+            "loss_count": 40,
+            "max_drawdown": -0.1111537282,
+            "mean_daily_excess": 0.00105887116,
+            "mean_daily_return": 0.001092634196,
+            "observations": 648,
+            "profit_factor": 4.49357577,
+            "sharpe": 1.77992348,
+            "sortino": 3.02276879,
+            "start": "2022-05-06",
+            "total_return": 0.96830098,
+            "tracking_error": 0.121120927,
+            "trade_count": 117,
+            "upside_capture": 0.71952522,
+            "upside_capture_hs300": 0.71952522,
+            "win_count": 77,
+            "win_rate": 0.65811966,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0618634368
+            }
+          },
+          "run_id": "dadd930173",
+          "trades_sha256": "0e201473f6ef36825ab3ca6ef82a1e7ff237a7e9ba511a35260e239c17ad038a"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "train"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "bb76c240c70299f366490f58a9fb7dc19b137901d3dd5d70a5f37a535d75fed3",
+          "curve_sha256": "584d57df2e58b28757ce640d877457f4276975affc136a2b225d0b612b5102fc",
+          "manifest_sha256": "37a447ee1874857701954e25bf3b11165548d0047c3f343f4dc40e97245a304f",
+          "profile": {
+            "annualized_excess": 0.2980797617,
+            "annualized_return": 0.2927069844,
+            "avg_loss": -0.050545775,
+            "avg_win": 0.1194052727,
+            "avg_win_loss_ratio": 2.36231956,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.60503286,
+            "cumulative_excess": 0.9558989022,
+            "downside_capture": 0.45034367,
+            "downside_capture_hs300": 0.45034367,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.15162469,
+            "loss_count": 40,
+            "max_drawdown": -0.1123621085,
+            "mean_daily_excess": 0.001034246235,
+            "mean_daily_return": 0.00106800927,
+            "observations": 648,
+            "profit_factor": 4.31993127,
+            "sharpe": 1.73906619,
+            "sortino": 2.94606364,
+            "start": "2022-05-06",
+            "total_return": 0.93712208,
+            "tracking_error": 0.1211317438,
+            "trade_count": 117,
+            "upside_capture": 0.71615038,
+            "upside_capture_hs300": 0.71615038,
+            "win_count": 77,
+            "win_rate": 0.65811966,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0619792424
+            }
+          },
+          "run_id": "2046c28d24",
+          "trades_sha256": "620d3ae6fe3fc72e77b3ee59a200e895d79dfc13c123b1c537bd37ca5dde0495"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "train"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "bf50eff44a0bb1a2ebd665f1de52b81627f44b392bbfab02d70e124dc13bbac2",
+          "curve_sha256": "89e62985ac184cf8b5f14e252a2ab90627a10e281b622eaa1dae4d8d25214a3d",
+          "manifest_sha256": "2121b184cd9dae93b33d537f6171d5d7085e0d8429fd80fbf37bb05fcf330acf",
+          "profile": {
+            "annualized_excess": -0.1525573453,
+            "annualized_return": 0.1211368796,
+            "avg_loss": -0.0541424737,
+            "avg_win": 0.0931792381,
+            "avg_win_loss_ratio": 1.72100076,
+            "benchmark_return": 0.2024879626,
+            "calmar": 1.85850913,
+            "cumulative_excess": -0.1144280626,
+            "downside_capture": 0.59961208,
+            "downside_capture_hs300": 0.59961208,
+            "end": "2025-10-13",
+            "excess_sharpe": -1.42329935,
+            "loss_count": 19,
+            "max_drawdown": -0.065179599,
+            "mean_daily_excess": -0.000556213206,
+            "mean_daily_return": 0.000486851513,
+            "observations": 185,
+            "profit_factor": 1.8568492,
+            "sharpe": 0.99168476,
+            "sortino": 1.32044464,
+            "start": "2025-01-03",
+            "total_return": 0.0880599,
+            "tracking_error": 0.0984794432,
+            "trade_count": 40,
+            "upside_capture": 0.56197618,
+            "upside_capture_hs300": 0.56197618,
+            "win_count": 21,
+            "win_rate": 0.525,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0591026284
+            }
+          },
+          "run_id": "6df3a191a8",
+          "trades_sha256": "ac3309706304087bd60258a4c7f2e8b414dadc7e2b10f93848a4966ee5bf56c9"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "validation"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "7ca2d35d7f8b292f9493f61d1be3b4722bd96183262605131e5ddf21883ef32c",
+          "curve_sha256": "a88e915c9114b01b55dfd30a1bb5aecff4648e45741f08e44698b1dbaa1c6be4",
+          "manifest_sha256": "b895e1fe35569c6ee9a955e04dedc9fc97afc6905215395574da12d3536be67c",
+          "profile": {
+            "annualized_excess": -0.1604478182,
+            "annualized_return": 0.1126842743,
+            "avg_loss": -0.0554658421,
+            "avg_win": 0.0916494286,
+            "avg_win_loss_ratio": 1.65235801,
+            "benchmark_return": 0.2024879626,
+            "calmar": 1.7279747,
+            "cumulative_excess": -0.1204888226,
+            "downside_capture": 0.60508759,
+            "downside_capture_hs300": 0.60508759,
+            "end": "2025-10-13",
+            "excess_sharpe": -1.49959644,
+            "loss_count": 19,
+            "max_drawdown": -0.0652117616,
+            "mean_daily_excess": -0.000586476295,
+            "mean_daily_return": 0.000456588425,
+            "observations": 185,
+            "profit_factor": 1.77954546,
+            "sharpe": 0.93096871,
+            "sortino": 1.23443213,
+            "start": "2025-01-03",
+            "total_return": 0.08199914,
+            "tracking_error": 0.0985545329,
+            "trade_count": 40,
+            "upside_capture": 0.55768186,
+            "upside_capture_hs300": 0.55768186,
+            "win_count": 21,
+            "win_rate": 0.525,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0591458758
+            }
+          },
+          "run_id": "52b920a6f3",
+          "trades_sha256": "1a1c9a79892d5d43f35550051e66ea50afb3dcb1ebcd5112bfa4c43c97b3bd0d"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "validation"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9146ff2060a77618089edef12c49acc68a49445cc6146394bad8f52c9b332609",
+          "curve_sha256": "fddb4c9aedd8f9df30b4968443ecf5dc95031ab27fc17952b68962ffa4b9356e",
+          "manifest_sha256": "a346fa5954839e3e063e239d48484f6361bc033ec82a995f682d1ac18b73f631",
+          "profile": {
+            "annualized_excess": 0.0718793164,
+            "annualized_return": -0.01994883,
+            "avg_loss": -0.0585825357,
+            "avg_win": 0.0657181739,
+            "avg_win_loss_ratio": 1.12180487,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.12027623,
+            "cumulative_excess": 0.0733565809,
+            "downside_capture": -0.00689566,
+            "downside_capture_hs300": -0.00689566,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.31842771,
+            "loss_count": 28,
+            "max_drawdown": -0.1658584531,
+            "mean_daily_excess": 0.000271036134,
+            "mean_daily_return": -4.8679164e-05,
+            "observations": 257,
+            "profit_factor": 0.86983089,
+            "sharpe": -0.09707873,
+            "sortino": -0.13664063,
+            "start": "2025-10-15",
+            "total_return": -0.02041892,
+            "tracking_error": 0.2144948539,
+            "trade_count": 51,
+            "upside_capture": -0.01907605,
+            "upside_capture_hs300": -0.01907605,
+            "win_count": 23,
+            "win_rate": 0.45098039,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0304963389
+            }
+          },
+          "run_id": "0b18bbbc3b",
+          "trades_sha256": "f585994baf73ca9bfd3cf2f191e763373d2e76ae8aaa37c0042db5138e5d25e3"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "recent"
+      },
+      {
+        "arm": "current",
+        "candidate": "control",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "17486a32f2a4562743cdb02457e2245f19305e7135d62b56d11d210f0fa5caa6",
+          "curve_sha256": "9a89a766dca19179ba04aba57bc0c0a23cdd3b1270638a4191c86271334b6f0d",
+          "manifest_sha256": "af5611f351064681c79d06244420c51c899f68d4218e3732e7db5536c423a0ec",
+          "profile": {
+            "annualized_excess": 0.0654676838,
+            "annualized_return": -0.0263476007,
+            "avg_loss": -0.0599,
+            "avg_win": 0.0642267391,
+            "avg_win_loss_ratio": 1.07223271,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.15625639,
+            "cumulative_excess": 0.0668091109,
+            "downside_capture": -0.00501249,
+            "downside_capture_hs300": -0.00501249,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.28762965,
+            "loss_count": 28,
+            "max_drawdown": -0.1686177518,
+            "mean_daily_excess": 0.000245034638,
+            "mean_daily_return": -7.468066e-05,
+            "observations": 257,
+            "profit_factor": 0.83152273,
+            "sharpe": -0.14871746,
+            "sortino": -0.20902144,
+            "start": "2025-10-15",
+            "total_return": -0.02696639,
+            "tracking_error": 0.2146813746,
+            "trade_count": 51,
+            "upside_capture": -0.0232729,
+            "upside_capture_hs300": -0.0232729,
+            "win_count": 23,
+            "win_rate": 0.45098039,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0305389671
+            }
+          },
+          "run_id": "682f151cac",
+          "trades_sha256": "20e5c0422c639861c218e23d24ef7c7e0138ad54c6e63be5df707f3e02a1e9d2"
+        },
+        "phase": "outer",
+        "variant": "static13_cq",
+        "window": "recent"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "7676426e633ddb7b587a6b5903ffa115d7c039d69abed6130be40deebb4d14bb",
+          "curve_sha256": "c8da35d51d23ca31b5b87fa4a340d28152888d6f711bf7dbf86949994485c20a",
+          "manifest_sha256": "2e59911125d8757ea6fbac664208673b780bd0eb1ffd756d1a590287713d3b8a",
+          "profile": {
+            "annualized_excess": 0.3057222779,
+            "annualized_return": 0.2462229185,
+            "avg_loss": -0.051927,
+            "avg_win": 0.0886128261,
+            "avg_win_loss_ratio": 1.70648846,
+            "benchmark_return": -0.0345557963,
+            "calmar": 3.68898711,
+            "cumulative_excess": 0.1895836163,
+            "downside_capture": 0.44995493,
+            "downside_capture_hs300": 0.44995493,
+            "end": "2022-12-30",
+            "excess_sharpe": 2.08289342,
+            "loss_count": 10,
+            "max_drawdown": -0.0667453996,
+            "mean_daily_excess": 0.001066992093,
+            "mean_daily_return": 0.000916045923,
+            "observations": 164,
+            "profit_factor": 3.85865,
+            "sharpe": 1.68662249,
+            "sortino": 2.70152985,
+            "start": "2022-05-06",
+            "total_return": 0.15502782,
+            "tracking_error": 0.1290906221,
+            "trade_count": 33,
+            "upside_capture": 0.68185282,
+            "upside_capture_hs300": 0.68185282,
+            "win_count": 23,
+            "win_rate": 0.6969697,
+            "worst_day": {
+              "date": "2022-09-26",
+              "return": -0.0225309707
+            }
+          },
+          "run_id": "2858fb57e5",
+          "trades_sha256": "78e0b38fa5a4d5f6655d588b90338102b180dda771c0fe6b05c8784a5902bd7a"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f1"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "c6d139450b082f14e5c2e3ad01464c2133d87f9b9869954ed0a021bb9892d68f",
+          "curve_sha256": "8974393003bdbb00f9af7d66e9b01931500a2c726bb032176eef17d016762515",
+          "manifest_sha256": "431e0adeaabee2d5c6e53f720174e5b44f5680fa2c2c4718ea35627191365e12",
+          "profile": {
+            "annualized_excess": 0.2784158167,
+            "annualized_return": 0.1538251815,
+            "avg_loss": -0.0612250556,
+            "avg_win": 0.085071129,
+            "avg_win_loss_ratio": 1.38948227,
+            "benchmark_return": -0.1174899348,
+            "calmar": 1.16662033,
+            "cumulative_excess": 0.2647823948,
+            "downside_capture": 0.52711079,
+            "downside_capture_hs300": 0.52711079,
+            "end": "2023-12-29",
+            "excess_sharpe": 2.66342373,
+            "loss_count": 18,
+            "max_drawdown": -0.1318553922,
+            "mean_daily_excess": 0.001087170034,
+            "mean_daily_return": 0.000604759015,
+            "observations": 241,
+            "profit_factor": 2.1350588,
+            "sharpe": 1.15304651,
+            "sortino": 1.80722946,
+            "start": "2023-01-04",
+            "total_return": 0.14729246,
+            "tracking_error": 0.1028626598,
+            "trade_count": 49,
+            "upside_capture": 0.80336959,
+            "upside_capture_hs300": 0.80336959,
+            "win_count": 31,
+            "win_rate": 0.63265306,
+            "worst_day": {
+              "date": "2023-10-19",
+              "return": -0.0253398988
+            }
+          },
+          "run_id": "a21ae97da3",
+          "trades_sha256": "88737fead62bc1ca5d56dde6c1b6211a0456f4d4397d11256f76fa7318e25323"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f2"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "24465160a571b8b5a7cc7039f67c17d6619eb3615e9d44255b892c40dfd66397",
+          "curve_sha256": "30ca2a7efdbcec8fc92c6b1353c7026cefa039930fd6fb9da06b92efab4cd077",
+          "manifest_sha256": "d6dc261e859b749e3fb0eca07d2a074e3580730564ff11123c5abf0254f78614",
+          "profile": {
+            "annualized_excess": 0.2628971402,
+            "annualized_return": 0.4323658403,
+            "avg_loss": -0.0760061667,
+            "avg_win": 0.171514129,
+            "avg_win_loss_ratio": 2.25658176,
+            "benchmark_return": 0.1619911338,
+            "calmar": 5.07361667,
+            "cumulative_excess": 0.2500954862,
+            "downside_capture": 0.59840575,
+            "downside_capture_hs300": 0.59840575,
+            "end": "2024-12-31",
+            "excess_sharpe": 1.80815957,
+            "loss_count": 18,
+            "max_drawdown": -0.0852184681,
+            "mean_daily_excess": 0.000800871794,
+            "mean_daily_return": 0.001513479113,
+            "observations": 241,
+            "profit_factor": 3.51858853,
+            "sharpe": 1.88479688,
+            "sortino": 3.07830937,
+            "start": "2024-01-03",
+            "total_return": 0.41208662,
+            "tracking_error": 0.111616085,
+            "trade_count": 49,
+            "upside_capture": 0.83291906,
+            "upside_capture_hs300": 0.83291906,
+            "win_count": 31,
+            "win_rate": 0.63265306,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0808188664
+            }
+          },
+          "run_id": "51c4962ec8",
+          "trades_sha256": "ad20fb1241416edff469d1da66e6c8e5ec81035438d7ebc17844a8125557bb27"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f3"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9332cfaf86f8c6146beb5e7889d3831db4e80af216bd98022112357616523554",
+          "curve_sha256": "15cac16b7205e43620339c8291d4d0c94bce757eb3e2ea3dbe066e620fc1d70f",
+          "manifest_sha256": "c63fd4c45c73cafbc4e91e6acfc6b1da62319820bfa73422c047a0ee49183a0e",
+          "profile": {
+            "annualized_excess": 0.2273555981,
+            "annualized_return": 0.2301101704,
+            "avg_loss": -0.0528537284,
+            "avg_win": 0.111258622,
+            "avg_win_loss_ratio": 2.10502883,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.60444642,
+            "cumulative_excess": 1.4296204475,
+            "downside_capture": 0.39040891,
+            "downside_capture_hs300": 0.39040891,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.41974202,
+            "loss_count": 81,
+            "max_drawdown": -0.1434202894,
+            "mean_daily_excess": 0.000783625891,
+            "mean_daily_return": 0.000867529128,
+            "observations": 1092,
+            "profit_factor": 2.89426125,
+            "sharpe": 1.45749494,
+            "sortino": 2.25486149,
+            "start": "2022-05-06",
+            "total_return": 1.45535501,
+            "tracking_error": 0.1390912727,
+            "trade_count": 208,
+            "upside_capture": 0.60135154,
+            "upside_capture_hs300": 0.60135154,
+            "win_count": 127,
+            "win_rate": 0.61057692,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869686764
+            }
+          },
+          "run_id": "04e4f3e640",
+          "trades_sha256": "ce36361f855c6bdde2fd99392f2265993e967cff89388f7f3d5062cde7a93e54"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "current",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "5b546ea6eb5f7941cee07242278dea80bb0448ee81a43e2c2a85411cb9460ea5",
+          "curve_sha256": "9f12f171cd6dbcd2f241170210e53362a9172197165c2cdfe6d148f1c2ba5c9c",
+          "manifest_sha256": "281b50e824a8b80994768e91d9dfc187bb09517b64d080c59e7cd84efd2e0781",
+          "profile": {
+            "annualized_excess": 0.2195488084,
+            "annualized_return": 0.2223757967,
+            "avg_loss": -0.0528852289,
+            "avg_win": 0.111466568,
+            "avg_win_loss_ratio": 2.10770702,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.52759391,
+            "cumulative_excess": 1.3633595975,
+            "downside_capture": 0.39326651,
+            "downside_capture_hs300": 0.39326651,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.37388811,
+            "loss_count": 83,
+            "max_drawdown": -0.1455725863,
+            "mean_daily_excess": 0.000758526367,
+            "mean_daily_return": 0.000842429604,
+            "observations": 1092,
+            "profit_factor": 2.79104261,
+            "sharpe": 1.41577306,
+            "sortino": 2.18612171,
+            "start": "2022-05-06",
+            "total_return": 1.38909416,
+            "tracking_error": 0.1391297033,
+            "trade_count": 208,
+            "upside_capture": 0.59780603,
+            "upside_capture_hs300": 0.59780603,
+            "win_count": 125,
+            "win_rate": 0.60096154,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869572253
+            }
+          },
+          "run_id": "c0699a0026",
+          "trades_sha256": "fff4ea54c1b2081987985f4cbb7e5a9101df08d7c61859a7807629d9cce68b9b"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "current",
+        "cost": "5x",
+        "old_replay_binding": {
+          "config_sha256": "f99f68e295d423c63d79882f969d64fd2455fb69f6a03081d40b785bbe4c2d89",
+          "curve_sha256": "0316578ded6994e36a774574cc72a3da55a9109548017b3752fa7419561333e1",
+          "manifest_sha256": "b3204b7802225e95c72a8f4ab5a74c0a4978790570f86e61917295bcae7af65e",
+          "profile": {
+            "annualized_excess": 0.2030232402,
+            "annualized_return": 0.2060093114,
+            "avg_loss": -0.0530764368,
+            "avg_win": 0.1120087273,
+            "avg_win_loss_ratio": 2.11032869,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.36199757,
+            "cumulative_excess": 1.2276865075,
+            "downside_capture": 0.40013098,
+            "downside_capture_hs300": 0.40013098,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.27603344,
+            "loss_count": 87,
+            "max_drawdown": -0.1512552708,
+            "mean_daily_excess": 0.000705024071,
+            "mean_daily_return": 0.000788927308,
+            "observations": 1092,
+            "profit_factor": 2.58587429,
+            "sharpe": 1.32474104,
+            "sortino": 2.03606549,
+            "start": "2022-05-06",
+            "total_return": 1.25342107,
+            "tracking_error": 0.1392330795,
+            "trade_count": 208,
+            "upside_capture": 0.59100521,
+            "upside_capture_hs300": 0.59100521,
+            "win_count": 121,
+            "win_rate": 0.58173077,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869793326
+            }
+          },
+          "run_id": "a837faf9b3",
+          "trades_sha256": "d902c85b40492144efb31944397a90b6cffaf95c859d4d74559ff0d1418bfe2a"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "a04199a551dcf6b7a1456a36275f95ac65d3a01a780bbfd866f69ca30e075f5e",
+          "curve_sha256": "2495846daeae71d111f83692942a8be930d9aaba80566711ad174cfe5849610a",
+          "manifest_sha256": "28a01478693a3903c7109d722e705fb8e3a2096ac6c32d1da9d16cdf832383eb",
+          "profile": {
+            "annualized_excess": 0.3257597071,
+            "annualized_return": 0.3204918144,
+            "avg_loss": -0.051188766,
+            "avg_win": 0.133390039,
+            "avg_win_loss_ratio": 2.60584596,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.96631232,
+            "cumulative_excess": 1.0649499322,
+            "downside_capture": 0.48628968,
+            "downside_capture_hs300": 0.48628968,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.37634067,
+            "loss_count": 47,
+            "max_drawdown": -0.1080438537,
+            "mean_daily_excess": 0.001124066331,
+            "mean_daily_return": 0.001157829366,
+            "observations": 648,
+            "profit_factor": 3.95448388,
+            "sharpe": 1.79447625,
+            "sortino": 2.88232429,
+            "start": "2022-05-06",
+            "total_return": 1.04617311,
+            "tracking_error": 0.1192020651,
+            "trade_count": 124,
+            "upside_capture": 0.77446729,
+            "upside_capture_hs300": 0.77446729,
+            "win_count": 77,
+            "win_rate": 0.62096774,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869686764
+            }
+          },
+          "run_id": "fe4e55fd15",
+          "trades_sha256": "efc9d2517df78ad43110a0bae5e403b1945dda840abdf23e9f774bb21e65fcb8"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "train"
+      },
+      {
+        "arm": "current",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "194238baf70b55f71d9ccd789f76170e0a0c54f05add54942238f9bff15a7613",
+          "curve_sha256": "eaf911ccff2a0494ef637f3d3bd733b43426d39bd3819df86b70e24ffd656e8e",
+          "manifest_sha256": "7d6ec70b31a1c2ff90375002eae947a71516a80ced66e5642fe93a10f9f04762",
+          "profile": {
+            "annualized_excess": 0.3170542399,
+            "annualized_return": 0.3117543909,
+            "avg_loss": -0.05143,
+            "avg_win": 0.1335431053,
+            "avg_win_loss_ratio": 2.59659936,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.78809622,
+            "cumulative_excess": 1.0302628622,
+            "downside_capture": 0.48964958,
+            "downside_capture_hs300": 0.48964958,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.31939953,
+            "loss_count": 48,
+            "max_drawdown": -0.1118162237,
+            "mean_daily_excess": 0.001097644386,
+            "mean_daily_return": 0.001131407421,
+            "observations": 648,
+            "profit_factor": 3.81048084,
+            "sharpe": 1.75369034,
+            "sortino": 2.81098342,
+            "start": "2022-05-06",
+            "total_return": 1.01148604,
+            "tracking_error": 0.1192577567,
+            "trade_count": 124,
+            "upside_capture": 0.77112767,
+            "upside_capture_hs300": 0.77112767,
+            "win_count": 76,
+            "win_rate": 0.61290323,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869572253
+            }
+          },
+          "run_id": "30cbf541f2",
+          "trades_sha256": "aef35b5d26960127b47d1283b87a0b5064b085de7e93b64942ea8eba9e95e661"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "train"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "085d840f1eec5d25f4e25abcd424bb4edb06486653d65b767522e1a1098a9bb1",
+          "curve_sha256": "8adfd85051244397ca1d774257817d113b4cf44eaa0a7d7cea6ccbd772cd5362",
+          "manifest_sha256": "5c38edd0cccce052bb79816d446223ad6563021f7dc02eaaed43aab21ec14dd2",
+          "profile": {
+            "annualized_excess": -0.0901771548,
+            "annualized_return": 0.1878168386,
+            "avg_loss": -0.0376549333,
+            "avg_win": 0.07740296,
+            "avg_win_loss_ratio": 2.05558616,
+            "benchmark_return": 0.2024879626,
+            "calmar": 2.72309802,
+            "cumulative_excess": -0.0670269326,
+            "downside_capture": 0.48104874,
+            "downside_capture_hs300": 0.48104874,
+            "end": "2025-10-13",
+            "excess_sharpe": -0.71887196,
+            "loss_count": 15,
+            "max_drawdown": -0.0689717509,
+            "mean_daily_excess": -0.000329692552,
+            "mean_daily_return": 0.000713372168,
+            "observations": 185,
+            "profit_factor": 3.33396279,
+            "sharpe": 1.55657938,
+            "sortino": 2.13844841,
+            "start": "2025-01-03",
+            "total_return": 0.13546103,
+            "tracking_error": 0.1155734649,
+            "trade_count": 40,
+            "upside_capture": 0.53851643,
+            "upside_capture_hs300": 0.53851643,
+            "win_count": 25,
+            "win_rate": 0.625,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0367042849
+            }
+          },
+          "run_id": "90ae58c78d",
+          "trades_sha256": "eda9d241ad6e9502ef470a4fe2ddea7280f49886cd7b644b59e68579cd46e06b"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "validation"
+      },
+      {
+        "arm": "current",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "21138cb1c2b6d60e7c37c91e0803626d938a9736570451a1455d63c9f10cd508",
+          "curve_sha256": "0c08e23979430d3fd1457053de4f3d5fbd3bcb248d96f23307ad5137834b759e",
+          "manifest_sha256": "e2fc76886df27db5eb7d2aa07c7a4726fd8d0fc59eb2b1fcbd1db016eef693ed",
+          "profile": {
+            "annualized_excess": -0.0989083747,
+            "annualized_return": 0.1784986441,
+            "avg_loss": -0.0366394375,
+            "avg_win": 0.0791077917,
+            "avg_win_loss_ratio": 2.1590886,
+            "benchmark_return": 0.2024879626,
+            "calmar": 2.55948922,
+            "cumulative_excess": -0.0736082726,
+            "downside_capture": 0.48330805,
+            "downside_capture_hs300": 0.48330805,
+            "end": "2025-10-13",
+            "excess_sharpe": -0.78744493,
+            "loss_count": 16,
+            "max_drawdown": -0.0697399477,
+            "mean_daily_excess": -0.000361352183,
+            "mean_daily_return": 0.000681712537,
+            "observations": 185,
+            "profit_factor": 3.1399703,
+            "sharpe": 1.49370425,
+            "sortino": 2.04489186,
+            "start": "2025-01-03",
+            "total_return": 0.12887969,
+            "tracking_error": 0.1156407847,
+            "trade_count": 40,
+            "upside_capture": 0.53153771,
+            "upside_capture_hs300": 0.53153771,
+            "win_count": 24,
+            "win_rate": 0.6,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0367947184
+            }
+          },
+          "run_id": "ce76626c9a",
+          "trades_sha256": "8f8b4c5bd6cbc95830836f8afbd4b50129f5e29a4e0b21539ca45653b380dcb6"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "validation"
+      },
+      {
+        "arm": "current",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "036b8753c3d8399b2fa91794ecf2780286f7a7d1ecf28bfc6b5b8dc7b01bc953",
+          "curve_sha256": "3f9d90d75b058c62f2454318ffddc27570c2703dab52262c1b0088279335dc0a",
+          "manifest_sha256": "14f658112868e08d185f1386c383b16dccae2048daa5fe64374bc91aa61ee75b",
+          "profile": {
+            "annualized_excess": 0.085153102,
+            "annualized_return": -0.0067024174,
+            "avg_loss": -0.0653924815,
+            "avg_win": 0.0747678333,
+            "avg_win_loss_ratio": 1.14337049,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.03975321,
+            "cumulative_excess": 0.0869140509,
+            "downside_capture": 0.01276898,
+            "downside_capture_hs300": 0.01276898,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.3905088,
+            "loss_count": 27,
+            "max_drawdown": -0.1686006652,
+            "mean_daily_excess": 0.000320536582,
+            "mean_daily_return": 8.21284e-07,
+            "observations": 257,
+            "profit_factor": 0.95857161,
+            "sharpe": 0.00175112,
+            "sortino": 0.00251632,
+            "start": "2025-10-15",
+            "total_return": -0.00686145,
+            "tracking_error": 0.2068460892,
+            "trade_count": 51,
+            "upside_capture": 0.01394281,
+            "upside_capture_hs300": 0.01394281,
+            "win_count": 24,
+            "win_rate": 0.47058824,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0295529893
+            }
+          },
+          "run_id": "501ca167f5",
+          "trades_sha256": "8f4f44939b39c1016d3af8544d43bdae9febd0206a347826f1c987fe2dc88a07"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "recent"
+      },
+      {
+        "arm": "current",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "e3f7952c5cf34689ce33bcda37abfe4b03f0cab9df24afdc866a715f024dba1d",
+          "curve_sha256": "d033b0ad05e916a3a8d0fbe4432155184fdddee71ca5480d32e665557b673bf8",
+          "manifest_sha256": "b750474a85408672c322650d8588a09817baf293f68165aef698567648a2977d",
+          "profile": {
+            "annualized_excess": 0.0783163392,
+            "annualized_return": -0.0135249566,
+            "avg_loss": -0.0667003333,
+            "avg_win": 0.073263625,
+            "avg_win_loss_ratio": 1.09839968,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.07883847,
+            "cumulative_excess": 0.0799307609,
+            "downside_capture": 0.01434521,
+            "downside_capture_hs300": 0.01434521,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.35682434,
+            "loss_count": 27,
+            "max_drawdown": -0.1715527634,
+            "mean_daily_excess": 0.00029315522,
+            "mean_daily_return": -2.6560078e-05,
+            "observations": 257,
+            "profit_factor": 0.91791503,
+            "sharpe": -0.05655543,
+            "sortino": -0.08107328,
+            "start": "2025-10-15",
+            "total_return": -0.01384474,
+            "tracking_error": 0.2070349687,
+            "trade_count": 51,
+            "upside_capture": 0.00908522,
+            "upside_capture_hs300": 0.00908522,
+            "win_count": 24,
+            "win_rate": 0.47058824,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.029667142
+            }
+          },
+          "run_id": "749da870b5",
+          "trades_sha256": "746e11f13cf8618b4f2af5df2bf6e7d56c65a555ad702f474fc40b019b7277ae"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "recent"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "7676426e633ddb7b587a6b5903ffa115d7c039d69abed6130be40deebb4d14bb",
+          "curve_sha256": "c8da35d51d23ca31b5b87fa4a340d28152888d6f711bf7dbf86949994485c20a",
+          "manifest_sha256": "2e59911125d8757ea6fbac664208673b780bd0eb1ffd756d1a590287713d3b8a",
+          "profile": {
+            "annualized_excess": 0.3057222779,
+            "annualized_return": 0.2462229185,
+            "avg_loss": -0.051927,
+            "avg_win": 0.0886128261,
+            "avg_win_loss_ratio": 1.70648846,
+            "benchmark_return": -0.0345557963,
+            "calmar": 3.68898711,
+            "cumulative_excess": 0.1895836163,
+            "downside_capture": 0.44995493,
+            "downside_capture_hs300": 0.44995493,
+            "end": "2022-12-30",
+            "excess_sharpe": 2.08289342,
+            "loss_count": 10,
+            "max_drawdown": -0.0667453996,
+            "mean_daily_excess": 0.001066992093,
+            "mean_daily_return": 0.000916045923,
+            "observations": 164,
+            "profit_factor": 3.85865,
+            "sharpe": 1.68662249,
+            "sortino": 2.70152985,
+            "start": "2022-05-06",
+            "total_return": 0.15502782,
+            "tracking_error": 0.1290906221,
+            "trade_count": 33,
+            "upside_capture": 0.68185282,
+            "upside_capture_hs300": 0.68185282,
+            "win_count": 23,
+            "win_rate": 0.6969697,
+            "worst_day": {
+              "date": "2022-09-26",
+              "return": -0.0225309707
+            }
+          },
+          "run_id": "2858fb57e5",
+          "trades_sha256": "78e0b38fa5a4d5f6655d588b90338102b180dda771c0fe6b05c8784a5902bd7a"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f1"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "c6d139450b082f14e5c2e3ad01464c2133d87f9b9869954ed0a021bb9892d68f",
+          "curve_sha256": "8974393003bdbb00f9af7d66e9b01931500a2c726bb032176eef17d016762515",
+          "manifest_sha256": "431e0adeaabee2d5c6e53f720174e5b44f5680fa2c2c4718ea35627191365e12",
+          "profile": {
+            "annualized_excess": 0.2784158167,
+            "annualized_return": 0.1538251815,
+            "avg_loss": -0.0612250556,
+            "avg_win": 0.085071129,
+            "avg_win_loss_ratio": 1.38948227,
+            "benchmark_return": -0.1174899348,
+            "calmar": 1.16662033,
+            "cumulative_excess": 0.2647823948,
+            "downside_capture": 0.52711079,
+            "downside_capture_hs300": 0.52711079,
+            "end": "2023-12-29",
+            "excess_sharpe": 2.66342373,
+            "loss_count": 18,
+            "max_drawdown": -0.1318553922,
+            "mean_daily_excess": 0.001087170034,
+            "mean_daily_return": 0.000604759015,
+            "observations": 241,
+            "profit_factor": 2.1350588,
+            "sharpe": 1.15304651,
+            "sortino": 1.80722946,
+            "start": "2023-01-04",
+            "total_return": 0.14729246,
+            "tracking_error": 0.1028626598,
+            "trade_count": 49,
+            "upside_capture": 0.80336959,
+            "upside_capture_hs300": 0.80336959,
+            "win_count": 31,
+            "win_rate": 0.63265306,
+            "worst_day": {
+              "date": "2023-10-19",
+              "return": -0.0253398988
+            }
+          },
+          "run_id": "a21ae97da3",
+          "trades_sha256": "88737fead62bc1ca5d56dde6c1b6211a0456f4d4397d11256f76fa7318e25323"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f2"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "24465160a571b8b5a7cc7039f67c17d6619eb3615e9d44255b892c40dfd66397",
+          "curve_sha256": "30ca2a7efdbcec8fc92c6b1353c7026cefa039930fd6fb9da06b92efab4cd077",
+          "manifest_sha256": "d6dc261e859b749e3fb0eca07d2a074e3580730564ff11123c5abf0254f78614",
+          "profile": {
+            "annualized_excess": 0.2628971402,
+            "annualized_return": 0.4323658403,
+            "avg_loss": -0.0760061667,
+            "avg_win": 0.171514129,
+            "avg_win_loss_ratio": 2.25658176,
+            "benchmark_return": 0.1619911338,
+            "calmar": 5.07361667,
+            "cumulative_excess": 0.2500954862,
+            "downside_capture": 0.59840575,
+            "downside_capture_hs300": 0.59840575,
+            "end": "2024-12-31",
+            "excess_sharpe": 1.80815957,
+            "loss_count": 18,
+            "max_drawdown": -0.0852184681,
+            "mean_daily_excess": 0.000800871794,
+            "mean_daily_return": 0.001513479113,
+            "observations": 241,
+            "profit_factor": 3.51858853,
+            "sharpe": 1.88479688,
+            "sortino": 3.07830937,
+            "start": "2024-01-03",
+            "total_return": 0.41208662,
+            "tracking_error": 0.111616085,
+            "trade_count": 49,
+            "upside_capture": 0.83291906,
+            "upside_capture_hs300": 0.83291906,
+            "win_count": 31,
+            "win_rate": 0.63265306,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0808188664
+            }
+          },
+          "run_id": "51c4962ec8",
+          "trades_sha256": "ad20fb1241416edff469d1da66e6c8e5ec81035438d7ebc17844a8125557bb27"
+        },
+        "phase": "train_fold",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "f3"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "9332cfaf86f8c6146beb5e7889d3831db4e80af216bd98022112357616523554",
+          "curve_sha256": "15cac16b7205e43620339c8291d4d0c94bce757eb3e2ea3dbe066e620fc1d70f",
+          "manifest_sha256": "c63fd4c45c73cafbc4e91e6acfc6b1da62319820bfa73422c047a0ee49183a0e",
+          "profile": {
+            "annualized_excess": 0.2273555981,
+            "annualized_return": 0.2301101704,
+            "avg_loss": -0.0528537284,
+            "avg_win": 0.111258622,
+            "avg_win_loss_ratio": 2.10502883,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.60444642,
+            "cumulative_excess": 1.4296204475,
+            "downside_capture": 0.39040891,
+            "downside_capture_hs300": 0.39040891,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.41974202,
+            "loss_count": 81,
+            "max_drawdown": -0.1434202894,
+            "mean_daily_excess": 0.000783625891,
+            "mean_daily_return": 0.000867529128,
+            "observations": 1092,
+            "profit_factor": 2.89426125,
+            "sharpe": 1.45749494,
+            "sortino": 2.25486149,
+            "start": "2022-05-06",
+            "total_return": 1.45535501,
+            "tracking_error": 0.1390912727,
+            "trade_count": 208,
+            "upside_capture": 0.60135154,
+            "upside_capture_hs300": 0.60135154,
+            "win_count": 127,
+            "win_rate": 0.61057692,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869686764
+            }
+          },
+          "run_id": "04e4f3e640",
+          "trades_sha256": "ce36361f855c6bdde2fd99392f2265993e967cff89388f7f3d5062cde7a93e54"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "past252",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "5b546ea6eb5f7941cee07242278dea80bb0448ee81a43e2c2a85411cb9460ea5",
+          "curve_sha256": "9f12f171cd6dbcd2f241170210e53362a9172197165c2cdfe6d148f1c2ba5c9c",
+          "manifest_sha256": "281b50e824a8b80994768e91d9dfc187bb09517b64d080c59e7cd84efd2e0781",
+          "profile": {
+            "annualized_excess": 0.2195488084,
+            "annualized_return": 0.2223757967,
+            "avg_loss": -0.0528852289,
+            "avg_win": 0.111466568,
+            "avg_win_loss_ratio": 2.10770702,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.52759391,
+            "cumulative_excess": 1.3633595975,
+            "downside_capture": 0.39326651,
+            "downside_capture_hs300": 0.39326651,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.37388811,
+            "loss_count": 83,
+            "max_drawdown": -0.1455725863,
+            "mean_daily_excess": 0.000758526367,
+            "mean_daily_return": 0.000842429604,
+            "observations": 1092,
+            "profit_factor": 2.79104261,
+            "sharpe": 1.41577306,
+            "sortino": 2.18612171,
+            "start": "2022-05-06",
+            "total_return": 1.38909416,
+            "tracking_error": 0.1391297033,
+            "trade_count": 208,
+            "upside_capture": 0.59780603,
+            "upside_capture_hs300": 0.59780603,
+            "win_count": 125,
+            "win_rate": 0.60096154,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869572253
+            }
+          },
+          "run_id": "c0699a0026",
+          "trades_sha256": "fff4ea54c1b2081987985f4cbb7e5a9101df08d7c61859a7807629d9cce68b9b"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "past252",
+        "cost": "5x",
+        "old_replay_binding": {
+          "config_sha256": "f99f68e295d423c63d79882f969d64fd2455fb69f6a03081d40b785bbe4c2d89",
+          "curve_sha256": "0316578ded6994e36a774574cc72a3da55a9109548017b3752fa7419561333e1",
+          "manifest_sha256": "b3204b7802225e95c72a8f4ab5a74c0a4978790570f86e61917295bcae7af65e",
+          "profile": {
+            "annualized_excess": 0.2030232402,
+            "annualized_return": 0.2060093114,
+            "avg_loss": -0.0530764368,
+            "avg_win": 0.1120087273,
+            "avg_win_loss_ratio": 2.11032869,
+            "benchmark_return": 0.0257345625,
+            "calmar": 1.36199757,
+            "cumulative_excess": 1.2276865075,
+            "downside_capture": 0.40013098,
+            "downside_capture_hs300": 0.40013098,
+            "end": "2026-11-05",
+            "excess_sharpe": 1.27603344,
+            "loss_count": 87,
+            "max_drawdown": -0.1512552708,
+            "mean_daily_excess": 0.000705024071,
+            "mean_daily_return": 0.000788927308,
+            "observations": 1092,
+            "profit_factor": 2.58587429,
+            "sharpe": 1.32474104,
+            "sortino": 2.03606549,
+            "start": "2022-05-06",
+            "total_return": 1.25342107,
+            "tracking_error": 0.1392330795,
+            "trade_count": 208,
+            "upside_capture": 0.59100521,
+            "upside_capture_hs300": 0.59100521,
+            "win_count": 121,
+            "win_rate": 0.58173077,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869793326
+            }
+          },
+          "run_id": "a837faf9b3",
+          "trades_sha256": "d902c85b40492144efb31944397a90b6cffaf95c859d4d74559ff0d1418bfe2a"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "full"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "a04199a551dcf6b7a1456a36275f95ac65d3a01a780bbfd866f69ca30e075f5e",
+          "curve_sha256": "2495846daeae71d111f83692942a8be930d9aaba80566711ad174cfe5849610a",
+          "manifest_sha256": "28a01478693a3903c7109d722e705fb8e3a2096ac6c32d1da9d16cdf832383eb",
+          "profile": {
+            "annualized_excess": 0.3257597071,
+            "annualized_return": 0.3204918144,
+            "avg_loss": -0.051188766,
+            "avg_win": 0.133390039,
+            "avg_win_loss_ratio": 2.60584596,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.96631232,
+            "cumulative_excess": 1.0649499322,
+            "downside_capture": 0.48628968,
+            "downside_capture_hs300": 0.48628968,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.37634067,
+            "loss_count": 47,
+            "max_drawdown": -0.1080438537,
+            "mean_daily_excess": 0.001124066331,
+            "mean_daily_return": 0.001157829366,
+            "observations": 648,
+            "profit_factor": 3.95448388,
+            "sharpe": 1.79447625,
+            "sortino": 2.88232429,
+            "start": "2022-05-06",
+            "total_return": 1.04617311,
+            "tracking_error": 0.1192020651,
+            "trade_count": 124,
+            "upside_capture": 0.77446729,
+            "upside_capture_hs300": 0.77446729,
+            "win_count": 77,
+            "win_rate": 0.62096774,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869686764
+            }
+          },
+          "run_id": "fe4e55fd15",
+          "trades_sha256": "efc9d2517df78ad43110a0bae5e403b1945dda840abdf23e9f774bb21e65fcb8"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "train"
+      },
+      {
+        "arm": "past252",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "194238baf70b55f71d9ccd789f76170e0a0c54f05add54942238f9bff15a7613",
+          "curve_sha256": "eaf911ccff2a0494ef637f3d3bd733b43426d39bd3819df86b70e24ffd656e8e",
+          "manifest_sha256": "7d6ec70b31a1c2ff90375002eae947a71516a80ced66e5642fe93a10f9f04762",
+          "profile": {
+            "annualized_excess": 0.3170542399,
+            "annualized_return": 0.3117543909,
+            "avg_loss": -0.05143,
+            "avg_win": 0.1335431053,
+            "avg_win_loss_ratio": 2.59659936,
+            "benchmark_return": -0.0187768222,
+            "calmar": 2.78809622,
+            "cumulative_excess": 1.0302628622,
+            "downside_capture": 0.48964958,
+            "downside_capture_hs300": 0.48964958,
+            "end": "2024-12-31",
+            "excess_sharpe": 2.31939953,
+            "loss_count": 48,
+            "max_drawdown": -0.1118162237,
+            "mean_daily_excess": 0.001097644386,
+            "mean_daily_return": 0.001131407421,
+            "observations": 648,
+            "profit_factor": 3.81048084,
+            "sharpe": 1.75369034,
+            "sortino": 2.81098342,
+            "start": "2022-05-06",
+            "total_return": 1.01148604,
+            "tracking_error": 0.1192577567,
+            "trade_count": 124,
+            "upside_capture": 0.77112767,
+            "upside_capture_hs300": 0.77112767,
+            "win_count": 76,
+            "win_rate": 0.61290323,
+            "worst_day": {
+              "date": "2024-10-09",
+              "return": -0.0869572253
+            }
+          },
+          "run_id": "30cbf541f2",
+          "trades_sha256": "aef35b5d26960127b47d1283b87a0b5064b085de7e93b64942ea8eba9e95e661"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "train"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "085d840f1eec5d25f4e25abcd424bb4edb06486653d65b767522e1a1098a9bb1",
+          "curve_sha256": "8adfd85051244397ca1d774257817d113b4cf44eaa0a7d7cea6ccbd772cd5362",
+          "manifest_sha256": "5c38edd0cccce052bb79816d446223ad6563021f7dc02eaaed43aab21ec14dd2",
+          "profile": {
+            "annualized_excess": -0.0901771548,
+            "annualized_return": 0.1878168386,
+            "avg_loss": -0.0376549333,
+            "avg_win": 0.07740296,
+            "avg_win_loss_ratio": 2.05558616,
+            "benchmark_return": 0.2024879626,
+            "calmar": 2.72309802,
+            "cumulative_excess": -0.0670269326,
+            "downside_capture": 0.48104874,
+            "downside_capture_hs300": 0.48104874,
+            "end": "2025-10-13",
+            "excess_sharpe": -0.71887196,
+            "loss_count": 15,
+            "max_drawdown": -0.0689717509,
+            "mean_daily_excess": -0.000329692552,
+            "mean_daily_return": 0.000713372168,
+            "observations": 185,
+            "profit_factor": 3.33396279,
+            "sharpe": 1.55657938,
+            "sortino": 2.13844841,
+            "start": "2025-01-03",
+            "total_return": 0.13546103,
+            "tracking_error": 0.1155734649,
+            "trade_count": 40,
+            "upside_capture": 0.53851643,
+            "upside_capture_hs300": 0.53851643,
+            "win_count": 25,
+            "win_rate": 0.625,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0367042849
+            }
+          },
+          "run_id": "90ae58c78d",
+          "trades_sha256": "eda9d241ad6e9502ef470a4fe2ddea7280f49886cd7b644b59e68579cd46e06b"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "validation"
+      },
+      {
+        "arm": "past252",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "21138cb1c2b6d60e7c37c91e0803626d938a9736570451a1455d63c9f10cd508",
+          "curve_sha256": "0c08e23979430d3fd1457053de4f3d5fbd3bcb248d96f23307ad5137834b759e",
+          "manifest_sha256": "e2fc76886df27db5eb7d2aa07c7a4726fd8d0fc59eb2b1fcbd1db016eef693ed",
+          "profile": {
+            "annualized_excess": -0.0989083747,
+            "annualized_return": 0.1784986441,
+            "avg_loss": -0.0366394375,
+            "avg_win": 0.0791077917,
+            "avg_win_loss_ratio": 2.1590886,
+            "benchmark_return": 0.2024879626,
+            "calmar": 2.55948922,
+            "cumulative_excess": -0.0736082726,
+            "downside_capture": 0.48330805,
+            "downside_capture_hs300": 0.48330805,
+            "end": "2025-10-13",
+            "excess_sharpe": -0.78744493,
+            "loss_count": 16,
+            "max_drawdown": -0.0697399477,
+            "mean_daily_excess": -0.000361352183,
+            "mean_daily_return": 0.000681712537,
+            "observations": 185,
+            "profit_factor": 3.1399703,
+            "sharpe": 1.49370425,
+            "sortino": 2.04489186,
+            "start": "2025-01-03",
+            "total_return": 0.12887969,
+            "tracking_error": 0.1156407847,
+            "trade_count": 40,
+            "upside_capture": 0.53153771,
+            "upside_capture_hs300": 0.53153771,
+            "win_count": 24,
+            "win_rate": 0.6,
+            "worst_day": {
+              "date": "2025-04-07",
+              "return": -0.0367947184
+            }
+          },
+          "run_id": "ce76626c9a",
+          "trades_sha256": "8f8b4c5bd6cbc95830836f8afbd4b50129f5e29a4e0b21539ca45653b380dcb6"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "validation"
+      },
+      {
+        "arm": "past252",
+        "cost": "2x",
+        "old_replay_binding": {
+          "config_sha256": "036b8753c3d8399b2fa91794ecf2780286f7a7d1ecf28bfc6b5b8dc7b01bc953",
+          "curve_sha256": "3f9d90d75b058c62f2454318ffddc27570c2703dab52262c1b0088279335dc0a",
+          "manifest_sha256": "14f658112868e08d185f1386c383b16dccae2048daa5fe64374bc91aa61ee75b",
+          "profile": {
+            "annualized_excess": 0.085153102,
+            "annualized_return": -0.0067024174,
+            "avg_loss": -0.0653924815,
+            "avg_win": 0.0747678333,
+            "avg_win_loss_ratio": 1.14337049,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.03975321,
+            "cumulative_excess": 0.0869140509,
+            "downside_capture": 0.01276898,
+            "downside_capture_hs300": 0.01276898,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.3905088,
+            "loss_count": 27,
+            "max_drawdown": -0.1686006652,
+            "mean_daily_excess": 0.000320536582,
+            "mean_daily_return": 8.21284e-07,
+            "observations": 257,
+            "profit_factor": 0.95857161,
+            "sharpe": 0.00175112,
+            "sortino": 0.00251632,
+            "start": "2025-10-15",
+            "total_return": -0.00686145,
+            "tracking_error": 0.2068460892,
+            "trade_count": 51,
+            "upside_capture": 0.01394281,
+            "upside_capture_hs300": 0.01394281,
+            "win_count": 24,
+            "win_rate": 0.47058824,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.0295529893
+            }
+          },
+          "run_id": "501ca167f5",
+          "trades_sha256": "8f4f44939b39c1016d3af8544d43bdae9febd0206a347826f1c987fe2dc88a07"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "recent"
+      },
+      {
+        "arm": "past252",
+        "cost": "3x",
+        "old_replay_binding": {
+          "config_sha256": "e3f7952c5cf34689ce33bcda37abfe4b03f0cab9df24afdc866a715f024dba1d",
+          "curve_sha256": "d033b0ad05e916a3a8d0fbe4432155184fdddee71ca5480d32e665557b673bf8",
+          "manifest_sha256": "b750474a85408672c322650d8588a09817baf293f68165aef698567648a2977d",
+          "profile": {
+            "annualized_excess": 0.0783163392,
+            "annualized_return": -0.0135249566,
+            "avg_loss": -0.0667003333,
+            "avg_win": 0.073263625,
+            "avg_win_loss_ratio": 1.09839968,
+            "benchmark_return": -0.0937755009,
+            "calmar": -0.07883847,
+            "cumulative_excess": 0.0799307609,
+            "downside_capture": 0.01434521,
+            "downside_capture_hs300": 0.01434521,
+            "end": "2026-11-05",
+            "excess_sharpe": 0.35682434,
+            "loss_count": 27,
+            "max_drawdown": -0.1715527634,
+            "mean_daily_excess": 0.00029315522,
+            "mean_daily_return": -2.6560078e-05,
+            "observations": 257,
+            "profit_factor": 0.91791503,
+            "sharpe": -0.05655543,
+            "sortino": -0.08107328,
+            "start": "2025-10-15",
+            "total_return": -0.01384474,
+            "tracking_error": 0.2070349687,
+            "trade_count": 51,
+            "upside_capture": 0.00908522,
+            "upside_capture_hs300": 0.00908522,
+            "win_count": 24,
+            "win_rate": 0.47058824,
+            "worst_day": {
+              "date": "2026-03-23",
+              "return": -0.029667142
+            }
+          },
+          "run_id": "749da870b5",
+          "trades_sha256": "746e11f13cf8618b4f2af5df2bf6e7d56c65a555ad702f474fc40b019b7277ae"
+        },
+        "phase": "outer",
+        "variant": "static13_cq_r769_r768_equal_blend",
+        "window": "recent"
+      }
+    ],
+    "run_status": "requires_verified_push",
+    "runtime_code_binding": {
+      "actual_matcher_sha256": {
+        "current": "41f437aa410645c5b2b09d5b8231e5c4dd925a7aaa637fadca21dd55b9e19992",
+        "legacy": "b39ef1017bcd02e8d2c55568f97e936392fa9b124ca8377b8c1eb5ea3e82ec94",
+        "past252": "41f437aa410645c5b2b09d5b8231e5c4dd925a7aaa637fadca21dd55b9e19992"
+      },
+      "code_sha256": "1d54018e8ab4433e8f72c6c0d3fc9c1dffeea70e18214f25100c794af507cff7",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+        "backtest/evidence.py": "0fac04cd3fb0e6e30337a044abbb848b9b6e31f673a747d06a59ac0001beefac",
+        "backtest/fundamentals.py": "538663ba5cf05ad7519ec9e0f5d55bf155d883c6011994b13982ccfb876614de",
+        "backtest/matrix.py": "5d6d1f1edc6d531b7d0b0a624b9b7e9182307f427aa22283900e8e044b1e7ee2",
+        "backtest/minute_replay.py": "75d268b618663d66fe1f80a26c320b07362c171aa5d5327a8a3de5bfc7b32b2a",
+        "backtest/strategy.py": "f046c04025adf4b6d54717bc26d3cdda878e38562788648d0eb2b61b289085e4",
+        "indicators/pipeline.py": "cb680d2b206127a7a1c66db52a657f954a2411b81da3001bb37f1e52affb35ce",
+        "strategy/engine.py": "18039cf4b0d38366f7820a7c84982ed1ed9cde0faccc94729c6b838640552fe5",
+        "strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+      },
+      "legacy_revision": "96151ea1980351fcdf72538e7938c462050a0f3c",
+      "matcher_path": "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py",
+      "versions": {
+        "application": "0.4.4",
+        "numpy": "2.4.6",
+        "polars": "1.44.1",
+        "python": "3.12.13"
+      }
+    },
+    "score_binding_sha256": {
+      "static13_cq": "452462c5a7cc56520bccae13c1ef602da5b4208ed1df07fb5b0c9902b66f450d",
+      "static13_cq_k6_corrected_r711_w0p05": "837acbd79e1b4ec67e690a9ae2c6a230944e17b87b5baf9ec333b1879db97f91",
+      "static13_cq_k6_corrected_r711_w0p05_past252": "81e5c641cf3c39174f49e9a913cab0adc9bbeab281b516d08f745140c7e4dbad",
+      "static13_cq_k7_corrected_r711_w0p05": "a01f43fda3d5b1164f127e6d639ce274517787f796850363ed93fff467cbd03f",
+      "static13_cq_k7_corrected_r711_w0p05_past252": "99a39969e7d914392816ea3b242dd00b161d92c6d9d7d4f4b5891b42ba907289",
+      "static13_cq_past252": "452462c5a7cc56520bccae13c1ef602da5b4208ed1df07fb5b0c9902b66f450d",
+      "static13_cq_r769_r768_equal_blend": "5b436ea170ecb5bda5f9d02c75c63829139752f54302e756f9270ae74066a844",
+      "static13_cq_r769_r768_equal_blend_past252": "25ed9cf066f8c391636f2d27b14b9b1a1403c0f2bd198871e913e28c5d336591"
+    },
+    "source_preregistrations": {
+      "R714": "47aead570e24d01b2d8e8b2148e39277a546f6553178945f4a300096a6d0fdd9",
+      "R775": "62f9e3867d8551b0c788786b40c957389ba0c152ae8481ee499bcf17e366d016"
+    },
+    "source_results": {
+      "R714": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+      "R775": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd"
+    },
+    "sources": [
+      "R714",
+      "R775"
+    ],
+    "standard_validation": {
+      "gbm": {
+        "reason": "Fixed historical diagnostic only",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "parameter_mc": {
+        "reason": "Two fixed conditional comparisons without parameter selection",
+        "required": false,
+        "status": "fixed_frozen"
+      },
+      "suite_version": "v1"
+    },
+    "survivorship_bias": true,
+    "windows": {
+      "f1": {
+        "end": "2022-12-31",
+        "kind": "train_internal_fold",
+        "label": "F1",
+        "order": 4,
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-31",
+        "kind": "train_internal_fold",
+        "label": "F2",
+        "order": 5,
+        "start": "2023-01-01"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "kind": "train_internal_fold",
+        "label": "F3",
+        "order": 6,
+        "start": "2024-01-01"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "order": 0,
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "kind": "outer",
+        "order": 3,
+        "start": "2025-10-14"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "kind": "outer",
+        "order": 1,
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "kind": "outer",
+        "order": 2,
+        "start": "2025-01-01"
+      }
+    }
+  },
+  "question": "原评分下修复撮合的影响多大？固定新撮合后严格过去宏观阈值的增量如何？",
+  "research_id": "R804C",
+  "research_type": "diagnostic_simulation",
+  "runner": "scripts/research_r804c_conditional_impact.py",
+  "runner_sha256": "e1548ff93b0e285bb1cf418d37d88db8ee8d551d5f54b26da84248fe1c4f9fcd",
+  "sample": {
+    "cutoff": "2026-11-05",
+    "fixed_symbols": 283,
+    "historical_pit_claim": false,
+    "survivorship_bias": true
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}
