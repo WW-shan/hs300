@@ -14,6 +14,10 @@
 2. 对照[研究全史](research-history-and-next-steps.md)开头与末尾、[审计索引](research-audits/README.md)、最新预注册、[冻结结果](../data/factor_research/research/)和 [ResearchLedger](../data/factor_research/ledger/head.json)。核对工作区、最近提交、远端和在运行的任务，保留已有修改。查明轮号占用后再分配新轮号，R714 起仅为预期顺序。
 3. 以下表为执行顺序，任务号沿用原清单。按证据区分草稿、已冻结、已运行、已发布和已推送。先补当前步骤缺失的环节，已有证据可复用时不重复运行。用中文简报上轮结论、本轮假设和下一步。用户最新的暂停、只汇报、只设计或只改文档要求优先。
 
+## 模拟盘前完整阻断清单
+
+详见[模拟盘前完整阻断清单](research-audits/2026-12-19-pre-paper-blockers.md)。在 R806 修复后影响、候选重测、独立样外证据和无订单执行压力验收完成前，不得进入模拟盘。
+
 ## 当前修复检查点（2026-12-19）
 
 本轮针对上一份全项目复核列出的问题做实现与测试收口。已修正共享市值过滤：总市值/流通市值统一使用 raw_close，缺少 raw_close/股本或出现坏值时 fail-closed；普通回测依赖解析与日频字段计划均请求 raw_close；R806 对比脚本改为独立预期 mask 与共享 mask 比较。细节及影响边界见 [R806 追加说明](research-audits/2026-12-19-r806-cap-filter-correction-amendment.md)。因 matrix.py 变化触发冻结 R804C binding 拒绝，本轮重新预检未能越过历史 binding，R802/R806 修复后影响仍未知；不可声称旧的零信号差异适用于修正后共享代码。
