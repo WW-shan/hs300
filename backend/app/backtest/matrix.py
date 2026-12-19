@@ -32,6 +32,12 @@ from tivelo_backtest.research.matrix_features import matrix_feature as research_
 from app.backtest.dynamic_daily import REPLAY_SCALE, current_replay
 from app.backtest.minute_trigger import build_minute_exit_reference
 from app.backtest.numba_runtime import run_numba_parallel
+from app.data_quality.kline_partitions import (
+    NON_TRADING_DAY_PARTITIONS,
+    POST_CUTOFF_UNIVERSE_PARTITIONS,
+    normal_universe_symbols,
+    snapshot_dates,
+)
 from app.price_limits import (
     numpy_gem_pre_registration_vector,
     numpy_limit_pct_for_date,
@@ -62,7 +68,7 @@ except ImportError:
 
 _MATRIX_CACHE_VERSION = 1
 # Price-limit rules are baked into the mmap fields and lock arrays.
-_DIRECT_MATRIX_LOADER_VERSION = 7
+_DIRECT_MATRIX_LOADER_VERSION = 8
 _MATRIX_AXIS_INDEX_VERSION = 1
 _ARROW_BATCH_SIZE = 131_072
 _SCORE_ASSET_CHUNK_SIZE = 256
@@ -674,6 +680,7 @@ def load_market_data_matrix_from_parquet(
     cache_max_bytes: int = _MATRIX_DISK_CACHE_DEFAULT_MAX_BYTES,
     profile_generation: str = "default",
     source_generation: str | None = None,
+    allow_quarantined: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> MarketDataMatrix:
     """Load a daily market matrix, reusing a covering read-only mmap when possible."""
@@ -722,6 +729,16 @@ def load_market_data_matrix_from_parquet(
         partitioning=partitioning,
     )
     _validate_matrix_dataset_schema(dataset)
+    filter_start, filter_end = (
+        (build_start, build_end) if cache_root is not None else (effective_start, effective_end)
+    )
+    filter_expr = _matrix_parquet_filter_expression(
+        root,
+        filter_start,
+        filter_end,
+        normalized_symbols,
+        allow_quarantined=allow_quarantined,
+    )
 
     if cache_root is None:
         return _build_market_data_matrix_from_dataset(
@@ -733,6 +750,7 @@ def load_market_data_matrix_from_parquet(
             instruments,
             batch_size=batch_size,
             cache_status="disabled",
+            filter_expr=filter_expr,
             cancel_event=cancel_event,
         )
 
@@ -758,6 +776,7 @@ def load_market_data_matrix_from_parquet(
         requested_partitions,
         instrument_fingerprint,
         source_generation,
+        allow_quarantined,
     )
     if covering is not None:
         path, status = covering
@@ -787,6 +806,7 @@ def load_market_data_matrix_from_parquet(
         instrument_fingerprint,
         profile_generation,
         source_generation,
+        allow_quarantined,
     )
     if (cache_path / "manifest.json").exists():
         market = _load_market_data_matrix_cache(cache_path, cache_status="exact")
@@ -812,6 +832,8 @@ def load_market_data_matrix_from_parquet(
         source_generation,
         batch_size=batch_size,
         axis_cache_root=cache_dir,
+        filter_expr=filter_expr,
+        allow_quarantined=allow_quarantined,
         cancel_event=cancel_event,
     )
     _raise_if_matrix_cancelled(cancel_event)
@@ -875,6 +897,46 @@ def _matrix_filter_expression(
     return expression
 
 
+def _matrix_parquet_filter_expression(
+    root: Path,
+    start: date,
+    end: date,
+    symbols: tuple[str, ...] | None,
+    *,
+    allow_quarantined: bool,
+):
+    expression = _matrix_filter_expression(start, end, symbols)
+    table = root.name
+    if allow_quarantined or table not in {"kline_daily", "kline_daily_enriched"}:
+        return expression
+
+    excluded_dates = tuple(
+        partition.date
+        for partition in (*NON_TRADING_DAY_PARTITIONS, *POST_CUTOFF_UNIVERSE_PARTITIONS)
+    )
+    if excluded_dates:
+        expression &= ~pads.field("date").isin(list(excluded_dates))
+
+    requested_symbols = None if symbols is None else set(symbols)
+    for day in snapshot_dates(table):
+        if not start <= day <= end:
+            continue
+        try:
+            universe = set(normal_universe_symbols(table, root.parent, anchor=day))
+        except FileNotFoundError:
+            continue
+        if requested_symbols is not None:
+            universe.intersection_update(requested_symbols)
+        if universe:
+            snapshot_filter = (pads.field("date") != pa.scalar(day)) | pads.field(
+                "symbol"
+            ).isin(sorted(universe))
+        else:
+            snapshot_filter = pads.field("date") != pa.scalar(day)
+        expression &= snapshot_filter
+    return expression
+
+
 def _resolve_matrix_storage_fields(
     dataset: pads.Dataset,
     wanted_fields: frozenset[str],
@@ -922,10 +984,12 @@ def _build_market_data_matrix_from_dataset(
     *,
     batch_size: int,
     cache_status: str,
+    filter_expr=None,
     cancel_event: threading.Event | None = None,
 ) -> MarketDataMatrix:
     _raise_if_matrix_cancelled(cancel_event)
-    filter_expr = _matrix_filter_expression(start, end, symbols)
+    if filter_expr is None:
+        filter_expr = _matrix_filter_expression(start, end, symbols)
     actual_dates, actual_symbols = _collect_parquet_axes(
         dataset,
         filter_expr,
@@ -1047,6 +1111,8 @@ def _build_market_data_matrix_cache_from_dataset(
     *,
     batch_size: int,
     axis_cache_root: Path,
+    filter_expr=None,
+    allow_quarantined: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> None:
     _raise_if_matrix_cancelled(cancel_event)
@@ -1057,7 +1123,14 @@ def _build_market_data_matrix_cache_from_dataset(
     temporary.mkdir()
     mapped: list[np.memmap] = []
     try:
-        filter_expr = _matrix_filter_expression(start, end, symbols)
+        if filter_expr is None:
+            filter_expr = _matrix_parquet_filter_expression(
+                root,
+                start,
+                end,
+                symbols,
+                allow_quarantined=allow_quarantined,
+            )
         stage_started = time.perf_counter()
         actual_dates, actual_symbols = _load_or_build_matrix_axes(
             dataset,
@@ -1069,6 +1142,7 @@ def _build_market_data_matrix_cache_from_dataset(
             filter_expr,
             batch_size=batch_size,
             cache_root=axis_cache_root,
+            allow_quarantined=allow_quarantined,
             cancel_event=cancel_event,
         )
         _raise_if_matrix_cancelled(cancel_event)
@@ -1177,6 +1251,7 @@ def _build_market_data_matrix_cache_from_dataset(
 
         manifest = {
             "version": _DIRECT_MATRIX_LOADER_VERSION,
+            "allow_quarantined": allow_quarantined,
             "storage": "matrix.bin",
             "parquet_root": str(root.resolve()),
             "coverage_start": start.isoformat(),
@@ -1308,13 +1383,13 @@ def _mask_unseen_staging_fields(
 
 def _close_matrix_memmaps(mapped: list[np.memmap]) -> None:
     for values in reversed(mapped):
-        try:
+        try:  # noqa: SIM105
             values.flush()
         except (OSError, ValueError):
             pass
         mmap_obj = getattr(values, "_mmap", None)
         if mmap_obj is not None:
-            try:
+            try:  # noqa: SIM105
                 mmap_obj.close()
             except (OSError, ValueError):
                 pass
@@ -1500,6 +1575,7 @@ def _matrix_disk_cache_path(
     instrument_fingerprint: str,
     profile_generation: str,
     source_generation: str | None,
+    allow_quarantined: bool,
 ) -> Path:
     payload = {
         "version": _DIRECT_MATRIX_LOADER_VERSION,
@@ -1512,6 +1588,7 @@ def _matrix_disk_cache_path(
         "instrument_fingerprint": instrument_fingerprint,
         "profile_generation": str(profile_generation),
         "source_generation": source_generation,
+        "allow_quarantined": allow_quarantined,
     }
     digest = hashlib.blake2b(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"),
@@ -1597,6 +1674,7 @@ def _find_covering_matrix_cache(
     source_partitions: Mapping[str, str],
     instrument_fingerprint: str,
     source_generation: str | None,
+    allow_quarantined: bool,
 ) -> tuple[Path, str] | None:
     matches: list[tuple[int, int, Path, str]] = []
     for path in root.glob(f"v{_DIRECT_MATRIX_LOADER_VERSION}-*"):
@@ -1613,7 +1691,9 @@ def _find_covering_matrix_cache(
                 continue
             if manifest.get("instrument_fingerprint") != instrument_fingerprint:
                 continue
-            if source_generation is not None:
+            if bool(manifest.get("allow_quarantined", False)) != allow_quarantined:
+                continue
+            if source_generation is not None:  # noqa: SIM102
                 if manifest.get("source_generation") != source_generation:
                     continue
             cached_start = date.fromisoformat(str(manifest["coverage_start"]))
@@ -1899,6 +1979,7 @@ def _matrix_axis_cache_path(
     start: date,
     end: date,
     symbols: tuple[str, ...] | None,
+    allow_quarantined: bool,
 ) -> Path:
     payload = json.dumps(
         {
@@ -1906,6 +1987,7 @@ def _matrix_axis_cache_path(
             "start": start.isoformat(),
             "end": end.isoformat(),
             "symbols": symbols,
+            "allow_quarantined": allow_quarantined,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -1925,16 +2007,20 @@ def _load_or_build_matrix_axes(
     *,
     batch_size: int,
     cache_root: Path,
+    allow_quarantined: bool,
     cancel_event: threading.Event | None = None,
 ) -> tuple[list[date], list[str]]:
     _raise_if_matrix_cancelled(cancel_event)
-    path = _matrix_axis_cache_path(cache_root, parquet_root, start, end, symbols)
+    path = _matrix_axis_cache_path(
+        cache_root, parquet_root, start, end, symbols, allow_quarantined
+    )
     previous: dict[str, Any] | None = None
     if path.exists():
         try:
             previous = json.loads(path.read_text(encoding="utf-8"))
             if (
                 int(previous.get("version", -1)) == _MATRIX_AXIS_INDEX_VERSION
+                and bool(previous.get("allow_quarantined", False)) == allow_quarantined
                 and previous.get("source_partitions") == dict(source_partitions)
             ):
                 return (
@@ -1973,11 +2059,7 @@ def _load_or_build_matrix_axes(
             actual_symbols = sorted({str(value) for value in previous.get("symbols", [])})
         if changed_labels:
             changed_dates = [date.fromisoformat(value) for value in sorted(changed_labels)]
-            changed_filter = _matrix_filter_expression(
-                min(changed_dates),
-                max(changed_dates),
-                symbols,
-            ) & pads.field("date").isin(changed_dates)
+            changed_filter = filter_expr & pads.field("date").isin(changed_dates)
             scanner = dataset.scanner(
                 columns=["date", "symbol"],
                 filter=changed_filter,
@@ -2008,6 +2090,7 @@ def _load_or_build_matrix_axes(
     _raise_if_matrix_cancelled(cancel_event)
     payload = {
         "version": _MATRIX_AXIS_INDEX_VERSION,
+        "allow_quarantined": allow_quarantined,
         "source_partitions": dict(source_partitions),
         "dates": [value.isoformat() for value in actual_dates],
         "symbols": list(actual_symbols),

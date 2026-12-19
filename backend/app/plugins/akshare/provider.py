@@ -555,8 +555,12 @@ class AkShareProvider:
     name = "akshare"
     builtin = True
 
-    def __init__(self) -> None:
+    def __init__(self, hs300_only: bool = True) -> None:
         self.config = _AkShareConfig()
+        self.hs300_only = hs300_only
+
+    def _uses_hs300_only(self, hs300_only: bool | None) -> bool:
+        return self.hs300_only if hs300_only is None else hs300_only
 
     def close(self) -> None:
         pass
@@ -691,7 +695,7 @@ class AkShareProvider:
                         "volume": _volume_in_hands(_first_value(row, "volume", "成交量")),
                         "amount": _number(_first_value(row, "amount", "成交额")),
                     })
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 failures.append(symbol)
                 logger.warning("AkShare %s daily failed for %s: %s", asset_type, symbol, exc)
             finally:
@@ -806,7 +810,7 @@ class AkShareProvider:
                         "volume": _volume_in_hands(_first_value(row, "volume", "成交量")),
                         "amount": _number(_first_value(row, "amount", "成交额")),
                     })
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 failures.append(symbol)
                 logger.warning("AkShare minute failed for %s: %s", symbol, exc)
             finally:
@@ -856,7 +860,7 @@ class AkShareProvider:
                 record for row in rows
                 if (record := self._realtime_row(row, "stock")) is not None
             ]
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("AkShare realtime snapshot failed: %s", exc)
             return []
 
@@ -874,7 +878,7 @@ class AkShareProvider:
                 _call_akshare(_akshare().stock_zh_index_spot_sina),
                 context="index realtime",
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("AkShare index realtime snapshot failed: %s", exc)
             return None
         return [
@@ -890,6 +894,7 @@ class AkShareProvider:
         end_time: datetime | date | str | None,
         asset_type: str = "stock",
         on_chunk_done: Callable[[int, int], None] | None = None,
+        hs300_only: bool | None = None,
     ) -> pl.DataFrame:
         if asset_type != "stock":
             return pl.DataFrame(
@@ -899,13 +904,20 @@ class AkShareProvider:
         end = min(_as_date(end_time, _today_cn()), _today_cn())
         if end < start:
             raise AkShareProviderError("除权因子开始日期晚于结束日期")
-        membership = _current_hs300_symbols()
         requested = {
             normalized
             for symbol in symbols
             if (normalized := _normalize_symbol(symbol)) is not None
         }
-        candidates = sorted(requested & membership)
+        if not requested:
+            if on_chunk_done:
+                on_chunk_done(0, 0)
+            return pl.DataFrame(
+                schema={"symbol": pl.String, "trade_date": pl.Date, "ex_factor": pl.Float64}
+            )
+        candidates = sorted(requested)
+        if self._uses_hs300_only(hs300_only):
+            candidates = sorted(requested & _current_hs300_symbols())
         if not candidates:
             if on_chunk_done:
                 on_chunk_done(0, 0)
@@ -950,9 +962,14 @@ class AkShareProvider:
         table: str,
         symbols: list[str],
         latest_only: bool = False,
+        hs300_only: bool | None = None,
     ) -> pl.DataFrame:
         if table == "shares":
-            return self._get_share_history(symbols, latest_only=latest_only)
+            return self._get_share_history(
+                symbols,
+                latest_only=latest_only,
+                hs300_only=hs300_only,
+            )
         if table not in {"metrics", "income", "balance_sheet", "cash_flow"}:
             raise AkShareProviderError(f"不支持的财务表: {table}")
         requested = {
@@ -1021,6 +1038,7 @@ class AkShareProvider:
         symbols: list[str],
         *,
         latest_only: bool,
+        hs300_only: bool | None = None,
     ) -> pl.DataFrame:
         requested = sorted({
             normalized
@@ -1037,8 +1055,8 @@ class AkShareProvider:
         if not requested:
             return pl.DataFrame(schema=schema)
 
-        hs300_universe = _current_hs300_symbols()
-        requested = sorted(set(requested) & hs300_universe)
+        if self._uses_hs300_only(hs300_only):
+            requested = sorted(set(requested) & _current_hs300_symbols())
         if not requested:
             return pl.DataFrame(schema=schema)
 
@@ -1088,7 +1106,7 @@ class AkShareProvider:
                         "total_shares": total_shares * 10_000.0,
                         "float_shares": float_shares * 10_000.0,
                     })
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 cause = exc.__cause__
                 if (
                     isinstance(exc, AkShareProviderError)

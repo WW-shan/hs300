@@ -114,6 +114,24 @@ class ScreenerService:
         if root is not None:
             assert_usable(root, self.asset_type, end=end, enriched_only=enriched_only)
 
+    def _filter_enriched_quarantine(self, frame: pl.DataFrame) -> pl.DataFrame:
+        if frame.is_empty() or self.asset_type != "stock":
+            return frame
+        from app.data_quality.kline_partitions import (
+            non_trading_day_filter,
+            normalize_snapshot_universe,
+        )
+
+        frame = frame.filter(non_trading_day_filter("kline_daily_enriched"))
+        try:
+            return normalize_snapshot_universe(
+                frame,
+                "kline_daily_enriched",
+                self.repo.store.data_dir,
+            )
+        except FileNotFoundError:
+            return frame
+
     def _load_enriched_for_date(self, target_date: date) -> pl.DataFrame:
         """从 enriched parquet 读取指定日期的基础数据并即时计算完整指标+信号。
 
@@ -230,6 +248,10 @@ class ScreenerService:
             compute_signals,
         )
 
+        df_target = self._filter_enriched_quarantine(df_target)
+        if df_target.is_empty():
+            return df_target
+
         # 加载 warmup 历史 (目标日期前 ~120 天)
         enriched_dir = self.repo.store.data_dir / self._enriched_dirname
         start = target_date - timedelta(days=150)
@@ -248,8 +270,13 @@ class ScreenerService:
                 )
                 .sort(["symbol", "date"])
             )
-            available = [c for c in read_cols if c in lf.schema]
+            if self.asset_type == "stock":
+                from app.data_quality.kline_partitions import non_trading_day_filter
+
+                lf = lf.filter(non_trading_day_filter("kline_daily_enriched"))
+            available = [c for c in read_cols if c in lf.collect_schema().names()]
             df_hist = lf.select(available).collect()
+            df_hist = self._filter_enriched_quarantine(df_hist)
         except Exception as e:  # noqa: BLE001
             logger.warning("warmup history load failed: %s", e)
             df_hist = df_target
@@ -333,8 +360,13 @@ class ScreenerService:
                 .filter((pl.col("date") >= start) & (pl.col("date") <= target_date))
                 .sort(["symbol", "date"])
             )
+            if self.asset_type == "stock":
+                from app.data_quality.kline_partitions import non_trading_day_filter
+
+                lf = lf.filter(non_trading_day_filter("kline_daily_enriched"))
             available = [c for c in read_cols if c in lf.collect_schema().names()]
             df_hist = lf.select(available).collect()
+            df_hist = self._filter_enriched_quarantine(df_hist)
         except Exception as e:  # noqa: BLE001
             logger.warning("load_enriched_history failed: %s", e)
             return pl.DataFrame()
@@ -441,7 +473,7 @@ class ScreenerService:
             df_result = pl.DataFrame()
         finally:
             if con is not None:
-                try:
+                try:  # noqa: SIM105
                     con.close()
                 except Exception:  # noqa: BLE001
                     pass
@@ -555,7 +587,13 @@ class ScreenerService:
             return None
         return None
 
-    def coverage_warnings(self, as_of: date, *, required_bars: int | None = None) -> list[str]:
+    def coverage_warnings(
+        self,
+        as_of: date,
+        *,
+        required_bars: int | None = None,
+        scoped_pool: list[str] | None = None,
+    ) -> list[str]:
         """数据充足性提示 (#303): enriched 覆盖不足时返回用户可读警告, 充足返回 []。
 
         空库首跑只拉到 1 个交易日时, 均线/动量/量比等指标暖机不足, 策略会静默
@@ -563,14 +601,64 @@ class ScreenerService:
         (自定义 SQL 筛选); 策略运行传 engine.required_history_bars 的精确值。
         available 为 0 时 enriched 为空, 上层 latest_date 已 400, 不重复提示。
         """
-        available = enriched_history_days(self.repo.store.data_dir, self.asset_type, as_of)
-        if available == 0:
-            return []
+        data_dir = self.repo.store.data_dir
+        available = enriched_history_days(data_dir, self.asset_type, as_of)
         need = required_bars if required_bars and required_bars > 0 else MIN_INDICATOR_WARMUP_DAYS
-        if available >= need:
-            return []
-        return [
-            f"本地数据仅覆盖 {available} 个交易日, 低于本次计算所需约 {need} 天暖机窗口 — "
-            "指标可能失真或全部落空 (策略命中 0)。建议先全量回填日K并重算指标 "
-            "(数据页「日K批量同步」, 符号需带交易所后缀)"
-        ]
+        warnings: list[str] = []
+        if available > 0 and available < need:
+            warnings.append(
+                f"本地数据仅覆盖 {available} 个交易日, 低于本次计算所需约 {need} 天暖机窗口 — "
+                "指标可能失真或全部落空 (策略命中 0)。建议先全量回填日K并重算指标 "
+                "(数据页「日K批量同步」, 符号需带交易所后缀)"
+            )
+
+        symbols = sorted({str(symbol).strip() for symbol in scoped_pool or [] if str(symbol).strip()})
+        if not symbols or self.asset_type != "stock":
+            return warnings
+
+        enriched_dir = Path(data_dir) / self._enriched_dirname
+        start = as_of - timedelta(days=150)
+        try:
+            from app.data_quality.kline_partitions import non_trading_day_filter
+
+            lf = scan_enriched_parquet(parquet_glob(enriched_dir)).filter(
+                (pl.col("date") >= start)
+                & (pl.col("date") <= as_of)
+                & non_trading_day_filter("kline_daily_enriched")
+            )
+            coverage = self._filter_enriched_quarantine(
+                lf.select("symbol", "date").collect()
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("pool coverage unavailable: %s", exc)
+            return warnings
+
+        if coverage.is_empty():
+            present_symbols: set[str] = set()
+            counts: dict[str, int] = {}
+        else:
+            present_symbols = set(
+                coverage.filter(pl.col("date") == as_of)["symbol"].to_list()
+            )
+            counts = {
+                str(row["symbol"]): int(row["len"])
+                for row in coverage.group_by("symbol").len().iter_rows(named=True)
+            }
+
+        missing = set(symbols) - present_symbols
+        if missing:
+            warnings.append(
+                f"当前股票池有 {len(missing)} 只标的缺少 {as_of.isoformat()} 日线数据，未参与本次筛选"
+            )
+
+        history_required = max(60, required_bars or 0)
+        short_history = sum(
+            1
+            for symbol in set(symbols) & present_symbols
+            if counts.get(symbol, 0) < history_required
+        )
+        if short_history:
+            warnings.append(
+                f"当前股票池有 {short_history} 只标的近 150 天历史不足 {history_required} 根日线，指标可能未充分预热"
+            )
+        return warnings

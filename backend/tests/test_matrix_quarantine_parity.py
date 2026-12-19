@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+
+from app.backtest.matrix import load_market_data_matrix_from_parquet
+
+
+def _write_partition(root: Path, day: date, symbols: list[str]) -> None:
+    partition = root / f"date={day.isoformat()}"
+    partition.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(
+        {
+            "symbol": symbols,
+            "date": [day] * len(symbols),
+            "open": [10.0] * len(symbols),
+            "high": [11.0] * len(symbols),
+            "low": [9.0] * len(symbols),
+            "close": [10.0] * len(symbols),
+            "volume": [100.0] * len(symbols),
+        }
+    ).write_parquet(partition / "part.parquet")
+
+
+def _load(root: Path, start: date, end: date, **kwargs):
+    return load_market_data_matrix_from_parquet(
+        root,
+        start,
+        end,
+        field_columns={"open", "high", "low", "close", "volume"},
+        instruments=pl.DataFrame(),
+        **kwargs,
+    )
+
+
+def test_default_matrix_filters_quarantined_dates_and_snapshot_universe(tmp_path):
+    data_dir = tmp_path / "data"
+    root = data_dir / "kline_daily_enriched"
+    _write_partition(root, date(2026, 10, 14), ["A", "B"])
+    _write_partition(root, date(2026, 10, 15), ["RESIDUE"])
+    _write_partition(root, date(2026, 10, 16), ["A", "B", "SNAPSHOT_ONLY"])
+    _write_partition(root, date(2026, 12, 2), ["POST_CUTOFF"])
+
+    matrix = _load(root, date(2026, 10, 14), date(2026, 12, 2))
+
+    assert matrix.timestamp_labels == ("2026-10-14", "2026-10-16")
+    assert matrix.symbols == ("A", "B")
+    assert matrix.close.shape == (2, 2)
+
+
+def test_requested_symbols_are_intersected_with_snapshot_universe(tmp_path):
+    root = tmp_path / "data" / "kline_daily"
+    _write_partition(root, date(2026, 10, 14), ["A", "B"])
+    _write_partition(root, date(2026, 10, 16), ["A", "B", "SNAPSHOT_ONLY"])
+
+    matrix = _load(
+        root,
+        date(2026, 10, 14),
+        date(2026, 10, 16),
+        symbols=["A", "SNAPSHOT_ONLY"],
+    )
+
+    assert matrix.symbols == ("A",)
+    assert matrix.timestamp_labels == ("2026-10-14", "2026-10-16")
+
+
+def test_allow_quarantined_restores_registered_dates_and_full_snapshot(tmp_path):
+    root = tmp_path / "data" / "kline_daily_enriched"
+    _write_partition(root, date(2026, 10, 14), ["A", "B"])
+    _write_partition(root, date(2026, 10, 15), ["RESIDUE"])
+    _write_partition(root, date(2026, 10, 16), ["A", "B", "SNAPSHOT_ONLY"])
+    _write_partition(root, date(2026, 12, 2), ["POST_CUTOFF"])
+
+    matrix = _load(
+        root,
+        date(2026, 10, 14),
+        date(2026, 12, 2),
+        allow_quarantined=True,
+    )
+
+    assert matrix.timestamp_labels == (
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-12-02",
+    )
+    assert matrix.symbols == ("A", "B", "POST_CUTOFF", "RESIDUE", "SNAPSHOT_ONLY")
+
+
+def test_snapshot_only_fixture_falls_back_without_normal_partition(tmp_path):
+    root = tmp_path / "data" / "kline_daily_enriched"
+    _write_partition(root, date(2026, 10, 16), ["A", "SNAPSHOT_ONLY"])
+    _write_partition(root, date(2026, 10, 15), ["RESIDUE"])
+
+    matrix = _load(root, date(2026, 10, 15), date(2026, 10, 16))
+
+    assert matrix.timestamp_labels == ("2026-10-16",)
+    assert matrix.symbols == ("A", "SNAPSHOT_ONLY")
+
+
+def test_disk_matrix_cache_keys_separate_quarantine_policies(tmp_path):
+    root = tmp_path / "data" / "kline_daily_enriched"
+    cache = tmp_path / "matrix-cache"
+    _write_partition(root, date(2026, 10, 14), ["A", "B"])
+    _write_partition(root, date(2026, 10, 15), ["RESIDUE"])
+    _write_partition(root, date(2026, 10, 16), ["A", "B", "SNAPSHOT_ONLY"])
+
+    safe = _load(root, date(2026, 10, 14), date(2026, 10, 16), cache_root=cache)
+    opted_in = _load(
+        root,
+        date(2026, 10, 14),
+        date(2026, 10, 16),
+        cache_root=cache,
+        allow_quarantined=True,
+    )
+    safe_again = _load(root, date(2026, 10, 14), date(2026, 10, 16), cache_root=cache)
+
+    assert safe.symbols == ("A", "B")
+    assert opted_in.symbols == ("A", "B", "RESIDUE", "SNAPSHOT_ONLY")
+    assert "2026-10-15" not in safe_again.timestamp_labels
