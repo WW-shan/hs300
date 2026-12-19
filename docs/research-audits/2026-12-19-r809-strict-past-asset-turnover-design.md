@@ -2,6 +2,19 @@
 
 **状态：设计草稿；未冻结预注册、未运行、未产生收益结论。** 本文不是可执行预注册，不授权收益计算、账户、订单或模拟盘。2026-12-19 只读检查时，scripts、backend/tests、docs 和研究证据目录未发现 R809 占用；真正立项前仍须重新核对。
 
+## 本轮实现检查点（未合入的预检草稿）
+
+工作区已新增 R809 runner 和必要测试，但尚未提交/推送代码、未创建 canonical 预注册，更未计算收益。主代理复核运行：R809 与 R794/R808 相关聚焦测试共 20 passed（其中 R809 为 12 项），适用 Ruff 与 `git diff --check` 通过；metadata design-check、真实本地输入 schema-preflight 通过。已有 preflight 用 R803 `gate_new`、R802 纯评分叶和原资产周转率公式重建两列，按 prepared 矩阵实际日期/股票轴检查数值及 NaN mask 相等；full 覆盖只统计冻结 full 区间。schema 通过不等于正式实验就绪。
+
+**尚不能冻结/运行，不能宣称全部收口：**
+
+- 当前草稿仍继承 R794 的 `diagnostic_simulation` 与 `standard_validation=not_applicable`，不满足新正式组合研究所需的 `project_formal` 标准回执；必须复用现有验证模块提供 GBM 至少100路径、既定场景/相关性/成本及真实图表回执，不能改标签冒充完成。当前 run 在任何 matcher/发布前硬拒绝。
+- 当前 seed 仅准备 train/validation/recent/full 四个外窗；f1/f2/f3 三折准备、24条执行配置及全部实际信号/回测绑定尚未验收。不能把四窗 schema-preflight 描述为七窗正式实验完成。
+- canonical 文件不存在；`--freeze-preregistration` 目前只读校验已发布 canonical，不负责生成它。审计声明虽已指向拟定 docs 路径，但缺正式文件时仍应拒绝。代码草稿在上述缺口完成前不作为可运行收益 runner 提交验收。
+- 原字节副本 helper 只在临时目录测试；正式物化仍需独占/原子写和路径边界验证。不得让尚未验证的 helper 进入正式 data 写入。
+
+此检查点说明预检进展与下一步缺口，不将未推送草稿当作冻结证据；已有正式 R807/R808 字节不变。
+
 ## 问题与优先级
 
 R808 仅重放共享市值过滤等当前代码修复条件下的原 R794 定义。其评分仍沿 R794 → R775 → R768/R769 → R715 使用原全训练中位数宏观校准，并没有接入 R707 严格过去阈值。因此 R808 的 full 2x 年化约 25.50% 不能称为宏观前视修复后的收益。
