@@ -8,6 +8,7 @@ import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -42,6 +43,17 @@ class BindingRequest(BaseModel):
     source: Source
     revision: str = Field(min_length=64, max_length=64)
     disable_legacy: bool = False
+    execution_mode: Literal["live_paper", "shadow"] = "live_paper"
+    shadow_only: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_execution_mode(self):
+        if self.shadow_only is not None:
+            requested = "shadow" if self.shadow_only else "live_paper"
+            if self.execution_mode != "live_paper" and self.execution_mode != requested:
+                raise ValueError("shadow_only 与 execution_mode 冲突")
+            self.execution_mode = requested
+        return self
 
 
 class EnabledRequest(BaseModel):
@@ -146,6 +158,8 @@ def build_router() -> APIRouter:
             body.source.model_dump(exclude_none=True),
             body.revision,
             disable_legacy=body.disable_legacy,
+            execution_mode=body.execution_mode,
+            shadow_only=body.shadow_only,
         )
         sync_watch()
         return {"binding": binding}

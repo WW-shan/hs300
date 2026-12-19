@@ -9,6 +9,7 @@ import math
 import threading
 from datetime import datetime, time
 from pathlib import Path
+from typing import Literal
 
 from app.hs300.current import CACHE_TTL_SECONDS, CurrentMembersError, load_current_members
 from app.market_time import CN_TZ, cn_now, in_continuous_session
@@ -41,6 +42,17 @@ class ExecutionService:
     def _path(self, account: str) -> Path:
         return self.root / f"{paper.validate_account_id(account)}.json"
 
+    @staticmethod
+    def _execution_mode(execution_mode: str = "live_paper", shadow_only: bool | None = None) -> str:
+        if shadow_only is not None:
+            requested = "shadow" if shadow_only else "live_paper"
+            if execution_mode != "live_paper" and execution_mode != requested:
+                raise ValueError("shadow_only 与 execution_mode 冲突")
+            execution_mode = requested
+        if execution_mode not in {"live_paper", "shadow"}:
+            raise ValueError("execution_mode 必须是 live_paper 或 shadow")
+        return execution_mode
+
     def _load(self, account: str) -> dict | None:
         path = self._path(account)
         if not path.exists():
@@ -61,6 +73,13 @@ class ExecutionService:
         state.setdefault("message", "请核对参数后恢复跟单")
         for key, default in (("events", []), ("risk", {}), ("exits", {}), ("last_bar", None)):
             state.setdefault(key, default)
+        state.setdefault("execution_mode", "live_paper")
+        state.setdefault("shadow_observations", [])
+        if state["execution_mode"] not in {"live_paper", "shadow"}:
+            raise ValueError("跟单执行模式不可用，已停止执行")
+        if not isinstance(state["shadow_observations"], list):
+            raise ValueError("影子观测状态不可用，已停止执行")
+        state["shadow_only"] = state["execution_mode"] == "shadow"
         if not isinstance(state["enabled"], bool):
             raise ValueError("跟单启用状态不可用，已停止执行")
         return state
@@ -90,6 +109,8 @@ class ExecutionService:
                             "enabled": state["enabled"],
                             "status": state["status"],
                             "message": state["message"],
+                            "execution_mode": state.get("execution_mode", "live_paper"),
+                            "shadow_observations": len(state.get("shadow_observations", [])),
                         }
                     )
                 except (ValueError, OSError, KeyError, TypeError):
@@ -125,9 +146,18 @@ class ExecutionService:
             )
 
     def bind(
-        self, account: str, source: dict, revision: str, *, disable_legacy=False, now=None
+        self,
+        account: str,
+        source: dict,
+        revision: str,
+        *,
+        disable_legacy=False,
+        now=None,
+        execution_mode: Literal["live_paper", "shadow"] = "live_paper",
+        shadow_only: bool | None = None,
     ) -> dict:
         with self.lock:
+            execution_mode = self._execution_mode(execution_mode, shadow_only)
             preview = self.preview(source, account)
             if revision != preview["revision"]:
                 raise ValueError("策略或依赖在预览后发生变化，请重新预览")
@@ -161,6 +191,8 @@ class ExecutionService:
                     "account": account,
                     "snapshot": snapshot,
                     "revision": preview["revision"],
+                    "execution_mode": execution_mode,
+                    "shadow_only": execution_mode == "shadow",
                     "enabled": True,
                     "status": "waiting",
                     "message": "等待当日收盘数据确认",
@@ -169,19 +201,20 @@ class ExecutionService:
                     "events": old.get("events", []) if old else [],
                     "risk": {},
                     "exits": {},
+                    "shadow_observations": old.get("shadow_observations", []) if old else [],
                 }
                 disabled = []
                 try:
                     for rule in legacy:
                         paper_auto.set_enabled(self.data_dir, rule["id"], False, account)
                         disabled.append(rule)
-                    if not orders:
+                    if not orders and execution_mode != "shadow":
                         paper.update_settings(self.data_dir, account, **snapshot["fees"])
                     self._save(state)
                 except Exception:
                     for rule in disabled:
                         paper_auto.set_enabled(self.data_dir, rule["id"], True, account)
-                    if not orders:
+                    if not orders and execution_mode != "shadow":
                         paper.update_settings(
                             self.data_dir, account, **{k: acc[k] for k in snapshot["fees"]}
                         )
@@ -211,7 +244,9 @@ class ExecutionService:
             raise ValueError("模拟账户不存在或已冻结")
         if paper_auto.load_auto_rules(self.data_dir, account, enabled_only=True):
             raise ValueError("检测到启用的旧跟单规则，请停用后恢复快照跟单")
-        if any(acc[k] != v for k, v in state["snapshot"]["fees"].items()):
+        if state.get("execution_mode") != "shadow" and any(
+            acc[k] != v for k, v in state["snapshot"]["fees"].items()
+        ):
             raise ValueError("模拟账户费用已改变，请恢复为快照费率后重新启用")
         orders = paper.load_orders(self.data_dir, account)
         if any(not str(o.get("source", "")).startswith(PREFIX) for o in orders):
@@ -220,7 +255,31 @@ class ExecutionService:
 
     def _execution_params(self, snapshot: dict, now: datetime) -> dict:
         params = dict(snapshot["params"])
-        if snapshot["strategy_id"] != "paper_ready_hs300_liquidity_anchor_v1":
+        strategy = (
+            self.engine.get(snapshot["strategy_id"])
+            if self.engine is not None
+            else None
+        )
+        strategy_path = getattr(strategy, "file_path", None)
+        in_paper_ready = bool(
+            strategy_path
+            and strategy_path.parent.name == "paper_ready"
+            and strategy_path.suffix == ".py"
+        )
+        declared_membership = bool(
+            getattr(strategy, "meta", {}).get("hs300_paper_ready")
+            or getattr(strategy, "meta", {}).get("accepts_current_members_snapshot")
+            or any(
+                isinstance(item, dict)
+                and item.get("id") == "accepts_current_members_snapshot"
+                for item in getattr(strategy, "meta", {}).get("params", [])
+            )
+        )
+        if not (
+            in_paper_ready
+            or declared_membership
+            or snapshot["strategy_id"].startswith("paper_ready_hs300_")
+        ):
             return params
         try:
             membership = load_current_members(
@@ -262,10 +321,11 @@ class ExecutionService:
 
     def _tick_account(self, state: dict, now: datetime, results: dict) -> None:
         try:
+            shadow = state.get("execution_mode") == "shadow"
             check_revision(self.data_dir, self.engine, state["snapshot"])
             with paper.PAPER_LOCK:
                 self._check_account(state)
-            if now.weekday() < 5 and now.time() < time(9, 25) and state["exits"]:
+            if not shadow and now.weekday() < 5 and now.time() < time(9, 25) and state["exits"]:
                 with paper.PAPER_LOCK:
                     _, positions, orders = self._check_account(state)
                     self._sell_intents(
@@ -275,7 +335,8 @@ class ExecutionService:
                         {s: i.get("price") for s, i in state["exits"].items()},
                         attempt_day=now.date().isoformat(),
                     )
-            self._risk_tick(state, now)
+            if not shadow:
+                self._risk_tick(state, now)
             day = now.date()
             if now.time() < time(15, 5) or now.weekday() >= 5:
                 state.update(status="waiting", message="等待交易日收盘确认；盘中仅检查保护性风控")
@@ -293,12 +354,13 @@ class ExecutionService:
                 key = (state["revision"], day)
                 if key not in results:
                     snapshot = state["snapshot"]
+                    exec_params = self._execution_params(snapshot, now)
                     context = self.screener.build_strategy_context(
                         self.engine,
                         day,
                         [snapshot["strategy_id"]],
                         timeframe="1d",
-                        params_map={snapshot["strategy_id"]: snapshot["params"]},
+                        params_map={snapshot["strategy_id"]: exec_params},
                         overrides_map={snapshot["strategy_id"]: snapshot["overrides"]},
                     )
                     if context.current is None or context.current.is_empty():
@@ -327,16 +389,24 @@ class ExecutionService:
                         snapshot["strategy_id"],
                         context,
                         pool=snapshot["symbols"],
-                        params=self._execution_params(snapshot, now),
+                        params=exec_params,
                         overrides=snapshot["overrides"],
                     )
-                    results[key] = (result, context.current)
-                result, frame = results[key]
+                    results[key] = (result, context.current, exec_params)
+                result, frame, exec_params = results[key]
                 check_revision(self.data_dir, self.engine, state["snapshot"])
-                self._daily_orders(state, result, frame, day.isoformat())
-                state.update(
-                    last_bar=day.isoformat(), status="running", message="当日逐股信号已处理"
-                )
+                if shadow:
+                    self._record_shadow_observation(state, result, frame, day, now, exec_params)
+                    state.update(
+                        last_bar=day.isoformat(),
+                        status="shadow_recorded",
+                        message="当日无单影子信号已记录（0 委托）",
+                    )
+                else:
+                    self._daily_orders(state, result, frame, day.isoformat())
+                    state.update(
+                        last_bar=day.isoformat(), status="running", message="当日逐股信号已处理"
+                    )
         except Exception as exc:  # noqa: BLE001 — 金融计算无法确定时停用该绑定
             logger.warning(
                 "paper execution paused for %s: %s", state["account"], type(exc).__name__
@@ -350,6 +420,74 @@ class ExecutionService:
             )
         state["checked_at"] = now.isoformat()
         self._save(state)
+
+    def _record_shadow_observation(
+        self,
+        state: dict,
+        result,
+        frame,
+        day,
+        now: datetime,
+        exec_params: dict | None = None,
+    ) -> None:
+        rows = result.rows or []
+        prices = {
+            row["symbol"]: row.get("raw_close")
+            for row in frame.select("symbol", "raw_close").to_dicts()
+        }
+        top_candidates = []
+        for rank, row in enumerate(rows[:10], start=1):
+            symbol = str(row.get("symbol"))
+            score = row.get("score", result.scores.get(symbol))
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
+                score = None
+            raw_close = row.get("raw_close", prices.get(symbol))
+            if isinstance(raw_close, bool) or not isinstance(raw_close, (int, float)) or not math.isfinite(raw_close):
+                raw_close = None
+            top_candidates.append(
+                {
+                    "symbol": symbol,
+                    "score": float(score) if score is not None else None,
+                    "rank": rank,
+                    "raw_close": float(raw_close) if raw_close is not None else None,
+                }
+            )
+        snapshot = state["snapshot"]
+        pool = snapshot.get("symbols")
+        if pool is None and isinstance(exec_params, dict):
+            member_snapshot = exec_params.get("current_members_snapshot")
+            if isinstance(member_snapshot, dict) and isinstance(member_snapshot.get("members"), list):
+                pool = sorted(
+                    {
+                        str(item["symbol"])
+                        for item in member_snapshot["members"]
+                        if isinstance(item, dict) and item.get("symbol")
+                    }
+                )
+        pool_count = len(pool) if pool is not None else frame["symbol"].n_unique()
+        observation = {
+            "date": day.isoformat(),
+            "checked_at": now.isoformat(),
+            "strategy_id": snapshot["strategy_id"],
+            "revision": state["revision"],
+            "universe_digest": digest(pool or []),
+            "pool_count": pool_count,
+            "candidate_count": result.total,
+            "top_candidates": top_candidates,
+            "entry_symbols": sorted({str(item["symbol"]) for item in result.entry_signal_hits}),
+            "exit_symbols": sorted({str(item["symbol"]) for item in result.exit_signal_hits}),
+        }
+        observations = [*state.get("shadow_observations", []), observation]
+        state["shadow_observations"] = observations[-250:]
+        log_dir = self.root / "shadow_logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with (log_dir / f"{paper.validate_account_id(state['account'])}.jsonl").open(
+            "a", encoding="utf-8"
+        ) as handle:
+            handle.write(
+                json.dumps(observation, ensure_ascii=False, allow_nan=False, sort_keys=True)
+                + "\n"
+            )
 
     def _event(
         self, state: dict, symbol: str, side: str, reason: str, message: str, order=None
@@ -379,6 +517,8 @@ class ExecutionService:
         qty: int,
         order_type="next_open",
     ) -> dict | None:
+        if state.get("execution_mode") == "shadow":
+            raise RuntimeError("shadow mode forbids order submission")
         token = hashlib.sha256(
             f"{state['revision']}|{bar}|{symbol}|{side}|{reason}".encode()
         ).hexdigest()[:24]

@@ -11,6 +11,14 @@
 
 ## 执行契约
 
+- 绑定请求默认 `execution_mode=live_paper`，保持既有模拟盘行为。设置
+  `execution_mode=shadow`（或兼容的 `shadow_only=true`）后进入一等无单影子观测：仍执行
+  快照/依赖/收盘同步/当前成分校验和策略评分，但绝不调用下单、保护性卖出或风控下单路径，
+  不改变账户现金、持仓或委托。每个交易日的排名、评分、买卖信号、股票池数量和快照摘要写入
+  `state.shadow_observations`（保留最近 250 日），并追加到 `shadow_logs/<account>.jsonl`；状态为
+  `shadow_recorded` 时表示该日已记录且委托数为零。`GET /api/custom/paper-execution/state` 和
+  `/bindings` 会返回执行模式及影子观测数量。
+
 - 股票日线独立策略（Polars、历史策略、matrix_native）；收盘行情确认且数据日期为当日才执行。
   买卖委托均为 `next_open`。不把当日收盘之后才获得的信息回填为当日收盘成交，不重放过期日期。
 - 复用 `ScreenerService.build_strategy_context`、`StrategyEngine.run`，使用逐股
