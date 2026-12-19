@@ -39,6 +39,7 @@ _RETURN_METRIC_KEYS = frozenset(
 _ADMITTED_CONCLUSIONS = frozenset({"admitted_for_research", "watch_only"})
 STANDARD_VALIDATION_EFFECTIVE_AT = datetime(2026, 11, 28, tzinfo=UTC)
 FORMAL_EVIDENCE_HASH_EFFECTIVE_AT = datetime(2026, 11, 30, tzinfo=UTC)
+PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT = datetime(2026, 12, 20, 0, 0, tzinfo=UTC)
 # R631：组合回测预注册从该绝对时间起必须绑定价格树、矩阵指纹和运行时代码。
 REPRODUCIBILITY_BINDING_EFFECTIVE_AT = datetime(2026, 12, 8, tzinfo=UTC)
 _REPRODUCIBILITY_RESEARCH_TYPES = frozenset({"project_formal", "diagnostic_simulation"})
@@ -78,6 +79,14 @@ def _is_portfolio_backtest_preregistration(
         return True
     return any(
         isinstance(key, str) and ("excess" in key.casefold() or "beat" in key.casefold())
+        for key in gates
+    )
+
+
+def _has_excess_return_gate(gates: dict[str, Any]) -> bool:
+    return any(
+        isinstance(key, str)
+        and ("excess" in key.casefold() or "beat" in key.casefold())
         for key in gates
     )
 
@@ -378,6 +387,9 @@ class ResearchPreregistration(FactorResearchModel):
 
     @model_validator(mode="after")
     def _validate_type_contract(self):
+        runner_path = Path(self.runner)
+        if runner_path.is_absolute() or ".." in runner_path.parts:
+            raise ValueError("runner must be a repository-relative path without traversal")
         if self.research_type == "project_formal":
             if self.data_source != "project":
                 raise ValueError("project_formal requires data_source=project")
@@ -426,6 +438,33 @@ class ResearchPreregistration(FactorResearchModel):
             )
         if self.research_type == "diagnostic_simulation" and not self.gates.get("known_limits"):
             raise ValueError("diagnostic_simulation requires known_limits")
+        created_at = self.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        if created_at >= PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT:
+            if (
+                self.research_type == "diagnostic_simulation"
+                and _is_portfolio_backtest_preregistration(
+                    self.research_type, self.parameters, self.gates
+                )
+                and not (
+                    self.parameters.get("non_promotable_mechanism_diagnostic") is True
+                    and not _has_excess_return_gate(self.gates)
+                )
+            ):
+                raise ValueError(
+                    "new portfolio backtest preregistrations must use research_type='project_formal'"
+                )
+            if self.research_type in {"project_formal", "statistical_screen"}:
+                trial_family_id = self.parameters.get("trial_family_id")
+                exemption_reason = self.parameters.get("trial_registry_exempt_reason")
+                if not (
+                    (isinstance(trial_family_id, str) and trial_family_id.strip())
+                    or (isinstance(exemption_reason, str) and exemption_reason.strip())
+                ):
+                    raise ValueError(
+                        "new project_formal and statistical_screen preregistrations require trial_family_id or trial_registry_exempt_reason"
+                    )
         return self
 
     @model_validator(mode="after")
@@ -613,6 +652,50 @@ def _result_targets(preregistration_path: Path) -> tuple[Path, Path]:
     )
 
 
+def _resolve_repository_root(
+    data_dir: Path, preregistration_path: Path, runner_rel: str
+) -> Path:
+    runner = Path(runner_rel)
+    if runner.is_absolute() or ".." in runner.parts:
+        raise ValueError("runner must be a repository-relative path without traversal")
+
+    preregistration = Path(preregistration_path).resolve()
+    data_root = Path(data_dir).resolve().parent
+    candidates = [data_root, *preregistration.parents]
+    if len(preregistration.parents) > 3:
+        candidates.append(preregistration.parents[3])
+
+    seen: set[Path] = set()
+    for candidate in candidates:
+        repository_root = candidate.resolve()
+        if repository_root in seen:
+            continue
+        seen.add(repository_root)
+        if not preregistration.is_relative_to(repository_root):
+            continue
+        runner_path = (repository_root / runner).resolve()
+        if not runner_path.is_relative_to(repository_root):
+            continue
+        markers = any(
+            (repository_root / name).is_dir()
+            and (repository_root / name).resolve().is_relative_to(repository_root)
+            for name in ("scripts", "backend")
+        )
+        if runner_path.is_file() or markers:
+            return repository_root
+
+    fallback = preregistration.parents[3] if len(preregistration.parents) > 3 else None
+    if fallback is not None:
+        repository_root = fallback.resolve()
+        runner_path = (repository_root / runner).resolve()
+        if (
+            preregistration.is_relative_to(repository_root)
+            and runner_path.is_relative_to(repository_root)
+        ):
+            return repository_root
+    raise ValueError("unable to resolve repository root for research runner")
+
+
 def publish_research_artifacts(
     data_dir: Path,
     *,
@@ -638,8 +721,8 @@ def publish_research_artifacts(
         raise ValueError(
             "research result does not match preregistration: " + "; ".join(errors)
         )
-    repository_root = preregistration_path.parents[3]
-    runner_path = repository_root / prereg.runner
+    repository_root = _resolve_repository_root(data_dir, preregistration_path, prereg.runner)
+    runner_path = (repository_root / prereg.runner).resolve()
     if not runner_path.is_file():
         raise ValueError(f"research runner does not exist: {prereg.runner}")
     if _sha256_bytes(runner_path.read_bytes()) != prereg.runner_sha256:

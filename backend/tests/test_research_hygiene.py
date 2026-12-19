@@ -111,12 +111,14 @@ def test_preregistration_chain_audit_is_checksummed_and_explicit() -> None:
 def _current_asset_ledger_path() -> Path:
     import re
 
-    source = (ROOT / "scripts" / "audit_research_research_assets.py").read_text(
-        encoding="utf-8"
-    )
-    match = re.search(r'OUTPUT = RESEARCH / "([^"]+)"', source)
-    assert match is not None
-    return E / match.group(1)
+    candidates = list(E.glob("research_asset_ledger_*.json"))
+    versions = [
+        (match.group(1), int(match.group(2)), path)
+        for path in candidates
+        if (match := re.search(r"research_asset_ledger_(\d{4}-\d{2}-\d{2})_v(\d+)\.json$", path.name))
+    ]
+    assert versions
+    return max(versions, key=lambda row: (row[0], row[1]))[2]
 
 
 def test_research_asset_ledger_matches_current_strategy_contract() -> None:

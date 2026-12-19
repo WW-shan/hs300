@@ -7,6 +7,7 @@ import ast
 import hashlib
 import json
 import sys
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ if str(ROOT / "backend") not in sys.path:
     sys.path.insert(0, str(ROOT / "backend"))
 
 from app.factor_research.research_contract import (  # noqa: E402
+    PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT,
     STANDARD_VALIDATION_EFFECTIVE_AT,
     ResearchPreregistration,
     ResearchResultEnvelope,
@@ -869,6 +871,28 @@ def _result_errors(root: Path, prereg: ResearchPreregistration, prereg_path: Pat
     return errors
 
 
+def _published_trial_family_errors(
+    prereg: ResearchPreregistration,
+    registered_families: dict[str, Any],
+    runner: str,
+    *,
+    published: bool,
+) -> list[str]:
+    if not published:
+        return []
+    created_at = prereg.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=UTC)
+    if created_at < PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT:
+        return []
+    family_id = prereg.parameters.get("trial_family_id")
+    if not isinstance(family_id, str) or not family_id.strip():
+        return []
+    if family_id not in registered_families:
+        return [f"trial_family_not_registered:{runner}:{family_id}"]
+    return []
+
+
 def audit_repository(root: Path) -> dict[str, Any]:
     grandfather_path = (
         root / "data/factor_research/research/research_contract_grandfather_2026-11-24.json"
@@ -880,6 +904,7 @@ def audit_repository(root: Path) -> dict[str, Any]:
     unrun_disposition, disposition_errors = _load_unrun_disposition(root)
     rows: list[dict[str, Any]] = []
     errors: list[str] = [*amendment_errors, *superseded_errors, *disposition_errors]
+    trial_audit = TrialRegistry(root / "data").audit()
     for path in runner_paths(root):
         relative = _relative(root, path)
         current = digest(path)
@@ -1182,6 +1207,19 @@ def audit_repository(root: Path) -> dict[str, Any]:
         result_errors = (
             _result_errors(root, prereg, root / declared_prereg) if prereg is not None else []
         )
+        if prereg is not None:
+            prereg_path = root / declared_prereg
+            result_path = prereg_path.with_name(
+                prereg_path.name.removesuffix("_preregistration.json") + "_result.json"
+            )
+            result_errors.extend(
+                _published_trial_family_errors(
+                    prereg,
+                    trial_audit.get("families", {}),
+                    relative,
+                    published=result_path.is_file(),
+                )
+            )
         errors.extend(result_errors)
         rows.append(
             {
@@ -1195,7 +1233,6 @@ def audit_repository(root: Path) -> dict[str, Any]:
                 "contract_required": True,
             }
         )
-    trial_audit = TrialRegistry(root / "data").audit()
     errors.extend(trial_audit["errors"])
     # A bound helper and its owner can observe the same missing result before
     # publication. Keep every runner status, but report each distinct error once.

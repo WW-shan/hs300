@@ -235,6 +235,7 @@ _HISTORICAL_RUNTIME_BOUND_TESTS = frozenset(
         "tests/test_research_r688_trade_attribution.py::test_design_binds_only_fifteen_published_records_without_replay",
         "tests/test_research_r718_industry_breadth_overlap.py::test_derived_receipt_is_valid_without_new_backtests",
         "tests/test_research_r728_c_group_overlap.py::test_c_group_overlap_uses_derived_standard_validation",
+        "tests/test_research_r804_execution_macro_impact.py::test_frozen_targets_are_immutable_and_preflight_is_clean",
     }
 )
 

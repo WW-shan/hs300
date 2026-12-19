@@ -335,6 +335,7 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
 
     from app.backtest.evidence import runtime_version
     from app.backtest.matrix import build_basic_filter_mask
+    from app.backtest.strategy import StrategyBacktestService
 
     events_path, qa_path = root / R613_EVENTS, root / R613_QA
     qa = json.loads(qa_path.read_bytes())
@@ -367,7 +368,7 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
             strategy = service.strategy_engine.get(cfg.strategy_id)
             basic = service._effective_basic_filter(strategy, cfg.overrides)
             relaxed = legacy_filter(basic)
-            with patch.object(service, "_effective_basic_filter", return_value=relaxed):
+            with patch.object(StrategyBacktestService, "_effective_basic_filter", return_value=relaxed):
                 details = original_check_market(service, cfg, original, market, mask)
             details["basic_filter_drift"] = True
             return details
@@ -422,7 +423,7 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
                     }
                     with (
                         members.member_strategy(strategy, market, inputs.membership, mask),
-                        patch.object(service, "_effective_basic_filter", return_value=no_cap),
+                        patch.object(StrategyBacktestService, "_effective_basic_filter", return_value=no_cap),
                     ):
                         old_signals = members.c.axis.signal_matrix(
                             market, field, cfg.params, runtime, strategy=strategy, overrides=cfg.overrides
