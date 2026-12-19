@@ -16,6 +16,18 @@ import polars as pl
 from ..research.matrix import MarketMatrix, build_market_matrix
 
 logger = logging.getLogger(__name__)
+ASHARE_STAMP_TAX_EFFECTIVE_DATE = date(2023, 8, 28)
+
+
+def ashare_statutory_stamp_tax_pct(trade_date: date | str) -> float:
+    """Return the A-share sell stamp-duty rate effective on a trade date."""
+    if isinstance(trade_date, str):
+        execution_date = date.fromisoformat(trade_date)
+    elif isinstance(trade_date, date):
+        execution_date = trade_date
+    else:
+        raise TypeError("trade_date must be a date or ISO date string")
+    return 0.0005 if execution_date >= ASHARE_STAMP_TAX_EFFECTIVE_DATE else 0.001
 
 
 def _terminal_position_valuation(
@@ -166,6 +178,7 @@ class MatcherConfig:
     # 回测资产类型: 分钟K按资产类型分开存储, 精确成交据此路由分钟分区 (不凭代码格式猜测)。
     asset_type: str = "stock"
     score_descending: bool = True
+    stamp_tax_schedule: str | None = None
 
     def __post_init__(self) -> None:
         # 解析最终口径: 优先 entry_fill/exit_fill, 否则回退到 matching (向后兼容)。
@@ -191,6 +204,18 @@ class MatcherConfig:
         # 卖出腿: 佣金 + 印花税 + 滑点。印花税未设时为 0 (向后兼容)。
         stamp = self.stamp_tax_pct if self.stamp_tax_pct is not None else 0.0
         return self._commission_pct() + stamp + self.slippage_bps / 10000.0
+
+
+def _sell_cost_pct_for_date(config: MatcherConfig, trade_date: date | str) -> float:
+    if config.stamp_tax_schedule is None:
+        return config.sell_cost_pct()
+    if config.stamp_tax_schedule != "ashare_statutory":
+        raise ValueError(f"unsupported stamp tax schedule: {config.stamp_tax_schedule}")
+    return (
+        config._commission_pct()
+        + ashare_statutory_stamp_tax_pct(trade_date)
+        + config.slippage_bps / 10000.0
+    )
 
 
 def _portfolio_risk_fill(
@@ -405,7 +430,12 @@ class LegacySimulator:
                         pnl_pct = (
                             (exit_price - entry_price) / entry_price if entry_price > 0 else 0.0
                         )
-                        fee_cost = config.buy_cost_pct() + config.sell_cost_pct()
+                        sell_cost_pct = (
+                            _sell_cost_pct_for_date(config, self._date_str(sym_dates[i]))
+                            if config.stamp_tax_schedule is not None
+                            else config.sell_cost_pct()
+                        )
+                        fee_cost = config.buy_cost_pct() + sell_cost_pct
                         pnl_pct -= fee_cost
 
                         e_date = sym_dates[entry_idx]
@@ -741,7 +771,14 @@ class LegacySimulator:
             shares = 100.0
             entry_scale = matrix.scale_at(pos["entry_time"], asset_id)
             entry_value = round(shares * (pos["entry_price"] / entry_scale) * (1 + buy_cost_pct), 2)
-            exit_value = round((shares / entry_scale) * exit_price * (1 - sell_cost_pct), 2)
+            effective_sell_cost_pct = (
+                _sell_cost_pct_for_date(config, matrix.timestamp_labels[time_id][:10])
+                if config.stamp_tax_schedule is not None
+                else sell_cost_pct
+            )
+            exit_value = round(
+                (shares / entry_scale) * exit_price * (1 - effective_sell_cost_pct), 2
+            )
             pnl_amount = round(exit_value - entry_value, 2)
             trades.append(
                 TradeRecord(
@@ -1229,7 +1266,12 @@ class LegacySimulator:
                 exit_price = _refill_price(idx, "sell", float(exit_prices[idx]))
             shares = 100.0
             entry_value = round(shares * float(pos["entry_price"]) * (1 + buy_cost_pct), 2)
-            exit_value = round(shares * exit_price * (1 - sell_cost_pct), 2)
+            effective_sell_cost_pct = (
+                _sell_cost_pct_for_date(config, self._date_str(panel_dates[idx]))
+                if config.stamp_tax_schedule is not None
+                else sell_cost_pct
+            )
+            exit_value = round(shares * exit_price * (1 - effective_sell_cost_pct), 2)
             pnl_amount = round(exit_value - entry_value, 2)
             pnl_pct = pnl_amount / entry_value if entry_value > 0 else 0.0
             trades.append(
@@ -1708,7 +1750,12 @@ class LegacySimulator:
                 if override is not None
                 else _refill_price(time_id, asset_id, "sell", float(exit_prices[time_id, asset_id]))
             )
-            exit_value = round(pos["shares"] * exit_price * (1 - sell_cost_pct), 2)
+            effective_sell_cost_pct = (
+                _sell_cost_pct_for_date(config, matrix.timestamp_labels[time_id][:10])
+                if config.stamp_tax_schedule is not None
+                else sell_cost_pct
+            )
+            exit_value = round(pos["shares"] * exit_price * (1 - effective_sell_cost_pct), 2)
             cash = round(cash + exit_value, 2)
             pnl_amount = round(exit_value - pos["entry_value"], 2)
             pnl_pct = pnl_amount / pos["entry_value"] if pos["entry_value"] > 0 else 0.0
@@ -2427,7 +2474,12 @@ class LegacySimulator:
                 exit_price = float(exit_price_override)
             else:
                 exit_price = _refill_price(idx, "sell", float(exit_prices[idx]))
-            exit_value = round(pos["shares"] * exit_price * (1 - sell_cost_pct), 2)
+            effective_sell_cost_pct = (
+                _sell_cost_pct_for_date(config, self._date_str(panel_dates[idx]))
+                if config.stamp_tax_schedule is not None
+                else sell_cost_pct
+            )
+            exit_value = round(pos["shares"] * exit_price * (1 - effective_sell_cost_pct), 2)
             cash = round(cash + exit_value, 2)
             pnl_amount = round(exit_value - pos["entry_value"], 2)
             pnl_pct = (

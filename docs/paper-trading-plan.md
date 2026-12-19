@@ -1,6 +1,6 @@
-# 虚拟账户（模拟盘）设计方案
+# 虚拟账户（模拟盘）实现与设计边界
 
-> 状态: 设计稿（未实现）。本文档描述目标形态与实现路径, 供评审与分期开发。
+> 状态: 核心能力已实现。后端多账户与 arena、`paper_watch`、`paper_execution` 和无订单 shadow observation 已落地，主要代码见 `backend/app/strategy/paper.py` 与 `backend/app/custom/paper_execution/`。本文保留业务口径与扩展设计，不代表所有验收或候选准入均已完成。
 > 遵循 [CONTRIBUTING.md](../CONTRIBUTING.md) 的数据口径、插件化与测试矩阵要求。
 
 ## 1. 目标与非目标
@@ -14,7 +14,7 @@
 
 - 不接入券商、不做实盘下单、不提供任何资金通道。
 - 不做高频/tick 级撮合模拟（分钟/快照级足够）。
-- V1 不做多账户并行（数据结构预留, UI 只开放单账户）。
+- 多账户隔离、arena 对比账户与无订单 shadow observation 已实现；它们不等于策略已获准绑定或可实盘交易。
 
 ## 2. 核心概念与账务模型
 
@@ -23,6 +23,7 @@
 | Account 账户 | 初始虚拟资金 + 费用参数 + 状态(active/frozen/closed) |
 | Order 订单 | 买/卖意向; 来源 manual / auto(规则触发); 含订单类型与时效 |
 | Fill 成交 | 订单的一次实际成交(价格、数量、费用); **append-only 台账** |
+| Shadow observation 影子观察 | 只记录观察与信号结果，不创建订单、不产生成交 |
 | Position 持仓 | 由成交台账推导物化(avg_cost、可卖数量), 可随时重建 |
 | NAV 净值 | cash + Σ(qty × 市价); 收盘后用日线收盘价定版, 盘中用实时价估算 |
 | 回合 Round-trip | FIFO 配对的开->平周期, 统计胜率/盈亏比/持有天数 |
@@ -34,8 +35,8 @@
 沿用 `app/strategy/lots.py` 的域模块模式: 每实体一个 JSON + `atomic_write_text` 原子写, 目录挂 `data_dir` 下, 跨请求写互斥(镜像 lots API 的 `_write_lock` 与「全部校验通过才落盘」)。
 
 ```
-data/paper/
-  account.json                     # 单账户 V1: id, initial_cash, fees, status, created_at
+data/paper/accounts/{account_id}/
+  account.json                     # 单个隔离账户: id, initial_cash, fees, status, created_at
   orders/order_{id}.json           # 含 status: pending / filled / cancelled / expired
   fills.jsonl                      # append-only 成交台账(每行一笔, 带序号与时间戳)
   positions.json                   # 物化持仓(可由 fills.jsonl 重建, rebuild 接口兜底)
@@ -46,7 +47,7 @@ data/paper/
 关键字段口径:
 
 - **价格一律不复权 raw 价**(与真实交易一致); 持仓市值用 `raw_close`。
-- **除权处理**: 日终结算时检测持仓 symbol 当日有除权因子(`adj_factor_etf`/`adj_factor`), 按因子调整数量与成本(送转 → 数量乘因子、成本除因子; 现金分红 → cash 入账), 并记一条 `corporate_action` 冲正成交, 保证净值曲线连续。
+- **除权处理**: `adj_factor_etf`/`adj_factor` 只能作为价格事件参考，不能区分现金分红与送转。按 `f999e8fd` 的 fail-closed 行为，权益证据不足时追加 `corp_action_pending`，不自动改股数或现金；从事件日起阻断 NAV 定版，直至权益得到核验。旧 `corp_action` 台账仍按原规则重放。
 - **费用**: `commission_pct`(双边, 默认万 2.5, 最低 5 元)、`stamp_tax_pct`(卖出印花税, 默认千 1)、`slippage_bps`(默认 5)——与回测引擎 `app/backtest/engine.py` 的参数名和默认值完全一致, 用户心智一份口径。
 
 ## 4. 撮合规则(金融口径, 必须逐条测试)
@@ -64,23 +65,18 @@ data/paper/
 
 **时点约束**: 所有成交时间戳取北京墙钟(复用仓库既有北京时间口径); 交易日判断复用交易日探针, 非交易日不撮合不结算。
 
-## 5. 运行时挂点(全部复用现有引擎)
+## 5. 运行时挂点(已实现链路与边界)
 
 ```
-盘中:  quote_service._evaluate_monitors 的同一 tick
-       └─ paper_engine.evaluate(now)
-          ├─ 处理 pending 即时单(用实时快照价)
-          └─ 自动规则监听信号事件 → 生成订单(带 cooldown 去重, 复用监控事件去重思路)
-
-盘后:  daily_pipeline 新增 stage: paper_settle
-       ├─ 收盘价定版: 未成交的收盘单/顺延单撮合
-       ├─ mark-to-market: 写 nav/daily 定版(含基准 000300.SH 同日收盘)
-       ├─ 除权调整 + T+1 解锁
-       └─ 异常(缺行情/缺因子) warning 留痕, 不中断管道
+监控/策略状态 ──▶ paper_watch 同步绑定
+策略配置 ──▶ paper_execution 受控执行
+影子观察 ──▶ 记录结果，不建订单、不写成交
+paper.py ──▶ 按 account_id 隔离订单、成交、持仓与 NAV
+除权事件 ──▶ corp_action_pending ──▶ 冻结事件日及之后的 NAV 定版
 ```
 
-- 自动跟单规则 V1 形态: `{signal_source: 策略id|信号id, side: buy, size_mode: fixed_amount|pct_equity, order_type: next_open, cooldown_days: 5, scope: 自选分组|全信号}`; 触发链路复用信号库/策略扫描的产出事件, 不新增采集。
-- 语音/推送: 成交与规则触发事件走监控中心既有 SSE + 语音播报 + 飞书通道(新增事件类型, 前端无需新管道)。
+- `paper_watch` 负责策略/监控绑定同步；`paper_execution` 提供受控执行入口。arena 可批量建立相互隔离的对比账户。
+- orderless shadow observation 与订单执行分离；观察到信号不表示已创建账户、订单或可交易候选。
 
 ## 6. API 设计(`/api/paper/*`, 薄胶水 + 域模块)
 
@@ -95,13 +91,14 @@ data/paper/
 | GET | `/api/paper/nav` | 净值序列 + 基准(沪深300 归一化) |
 | GET | `/api/paper/stats` | 回合统计: 胜率/盈亏比/平均持有天数/最大回撤/对比基准 |
 | CRUD | `/api/paper/auto_rules` | 自动跟单规则 |
+| POST | `/api/paper/arena/batch_create` | 按相同资金与费用批量创建隔离对比账户并绑定来源规则 |
 | POST | `/api/paper/rebuild` | 由 fills.jsonl 重建 positions(修复兜底, 管理入口) |
 
 约定: symbol 经 `repo.resolve_asset_type` 区分 stock/etf(镜像 lots API); 资产类型影响涨跌停与最小单位判断。
 
-## 7. 前端设计
+## 7. 前端入口与扩展设计
 
-新页面「模拟盘 Paper」(侧边栏一级菜单, 图标 💰/PiggyBank):
+现有 Paper 扩展页和 `paper_execution` 面板承载模拟盘/策略执行入口；以下仍是产品交互口径，具体页面覆盖以当前实现为准:
 
 - **总览区**: 净值曲线 vs 沪深300(复用 ECharts 组件)、现金/市值/总资产/当日盈亏卡片、盘中估值角标「实时估算, 收盘定版」
 - **持仓表**: 复用 Lots/自选的表格交互——现价(实时)、成本、浮盈、可卖数量、占比; 行内「卖出」按钮
@@ -118,18 +115,20 @@ data/paper/
 
 ## 9. 边界、并发与风控
 
-- **写并发**: 域模块内全局写锁; 盘中 evaluate 与手动下单竞争同一把锁(镜像 mining_manager 的互斥模式)
-- **单账户限制**: 持仓标的数上限(默认 50)防误操作; 单笔金额上限(默认不超过可用现金, 不提供杠杆)
+- **写并发**: 域模块内按账户写入保护; 盘中 evaluate 与手动下单竞争同一账户的写锁
+- **账户限制**: 每个账户独立受持仓标的数上限(默认 50)与单笔金额上限(不超过可用现金, 不提供杠杆)约束
 - **冻结**: 账户 frozen 后拒绝新订单, 持仓只读; 保留数据可重建
 - **数据缺失**: 缺行情/缺因子一律留痕 warning + 顺延, 绝不臆造成交价(金融数据错误原则)
 - **回滚**: 停用功能 = 冻结账户 + 隐藏菜单; 数据目录独立(`data/paper/`), 删除即卸载
 
-## 10. 测试矩阵(per CONTRIBUTING)
+## 10. 回归测试矩阵(per CONTRIBUTING)
+
+以下列出持续适用的回归要求，不以此宣称每项均已在本轮重新验证。公司行动项按当前 fail-closed 契约测试，不再测试用 `adj_factor` 推导权益。
 
 | 层 | 测试 |
 |---|---|
-| 撮合域模块 | T+1 解锁、涨跌停拒单、百股取整、最低佣金、印花税单向、滑点方向、停牌顺延与过期、除权数量/成本调整、资金不足拒绝 |
-| 账务 | fills.jsonl 重放 == positions.json(性质测试)、净值 = cash + Σ市值、冲正成交后曲线连续 |
+| 撮合域模块 | T+1 解锁、涨跌停拒单、百股取整、最低佣金、印花税单向、滑点方向、停牌顺延与过期、公司行动 pending 与 NAV fail-closed、资金不足拒绝 |
+| 账务 | fills.jsonl 重放 == positions.json(性质测试)、净值 = cash + Σ市值、pending 不改账务且阻断 NAV 定版 |
 | 管道挂点 | 盘后结算幂等(重跑同日不重复成交)、非交易日不结算 |
 | 自动规则 | 信号触发生成订单、cooldown 去重、scope 过滤 |
 | API 契约 | 下单/撤单/overview 成功与错误响应 |
@@ -137,15 +136,11 @@ data/paper/
 
 修复 bug 一律先写复现测试再修(先失败后通过)。
 
-## 11. 分期与工作量
+## 11. 已实现与后续边界
 
-| 期 | 内容 | 预估 |
-|---|---|---|
-| **V1 核心闭环** | 账户+手动下单(即时/次日开盘/收盘)+撮合域模块+盘后结算+净值曲线+持仓/流水页 | 3-4 个 PR, 约 1.5-2 周 |
-| **V2 自动化** | 自动跟单规则、涨跌停排队可选、多账户、统计页签完整化 | 约 1 周 |
-| **V3 增强** | 成交推送/语音、导出 CSV、与回测报告同构对比页、AI 复盘注入模拟盘数据 | 约 1 周 |
-
-V1 交付即有完整价值: 手动跟单信号 → 看实时虚拟净值。
+- 已实现：多账户隔离、arena 批量对比账户、`paper_watch`、`paper_execution`，以及不生成订单的 shadow observation。
+- 后续工作按具体验收证据拆分；历史 V1/V2/V3 人日估算已过时，不再作为当前计划或完成状态依据。
+- 当前研究治理仍要求候选独立通过绑定、数据可见性、shadow 观察与执行压力等闸门；模拟盘能力已实现不等于某研究策略已获准启用。
 
 ## 12. 明确不做 / 后续再议
 
