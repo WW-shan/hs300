@@ -30,7 +30,10 @@ def test_stock_code_map_supplements_sparse_instrument_exchange_rows() -> None:
     )["600000"] == "600000.SH"
 
 
-def test_fund_holding_frame_respects_lag_and_computes_changes() -> None:
+def test_fund_holding_frame_respects_lag_and_computes_changes(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(build_alt_factor_data, "DATA", tmp_path)
     raw = pl.DataFrame(
         {
             "symbol": ["000001.SZ", "000001.SZ"],

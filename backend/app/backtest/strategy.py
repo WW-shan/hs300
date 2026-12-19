@@ -1801,7 +1801,22 @@ class StrategyBacktestService:
             signature = self._matrix_prepare_signature(signature_config)
             if prepared.signature != signature:
                 auto_hs300_config = replace(config, symbols=None) if config.hs300 else None
-                if (
+                requested_symbols = (
+                    prepared.signature[1]
+                    if len(prepared.signature) > 1 and isinstance(prepared.signature[1], tuple)
+                    else None
+                )
+                active_market_symbols_match = (
+                    requested_symbols is not None
+                    and config.symbols is not None
+                    and tuple(config.symbols) == tuple(prepared.market_data.symbols)
+                    and set(prepared.market_data.symbols).issubset(set(requested_symbols))
+                    and prepared.signature
+                    == self._matrix_prepare_signature(
+                        replace(config, symbols=list(requested_symbols))
+                    )
+                )
+                if not active_market_symbols_match and (
                     auto_hs300_config is None
                     or prepared.signature
                     != self._matrix_prepare_signature(auto_hs300_config)

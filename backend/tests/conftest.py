@@ -232,9 +232,12 @@ _HISTORICAL_RUNTIME_BOUND_TESTS = frozenset(
         "tests/test_research_r674a_k7_no_stop_recovery.py::test_recovery_preregistration_is_portfolio_bound_and_replay_only",
         "tests/test_research_r675a_vwap_bias_recovery.py::test_preregistration_is_portfolio_bound_and_replay_only",
         "tests/test_research_r676_vol_price_corr_residual.py::test_preregistration_overrides_inherited_r673_mechanism_fields",
+        "tests/test_research_r666a_etf_share_state_recovery.py::test_recovery_preregistration_changes_only_identity_and_adapter_lineage",
         "tests/test_research_r688_trade_attribution.py::test_design_binds_only_fifteen_published_records_without_replay",
+        "tests/test_research_r714_financial_correction_replay.py::test_candidate_modules_share_control_and_keep_four_score_fields",
         "tests/test_research_r718_industry_breadth_overlap.py::test_derived_receipt_is_valid_without_new_backtests",
         "tests/test_research_r728_c_group_overlap.py::test_c_group_overlap_uses_derived_standard_validation",
+        "tests/test_research_r750_loss_narrowing_profit_persistence.py::test_announcement_normalization_and_actual_ytd_dependency_dates",
         "tests/test_research_r804_execution_macro_impact.py::test_frozen_targets_are_immutable_and_preflight_is_clean",
     }
 )

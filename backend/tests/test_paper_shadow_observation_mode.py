@@ -139,4 +139,3 @@ def test_shadow_mode_allows_custom_snapshot_fees_without_mutating_account(tmp_pa
     assert after["slippage_bps"] == before["slippage_bps"]
     assert after["commission_pct"] == before["commission_pct"]
 
-

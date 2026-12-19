@@ -152,4 +152,3 @@ def test_filter_history_uses_adjusted_returns_for_split_invariance_and_raw_close
     tiny_res = module.filter_history(tiny_raw_cap, {}).filter(pl.col("date") == date(2026, 12, 20))
     assert target_symbol not in set(tiny_res["symbol"].to_list())
 
-
