@@ -342,6 +342,11 @@ def build_synthetic_panel(market: SyntheticMarket) -> pl.DataFrame:
     days, assets = market.shape
     dates = np.repeat(np.asarray(market.dates, dtype="datetime64[D]"), assets)
     symbols = np.tile(np.asarray(market.symbols, dtype=object), days)
+    float_shares = np.maximum(
+        2e8,
+        (market.volume.ravel() * 100.0)
+        / np.maximum(market.turnover_rate.ravel() / 100.0, 1e-4),
+    ).astype(np.float32)
     payload: dict[str, Any] = {
         "date": pl.Series("date", dates, dtype=pl.Date),
         "symbol": symbols,
@@ -350,9 +355,12 @@ def build_synthetic_panel(market: SyntheticMarket) -> pl.DataFrame:
         "high": market.high.ravel(),
         "low": market.low.ravel(),
         "close": market.close.ravel(),
+        "raw_close": market.close.ravel(),
         "volume": market.volume.ravel(),
         "amount": market.amount.ravel(),
         "turnover_rate": market.turnover_rate.ravel(),
+        "float_shares": float_shares,
+        "total_shares": float_shares,
         "signal_limit_up": np.zeros(days * assets, dtype=bool),
         "signal_limit_down": np.zeros(days * assets, dtype=bool),
     }
@@ -363,7 +371,8 @@ def build_synthetic_panel(market: SyntheticMarket) -> pl.DataFrame:
 def build_project_market(market: SyntheticMarket) -> MarketDataMatrix:
     return build_market_data_matrix(
         build_synthetic_panel(market),
-        field_columns=set(market.scores) | {"amount", "turnover_rate"},
+        field_columns=set(market.scores)
+        | {"amount", "turnover_rate", "raw_close", "total_shares", "float_shares"},
     )
 
 

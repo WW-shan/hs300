@@ -190,6 +190,8 @@ class MinuteSignalReplayer:
                 result.skipped_days.append(day)
                 continue
             day_rows = panel.filter(pl.col("date") == day)
+            if price_basis == "hfq" and "raw_close" not in history.columns:
+                history = history.with_columns(pl.col("close").alias("raw_close"))
             if price_basis == "hfq" and LEGACY_PRICE_SCALE in day_rows.columns:
                 history = (
                     history.join(

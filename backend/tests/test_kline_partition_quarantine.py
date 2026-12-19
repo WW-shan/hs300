@@ -22,13 +22,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "data"
+DATA = Path(os.environ.get("DATA_DIR", ROOT / "data"))
 
 NON_TRADING_DAY = date(2026, 10, 15)
 FULL_MARKET_SNAPSHOTS = (
@@ -81,6 +82,12 @@ def _require_module():
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _audit_data_path(relative_path: str) -> Path:
+    path = Path(relative_path)
+    assert path.parts and path.parts[0] == "data"
+    return DATA.joinpath(*path.parts[1:])
 
 
 def _partition_path(table: str, day: date) -> Path:
@@ -243,7 +250,7 @@ def test_post_cutoff_quarantine_has_audit_sidecar():
     for source_name, source in payload["membership_sources"].items():
         if source_name == "hash_algorithm" or source_name == "cutoff_filter":
             continue
-        source_path = ROOT / source["path"]
+        source_path = _audit_data_path(source["path"])
         assert _sha256(source_path) == source["sha256"]
         membership = pl.read_parquet(
             source_path, columns=["query_date", "symbol"]
@@ -258,17 +265,39 @@ def test_post_cutoff_quarantine_has_audit_sidecar():
         0, named=True
     )
     current_symbols = {item["symbol"] for item in current_payload["members"]}
+    audit_date = date.fromisoformat(payload["generated_at"][:10])
+    current_as_of = date.fromisoformat(current_payload["as_of"])
+    comparison_symbols = current_symbols
+    if current_as_of > audit_date:
+        reference = DATA / "factor_research" / "research" / (
+            "r630_fixed_current_universe_evaluation_result.json"
+        )
+        reference_sidecar = reference.with_suffix(reference.suffix + ".sha256")
+        assert reference.is_file()
+        assert reference_sidecar.is_file()
+        reference_digest = _sha256(reference)
+        assert reference_sidecar.read_text(encoding="utf-8").split()[0] == reference_digest
+        reference_payload = json.loads(reference.read_text(encoding="utf-8"))
+        assert reference_payload["research_id"] == "R630"
+        fixed_members = reference_payload["metrics"]["snapshot_binding"]["current_members"]
+        assert date.fromisoformat(fixed_members["as_of"]) <= audit_date
+        assert fixed_members["count"] == 300
+        comparison_symbols = {
+            item["symbol"]
+            for item in reference_payload["metrics"]["universe"]["coverage_table"]
+        }
+        assert len(comparison_symbols) == fixed_members["count"]
     for row in payload["anomalies"]:
         day = date.fromisoformat(row["date"])
         symbol_sets: dict[str, set[str]] = {}
         for table, table_row in row["tables"].items():
-            path = ROOT / table_row["path"]
+            path = _audit_data_path(table_row["path"])
             assert _sha256(path) == table_row["sha256"]
             symbols = set(pl.read_parquet(path, columns=["symbol"])["symbol"].to_list())
             symbol_sets[table] = symbols
             assert len(symbols) == table_row["distinct_symbols"]
             assert len(symbols) == table_row["rows"] == EXPECTED_ROWS[day]
-            assert len(symbols & current_symbols) == table_row["overlap_current_members"]
+            assert len(symbols & comparison_symbols) == table_row["overlap_current_members"]
             assert (
                 len(symbols & unions["r526_unified_pit_bundle_window"])
                 == table_row["overlap_r526_union_to_cutoff"]

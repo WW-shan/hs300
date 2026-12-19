@@ -13,6 +13,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import lru_cache
@@ -24,14 +25,14 @@ import polars as pl
 
 from app.config import settings
 from app.strategy.scoring import (
-    effective_neutralize,
-    neutralize_columns,
-    neutralize_enabled,
-    neutralize_scoring_columns,
     SCORING_DIRECTION_LOW,
+    effective_neutralize,
     effective_scoring,
     effective_scoring_directions,
     materialize_scoring_columns,
+    neutralize_columns,
+    neutralize_enabled,
+    neutralize_scoring_columns,
     scoring_dependencies,
     scoring_value_expr,
     scoring_warmup_bars,
@@ -80,10 +81,7 @@ def _normalize_param_defs(params: Any) -> list[dict]:
         for key, val in params.items():
             if not isinstance(key, str) or not key:
                 continue
-            if isinstance(val, dict):
-                item = {"id": key, **val}
-            else:
-                item = {"id": key, "default": val}
+            item = {"id": key, **val} if isinstance(val, dict) else {"id": key, "default": val}
             items.append(item)
         return [_normalize_param_item(item) for item in items]
 
@@ -348,7 +346,7 @@ class StrategyEngine:
                         continue
                     candidates[strategy_id] = s
                     candidate_paths[strategy_id] = f
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     logger.warning("load strategy %s failed: %s", f.name, e)
                     errors.append({"file": str(f), "error": str(e)})
 
@@ -491,10 +489,8 @@ class StrategyEngine:
                     sys.modules[spec.name] = previous_module
                 raise
             finally:
-                try:
+                with suppress(ValueError):
                     sys.path.remove(inserted_path)
-                except ValueError:
-                    pass
 
         meta = dict(getattr(mod, "META", {}) or {})
         meta.setdefault("id", path.stem)
@@ -1062,6 +1058,41 @@ class StrategyEngine:
                 df = s.filter_minute_history_fn(history, params, daily=context.daily_history)
             else:
                 df = s.filter_minute_history_fn(history, params)
+            if context.timeframe != "1d" and "raw_close" not in df.columns:
+                time_column = next(
+                    (name for name in ("last_datetime", "datetime") if name in df.columns),
+                    None,
+                )
+                if (
+                    "symbol" in df.columns
+                    and "symbol" in history.columns
+                    and "raw_close" in history.columns
+                    and "datetime" in history.columns
+                ):
+                    minute_prices = history.select(
+                        "symbol",
+                        "datetime",
+                        "raw_close",
+                    )
+                    if time_column is not None:
+                        if time_column != "datetime":
+                            minute_prices = minute_prices.rename({"datetime": time_column})
+                        minute_prices = minute_prices.unique(
+                            subset=["symbol", time_column], keep="last"
+                        )
+                        df = df.join(
+                            minute_prices,
+                            on=["symbol", time_column],
+                            how="left",
+                        )
+                    else:
+                        minute_prices = (
+                            minute_prices.group_by("symbol")
+                            .agg(pl.col("raw_close").last())
+                        )
+                        df = df.join(minute_prices, on="symbol", how="left")
+                elif "close" in df.columns:
+                    df = df.with_columns(pl.col("close").alias("raw_close"))
             # 基础过滤/展示列 (name/total_shares/change_pct 等) 来自 enriched 快照,
             # 在命中结果上事后联表, 避免把 enriched 列铺到全市场分钟行上。
             if current is not None and not current.is_empty():
@@ -1943,7 +1974,7 @@ class StrategyEngine:
             return minute_df.join(evaluated, on=["symbol", "datetime"], how="left").with_columns(
                 [pl.col(name).fill_null(False).cast(pl.Boolean).alias(name) for name in exprs]
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             # 注入失败不阻断策略执行: 未注入列会由 required_features 校验兜底报错
             logger.warning("intraday signal inject failed: %s", e)
             return minute_df

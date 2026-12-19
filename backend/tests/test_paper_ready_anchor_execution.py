@@ -58,6 +58,8 @@ def test_anchor_ranks_ten_and_uses_next_open_with_execution_guards(
             "open": [10.0] * len(symbols),
             "close": [10.0] * len(symbols),
             "raw_close": [10.0] * len(symbols),
+            "total_shares": [500_000_000.0] * len(symbols),
+            "float_shares": [500_000_000.0] * len(symbols),
             "amount": [amounts[symbol] for symbol in symbols],
             "volume": [1_000_000.0] * len(symbols),
             "ma20": [9.8] * len(symbols),

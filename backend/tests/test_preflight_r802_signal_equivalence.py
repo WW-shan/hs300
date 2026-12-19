@@ -104,10 +104,12 @@ def test_signal_minmax_float32_ties_top20_then_industry_cap_without_backfill(run
     symbols = [f"{i:06}.SZ" for i in range(30)]
     frame = pl.DataFrame({"date": [date(2024, 12, 31)] * 30, "symbol": symbols,
                           **{name: [10.0] * 30 for name in ("open", "high", "low", "close")},
+                          "raw_close": [10.0] * 30,
                           "amount": [100_000_000.0] * 30,
+                          "total_shares": [1_000_000_000.0] * 30,
                           tool.CONTROL: [90.0] * 25 + [50.0] * 5})
     market = runtime["matrix"].build_market_data_matrix(
-        frame, field_columns={tool.CONTROL, "amount", "total_shares"})
+        frame, field_columns={tool.CONTROL, "amount", "raw_close", "total_shares"})
     params = {"entry_score": 70.0, "exit_score": 40.0, "top_rank": 20,
               "industry_by_symbol": dict(zip(symbols, ["A"] * 20 + ["B"] * 10, strict=True)),
               "max_industry_positions": 3}
@@ -155,7 +157,9 @@ def test_signal_batch_and_actual_engine_use_same_default_basic_filter(runtime: d
     symbols = [f"{i:06}.SZ" for i in range(30)]
     frame = pl.DataFrame({"date": [day] * 30, "symbol": symbols,
         **{name: [2.0, 10.0] + [10.0] * 28 for name in ("open", "high", "low", "close")},
+        "raw_close": [2.0, 10.0] + [10.0] * 28,
         "amount": [100_000_000.0, 1_000_000.0] + [100_000_000.0] * 28,
+        "total_shares": [1_000_000_000.0] * 30,
         tool.CONTROL: [float(100 - i) for i in range(30)]})
     params = {"entry_score": 70.0, "exit_score": 40.0, "top_rank": 20,
               "industry_by_symbol": {symbol: str(i // 3) for i, symbol in enumerate(symbols)},
