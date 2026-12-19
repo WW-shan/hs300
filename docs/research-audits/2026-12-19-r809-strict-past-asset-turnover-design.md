@@ -8,13 +8,38 @@ R808 仅重放共享市值过滤等当前代码修复条件下的原 R794 定义
 
 [R804C](2026-12-18-r804c-impact.md)的严格过去 R775 年化约 16.742%，但该轮没有重建 R794 资产周转率组合，不能直接外推。若继续评估 R794，先回答这一已知方法修正的影响，比新增同轴因子或权重变体更优先。本文不预设修正后收益方向，也不以验证转正作为修复验收条件。
 
-## 尚未解决的发布位置冲突：实现与冻结前的先决事项
+## 预注册发布位置冲突与拟议方案（尚未实现/验证）
 
-CONTRIBUTING.md 明确禁止提交 `data/` 运行时用户数据；research-goal.md 又要求收益运行前先冻结、签署提交、推送并核对预注册。现有若干 runner 将预注册放在 `data/factor_research/research/` 并按该 Git 路径核验，二者目前存在未解决的发布位置冲突。
+CONTRIBUTING.md 禁止提交 data/ 运行时用户数据；research-goal.md 要求收益运行前冻结、签署提交、推送并核对预注册。拟将权威、机器可读且通过 ResearchPreregistration schema 校验的 canonical JSON 放到以下受版本控制路径，并提交同路径的 SHA-256 sidecar：
 
-**R809 实现或冻结之前，必须先在现有证据链内明确可提交的预注册文档绑定方案。** 该方案至少应明确权威预注册字节与可提交文档的位置、二者的 SHA/身份绑定、共享 schema/sidecar/运行守卫如何核验，以及如何证明已推送版本就是随后运行的冻结方案。需要复用现有研究证据与发布模块，不另建台账或证据系统。
+    docs/research-audits/2026-12-19-r809-strict-past-asset-turnover-design_preregistration.json
 
-本文不擅自选择新位置，也不声称冲突已经解决。不得静默再次提交 `data/`，不得只推送一个未绑定的摘要冒充预注册已推送，也不得绕过远端推送确认而运行。未解决时保持本设计为草稿，不冻结、不计算收益。
+### 冻结审查步骤
+
+1. 先提交并推送 runner、设计和测试代码；确认本地 HEAD 与 origin/main 一致。runner 本身不得包含依赖预注册字节的自哈希常量，预注册中的 runner_sha256 绑定已推送 runner。
+2. freeze 命令只把待审 payload 写入系统临时路径，调用 ResearchPreregistration.model_validate_json/model_validate，并校验 R630、父证据、数据/代码/runtime/matrix bindings。此阶段不调用 matcher、收益、IC，不发布结果，不覆盖冻结文件。临时 payload 交人工审查。
+3. 审查通过后，把完全相同的 JSON bytes 和标准 SHA sidecar 写入上述 canonical 路径；复核 schema、研究身份、run count、父子 hash 与 sidecar。将 JSON、sidecar 用 DCO 签署提交并推送。通过 git show HEAD:<canonical path> 及 HEAD 中 sidecar 验证推送字节，再用 ls-remote 确认远端 main 指向该 HEAD。
+4. 运行守卫从 HEAD 读取 canonical bytes/sidecar，确认工作区与 HEAD 完全相同、schema/研究ID/runner/计划/父证据/参数均匹配，远端包含同一 HEAD。任何设计或字节变化须新研究身份和新预注册，不原位覆盖。
+
+### schema 与 publisher 的边界，以及最小薄 runner 适配
+
+ResearchPreregistration Pydantic 模型校验 payload 内容，本身不限制文件目录。但现有 publish_research_artifacts 不能直接用 docs 路径：它从 preregistration_path 读取 JSON/sidecar，用该路径的 parents[3] 推导 repository root，并由 _result_targets() 把 result/Markdown 写在预注册旁边。docs/research-audits 路径不满足这个现有布局约定。
+
+无需修改共享模块，R809 薄 runner 可在正式 run 阶段适配：先验证 HEAD、远端、canonical sidecar/schema；检查本地 data/factor_research/research/ 下预注册副本及结果、报告、attempt、attachment 目标均不存在；再以 git show HEAD:<canonical path> 取得原始 bytes，原样物化至 data/factor_research/research/r809_strict_past_asset_turnover_preregistration.json，并生成标准 sidecar。断言 data 副本 SHA 与 canonical bytes/sidecar 一致，再以副本路径调用现有 publisher。由此 parents[3] 回到仓库根，result/Markdown/attachments 和 ledger 仍按既有机制只落本地 data。副本、结果和 ledger 不提交。
+
+publisher 校验的 prereg hash 必须等于 canonical SHA；物化副本任何字节差异、sidecar 不符或路径/identity 不符均 fail closed。该方案不改共享 schema、publisher、ledger 或历史证据。当前代码尚无此 canonical-to-data adapter，须由 R809 薄 runner 增加适配及测试；本文仅说明技术上可行的接线，不能声称已经实现或验证。
+
+### 失败闭锁
+
+- runner/设计/测试未先推送，或远端 HEAD 不匹配：不 freeze、不运行。
+- 临时 payload schema、假设、父证据或数据/runtime/matrix binding 校验失败：不写 canonical 文件、不运行。
+- canonical JSON/sidecar 未人工复核、DCO 提交并推送，或工作区 bytes 与 HEAD 不同：拒绝运行。
+- runner、计划、prereg、父结果/预注册或副本 SHA 任一不一致：拒绝运行。
+- data 目标有既存文件、符号链接、部分旧输出，或无法证明不会覆盖：停止，不迁移、不覆盖。
+- 网络不可用，无法核对远端：本地提交不视为推送确认，不运行。
+- design/freeze 路径触发 matcher、收益、IC、账户、订单或 publish：验收失败。
+
+这只是待审设计；方案尚未实现、未通过测试、未冻结、未运行。禁止静默提交 data/、绕过推送确认或将摘要冒充 canonical 预注册。
 
 ## 拟固定的单一实验
 
@@ -45,12 +70,12 @@ CONTRIBUTING.md 明确禁止提交 `data/` 运行时用户数据；research-goal
 
 ## 实现前和正式运行前的验收需求
 
-1. 先解决上述预注册发布位置冲突，再确定新研究身份、路径和推送守卫；旧冻结文件原字节不变。
+1. 先复审并实现上述 canonical 方案的薄 runner 适配与测试，验证 publisher 的父目录和相邻产物约定；旧冻结文件原字节不变。
 2. 检验 R630 名单/轴及全部父证据 sidecar、父子 SHA；283 轴与当前 raw_close 市值过滤必须一致，不能降低池要求。
 3. 新对照评分与 R803 纯评分叶输出相同；固定五截点进行 prefix 数值、有效/缺失掩码检查。此检查不等于独立 PIT 证明。
 4. 覆盖 R775 两腿单边缺失、双缺失，资产缺失保留对照，以及矩阵内所有窗口实际使用新对照/候选的测试；不能只检相关性。
 5. 验证当前配置、矩阵、runner、计划、数据及 runtime 绑定；24 条路径具有唯一 run ID，拒绝覆盖已有输出。
-6. design/freeze 路径不得触发 matcher、收益、IC、账户、订单或研究结果发布。收益运行必须在权威冻结预注册绑定已提交推送并核对远端之后。
+6. design/freeze 路径不得触发 matcher、收益、IC、账户、订单或研究结果发布。收益运行必须在 canonical 预注册/sidecar 提交推送、远端核验且 data 副本 SHA 一致之后，并遵循上述闭锁。
 7. 聚焦测试应覆盖新增 R809 及相关 R803 real-input、R794/R808 复用边界；执行适用 Ruff、合同审计和 `git diff --check`。尚未执行这些新增测试，不写成已通过。
 8. 完整披露全部冻结窗口及成本的收益、超额、回撤、风险补偿和验证状态；无论正负均留档，不修改原选择标准，不自动晋升或模拟绑定。
 
