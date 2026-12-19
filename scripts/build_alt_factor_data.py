@@ -29,8 +29,9 @@ from pathlib import Path
 
 import polars as pl
 
-from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
+from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS, scan_kline_safe
 from app.factors import ext_factors
+from app.share_capital import apply_historical_float_shares, load_share_history
 from app.services.ext_data import ExtConfig, ExtConfigStore, ExtField
 from app.services.fs_utils import atomic_write_parquet
 
@@ -232,6 +233,151 @@ def _calendar_frame(dates: list[date], symbols: list[str]) -> pl.DataFrame:
     )
 
 
+def _resolve_pit_float_shares(
+    rows: pl.DataFrame,
+    instruments: pl.DataFrame,
+    *,
+    date_column: str,
+) -> pl.DataFrame:
+    """Resolve historical float shares, then use a same-symbol market implied fallback."""
+    if rows.is_empty() or not {"symbol", date_column} <= set(rows.columns):
+        return rows.with_columns(pl.lit(None, dtype=pl.Float64).alias("_pit_float_shares"))
+
+    instrument_columns = ["symbol"]
+    if "float_shares" in instruments.columns:
+        instrument_columns.append("float_shares")
+    static_shares = instruments.select(instrument_columns).with_columns(
+        pl.col("symbol").cast(pl.String),
+        (
+            pl.col("float_shares").cast(pl.Float64, strict=False)
+            if "float_shares" in instruments.columns
+            else pl.lit(None, dtype=pl.Float64)
+        ).alias("float_shares"),
+    ).unique(subset=["symbol"], keep="first")
+    query = (
+        rows.select(["symbol", date_column])
+        .with_row_index("_pit_row_order")
+        .with_columns([
+            pl.col("symbol").cast(pl.String),
+            pl.col(date_column).cast(pl.Date, strict=False).alias("date"),
+            pl.lit(None, dtype=pl.Float64).alias("float_shares"),
+        ])
+        .join(
+            static_shares.rename({"float_shares": "_static_float_shares"}),
+            on="symbol",
+            how="left",
+        )
+    )
+    query = apply_historical_float_shares(
+        query,
+        load_share_history(DATA),
+        today=date.today(),
+    )
+    query_dates = query.get_column("date").drop_nulls()
+    market_paths = sorted((DATA / "kline_daily_enriched").glob("date=*/part.parquet"))
+    if query_dates.is_empty() or not market_paths:
+        return rows.with_row_index("_pit_row_order").join(
+            query.select([
+                "_pit_row_order",
+                pl.when(
+                    pl.col("float_shares").is_finite() & (pl.col("float_shares") > 0)
+                )
+                .then(pl.col("float_shares"))
+                .otherwise(
+                    pl.when(
+                        pl.col("_static_float_shares").is_finite()
+                        & (pl.col("_static_float_shares") > 0)
+                    )
+                    .then(pl.col("_static_float_shares"))
+                    .otherwise(None)
+                )
+                .alias("_pit_float_shares"),
+            ]),
+            on="_pit_row_order",
+            how="left",
+        ).drop("_pit_row_order")
+
+    market_schema = pl.read_parquet(market_paths[0], n_rows=0).columns
+    if not {"symbol", "date", "volume", "turnover_rate"} <= set(market_schema):
+        market = pl.DataFrame(schema={
+            "symbol": pl.String,
+            "date": pl.Date,
+            "_implied_float_shares": pl.Float64,
+        })
+    else:
+        target_symbols = query.get_column("symbol").unique().to_list()
+        market = (
+            scan_kline_safe("kline_daily_enriched", DATA)
+            .filter(
+                pl.col("symbol").is_in(target_symbols)
+                & (pl.col("date") <= pl.lit(query_dates.max()))
+            )
+            .select(["symbol", "date", "volume", "turnover_rate"])
+            .with_columns([
+                pl.col("volume").cast(pl.Float64, strict=False),
+                pl.col("turnover_rate").cast(pl.Float64, strict=False),
+            ])
+            .with_columns(
+                pl.when(
+                    pl.col("volume").is_finite()
+                    & pl.col("turnover_rate").is_finite()
+                    & (pl.col("volume") > 0)
+                    & (pl.col("turnover_rate") > 0)
+                )
+                .then(pl.col("volume") * 100.0 / (pl.col("turnover_rate") / 100.0))
+                .otherwise(None)
+                .alias("_implied_float_shares")
+            )
+            .filter(pl.col("_implied_float_shares").is_not_null() & pl.col("_implied_float_shares").is_finite())
+            .select(["symbol", "date", "_implied_float_shares"])
+            .collect()
+        )
+    resolved = (
+        query
+        .sort(["symbol", "date"])
+        .join_asof(
+            market.sort(["symbol", "date"]),
+            left_on="date",
+            right_on="date",
+            by="symbol",
+            strategy="backward",
+            check_sortedness=False,
+        )
+        .with_columns(
+            pl.when(
+                pl.col("float_shares").is_not_null()
+                & pl.col("float_shares").is_finite()
+                & (pl.col("float_shares") > 0)
+            )
+            .then(pl.col("float_shares"))
+            .otherwise(
+                pl.when(
+                    pl.col("_implied_float_shares").is_not_null()
+                    & pl.col("_implied_float_shares").is_finite()
+                    & (pl.col("_implied_float_shares") > 0)
+                )
+                .then(pl.col("_implied_float_shares"))
+                .otherwise(
+                    pl.when(
+                        pl.col("_static_float_shares").is_not_null()
+                        & pl.col("_static_float_shares").is_finite()
+                        & (pl.col("_static_float_shares") > 0)
+                    )
+                    .then(pl.col("_static_float_shares"))
+                    .otherwise(None)
+                )
+            )
+            .alias("_pit_float_shares")
+        )
+        .select(["_pit_row_order", "_pit_float_shares"])
+    )
+    return (
+        rows.with_row_index("_pit_row_order")
+        .join(resolved, on="_pit_row_order", how="left")
+        .drop("_pit_row_order")
+    )
+
+
 def _holder_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
     paths = _holder_paths()
     frames = [
@@ -313,7 +459,8 @@ def _fund_holding_frame(
 
     季末数据在 ``quarter_date + 45d`` 前一律不可见。基金家数、持股比例和
     持股市值变化都转成“低拥挤/减仓更好”的高方向列，供评分统一按降序使用。
-    历史流通股本仍使用当前维表，这是本实验因子的已知口径限制。
+    持股比例优先使用报告期可见的历史流通股本，缺失且维表无效时再用日线
+    成交量/换手率反推的点时股本。
     """
     factor_schema = {
         "symbol": pl.String,
@@ -334,7 +481,6 @@ def _fund_holding_frame(
         missing = required - set(raw.columns)
         if missing:
             raise ValueError(f"基金持仓缓存缺少字段: {sorted(missing)}")
-        shares = instruments.select(["symbol", "float_shares"]).unique(subset=["symbol"])
         periods = (
             raw.select([
                 pl.col("symbol").cast(pl.String),
@@ -348,7 +494,6 @@ def _fund_holding_frame(
                 & pl.col("quarter_date").is_not_null()
                 & (pl.col("holding_shares") > 0)
             )
-            .join(shares, on="symbol", how="left")
             .sort(["symbol", "quarter_date"])
             .with_columns([
                 pl.col("fund_count").shift(1).over("symbol").alias("_prev_count"),
@@ -356,9 +501,13 @@ def _fund_holding_frame(
                 pl.col("holding_value").shift(1).over("symbol").alias("_prev_value"),
                 (pl.col("quarter_date") + pl.duration(days=45)).alias("available_date"),
             ])
+        )
+        periods = _resolve_pit_float_shares(periods, instruments, date_column="quarter_date")
+        periods = (
+            periods
             .with_columns(
-                pl.when((pl.col("float_shares") > 0) & pl.col("holding_shares").is_not_null())
-                .then(pl.col("holding_shares") / pl.col("float_shares"))
+                pl.when((pl.col("_pit_float_shares") > 0) & pl.col("holding_shares").is_not_null())
+                .then(pl.col("holding_shares") / pl.col("_pit_float_shares"))
                 .otherwise(None)
                 .alias("_holding_ratio")
             )
@@ -1428,23 +1577,22 @@ def _short_ratio_daily(dates: list[date], symbols: list[str]) -> pl.DataFrame:
     frames = [pl.read_parquet(path) for path in paths]
     if not frames:
         raise RuntimeError("两融缓存缺失")
-    inst = (
-        pl.read_parquet(DATA / "instruments" / "instruments.parquet")
-        .select(["symbol", "float_shares"])
-        .unique(subset=["symbol"])
-    )
+    inst = pl.read_parquet(DATA / "instruments" / "instruments.parquet")
     margins = (
         pl.concat(frames, how="diagonal_relaxed")
         .group_by(["symbol", "snapshot_date"])
         .agg(pl.col("short_qty").max().alias("short_qty"))
         .sort(["symbol", "snapshot_date"])
         .filter(pl.col("symbol").is_in(symbols))
-        .join(inst, on="symbol", how="left")
-        .with_columns([
-            pl.when((pl.col("float_shares") > 0) & (pl.col("short_qty") >= 0))
-            .then(pl.col("short_qty") / pl.col("float_shares")).otherwise(None).alias("_ratio"),
+        .with_columns(
             (pl.col("snapshot_date") + pl.duration(days=1)).alias("effective_date"),
-        ])
+        )
+    )
+    margins = _resolve_pit_float_shares(margins, inst, date_column="snapshot_date").with_columns(
+        pl.when((pl.col("_pit_float_shares") > 0) & (pl.col("short_qty") >= 0))
+        .then(pl.col("short_qty") / pl.col("_pit_float_shares"))
+        .otherwise(None)
+        .alias("_ratio")
     )
     joined = _calendar_frame(dates, symbols).join_asof(
         margins.select(["symbol", "effective_date", "_ratio"]).sort(["symbol", "effective_date"]),
@@ -3391,6 +3539,26 @@ def _prices(dates: list[date], symbols: list[str]) -> pl.DataFrame:
     )
 
 
+def _fill_lhb_nulls_on_active_bars(frame: pl.DataFrame) -> pl.DataFrame:
+    """Only treat absent LHB events as zero on observed market bars."""
+    if "close" not in frame.columns:
+        return frame
+    active_bar = pl.col("close").cast(pl.Float64, strict=False).is_finite()
+    lhb_columns = (
+        "lhb_net_buy_ratio_20d",
+        "lhb_inst_net_buy_ratio_20d",
+        "lhb_event_count_20d_low",
+    )
+    return frame.with_columns([
+        pl.when(active_bar)
+        .then(pl.col(column).fill_null(0.0))
+        .otherwise(pl.col(column))
+        .alias(column)
+        for column in lhb_columns
+        if column in frame.columns
+    ])
+
+
 def _write_partitions(frame: pl.DataFrame) -> int:
     out_root = DATA / "ext_data" / CONFIG_ID / "timeseries"
     if out_root.exists():
@@ -3482,7 +3650,7 @@ def main() -> int:
     base = base.join(sga_industry_neutral, on=["symbol", "date"], how="left")
     for frame in (erp, macro, emotion, etf_flow, qvix, macro_extra, regime_extra, northbound, if_position, bond_momentum, ah_premium, hk_risk, margin_safety, breadth, shibor_tightness, concentration, turnover_level, turnover_extended, market_skew):
         base = base.join(frame, on="date", how="left")
-    base = base.with_columns(
+    base = _fill_lhb_nulls_on_active_bars(base).with_columns(
         pl.when((pl.col("raw_close") > 0) & pl.col("dividend_ttm_cash").is_not_null())
         .then(pl.col("dividend_ttm_cash") / pl.col("raw_close"))
         .otherwise(None)
@@ -3490,8 +3658,7 @@ def main() -> int:
     ).with_columns([
         pl.col(name).fill_null(0.0)
         for name in (
-            "lhb_net_buy_ratio_20d", "lhb_inst_net_buy_ratio_20d",
-            "lhb_event_count_20d_low", "repurchase_event_60d",
+            "repurchase_event_60d",
             "block_trade_ratio_20d_low", "block_premium_20d",
             "forecast_surprise_60d", "express_surprise_60d",
             "mainline_top1_flag", "mainline_strength", "mainline_leader_flag",

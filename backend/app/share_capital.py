@@ -1,6 +1,6 @@
 """历史股本解析。
 
-财务股本按公告日可用，历史缺失时回退 instruments 最新流通股本。
+财务股本在公告日与有效日均到达后生效，历史缺失时回退 instruments 最新流通股本。
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def load_share_history(data_dir: Path) -> pl.DataFrame:
         if not {"symbol", "period_end", "float_shares"} <= set(shares.columns):
             return pl.DataFrame()
         return shares
-    except Exception:
+    except (OSError, pl.exceptions.PolarsError):
         return pl.DataFrame()
 
 
@@ -51,22 +51,27 @@ def apply_historical_float_shares(
             return pl.col(column).str.to_date(strict=False)
         return pl.col(column).cast(pl.Date, strict=False)
 
-    # 严格按公告日生效 (CONTRIBUTING §3.4): 缺失 announce_date 不可回退到 period_end,
-    # 否则年报 12-31 会在次年 3-4 月公告前提前生效造成未来函数。
+    # 股本变更既不能在公告前生效，也不能在约定的解禁/变更日之前生效。
+    # 两个日期都必须有效；缺失任一日期的记录直接丢弃，避免 period_end 回退泄漏。
     if "announce_date" not in shares.columns:
         return rows
-    available_date = as_date_expr("announce_date")
+    announce_date = as_date_expr("announce_date")
+    period_date = as_date_expr("period_end")
+    available_date = pl.max_horizontal(announce_date, period_date)
 
     history = (
         shares
         .select(
             pl.col("symbol").cast(pl.Utf8),
+            announce_date.alias("_share_announce_date"),
+            period_date.alias("_share_period_end"),
             available_date.alias("_share_available_date"),
-            pl.col("period_end").cast(pl.Utf8).alias("_share_period_end"),
             pl.col("float_shares").cast(pl.Float64, strict=False).alias("_historical_float_shares"),
         )
         .filter(
             pl.col("symbol").is_not_null()
+            & pl.col("_share_announce_date").is_not_null()
+            & pl.col("_share_period_end").is_not_null()
             & pl.col("_share_available_date").is_not_null()
             & (pl.col("_historical_float_shares") > 0)
         )
@@ -107,6 +112,7 @@ def apply_historical_float_shares(
         "_share_row_order",
         "_share_trade_date",
         "_share_available_date",
+        "_share_announce_date",
         "_share_period_end",
         "_historical_float_shares",
     )

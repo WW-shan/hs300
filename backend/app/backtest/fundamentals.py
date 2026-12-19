@@ -6,10 +6,9 @@
   TTM 派生 (``ocf_ni`` / ``accrual`` / ``ocf_debt`` / ``core_earnings_ratio``),
   缺失时派生因子保持 null;
 - 原始 ``announce_date`` 保留用于审计, 但历史源字段常是"最后更新日"而非首次
-  披露日 (实测 2021~2025H1 中位滞后约 412 天)。引擎不直接使用原始值, 而是
-  按 ``financial_pit_date`` 归一:
-  * 原始公告日在 (报告期, 法定披露截止日] 内 → 保留实际日;
-  * 缺失/早于报告期/晚于截止日 → 使用"截止日 + 3 个自然日"的保守回退。
+  披露日 (实测 2021~2025H1 中位滞后约 412 天)。引擎优先使用可信首次公告日,
+  否则按 ``financial_pit_date`` 归一: 法定截止日前及截止日后 180 天内保留实际日;
+  比较报告覆盖、缺失或早于报告期时回退至"截止日 + 3 个自然日"。
   法定截止日: Q1=4/30, H1=8/31, Q3=10/31, FY=次年 4/30。
 - 派生因子按各自依赖表的最晚 PIT 日生效:
   * ocf_ni = max(metrics, cash_flow);
@@ -42,6 +41,7 @@ import polars as pl
 logger = logging.getLogger(__name__)
 
 PIT_FALLBACK_BUFFER_DAYS = 3
+COMPARATIVE_OVERWRITE_MIN_DAYS_AFTER_DEADLINE = 180
 
 # 单表基础财务因子: 因子名 -> (快照列名, 是否除以收盘价, 生效日列)
 # price_ratio=True 使用面板中的原始收盘价; 没有 raw_close 时兼容回退 close。
@@ -181,17 +181,28 @@ def _statutory_deadline(period_end: date) -> date:
     return period_end + timedelta(days=120)
 
 
-def financial_pit_date(period_end: date, announce_date: date | None) -> date:
+def financial_pit_date(
+    period_end: date,
+    announce_date: date | None,
+    first_announce_date: date | None = None,
+) -> date:
     """把原始公告日归一为可用于回测的 PIT 生效日。
 
     原始源在历史期会把 "最新公告日期" 写成后续更新的日期 (实测晚约一年)。
-    只要原始日落在报告期之后、法定截止日之前就保留; 否则回退到截止日 + 3 天。
+    有可信首次公告日时优先使用它；否则保留法定截止日前或截止日后 180 天内的
+    真实公告，只有疑似比较报告覆盖、缺失或早于报告期的日期才回退。
     """
     deadline = _statutory_deadline(period_end)
     fallback = deadline + timedelta(days=PIT_FALLBACK_BUFFER_DAYS)
-    if announce_date is None or announce_date <= period_end or announce_date > deadline:
-        return fallback
-    return announce_date
+    if first_announce_date is not None and first_announce_date > period_end:
+        return first_announce_date
+    if (
+        announce_date is not None
+        and announce_date > period_end
+        and announce_date <= deadline + timedelta(days=COMPARATIVE_OVERWRITE_MIN_DAYS_AFTER_DEADLINE)
+    ):
+        return announce_date
+    return fallback
 
 
 def _deadline_expr() -> pl.Expr:
@@ -206,15 +217,97 @@ def _deadline_expr() -> pl.Expr:
     )
 
 
-def _pit_expr(announce_column: str) -> pl.Expr:
+def _pit_expr(announce_column: str, first_announce_column: str | None = None) -> pl.Expr:
     deadline = _deadline_expr()
     raw = pl.col(announce_column)
     fallback = deadline + pl.duration(days=PIT_FALLBACK_BUFFER_DAYS)
-    return (
-        pl.when((raw > pl.col("period_end")) & (raw <= deadline))
-        .then(raw)
-        .otherwise(fallback)
+    cutoff = deadline + pl.duration(days=COMPARATIVE_OVERWRITE_MIN_DAYS_AFTER_DEADLINE)
+    valid_first = None
+    if first_announce_column is not None:
+        first = pl.col(first_announce_column)
+        valid_first = first.is_not_null() & (first > pl.col("period_end"))
+    valid_raw = (
+        raw.is_not_null()
+        & (raw > pl.col("period_end"))
+        & (raw <= cutoff)
     )
+    expression = pl.when(valid_raw).then(raw).otherwise(fallback)
+    if valid_first is not None:
+        expression = pl.when(valid_first).then(first).otherwise(expression)
+    return (
+        expression
+    )
+
+
+def _coerce_pit_date(value: Any) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, date):
+        if hasattr(value, "date"):
+            return value.date()
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def summarize_financial_pit_vintage(
+    df: pl.DataFrame,
+    *,
+    reject_clamped_restatements: bool = False,
+) -> dict[str, int | float]:
+    """分类财务公告日期，量化真实晚报与比较报告覆盖污染。
+
+    ``first_announce_date`` 和 ``initial_announce_date`` 都被视为可信首次公告。
+    缺失或非法报告期无法证明 PIT 时归入 ``missing_or_invalid_clamped``。
+    """
+    categories = {
+        "exact_within_deadline": 0,
+        "genuine_late_filing": 0,
+        "comparative_overwrite_clamped": 0,
+        "missing_or_invalid_clamped": 0,
+    }
+    if df.is_empty():
+        return {**categories, "total": 0}
+
+    first_column = next(
+        (column for column in ("first_announce_date", "initial_announce_date") if column in df.columns),
+        None,
+    )
+    for row in df.iter_rows(named=True):
+        period_end = _coerce_pit_date(row.get("period_end"))
+        announce_date = _coerce_pit_date(row.get("announce_date"))
+        first_announce_date = _coerce_pit_date(row.get(first_column)) if first_column else None
+        if period_end is None:
+            categories["missing_or_invalid_clamped"] += 1
+            continue
+        deadline = _statutory_deadline(period_end)
+        cutoff = deadline + timedelta(days=COMPARATIVE_OVERWRITE_MIN_DAYS_AFTER_DEADLINE)
+        if first_announce_date is not None and first_announce_date > period_end:
+            category = (
+                "exact_within_deadline"
+                if first_announce_date <= deadline
+                else "genuine_late_filing"
+            )
+        elif announce_date is None or announce_date <= period_end:
+            category = "missing_or_invalid_clamped"
+        elif announce_date <= deadline:
+            category = "exact_within_deadline"
+        elif announce_date <= cutoff:
+            category = "genuine_late_filing"
+        else:
+            category = "comparative_overwrite_clamped"
+        categories[category] += 1
+
+    if reject_clamped_restatements and categories["comparative_overwrite_clamped"]:
+        raise ValueError(
+            "financial PIT contains comparative-overwrite rows: "
+            f"{categories['comparative_overwrite_clamped']}"
+        )
+    return {**categories, "total": sum(categories.values())}
 
 
 def _rowwise_max_dates(*columns: str) -> pl.Expr:
@@ -274,12 +367,21 @@ def _load_optional_table(
     frame = _read_parquet(data_dir / "financials" / table / "part.parquet", table)
     if frame is None:
         return None
-    required = {"symbol", "period_end", "announce_date", *value_columns}
+    first_column = next(
+        (column for column in ("first_announce_date", "initial_announce_date") if column in frame.columns),
+        None,
+    )
+    required = {"symbol", "period_end", *value_columns}
     if not required.issubset(frame.columns):
         logger.debug("财务侧表 %s 缺少列: %s", table, sorted(required - set(frame.columns)))
         return None
+    if "announce_date" not in frame.columns and first_column is None:
+        logger.debug("财务侧表 %s 缺少公告日期列", table)
+        return None
     optional = set(optional_columns or ())
-    selected = required | (optional & set(frame.columns))
+    selected = required | ({"announce_date"} & set(frame.columns)) | (optional & set(frame.columns))
+    if first_column is not None:
+        selected.add(first_column)
     loaded = frame.select(sorted(selected))
     missing_optional = optional - set(frame.columns)
     if missing_optional:
@@ -287,21 +389,53 @@ def _load_optional_table(
             pl.lit(None, dtype=pl.Float64).alias(column)
             for column in sorted(missing_optional)
         ])
-    return (
+    announcement_present = pl.lit(False)
+    if "announce_date" in loaded.columns:
+        announcement_present = announcement_present | pl.col("announce_date").is_not_null()
+    if first_column is not None:
+        announcement_present = announcement_present | pl.col(first_column).is_not_null()
+    date_expressions = [
+        pl.col("period_end").cast(pl.Utf8).str.slice(0, 10).str.to_date(strict=False),
+    ]
+    if "announce_date" in loaded.columns:
+        date_expressions.append(
+            pl.col("announce_date")
+            .cast(pl.Utf8)
+            .str.slice(0, 10)
+            .str.to_date(strict=False)
+            .alias("_raw_announce")
+        )
+    else:
+        date_expressions.append(pl.lit(None, dtype=pl.Date).alias("_raw_announce"))
+    if first_column is not None:
+        date_expressions.append(
+            pl.col(first_column)
+            .cast(pl.Utf8)
+            .str.slice(0, 10)
+            .str.to_date(strict=False)
+            .alias("_raw_first_announce")
+        )
+    else:
+        date_expressions.append(pl.lit(None, dtype=pl.Date).alias("_raw_first_announce"))
+    loaded = (
         loaded
         .filter(
             pl.col("symbol").is_not_null()
             & pl.col("period_end").is_not_null()
-            & pl.col("announce_date").is_not_null()
+            & announcement_present
         )
+        .with_columns(date_expressions)
         .with_columns([
-            pl.col("period_end").cast(pl.Utf8).str.slice(0, 10).str.to_date(),
-            pl.col("announce_date").cast(pl.Utf8).str.slice(0, 10).str.to_date().alias("_raw_announce"),
+            _pit_expr("_raw_announce", "_raw_first_announce").alias(f"_announce_{short_name}"),
+            pl.col("_raw_first_announce").alias("first_announce_date"),
         ])
-        .with_columns(_pit_expr("_raw_announce").alias(f"_announce_{short_name}"))
-        .drop("_raw_announce", "announce_date")
-        .sort(["symbol", "period_end"])
     )
+    drop_columns = [
+        column
+        for column in ("_raw_announce", "_raw_first_announce", "announce_date", "initial_announce_date")
+        if column in loaded.columns
+    ]
+    return loaded.drop(drop_columns).sort(["symbol", "period_end"])
 
 
 def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
@@ -310,15 +444,24 @@ def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
         return None
     base_columns = {spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}
     optional_base_columns = {"eps_basic"}
-    required = {"symbol", "announce_date", *(base_columns - optional_base_columns)}
+    first_column = next(
+        (column for column in ("first_announce_date", "initial_announce_date") if column in frame.columns),
+        None,
+    )
+    required = {"symbol", *(base_columns - optional_base_columns)}
     if not required.issubset(frame.columns):
         logger.warning("财务指标快照缺少列: %s", sorted(required - set(frame.columns)))
+        return None
+    if "announce_date" not in frame.columns and first_column is None:
+        logger.warning("财务指标快照缺少公告日期列")
         return None
     has_period_end = "period_end" in frame.columns
     derived_inputs = {"revenue", "net_income"}
     optional_present = optional_base_columns & set(frame.columns)
     select_columns = sorted(
         required
+        | ({"announce_date"} & set(frame.columns))
+        | ({first_column} if first_column is not None else set())
         | ({"period_end"} if has_period_end else set())
         | (derived_inputs & set(frame.columns))
         | optional_present
@@ -330,31 +473,53 @@ def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
             pl.lit(None, dtype=pl.Float64).alias(column)
             for column in sorted(missing_optional)
         ])
+    if "announce_date" not in metrics.columns:
+        metrics = metrics.with_columns(pl.lit(None, dtype=pl.Utf8).alias("announce_date"))
+    announcement_present = pl.col("announce_date").is_not_null()
+    if first_column is not None:
+        announcement_present = announcement_present | pl.col(first_column).is_not_null()
     metrics = (
         metrics
-        .filter(pl.col("symbol").is_not_null() & pl.col("announce_date").is_not_null())
-        .with_columns(
+        .filter(pl.col("symbol").is_not_null() & announcement_present)
+        .with_columns([
             pl.col("announce_date").cast(pl.Utf8).str.slice(0, 10).alias("announce_date"),
-            pl.col("announce_date").cast(pl.Utf8).str.slice(0, 10).str.to_date().alias("_raw_announce"),
-        )
+            pl.col("announce_date")
+            .cast(pl.Utf8)
+            .str.slice(0, 10)
+            .str.to_date(strict=False)
+            .alias("_raw_announce"),
+        ])
     )
+    if first_column is not None:
+        metrics = metrics.with_columns(
+            pl.col(first_column)
+            .cast(pl.Utf8)
+            .str.slice(0, 10)
+            .str.to_date(strict=False)
+            .alias("first_announce_date")
+        )
+    else:
+        metrics = metrics.with_columns(pl.lit(None, dtype=pl.Date).alias("first_announce_date"))
+    metrics = metrics.with_columns(pl.col("first_announce_date").alias("_raw_first_announce"))
     if has_period_end:
         metrics = metrics.with_columns(
-            pl.col("period_end").cast(pl.Utf8).str.slice(0, 10).str.to_date()
+            pl.col("period_end").cast(pl.Utf8).str.slice(0, 10).str.to_date(strict=False)
         )
-        metrics = metrics.with_columns(_pit_expr("_raw_announce").alias("_announce_metrics"))
+        metrics = metrics.with_columns(
+            _pit_expr("_raw_announce", "_raw_first_announce").alias("_announce_metrics")
+        )
     else:
         # 兼容旧快照: 没有报告期时无法做截止日回退, 沿用原始公告日。
         metrics = metrics.with_columns(
             pl.lit(None, dtype=pl.Date).alias("period_end"),
-            pl.col("_raw_announce").alias("_announce_metrics"),
+            pl.coalesce([pl.col("_raw_first_announce"), pl.col("_raw_announce")]).alias("_announce_metrics"),
         )
     if "revenue" not in metrics.columns:
         metrics = metrics.with_columns(pl.lit(None, dtype=pl.Float64).alias("revenue"))
     if "net_income" not in metrics.columns:
         metrics = metrics.with_columns(pl.lit(None, dtype=pl.Float64).alias("net_income"))
     return (
-        metrics.drop("_raw_announce")
+        metrics.drop("_raw_announce", "_raw_first_announce")
         .sort(["symbol", "period_end", "announce_date"])
         .unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
         .sort(["symbol", "period_end"])
