@@ -683,6 +683,7 @@ class StrategyBacktestConfig:
     fees_pct: float = 0.0002
     commission_pct: float | None = None
     stamp_tax_pct: float | None = None
+    stamp_tax_schedule: str | None = None
     slippage_bps: float = 5.0
     max_positions: int = 10
     # 研究/风控可选: 单日最多新开仓数; None 保持原有行为。
@@ -1994,6 +1995,7 @@ class StrategyBacktestService:
             fees_pct=config.fees_pct,
             commission_pct=config.commission_pct,
             stamp_tax_pct=config.stamp_tax_pct,
+            stamp_tax_schedule=config.stamp_tax_schedule,
             slippage_bps=config.slippage_bps,
             stop_loss_pct=stop_loss,
             take_profit_pct=take_profit,
@@ -2796,6 +2798,7 @@ class StrategyBacktestService:
             fees_pct=config.fees_pct,
             commission_pct=config.commission_pct,
             stamp_tax_pct=config.stamp_tax_pct,
+            stamp_tax_schedule=config.stamp_tax_schedule,
             slippage_bps=config.slippage_bps,
             stop_loss_pct=stop_loss,
             take_profit_pct=take_profit,
@@ -3563,6 +3566,7 @@ class StrategyBacktestService:
             "hs300_scope": "current_official" if c.hs300 else None,
             **({"entry_filters": c.entry_filters.model_dump()} if c.entry_filters and c.entry_filters.enabled else {}),
             **({"filter_data_version": c.filter_data_version} if c.filter_data_version else {}),
+            **({"stamp_tax_schedule": c.stamp_tax_schedule} if c.stamp_tax_schedule is not None else {}),
         }
 
     @staticmethod

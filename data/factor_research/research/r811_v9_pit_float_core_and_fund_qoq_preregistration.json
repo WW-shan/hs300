@@ -1,0 +1,766 @@
+{
+  "created_at": "2026-12-20T06:08:43+08:00",
+  "data_source": "project",
+  "execution": {
+    "cost_multiplier": 2.0,
+    "cost_stress_multiplier": 3.0,
+    "cost_warning_multiplier": 5.0,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "Published R807 v3 control score digests and all 21 R811 v8/v9/QoQ prepared window score digests must be bound before execution.",
+    "All 36 formal runs must have saved manifests with passing lookahead and execution timing evidence.",
+    "Any prepared matrix, dataset tree/config, parent artifact, or runtime binding drift blocks execution.",
+    "QoQ nulls must preserve the v9 control score exactly; no train/validation return is used before freeze."
+  ],
+  "gates": {
+    "active_version": null,
+    "formal_evidence_required": true,
+    "known_limits": [
+      "样本固定为 R630 当前 283 只成分，存在幸存者偏差；历史区间并非独立样本外验证。",
+      "v8-v9 仅识别指定扩展数据版本间的输入修复影响，不能证明未观察数据或生产数据质量。",
+      "fund_holding_ratio_chg_qoq_low 使用 v9 高方向横截面排名；它与其他因子的关系仍是组合级增量，不是孤立因果系数。",
+      "验证期和近期仅作预先声明的确认/披露，不用于回选参数；无参数网格搜索。",
+      "仅执行项目正式历史回测和合成 GBM 压力验证；不联网、不调度、不生成订单、不激活版本。"
+    ],
+    "official_total_return_benchmark": "H00300",
+    "price_index_excess_benchmark": "000300.SH",
+    "run_grid": "3 variants x 12 window/cost cells = 36 formal runs"
+  },
+  "hypothesis": "v9 修复会改变受影响因子的横截面分数；收益影响方向不预设。固定 0.05 的 v9 机构持仓 QoQ 高方向排名可能在 v9 对照上带来增量，但不进行参数搜索。",
+  "input_hashes": {
+    "h00300_manifest_sha256": "5f110d808d4e74f07b616c6f461e1090b9e9f93318a613f3987cfa34cfe01e5e",
+    "h00300_snapshot_sha256": "794ff4da6987632447855acbe0226eebbb6f97af8361ff4814cc03b3b210374f",
+    "kline_tree_f1": "ceb8ff4476a34736091b85625cb06f2b16753618aebcbb31aa0e126cd8ffe2a7",
+    "kline_tree_f2": "eaddba1766c5f8a7983f52624e1e3ea377f0fcb96fd5befdbcb503848e43be8d",
+    "kline_tree_f3": "21f1761d867c7dce1567813001882a62aba27cb9d6ea37ebccb1e682eaaf6465",
+    "kline_tree_full": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+    "kline_tree_recent": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+    "kline_tree_train": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+    "kline_tree_validation": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+    "prepared_matrix_f1_close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+    "prepared_matrix_f1_dates": "241",
+    "prepared_matrix_f1_rows": "68203",
+    "prepared_matrix_f1_static13_cq_v8_ref": "7e2591056368419c95fc1827970fe1025f418a60fd040f028bf8d834b448ff40",
+    "prepared_matrix_f1_static13_cq_v9_pit": "ae402ab14b7e0db1fe1f7733a7a3699c647186198e4632735e25a28e361d11c7",
+    "prepared_matrix_f1_static13_cq_v9_pit_plus_fund_qoq_w0p05": "ea5d66fcc123267625bb62c2dfea5e149727e7ae893a0cb74e67ec6f58971db2",
+    "prepared_matrix_f1_symbols": "283",
+    "prepared_matrix_f2_close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+    "prepared_matrix_f2_dates": "321",
+    "prepared_matrix_f2_rows": "90843",
+    "prepared_matrix_f2_static13_cq_v8_ref": "ee5de5c35cc0dfcc5589627157fd66936364e32191ff11e424d2beebb02c73c6",
+    "prepared_matrix_f2_static13_cq_v9_pit": "2393d4a9e9f65aede698157991f8afd035b3f339919061478efb7fa1b01992a5",
+    "prepared_matrix_f2_static13_cq_v9_pit_plus_fund_qoq_w0p05": "55f85276035e1b1599d183884d7237026776c1331f248df3d5f406e0ccce441f",
+    "prepared_matrix_f2_symbols": "283",
+    "prepared_matrix_f3_close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+    "prepared_matrix_f3_dates": "321",
+    "prepared_matrix_f3_rows": "90843",
+    "prepared_matrix_f3_static13_cq_v8_ref": "a58944f96c845d7d3ef4699032277e4abf8133b38663e9c162cabc054e16947e",
+    "prepared_matrix_f3_static13_cq_v9_pit": "7bb783d8f7a5210e336ce71987322a7b80293bfd77d5c23e20328db653ed9d48",
+    "prepared_matrix_f3_static13_cq_v9_pit_plus_fund_qoq_w0p05": "fb6e025256bd314b7c465ae410fcbce3623aef72f1463cdfe914b0004a568884",
+    "prepared_matrix_f3_symbols": "283",
+    "prepared_matrix_full_close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+    "prepared_matrix_full_dates": "1169",
+    "prepared_matrix_full_rows": "330827",
+    "prepared_matrix_full_static13_cq_v8_ref": "c7c734f4418170daaf23de52fc864ef9eac51f987de2124810c074ad43ec2f89",
+    "prepared_matrix_full_static13_cq_v9_pit": "b2c2facd1101c558ebbaecf8ef02003ae65c4bfbd5836ca3c14cf6beca53b825",
+    "prepared_matrix_full_static13_cq_v9_pit_plus_fund_qoq_w0p05": "da563ce1393431f71511624f0bf41ebc8651475de838bb44518ed1d73ded95a4",
+    "prepared_matrix_full_symbols": "283",
+    "prepared_matrix_recent_close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+    "prepared_matrix_recent_dates": "338",
+    "prepared_matrix_recent_rows": "95654",
+    "prepared_matrix_recent_static13_cq_v8_ref": "b62539b83db5956c9fc77f5815d7b5d48900de80c7519da94f9be35595d102da",
+    "prepared_matrix_recent_static13_cq_v9_pit": "3384eedd87d46b24e931d3c8c048ff856686b82a560301b6208ed7e8efe728d0",
+    "prepared_matrix_recent_static13_cq_v9_pit_plus_fund_qoq_w0p05": "7ef364bbbb5b7452cd785166d0dcc6e1bb32597f9d70498072a01e464d820776",
+    "prepared_matrix_recent_symbols": "283",
+    "prepared_matrix_train_close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+    "prepared_matrix_train_dates": "725",
+    "prepared_matrix_train_rows": "205175",
+    "prepared_matrix_train_static13_cq_v8_ref": "f6d0489d21a90f83064e00f639f2bddd7c7beae21905bd7afb01861af3e6e566",
+    "prepared_matrix_train_static13_cq_v9_pit": "7208e3862978e6fcfb9de1868239b993f36ad97c63af8570e27eea77c38725af",
+    "prepared_matrix_train_static13_cq_v9_pit_plus_fund_qoq_w0p05": "02ffbec4b172b1b2997a9c443f355f431b68bd2572461804ccfa99acf20a8b7f",
+    "prepared_matrix_train_symbols": "283",
+    "prepared_matrix_validation_close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+    "prepared_matrix_validation_dates": "265",
+    "prepared_matrix_validation_rows": "74995",
+    "prepared_matrix_validation_static13_cq_v8_ref": "032bd1e0d908071fd94338f9c7bd74d97bc0effe5e0fd1f591ffa4d847dac76f",
+    "prepared_matrix_validation_static13_cq_v9_pit": "dfdcf2f094fc7e8445e893e75f0422ce509d80690592ed9480f55793638266e1",
+    "prepared_matrix_validation_static13_cq_v9_pit_plus_fund_qoq_w0p05": "bc7659fa23668c1051de2e8c6a5037269613298222044f843a83d3b395cbfe63",
+    "prepared_matrix_validation_symbols": "283",
+    "r811_plan_sha256": "36c2c45a54bda5b55a9dd89d09a9d958acaaa09a2aa86689afce95278822665c",
+    "r811_runner_sha256": "6c81fdb99a401c963fbd73237e0d4ed36d7a68954c6bc3e7a99d52160326b893",
+    "r811_test_sha256": "f7192d0035ef42dfee344699601ac595900a6b69d15be75b8a530db810b10275",
+    "runtime_code_sha256": "da3ebd270f6785c651b478ce6aea76024577e7edad16b545353ec220e622576c",
+    "source_r630_preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+    "source_r630_result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b",
+    "source_r807_preregistration_sha256": "88a0169b03b8e1d7eff4aeb8eb3414583a4f374b6e17a3f5fbcaf32741c99a09",
+    "source_r807_result_sha256": "9bb60583d1c37dd543c54f3613941c799f94649f595ebed7e1dcd7c21f6d66d5",
+    "v8_dataset_config_sha256": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+    "v8_dataset_tree_sha256": "4495b6b046058c60170835133b17009fb12ba7b088cdc01717a8051b95abe01b",
+    "v9_dataset_config_sha256": "06a15584005c09be1b110faa940f093ceac9e4a46bd017a5f9c848edf6c83353",
+    "v9_dataset_tree_sha256": "25e1c0ec7a0d4e43a082e729b9dd27718a696217205087e24bc439bda698cda5"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "benchmark_binding": {
+      "official_manifest_sha256": "5f110d808d4e74f07b616c6f461e1090b9e9f93318a613f3987cfa34cfe01e5e",
+      "official_snapshot_sha256": "794ff4da6987632447855acbe0226eebbb6f97af8361ff4814cc03b3b210374f",
+      "official_total_return_index": "H00300",
+      "price_index": "000300.SH",
+      "price_index_excess_label": "price_index_excess"
+    },
+    "cash_quality_residual_weight": 0.25,
+    "core_factors": [
+      "ext_alt_hs300_cs_spread_60d",
+      "ext_alt_hs300_dividend_yield",
+      "ext_alt_hs300_fund_holding_ratio_low",
+      "ext_alt_hs300_holder_top10_share_chg_qoq",
+      "ext_alt_hs300_holder_top10_share_chg_yoy",
+      "ext_alt_hs300_idio_vol_20d_low",
+      "ext_alt_hs300_idio_vol_40d_low",
+      "ext_alt_hs300_idio_vol_60d_low",
+      "ext_alt_hs300_lhb_event_count_20d_low",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d",
+      "ext_alt_hs300_short_ratio_low",
+      "ext_alt_hs300_vol_of_vol_20d_low",
+      "ext_alt_hs300_vol_of_vol_60d_low"
+    ],
+    "cost_cells": [
+      {
+        "cost": "2x",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "window": "full"
+      }
+    ],
+    "dataset_bindings": {
+      "v8": {
+        "config_path": "data/ext_data/alt_hs300_v8_cutoff_2026_11_05/config.json",
+        "config_sha256": "6886dd09e3832c01709242087142cb374f3208507832e319785367c26c5db23f",
+        "dataset_id": "alt_hs300_v8_cutoff_2026_11_05",
+        "partition_count": 2143,
+        "timeseries_path": "data/ext_data/alt_hs300_v8_cutoff_2026_11_05/timeseries",
+        "timeseries_tree_sha256": "4495b6b046058c60170835133b17009fb12ba7b088cdc01717a8051b95abe01b"
+      },
+      "v9": {
+        "config_path": "data/ext_data/alt_hs300_v9_sh_pit_2026_11_05/config.json",
+        "config_sha256": "06a15584005c09be1b110faa940f093ceac9e4a46bd017a5f9c848edf6c83353",
+        "dataset_id": "alt_hs300_v9_sh_pit_2026_11_05",
+        "partition_count": 2143,
+        "timeseries_path": "data/ext_data/alt_hs300_v9_sh_pit_2026_11_05/timeseries",
+        "timeseries_tree_sha256": "25e1c0ec7a0d4e43a082e729b9dd27718a696217205087e24bc439bda698cda5"
+      }
+    },
+    "end": "2026-11-05",
+    "factor_directions": {
+      "ext_alt_hs300_cs_spread_60d": "low",
+      "ext_alt_hs300_dividend_yield": "high",
+      "ext_alt_hs300_fund_holding_ratio_low": "high",
+      "ext_alt_hs300_holder_top10_share_chg_qoq": "high",
+      "ext_alt_hs300_holder_top10_share_chg_yoy": "high",
+      "ext_alt_hs300_idio_vol_20d_low": "high",
+      "ext_alt_hs300_idio_vol_40d_low": "high",
+      "ext_alt_hs300_idio_vol_60d_low": "high",
+      "ext_alt_hs300_lhb_event_count_20d_low": "high",
+      "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": "high",
+      "ext_alt_hs300_short_ratio_low": "high",
+      "ext_alt_hs300_vol_of_vol_20d_low": "high",
+      "ext_alt_hs300_vol_of_vol_60d_low": "high"
+    },
+    "fixed_universe": "R630 frozen 283-symbol pool",
+    "fixed_universe_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+    "kline_tree_binding": {
+      "f1": {
+        "end": "2022-12-31",
+        "partition_count": 165,
+        "sha256": "ceb8ff4476a34736091b85625cb06f2b16753618aebcbb31aa0e126cd8ffe2a7",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-31",
+        "partition_count": 242,
+        "sha256": "eaddba1766c5f8a7983f52624e1e3ea377f0fcb96fd5befdbcb503848e43be8d",
+        "start": "2023-01-01"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "partition_count": 242,
+        "sha256": "21f1761d867c7dce1567813001882a62aba27cb9d6ea37ebccb1e682eaaf6465",
+        "start": "2024-01-01"
+      },
+      "full": {
+        "end": null,
+        "partition_count": 2166,
+        "sha256": "5416f9266930322deb344cd874ee3f81fe2169ff2614c3a65fa58d5500a9225b",
+        "start": null
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "partition_count": 339,
+        "sha256": "ceca67292f32dab4417942a5bdea6751422ad9b63b9f6472da3ff2f08f21194b",
+        "start": "2025-06-16"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "partition_count": 725,
+        "sha256": "4e696bcc21f5109799a6a8cfa1eb9c281782269f8493b798f6e2e5135ba0b9a6",
+        "start": "2022-01-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "partition_count": 265,
+        "sha256": "1099c2a15214245218ee5603ad10a4e66bc8e6d9cd83a648318825892e28647b",
+        "start": "2024-09-03"
+      }
+    },
+    "parent_artifact_bindings": {
+      "r630": {
+        "preregistration_sha256": "2e8f4de218239d92a3ba259a9fb1fcfa12551786b0cc2234c416a3709997f6da",
+        "result_sha256": "76dcd7b462c2ddaa6379b997d69a4d19747f88413d23f17c46a95922cef07c7b"
+      },
+      "r807": {
+        "preregistration_sha256": "88a0169b03b8e1d7eff4aeb8eb3414583a4f374b6e17a3f5fbcaf32741c99a09",
+        "result_sha256": "9bb60583d1c37dd543c54f3613941c799f94649f595ebed7e1dcd7c21f6d66d5",
+        "v8_control_score_binding": {
+          "f1": "00fe8ce8af1db4c7606e5a89f978ca4daf7967b6cfb97b7a6c3ea54ce03de089",
+          "f2": "617b6397761d7337bef7594ba8fd68ecf33be3eea43458c3c28a251246fdec3e",
+          "f3": "cc6fb393c62d568de0a6f5ab3e42481130074124860a9d551166494c267a1bb5",
+          "full": "8cc6174ba263516ebfce888e0a096646ed58db81e00cf6541235a21f5de12aad",
+          "recent": "7f2e0b67ddaa9ea4b6b534805a3a8afbb3ee4f5b8ebcee24a8b36832c4639add",
+          "train": "e52f367006062de6c95d4dedbdc58e0b1997ccdb31ec0a526f33c3d0853bfa5e",
+          "validation": "9a3142b0b3061bcebc0e4812cd37695415a1f7b9fd708b45735f6d8a6e4ccba3"
+        }
+      }
+    },
+    "plan": "docs/research-audits/2026-12-20-r811-v9-pit-float-core-and-fund-qoq-plan.md",
+    "planned_formal_run_count": 36,
+    "portfolio_binding_required": true,
+    "preflight_input_diagnostics": {
+      "ic_computed": false,
+      "join_rows": 309319,
+      "per_factor": {
+        "ext_alt_hs300_cs_spread_60d": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309005,
+            "both_null": 314,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_dividend_yield": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 292199,
+            "both_null": 17120,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_fund_holding_ratio_low": {
+          "changed_rows": 265402,
+          "changed_rows_by_exchange": {
+            "SH": 158728,
+            "SZ": 106674,
+            "other": 0
+          },
+          "max_abs_delta": 0.5901953342803832,
+          "null_mask_changes": {
+            "both_non_null": 309312,
+            "both_null": 7,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_holder_top10_share_chg_qoq": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 282662,
+            "both_null": 26657,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_holder_top10_share_chg_yoy": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 307951,
+            "both_null": 1368,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_idio_vol_20d_low": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309005,
+            "both_null": 314,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_idio_vol_40d_low": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309005,
+            "both_null": 314,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_idio_vol_60d_low": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309005,
+            "both_null": 314,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_lhb_event_count_20d_low": {
+          "changed_rows": 290,
+          "changed_rows_by_exchange": {
+            "SH": 206,
+            "SZ": 84,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309029,
+            "both_null": 0,
+            "v8_non_null_v9_null": 290,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_lhb_inst_net_buy_ratio_20d": {
+          "changed_rows": 290,
+          "changed_rows_by_exchange": {
+            "SH": 206,
+            "SZ": 84,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309029,
+            "both_null": 0,
+            "v8_non_null_v9_null": 290,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_short_ratio_low": {
+          "changed_rows": 255676,
+          "changed_rows_by_exchange": {
+            "SH": 153833,
+            "SZ": 101843,
+            "other": 0
+          },
+          "max_abs_delta": 0.055630367491550516,
+          "null_mask_changes": {
+            "both_non_null": 305268,
+            "both_null": 4051,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_vol_of_vol_20d_low": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 309005,
+            "both_null": 314,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "ext_alt_hs300_vol_of_vol_60d_low": {
+          "changed_rows": 0,
+          "changed_rows_by_exchange": {
+            "SH": 0,
+            "SZ": 0,
+            "other": 0
+          },
+          "max_abs_delta": 0.0,
+          "null_mask_changes": {
+            "both_non_null": 308984,
+            "both_null": 335,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        },
+        "fund_holding_ratio_chg_qoq_low": {
+          "changed_rows": 110270,
+          "changed_rows_by_exchange": {
+            "SH": 55796,
+            "SZ": 54474,
+            "other": 0
+          },
+          "max_abs_delta": 27.430710688040847,
+          "null_mask_changes": {
+            "both_non_null": 309234,
+            "both_null": 85,
+            "v8_non_null_v9_null": 0,
+            "v8_null_v9_non_null": 0
+          }
+        }
+      },
+      "r630_symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1",
+      "return_metrics_computed": false,
+      "score_rank_correlation": {
+        "daily_observations": 1093,
+        "ic_computed": false,
+        "mean": 0.9952618239379717,
+        "median": 0.9954308211497388,
+        "method": "mean_daily_spearman",
+        "paired_rows": 309319,
+        "return_metrics_computed": false
+      },
+      "v8_rows": 309319,
+      "v9_rows": 309319
+    },
+    "prepared_matrix_binding": {
+      "score_binding": {
+        "f1": {
+          "static13_cq_v8_ref": "7e2591056368419c95fc1827970fe1025f418a60fd040f028bf8d834b448ff40",
+          "static13_cq_v9_pit": "ae402ab14b7e0db1fe1f7733a7a3699c647186198e4632735e25a28e361d11c7",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "ea5d66fcc123267625bb62c2dfea5e149727e7ae893a0cb74e67ec6f58971db2"
+        },
+        "f2": {
+          "static13_cq_v8_ref": "ee5de5c35cc0dfcc5589627157fd66936364e32191ff11e424d2beebb02c73c6",
+          "static13_cq_v9_pit": "2393d4a9e9f65aede698157991f8afd035b3f339919061478efb7fa1b01992a5",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "55f85276035e1b1599d183884d7237026776c1331f248df3d5f406e0ccce441f"
+        },
+        "f3": {
+          "static13_cq_v8_ref": "a58944f96c845d7d3ef4699032277e4abf8133b38663e9c162cabc054e16947e",
+          "static13_cq_v9_pit": "7bb783d8f7a5210e336ce71987322a7b80293bfd77d5c23e20328db653ed9d48",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "fb6e025256bd314b7c465ae410fcbce3623aef72f1463cdfe914b0004a568884"
+        },
+        "full": {
+          "static13_cq_v8_ref": "c7c734f4418170daaf23de52fc864ef9eac51f987de2124810c074ad43ec2f89",
+          "static13_cq_v9_pit": "b2c2facd1101c558ebbaecf8ef02003ae65c4bfbd5836ca3c14cf6beca53b825",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "da563ce1393431f71511624f0bf41ebc8651475de838bb44518ed1d73ded95a4"
+        },
+        "recent": {
+          "static13_cq_v8_ref": "b62539b83db5956c9fc77f5815d7b5d48900de80c7519da94f9be35595d102da",
+          "static13_cq_v9_pit": "3384eedd87d46b24e931d3c8c048ff856686b82a560301b6208ed7e8efe728d0",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "7ef364bbbb5b7452cd785166d0dcc6e1bb32597f9d70498072a01e464d820776"
+        },
+        "train": {
+          "static13_cq_v8_ref": "f6d0489d21a90f83064e00f639f2bddd7c7beae21905bd7afb01861af3e6e566",
+          "static13_cq_v9_pit": "7208e3862978e6fcfb9de1868239b993f36ad97c63af8570e27eea77c38725af",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "02ffbec4b172b1b2997a9c443f355f431b68bd2572461804ccfa99acf20a8b7f"
+        },
+        "validation": {
+          "static13_cq_v8_ref": "032bd1e0d908071fd94338f9c7bd74d97bc0effe5e0fd1f591ffa4d847dac76f",
+          "static13_cq_v9_pit": "dfdcf2f094fc7e8445e893e75f0422ce509d80690592ed9480f55793638266e1",
+          "static13_cq_v9_pit_plus_fund_qoq_w0p05": "bc7659fa23668c1051de2e8c6a5037269613298222044f843a83d3b395cbfe63"
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "9521a8db9abb681b1f35c787e1a03e80607bb0d3ea6846bef24e2dbf6a78dfe4",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 68203,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f2": {
+          "close_sha256": "27e15dd0740cd05c8390008fcd80b96083d407883ae53005618c0f0f504fce91",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 90843,
+          "start": "2022-09-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "f3": {
+          "close_sha256": "e44234a4763e80e0f0d0b9f70cc045421fa5d2bbe52e7844319999c5934bb8b3",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 90843,
+          "start": "2023-09-04",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "full": {
+          "close_sha256": "fce34220b6aff42c35547d6d8c7e05c5eb0c1c053013635a7f15bc46dd45d7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 330827,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "recent": {
+          "close_sha256": "426f10cadc6b65444d5039a54324ecbb206e0ab5726fd0d0eb8b48d110d032e2",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 95654,
+          "start": "2025-06-16",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "train": {
+          "close_sha256": "9edb9af1f08dc64c0777bdf4a341077c1ce7e7f2d64819c85f49f70d5bedd627",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 205175,
+          "start": "2022-01-05",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        },
+        "validation": {
+          "close_sha256": "f5c66333274e65bec8495f657b7d58d6a3ffc862757f9a5796f64c61a87e50f8",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 74995,
+          "start": "2024-09-03",
+          "symbols": 283,
+          "symbols_sha256": "ba99e6335613fd81607f160c28ece5f496cbc77e076380548417e318e34e84b1"
+        }
+      }
+    },
+    "runtime_code_binding": {
+      "application": "0.4.4",
+      "code_sha256": "da3ebd270f6785c651b478ce6aea76024577e7edad16b545353ec220e622576c",
+      "files": {
+        "backtest/dynamic_daily.py": "6578b144465215bb83b41924e3b66e726a2951a2f403f404ff7545febdda363e",
+        "backtest/engine.py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+        "backtest/evidence.py": "0fac04cd3fb0e6e30337a044abbb848b9b6e31f673a747d06a59ac0001beefac",
+        "backtest/fundamentals.py": "11ed217aa3351360a3988259aaea585d54f8e8bd9e94ef564593ce9a9fd28ff7",
+        "backtest/matrix.py": "4b190697067d25ebc3b9693fff46f44294ed1b4021b36fbaaa8856515d3d3e31",
+        "backtest/minute_replay.py": "14ad510625f2fb53c95094fab31cb6a3f9a58698ec467355feb886b5064944fc",
+        "backtest/strategy.py": "ecc8e344cab449fa5bd341e3dbfa35c6f46e1ee4929413fb4de5da9bdfdddca5",
+        "indicators/pipeline.py": "cb680d2b206127a7a1c66db52a657f954a2411b81da3001bb37f1e52affb35ce",
+        "strategy/engine.py": "7093f458ba33854edd46d6527b2e3c5320dde8ed650a1903fda56ad7d136c91d",
+        "strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+      },
+      "numpy": "2.4.6",
+      "polars": "1.44.1",
+      "python": "3.12.13",
+      "required_files": [
+        "backtest/engine.py",
+        "backtest/strategy.py",
+        "backtest/matrix.py",
+        "strategy/engine.py",
+        "strategy/scoring.py"
+      ],
+      "score_weight_implementation": {
+        "path": "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py",
+        "sha256": "db92c3cdf91b348bac1aa8fd88940ee11eb713a187a44d887b2f7212c73a31f8"
+      }
+    },
+    "standard_validation": {
+      "gbm": {
+        "cost_multipliers": [
+          2,
+          3,
+          5
+        ],
+        "path_count": 100,
+        "required": true,
+        "scenarios": 4
+      },
+      "parameter_mc": {
+        "reason": "Controlled v8-v9 data-repair comparison plus one fixed 0.05 QoQ factor test; no grid search.",
+        "status": "fixed_frozen"
+      },
+      "suite_version": "v1"
+    },
+    "start": "2022-05-05",
+    "test_file": "backend/tests/test_research_r811_v9_pit_float_core_and_fund_qoq.py",
+    "trial_family_id": "r811_v9_pit_float_core_and_fund_qoq",
+    "variants": [
+      {
+        "dataset_id": "alt_hs300_v8_cutoff_2026_11_05",
+        "name": "static13_cq_v8_ref",
+        "role": "exact R807/R714 control"
+      },
+      {
+        "dataset_id": "alt_hs300_v9_sh_pit_2026_11_05",
+        "name": "static13_cq_v9_pit",
+        "role": "PIT float-shares and active-bar LHB repair"
+      },
+      {
+        "dataset_id": "alt_hs300_v9_sh_pit_2026_11_05",
+        "direction": "high",
+        "factor": "fund_holding_ratio_chg_qoq_low",
+        "name": "static13_cq_v9_pit_plus_fund_qoq_w0p05",
+        "null_policy": "preserve static13_cq_v9_pit score when factor rank is null",
+        "role": "v9 control plus high-direction fund-holding QoQ rank",
+        "weight": 0.05
+      }
+    ],
+    "windows": {
+      "f1": {
+        "dates": 241,
+        "end": "2022-12-30",
+        "start": "2022-01-05",
+        "symbols": 283
+      },
+      "f2": {
+        "dates": 321,
+        "end": "2023-12-29",
+        "start": "2022-09-05",
+        "symbols": 283
+      },
+      "f3": {
+        "dates": 321,
+        "end": "2024-12-31",
+        "start": "2023-09-04",
+        "symbols": 283
+      },
+      "full": {
+        "dates": 1169,
+        "end": "2026-11-05",
+        "start": "2022-01-05",
+        "symbols": 283
+      },
+      "recent": {
+        "dates": 338,
+        "end": "2026-11-05",
+        "start": "2025-06-16",
+        "symbols": 283
+      },
+      "train": {
+        "dates": 725,
+        "end": "2024-12-31",
+        "start": "2022-01-05",
+        "symbols": 283
+      },
+      "validation": {
+        "dates": 265,
+        "end": "2025-10-13",
+        "start": "2024-09-03",
+        "symbols": 283
+      }
+    }
+  },
+  "question": "在固定 R630 283 股池及同一 R714/R807 执行规则下，PIT float_shares/active-bar LHB 修复对静态13+CQ 对照，以及修复后的机构持仓 QoQ 去拥挤权重，对成本后组合画像有何影响？",
+  "research_id": "R811",
+  "research_type": "project_formal",
+  "runner": "scripts/research_r811_v9_pit_float_core_and_fund_qoq.py",
+  "runner_sha256": "6c81fdb99a401c963fbd73237e0d4ed36d7a68954c6bc3e7a99d52160326b893",
+  "sample": {
+    "end": "2026-11-05",
+    "selection_protocol": "fixed v8/v9 data comparison; only the predefined train folds select; validation/recent/full confirm or disclose",
+    "start": "2022-05-05",
+    "symbols": 283,
+    "windows": [
+      "f1",
+      "f2",
+      "f3",
+      "train",
+      "validation",
+      "recent",
+      "full"
+    ]
+  },
+  "schema_version": 1,
+  "study_scope": "research_only",
+  "synthetic_model": null
+}

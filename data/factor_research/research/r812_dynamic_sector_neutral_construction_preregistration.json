@@ -1,0 +1,907 @@
+{
+  "created_at": "2026-12-19T22:08:48+00:00",
+  "data_source": "project",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "exact_422_symbol_R802_dynamic_membership_and_327900_full_member_days",
+    "v9_PIT_factor_inputs_are_shared_by_all_three_variants",
+    "PIT_industry_asof_never_uses_effective_date_after_signal_date",
+    "small_or_null_industry_groups_fall_back_to_daily_cross_sectional_rank",
+    "finite_nonmember_scores_and_nonmember_entries_are_rejected",
+    "r802_member_removed_exit_is_preserved_by_sector_cap_wrapper",
+    "entries_are_positive_for_all_three_variants_after_null_capital_filter_override",
+    "36_standard_runs_and_three_full_2x_statutory_tax_runs_are_exact",
+    "all_runs_use_run_with_evidence_and_saved_manifest_sha256",
+    "price_index_and_official_H00300_metrics_are_reported_for_every_run",
+    "GBM_100_paths_four_scenarios_two_betas_three_costs_and_deterministic_replay"
+  ],
+  "gates": {
+    "active_version": null,
+    "benchmark": [
+      "000300.SH price_index_excess",
+      "H00300 official_total_return"
+    ],
+    "known_limits": [
+      "R381 membership is consumed on its observed daily axis; the source remains a reconstruction proxy, not independently verified publication-time membership.",
+      "The cleanest R802 PIT scoring input is fixed to alt_hs300_v9_sh_pit_2026_11_05; missing dataset or industry history fails closed with no fallback.",
+      "R802 member removal emits r802_member_removed and uses the project engine's next-executable-open exit path, including pending exits through unfillable gaps.",
+      "Historical total_shares and float_shares remain NaN on the R802 matrix. The capitalization bounds are explicitly disabled so they cannot filter every dynamic member.",
+      "PIT industry labels are joined with effective_date <= date. Null or undersized industry groups use the same day's cross-sectional score rank.",
+      "Candidate industry entry caps are enforced by the runner's per-date PIT mapping; the shared pipeline receives a unique no-op industry map to avoid a static current-industry cap leaking backward.",
+      "The H00300 total-return series is the official-index snapshot used by R798; it does not model index methodology or constituent-weight history beyond that source.",
+      "The synthetic GBM suite validates portfolio mechanics and cost sensitivity, not real-market alpha or future performance.",
+      "No factor is added, no active version is selected, and no orders, paper target, or production behavior are enabled."
+    ],
+    "planned_execution_count": 39,
+    "standard_cells": 36,
+    "statutory_stamp_tax_runs": 3
+  },
+  "hypothesis": "Within-industry ranking preserves the relative quality leaders in high-beta growth sectors while a 20-position PIT sector cap raises participation versus the low-beta R714/R775 portfolios.",
+  "input_hashes": {
+    "data_factor_research_research_r714_financial_correction_replay_preregistration.json": "47aead570e24d01b2d8e8b2148e39277a546f6553178945f4a300096a6d0fdd9",
+    "data_factor_research_research_r714_financial_correction_replay_preregistration.json.sha256": "c69ee4e8ef330316438f2634ddab8e43bb8e7f3c4405f6e38df6e88a70ba82c9",
+    "data_factor_research_research_r714_financial_correction_replay_result.json": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "data_factor_research_research_r714_financial_correction_replay_result.json.sha256": "b898c3ec54f0dc91d6f9f921023b4eb3a21a2280b1ce5bc813650dda637ea1aa",
+    "data_factor_research_research_r775_r769_r768_blend_preregistration.json": "62f9e3867d8551b0c788786b40c957389ba0c152ae8481ee499bcf17e366d016",
+    "data_factor_research_research_r775_r769_r768_blend_preregistration.json.sha256": "c1e39cc11740ebf7a9bd0cfda43133bb4d3db16a63c64c2d593df69c74b631c6",
+    "data_factor_research_research_r775_r769_r768_blend_result.json": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "data_factor_research_research_r775_r769_r768_blend_result.json.sha256": "67d7908da8b9c9d4d9b864d136aa5badd4bdc763e291768ba77401d0acff8e95",
+    "data_research_r381_membership_daily_snapshots.parquet": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "data_research_r381_pit_industry_industry_history.parquet": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "data_research_r797_membership_price_supplement_part.parquet": "7dd80ab3cadb5bc274226882d0ca6aa2db30c01716b051492535ef305991845b",
+    "data_research_r798_hs300_total_return_h00300_total_return.parquet": "794ff4da6987632447855acbe0226eebbb6f97af8361ff4814cc03b3b210374f",
+    "kline_tree_f1": "4b3972f476de3d4d452a3cd09de745fff2bdae5eed862ebc720750b080c92dc8",
+    "kline_tree_f2": "89909e132783bc80286b923a46b3fab814581ae30a900f2494ce8ee62a9570d4",
+    "kline_tree_f3": "442b763b9a29ce2a6f60d2e42be2ab9ba4fd787ada383d651d959998c699d4f1",
+    "kline_tree_full": "bcb41b30b7a64fc9cdbf38cc964abfaf27f9ea11c6026247b162b4afa05fc4bf",
+    "kline_tree_recent": "a8b806a19f8749b98773474035241adf729c8cc58747114440467769ccc5823d",
+    "kline_tree_train": "442b763b9a29ce2a6f60d2e42be2ab9ba4fd787ada383d651d959998c699d4f1",
+    "kline_tree_validation": "936589fef3a4e0b2b2ac7ee023b63ceeeb1c88731c78a651e2352a8719ecb76c",
+    "r802_dynamic_inputs_code": "d74d94b316c324cada4e7d23f594f7d8e774d5d0b21b04cd3f9a985832f98c98",
+    "r802_input_source_metadata": "514671ed51379175c3299fa454ebf2b48b551b132d3f782def1ebe7e9eb6c283",
+    "r802_member_score_preflight_code": "736374bdd2c445e5d01ee723823bcbf8102dbcb49843db5a6535b3110ef3ab12",
+    "r802_signal_preflight_code": "fcf826b59eed9e8972f39efcf563d1b323ea76e74581c403db0ebd493eb6c716",
+    "r802_v9_factor_tree": "d6dc850c19ef7b533431deebe79c9e71b3bbacdcb44ba139a7224ff159fa206b",
+    "runtime_backtest_engine_py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+    "runtime_backtest_matrix_py": "4b190697067d25ebc3b9693fff46f44294ed1b4021b36fbaaa8856515d3d3e31",
+    "runtime_backtest_stats_v2_py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+    "runtime_backtest_strategy_py": "ecc8e344cab449fa5bd341e3dbfa35c6f46e1ee4929413fb4de5da9bdfdddca5",
+    "runtime_backtest_synthetic_gbm_py": "44b996bf9ed4c9798a9e8aa7b2e6a6348b57b03e25b966fcda2dc6da357dbe15",
+    "runtime_code_sha256": "0d460c71bd6e9ebf0507460fb8e597c5c4248d3243086be0e69baeda28eeeddd",
+    "runtime_strategy_engine_py": "7093f458ba33854edd46d6527b2e3c5320dde8ed650a1903fda56ad7d136c91d",
+    "runtime_strategy_scoring_py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "input_source": {
+      "factor_dataset": "data/ext_data/alt_hs300_v9_sh_pit_2026_11_05/timeseries",
+      "full_member_days": 327900,
+      "historical_member_source": "data/research/r381_membership/daily_snapshots.parquet",
+      "member_symbols": 422,
+      "pit_industry_source": "data/research/r381_pit_industry/industry_history.parquet",
+      "pit_join": "effective_date <= date, join_asof(strategy='backward') by symbol",
+      "r775_field": "static13_cq_r769_r768_equal_blend",
+      "r775_gate": "R802 gate_new 252-day trailing median"
+    },
+    "planned_execution_count": 39,
+    "portfolio_binding_required": true,
+    "portfolio_construction": {
+      "candidate_1": "PIT within-industry percentile of R714 static13_cq; top_rank=40; max_positions=20; PIT daily industry cap=2",
+      "candidate_2": "PIT within-industry percentile of strict_past_r775; top_rank=40; max_positions=20; PIT daily industry cap=2",
+      "capital_filter": "market_cap and float_cap bounds are None because R802 historical share fields are NaN",
+      "control": "global score rank; top_rank=20; max_positions=10; max_industry_positions=3",
+      "member_removal_exit": "r802_member_removed at next executable open, pending through gaps",
+      "no_new_alpha": true,
+      "small_group_fallback": "daily cross-sectional percentile when the PIT industry has fewer than three finite member scores or the PIT label is null"
+    },
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "score_binding": {
+        "f1": {
+          "dyn_r714_global_p10_c3": "f136817d0f00c9b4513dc9bbfef7a3617d9fc3c1085776241c60fe6d018f81e6",
+          "dyn_r714_sector_neutral_p20_c2": "296749e60ca8f00ba31e6378dfbe1178e625ae2ff8601232a52de4aa062ed037",
+          "dyn_strict_r775_sector_neutral_p20_c2": "b516e1bf8330b47b4b30076a9e58dc721cc7fae3854b26fe855da636858a7a99"
+        },
+        "f2": {
+          "dyn_r714_global_p10_c3": "5384ab45d1246f8fde0d0bfa8b69d4633f4d4420ba4b7ca5a7dc218a48212e5d",
+          "dyn_r714_sector_neutral_p20_c2": "5bd8783e6d7c4732ea97c59971f265fa1f956932553050a6d4d56924d71853da",
+          "dyn_strict_r775_sector_neutral_p20_c2": "957ceffe8ad9f4104dbec8e290f07bf0ed0ae38776d4e3fb8d487a79b8905ebf"
+        },
+        "f3": {
+          "dyn_r714_global_p10_c3": "b2b4aadd2e9adecfb49fc607267c07197d0e3d3e672621c0912ca4dfc11c5cba",
+          "dyn_r714_sector_neutral_p20_c2": "0ddd51ed4ca8ee2d105bde49e5938153162b01dcd1a5fad3bfe883af4d59292f",
+          "dyn_strict_r775_sector_neutral_p20_c2": "023565a9c8ae49b2e1c44a69d3de4d6e62d008f1437db3d43f15a8880b9034d5"
+        },
+        "full": {
+          "dyn_r714_global_p10_c3": "9fef07c543de95fb05cc884014c6e6996d3ddd91c6ca80e08490ad21facadf0e",
+          "dyn_r714_sector_neutral_p20_c2": "5556010a51e976c475d0fd4d3c0c49b91c3b352e3bffbf66463a31e9d2eab12e",
+          "dyn_strict_r775_sector_neutral_p20_c2": "3b364e6078dad5431ef814bb25b35bb7d9c011b164cefb81b474701cf1f93b95"
+        },
+        "recent": {
+          "dyn_r714_global_p10_c3": "a2148682a48be63b88eb94c994516ec2b67ab5ced5ead2d9d4b225c43ef33c6c",
+          "dyn_r714_sector_neutral_p20_c2": "137f5e711eaf878bfc914b0b417e5ec0abaae9c6873ea8b0516b79573e8cf7ac",
+          "dyn_strict_r775_sector_neutral_p20_c2": "b28ee73608b21b5c8fd14ec3f4428e98b1a8bc5b5fc49de8e31527e601417475"
+        },
+        "train": {
+          "dyn_r714_global_p10_c3": "01ffff7bf51e1645d2115bf1dcc862e63d93b09b44cd60b1e2f142d7aa379cb3",
+          "dyn_r714_sector_neutral_p20_c2": "2e9157103e8b34cf33b6b3c9b6fc72156205543ce5ca13c5cf7e1852ad2ca5cf",
+          "dyn_strict_r775_sector_neutral_p20_c2": "1706a4bcfa7e27d0a19bea3dfb3dc48d86c7b3b34891098d756696bbb453debe"
+        },
+        "validation": {
+          "dyn_r714_global_p10_c3": "1b37fa4f457bc43252f9522270cfe25b41577408a4ab5f1c03fbb62f61d6ca6a",
+          "dyn_r714_sector_neutral_p20_c2": "16f4b1f7965044c85c4e1f46b6d9d18b2800c008eaf9e9c4cbc9fb8712b4517b",
+          "dyn_strict_r775_sector_neutral_p20_c2": "d56d254dac94811527a7c21e199b5b273bb97bf6d5adf5e14bf53a0872f3c5f6"
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "477f3e50b366a1ce252d9638244798a32b5256d991982537e2ba0fd60006dc48",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 101702,
+          "start": "2022-01-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "f2": {
+          "close_sha256": "d701ee0788fd392b24bc001d463beb6b8bddc866ac40d113ab62c17014d06323",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 135462,
+          "start": "2022-09-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "f3": {
+          "close_sha256": "e9718ed86182b7080b1ce9ffff11c150b9b526f19e5b93e18df0ed05b7cb0531",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 135462,
+          "start": "2023-09-04",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "full": {
+          "close_sha256": "d1b5bdcb3034d062552efe402a7ab05ad625c5c76ce48681d09dfff9cf60a7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 493318,
+          "start": "2022-01-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "recent": {
+          "close_sha256": "fd0696dc3aa8cfab001a2299fe295fab2abec4d98f82759fb1ff4d6fd9031adb",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 142636,
+          "start": "2025-06-16",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "train": {
+          "close_sha256": "7d1a7a0be83e9ed89e3e59575deec234ac51e10507e3ce842caff4c103b423ca",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 305950,
+          "start": "2022-01-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "validation": {
+          "close_sha256": "8e1184d5653a54cfb7605030f128e7513f70e094b3bf8eea50644b5f592cb61f",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 111830,
+          "start": "2024-09-03",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        }
+      }
+    },
+    "run_plan": [
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_r714_global_p10_c3/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_r714_sector_neutral_p20_c2/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_r714_sector_neutral_p20_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "run_key": "dyn_strict_r775_sector_neutral_p20_c2/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 40,
+        "variant": "dyn_strict_r775_sector_neutral_p20_c2",
+        "window": "full"
+      }
+    ],
+    "runtime_code_binding": {
+      "code_sha256": "0d460c71bd6e9ebf0507460fb8e597c5c4248d3243086be0e69baeda28eeeddd",
+      "files": {
+        "backtest/engine.py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+        "backtest/matrix.py": "4b190697067d25ebc3b9693fff46f44294ed1b4021b36fbaaa8856515d3d3e31",
+        "backtest/stats_v2.py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+        "backtest/strategy.py": "ecc8e344cab449fa5bd341e3dbfa35c6f46e1ee4929413fb4de5da9bdfdddca5",
+        "backtest/synthetic_gbm.py": "44b996bf9ed4c9798a9e8aa7b2e6a6348b57b03e25b966fcda2dc6da357dbe15",
+        "factor_research/evidence_guard.py": "1b2efc4d99dd802fd06e8791e16f2c7ba1ca03a31bf4e5bd4a8b0971045831b7",
+        "factor_research/research_contract.py": "10bcf8dbb2d74a50716fbbfb2b90f509d369cfb77d9a3957dfb6eb74bc68d21a",
+        "factor_research/standard_validation.py": "144c647435e4736b06e792f3faa3ebd69504b9326f4d2791771e080b31aded37",
+        "factor_research/trial_registry.py": "deead56e7ba61523b6ac4d89b8779c94ecd3d354e0463c2cad7dc40b8b932c91",
+        "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py": "db92c3cdf91b348bac1aa8fd88940ee11eb713a187a44d887b2f7212c73a31f8",
+        "scripts/preflight_r802_dynamic_membership.py": "41a7ff0fc486d7c5e9ac9ffb554d308ca167e41046f9939266640b1743d33b77",
+        "scripts/preflight_r802_member_scores.py": "736374bdd2c445e5d01ee723823bcbf8102dbcb49843db5a6535b3110ef3ab12",
+        "scripts/preflight_r802_signal_equivalence.py": "fcf826b59eed9e8972f39efcf563d1b323ea76e74581c403db0ebd493eb6c716",
+        "scripts/preflight_r803_real_inputs.py": "bdf6ae0a68a680e70accb92b4776ddeb27c359f2320d341a6d97a18824731f41",
+        "scripts/r802_dynamic_inputs.py": "d74d94b316c324cada4e7d23f594f7d8e774d5d0b21b04cd3f9a985832f98c98",
+        "scripts/r804_replay.py": "558a93a4eb5db83c2b230ce405dc4eb75e622084a834a5890a5d0ed15bdcc3b1",
+        "scripts/research_factor_increment_p5.py": "a5f683a0bb55214029f3e5d7fb1b1c6ce0b9822cd310ebf722c45ea4be8559ea",
+        "scripts/research_r554_industry_neutral_confirmation.py": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+        "scripts/research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+        "scripts/research_r714_financial_correction_replay.py": "9a67a2758ede6b06cf6466ab15e791414db7316d4f27cfb68accce948bf61d83",
+        "scripts/research_r775_r769_r768_blend.py": "8ff09ad604e1345295709a624fc077a08e49ef9371ce3195c16e268db7d0cf74",
+        "scripts/research_r798_hs300_total_return_official.py": "e517a6b68ba8fc03184ce40ff0135aafe3c32fd5470117dfc0539a0b304f6a2d",
+        "scripts/research_r802_dynamic_membership.py": "cb9955d715546fb3af5781afc1cd783bc1061d57d203701d11d59802b6f71a19",
+        "scripts/research_r804_execution_macro_impact.py": "e09ba4410f1e9c9c967bb5d01dac4735eb7328b51701f977b33f2383cdd8a10b",
+        "scripts/research_r804c_conditional_impact.py": "e1548ff93b0e285bb1cf418d37d88db8ee8d551d5f54b26da84248fe1c4f9fcd",
+        "strategy/engine.py": "7093f458ba33854edd46d6527b2e3c5320dde8ed650a1903fda56ad7d136c91d",
+        "strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+      }
+    },
+    "stamp_tax": {
+      "flat_cost_grid": [
+        "2x",
+        "3x",
+        "5x"
+      ],
+      "statutory_runs": "full-window 2x for each variant; 3 runs, not a new cost dimension",
+      "statutory_schedule": "ashare_statutory"
+    },
+    "standard_execution_count": 36,
+    "standard_validation": {
+      "gbm": {
+        "benchmark": "same_path_equal_weight_buy_and_hold",
+        "betas": [
+          0.0,
+          0.7
+        ],
+        "cost_multipliers": [
+          2,
+          3,
+          5
+        ],
+        "evaluation_days": 126,
+        "path_count": 100,
+        "required": true,
+        "scenarios": [
+          "neutral",
+          "bull",
+          "bear",
+          "high_volatility"
+        ]
+      },
+      "parameter_mc": {
+        "reason": "three structural variants and their cost grid are fixed before returns; no parameter selection.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "statutory_stamp_tax_execution_count": 3,
+    "trial_family_id": "r812_dynamic_sector_neutral_construction",
+    "variants": {
+      "dyn_r714_global_p10_c3": {
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "pit_sector_cap": false,
+        "role": "control",
+        "score_field": "static13_cq",
+        "source_score": "static13_cq",
+        "top_rank": 20
+      },
+      "dyn_r714_sector_neutral_p20_c2": {
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "pit_sector_cap": true,
+        "role": "candidate",
+        "score_field": "static13_cq",
+        "source_score": "static13_cq",
+        "top_rank": 40
+      },
+      "dyn_strict_r775_sector_neutral_p20_c2": {
+        "max_industry_positions": 2,
+        "max_positions": 20,
+        "pit_sector_cap": true,
+        "role": "candidate",
+        "score_field": "static13_cq_r769_r768_equal_blend",
+        "source_score": "static13_cq_r769_r768_equal_blend",
+        "top_rank": 40
+      }
+    },
+    "windows": {
+      "f1": {
+        "end": "2022-12-30",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-29",
+        "start": "2022-09-05"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "start": "2023-09-04"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-06-16"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2024-09-03"
+      }
+    }
+  },
+  "question": "Does strict-past PIT within-industry ranking plus broader sector-balanced construction recover HS300 participation without adding alpha factors?",
+  "research_id": "R812",
+  "research_type": "project_formal",
+  "runner": "scripts/research_r812_dynamic_sector_neutral_construction.py",
+  "runner_sha256": "ef865881e0d321ddb5d8aaeb625976c08db0e02ee17af478a6fdcdc87bfb63ce",
+  "sample": {
+    "daily_members": 300,
+    "end": "2026-11-05",
+    "full_member_days": 327900,
+    "historical_symbols": 422,
+    "start": "2022-05-05",
+    "windows": {
+      "f1": {
+        "end": "2022-12-30",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-29",
+        "start": "2022-09-05"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "start": "2023-09-04"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-06-16"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2024-09-03"
+      }
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
