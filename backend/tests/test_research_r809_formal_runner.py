@@ -37,9 +37,13 @@ def test_current_payload_comparison_ignores_only_created_at() -> None:
         runner.assert_current_payload_matches_frozen(current, frozen)
 
 
-def test_verify_git_push_uses_head_and_origin() -> None:
+def test_verify_git_push_uses_head_and_origin(tmp_path: Path) -> None:
     runner = _runner()
     calls = []
+    local_path = tmp_path / runner.RESEARCH_PREREGISTRATION
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    local_path.write_bytes(b"payload")
+    local_path.with_name(local_path.name + ".sha256").write_bytes(b"payload")
 
     def fake_git(command, cwd):
         calls.append(command)
@@ -51,8 +55,11 @@ def test_verify_git_push_uses_head_and_origin() -> None:
             return b"abc123\trefs/heads/main\n"
         raise AssertionError(command)
 
-    assert runner.verify_git_push(fake_git, root=ROOT) == "abc123"
+    assert runner.verify_git_push(fake_git, root=tmp_path) == "abc123"
     assert any(command[1] == "ls-remote" for command in calls)
+    local_path.write_bytes(b"drifted")
+    with pytest.raises(ValueError, match="local preregistration differs"):
+        runner.verify_git_push(fake_git, root=tmp_path)
 
 
 def test_verify_published_preregistration_refuses_missing_sidecar(tmp_path: Path) -> None:

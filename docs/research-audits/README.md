@@ -1,6 +1,9 @@
 # 研究审计索引
 
-- [2026-12-20 法证审计与架构修复记录](2026-12-20-forensic-audit-and-architecture-remediation.md)：更正 R806 entry 差异假阳性；汇总收益回落、OOS 归因、DSR 试验数敏感性、近期架构修复及当前 ledger head #499。
+- [2026-12-20 多轮持续研究总收官：v9 PIT 数据修复、固定/动态双轨帕累托前沿与影子观测就绪报告](2026-12-20-multi-round-research-synthesis-and-frontier.md)：汇总 `alt_hs300_v9_sh_pit_2026_11_05` 数据修复、Wave-1/Wave-2 六轮正式研究（`R809`、`R810`、`R811A`、`R812A`、`R813A`、`R814A`，187 条正式回测路径 + 1 项元数据探针，ResearchLedger `#500`–`#505`）、固定 283 池与无幸存者偏差 422 股动态池帕累托前沿、2025–2026 OOS 跑输化解机制、法定印花税影响及 `paper_ready_hs300_sector_balanced_quality_v1` 在线影子观测就绪状态（`active_version=null`）。
+- [2026-12-20 Wave-1 正式研究结果汇总（R809 / R810 / R811A / R812A）](2026-12-20-r809-r812a-wave1-results.md)：第一波并行预注册与正式运行汇总（台账 `#500`–`#503`），确认 `v9` PIT 流通股本修复带来零参数 `+5.00pp/yr` 净收益跃升与 `-3.75pp` 回撤收敛、`R810` 股权激励探针低于 `70%` 配对门槛诚实关闭，以及动态池行业内排名与全局排名的结构权衡。
+- [2026-12-20 R809–R814 预注册研究方案组](2026-12-20-r809-strict-past-asset-turnover-plan.md)：含 [R809](2026-12-20-r809-strict-past-asset-turnover-plan.md)、[R810](2026-12-20-r810-equity-incentive-grant-probe-plan.md)、[R811](2026-12-20-r811-v9-pit-float-core-and-fund-qoq-plan.md)、[R812](2026-12-20-r812-dynamic-sector-neutral-construction-plan.md)、[R813](2026-12-20-r813-dynamic-half-neutral-and-turnover-plan.md)、[R814](2026-12-20-r814-v9-strict-past-r775-and-turnover-plan.md) 预注册研究方案（正式结果均已发布至台账 `#500`–`#505`）。
+- [2026-12-20 法证审计与架构修复记录](2026-12-20-forensic-audit-and-architecture-remediation.md)：更正 R806 entry 差异假阳性；汇总收益回落、OOS 归因、DSR 试验数敏感性、近期架构修复及当时 ledger head #499。
 - [2026-12-19 R809 严格过去资产周转组合设计](2026-12-19-r809-strict-past-asset-turnover-design.md)：下一修正实验草稿，先解决预注册发布位置契约，再接纯评分叶和共享回测模块；未实现、未冻结、未运行。
 - [2026-12-19 下一独立信息可得性探针](2026-12-19-next-independent-information-probe.md)：A–F 已处置到当前证据边界；股权激励草案到首次授予的状态机制仅为后续候选，须先做全史查重和原始公告链可得性探针，不读未来收益派生物。
 

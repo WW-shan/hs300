@@ -16,9 +16,25 @@
 
 ## 模拟盘前完整阻断清单
 
-详见[模拟盘前完整阻断清单](research-audits/2026-12-19-pre-paper-blockers.md)。R806 的 entry 差异报告已在 2026-12-20 取证中确认为错误 patch 造成的假阳性，R807/R808 已完成相应冻结配置重测；独立样外证据与无订单执行压力验收仍未完成，因此不得进入模拟盘。
+详见[模拟盘前完整阻断清单](research-audits/2026-12-19-pre-paper-blockers.md)与最新收官报告 [2026-12-20 多轮持续研究总收官](research-audits/2026-12-20-multi-round-research-synthesis-and-frontier.md)。R806 的 entry 差异报告已在 2026-12-20 取证中确认为错误 patch 造成的假阳性，R807/R808 及后续 Wave-1/Wave-2（`R809`、`R810`、`R811A`、`R812A`、`R813A`、`R814A`，台账推进至 **#505**）已完成 `v9` PIT 流通股本修复、无前视宏观校准、动态 422 股历史成员行业分散帕累托前沿、法定印花税冲击测量及 `paper_ready_hs300_sector_balanced_quality_v1` 在线影子契约构建；真实未来交易日的前向无订单影子观察仍需按时间自然积累，因此维持 `active_version=null`，不自动进入带单模拟盘。
 
-## 当前修复检查点（2026-12-19）
+## 最新总收官检查点（2026-12-20，覆盖下方 2026-12-19 待办状态）
+
+本阶段已完成历史样本内（截至 `2026-11-05`）全部待补数据修复、独立探针、固定池无前视重测与动态池结构优化闭环，完整实证表与前沿对比见 [2026-12-20 多轮持续研究总收官](research-audits/2026-12-20-multi-round-research-synthesis-and-frontier.md) 及 [Wave-1 汇总](research-audits/2026-12-20-r809-r812a-wave1-results.md)：
+
+1. **底层 `v9` PIT 数据集补齐**：构建 `data/ext_data/alt_hs300_v9_sh_pit_2026_11_05`（2,143 分区 / 983,637 行，`.research_internal` 本地研究存储），消除 `.SH` 标的缺失历史流通股本导致的跨除权污染（修复 265,402 行基金持仓比与 255,676 行融券比）及非活跃 K 线龙虎榜计数泄漏；并在 `StrategyBacktestConfig` 打通 `stamp_tax_schedule="ashare_statutory"` 法定印花税时刻表（默认 `None` 完全兼容旧哈希）。
+2. **Wave-1 + Wave-2 六轮正式研究全部先冻结推送再运行并封账（ResearchLedger `#500`–`#505`，TrialRegistry 16 个家族全部闭环，`contract_errors = 0`，`unresolved = []`）**：
+   - **R810（`#500`）**：`r88_equity_incentive` 草案至首次授予严格过去无歧义配对率 `68.58% < 70.0%` 门槛，零回测试次消耗判为 `rejected`，关闭该公告链。
+   - **R809（`#501`）**：固定 283 池 `v8` 下 `strict_past_r775 + 0.05 * asset_turnover_ttm` 全期 `2x` 净年化 `19.49%`（对照 `16.74%`，NW $t=2.431, p=0.00752$），`f3`/`validation` 未超对照。
+   - **R811A（`#502`）与 R814A（`#504`，BH-FDR `q=0.0407`）**：固定 283 池（`current_constituent_research`）升级 `v9` 后，**零新参数的纯静态核心 `static13_cq_v9_pit` 全期 `2x` 净年化从 `16.42%` 跃升至 `21.42%`（官方 `H00300` 全收益超额 `+19.41%/yr`，Sharpe `1.398`，MDD 从 `-17.50%` 收窄至 `-13.74%`，四大窗口全面改善，`5x` 成本仍达 `19.18%`）**；`fund_holding_ratio_chg_qoq_low` 增量冗余不采纳；`strict_past_r775_v9_pit`（全期 `20.70%`，`validation` `19.31%`）与 `static13_cq_v9_pit + 0.05 * asset_turnover_ttm`（全期 `19.32%`，`validation` `16.79%` 与 `recent` `11.30%` 双样本外窗口跑赢静态 `v9`）完成正式定格。
+   - **R812A（`#503`）与 R813A（`#505`，BH-FDR `q=0.0901`）**：在**无幸存者偏差的 422 股历史动态 HS300 PIT 池**上完成 91 条正式路径，确立三条清晰帕累托前沿解：
+     - **进攻锚 `dyn_v9_r714_global_p10_c3`**：全期 `2x` 净年化 **`17.04%`**（`H00300` 超额 `+13.48%/yr`，Sharpe **`1.252`**，MDD `-14.92%`）；
+     - **全天候均衡锚 `dyn_v9_r714_global_pit_p15_c2`**（保留 100% 全局 `v9` 排名 + 严格过去 PIT 行业约束 `p15/c2`）：全期 `2x` 净年化 **`15.38%`**（`H00300` 超额 `+11.82%/yr`），**最浅回撤 `-12.35%`、最高 Calmar `1.246`**，且 **`2025–2026` 合并样本外超额对 `000300.SH`（`+7.01%`）与官方 `H00300`（`+1.77%`）双双转正**；
+     - **最高信息比率锚 `dyn_v9_r714_half_neutral_pit_p15_c2`**（50% 全局 + 50% PIT 行业内分位，`p15/c2`）：全期 `2x` 净年化 **`15.76%`**（`H00300` 超额 `+12.20%/yr`），**最高 `H00300` IR `0.772`**，Calmar `1.244`，MDD `-12.67%`。
+     - 法定历史印花税率（2023-08-28 前 `10bps`、后 `5bps`）对动态前沿年化净收益影响仅 **`-0.029%` 至 `-0.097%/yr`**。
+3. **在线前向影子策略就绪**：新增 `data/strategies/paper_ready/paper_ready_hs300_sector_balanced_quality_v1.py`（`limit=15`、`MAX_INDUSTRY_POSITIONS=2`、50/50 全局与行业内低波质量分位混合、纯日 K 零外部 I/O、真实市值与成员新鲜度门控），通过全套引擎与影子执行测试。本地历史样本（截至 `2026-11-05`）研究至此圆满收官；后续不再在同一历史窗口重复参数挖掘，保持 `active_version=null`。
+
+## 历史结果检查点（2026-12-19，保留原快照）
 
 以下为当时生成的修复实施快照，R807/R808 后续状态由下方最新检查点覆盖。该轮已修正共享市值过滤：总市值/流通市值统一使用 raw_close，缺少 raw_close/股本或出现坏值时 fail-closed；普通回测依赖解析与日频字段计划均请求 raw_close；R806 对比脚本改为独立预期 mask 与共享 mask 比较。细节及影响边界见 [R806 追加说明](research-audits/2026-12-19-r806-cap-filter-correction-amendment.md)。因 matrix.py 变化触发冻结 R804C binding 拒绝，本轮重新预检未能越过历史 binding。后续取证发现，`preflight_r806_r630_signal_impact.py:425` 将实例 `service` 的方法替换误用于 `@staticmethod StrategyBacktestService._effective_basic_filter`，未修补的 `legacy_entries` 因而坍缩为 0，产生 `14,615 / 14,220` 假 entry 差异；补齐 R613-D PIT `total_shares` 后，R802（台账 #497）entry 计数 100% 匹配，经济信号漂移为 0。此前追加说明所报“七窗 entry 差异”不得再作为真实影响引用，完整取证见 [2026-12-20 法证审计](research-audits/2026-12-20-forensic-audit-and-architecture-remediation.md)。R799 旧冻结成交压力审计已确认 ADV 参与率边界，但不代表修复后交易压力验收。
 
