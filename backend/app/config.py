@@ -263,6 +263,7 @@ class Settings(BaseSettings):
         description="仅历史研究：关闭全部定时/轮询/长连接/看门狗",
     )
     backtest_range_guard: bool = False
+    backtest_dynamic_polars_threads: int = Field(default=0, ge=0)
     backtest_matrix_disk_cache_enabled: bool = True
     backtest_matrix_cache_max_mb: int = 512
     backtest_matrix_cache_prewarm: bool = True

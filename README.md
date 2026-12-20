@@ -4,7 +4,9 @@
 
 # 📈 HS300 · A股智能量化工作台（upstream-derived）
 
-[![TSP 工作台 MIT](https://img.shields.io/badge/TSP_Workbench-MIT-7C65A8?style=flat-square)](./LICENSE) [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/) [![Node 20+](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/) [![Polars 1.44](https://img.shields.io/badge/Polars-1.44-6f42c1?style=flat-square)](./backend/pyproject.toml)
+**基于 [Tick Stock Panel](https://github.com/shy3130/tick-stock-panel) 二次开发的沪深 300 因子研究、日常回测与模拟执行工作台**
+
+[![TSP 工作台 MIT](https://img.shields.io/badge/TSP_Workbench-MIT-7C65A8?style=flat-square)](./LICENSE) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white "当前支持标准 CPython 3.11 至 3.14")](https://www.python.org/) [![Node 20+](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/) [![Polars 1.44](https://img.shields.io/badge/Polars-1.44-6f42c1?style=flat-square)](./backend/pyproject.toml)
 
 [赞助商](#sponsors)　 [为什么做 TSP](#why-tsp)　 [核心功能](#features)　 **[快速开始](#quick-start)**　 [界面预览](#screenshots)　 [整体架构](#architecture)　 [扩展与导入](#extensions)　 [AI 接入](./docs/ai-integration.md)　 [交流群](#community-group)
 
@@ -30,6 +32,13 @@
 - 上游来源、许可证和本地修改记录见 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
 
 ## 赞助支持
+
+<p align="center">
+  <a href="https://modelgo.ai/?utm_source=tick-stock-panel&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=tick-stock-panel&amp;ad_group_id=readme" target="_blank" rel="noopener noreferrer">
+    <img src="docs/sponsors/modelgo-banner-zh.png" alt="ModelGo — 一个 API Key，畅用全球好模型。DeepSeek V4.1 Flash 1214 注册享 5 折，首充最高奖励 25 美元" width="100%">
+  </a><br>
+  <strong>感谢 <a href="https://modelgo.ai/?utm_source=tick-stock-panel&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=tick-stock-panel&amp;ad_group_id=readme">ModelGo</a> 赞助本项目！</strong> ModelGo 是一站式 AI 模型聚合平台，一个 API Key 即可调用 Claude、GPT、Gemini、DeepSeek 等热门模型和最新的图片、语音、视频多模态模型。兼容 OpenAI 和 Anthropic 协议，无缝接入 Claude Code、Codex、Cursor 等工具。服务可用性 99.99%，提供 7×24 小时技术支持。调用费用逐笔可查，提供可视化看板，支持预算与消费上限管理。🎁 <strong><a href="https://modelgo.ai/?utm_source=tick-stock-panel&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=tick-stock-panel&amp;ad_group_id=readme">注册即享 DeepSeek V4.1 Flash 1214 最新版 5 折，首次充值最高还可享 25 美元奖励&nbsp;→</a></strong>
+</p>
 
 <p align="center">
   <a href="https://modelflare.dev/sign-up?partner=CFYSN0AM2APC" target="_blank" rel="noopener noreferrer">
@@ -86,6 +95,15 @@ docker compose up --build
   <strong>合作伙伴 x6.ai</strong> · 一个 Key 直连 Claude、GPT、Gemini、Grok 及国产主流模型等 100+ 模型，缓存命中率保底 91%。<br>
   专用客户端一键下载登录，免配置。会员 US$5/月起，支持支付宝、Visa 和万事达卡。<br>
   <strong><a href="https://console.x6.ai/register?code=tuSkEebA">专属链接注册，领 8 折、9 折优惠券&nbsp;→</a></strong>
+</p>
+
+<p id="opendesign-go" align="center">
+  <a href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_034&amp;ref=61341905f15d4d15b32e225810ddfc7a" target="_blank" rel="sponsored noopener noreferrer">
+    <img src="docs/sponsors/opendesign-go-logo.png" alt="OpenDesign Go" width="480">
+  </a><br>
+  <strong>合作伙伴 <a href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_034&amp;ref=61341905f15d4d15b32e225810ddfc7a" rel="sponsored">OpenDesign Go</a></strong> · 用一个 API Key 调用 DeepSeek、Claude、GPT 等模型。<br>
+  在 TSP「设置 → AI 设置」中选择 OpenDesign Go，填入工作区 API Key 即可测试连接。<br>
+  <strong><a href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_034&amp;ref=61341905f15d4d15b32e225810ddfc7a" rel="sponsored">通过专属链接注册 OpenDesign Go&nbsp;→</a></strong>
 </p>
 
 ---
@@ -163,9 +181,9 @@ docker compose up --build
 ### 自研 Tivelo 引擎
 
 - **Tivelo Data** 负责采集、校验和发布数据版本，可把日 K 与复权因子固定为快照，供策略复跑和归档研究使用。[数据引擎](./packages/tivelo-data/README.md)
-- **Tivelo Backtest** 为工作台的日线、分钟策略和组合回测提供撮合与记账，按 A 股 T+1、涨跌停和交易费用等约束模拟成交。[回测引擎](./packages/tivelo-backtest/README.md)
+- **Tivelo Backtest** 为工作台的日线、分钟策略和组合回测提供撮合与记账，按 A 股 T+1、涨跌停和交易费用等约束模拟成交。[回测引擎](https://pypi.org/project/tivelo-backtest/0.1.0a8/)
 
-两个引擎都提供 Python 库和命令行入口。工作台普通回测支持前复权和后复权，启用并授权 Tivelo Pro 后，A 股日线策略还可直接选择动态复权。[快照回测](./docs/engine-platform/workbench-research-jobs.md#用本地日k生成快照并回测) · [动态复权](./docs/engine-platform/workbench-research-jobs.md#动态复权扩展)
+两个引擎都提供 Python 库和命令行入口。工作台普通回测支持前复权和后复权，启用并授权 Tivelo Pro 后，A 股日线策略和支持历史回放的分钟策略还可直接选择动态复权。[快照回测](./docs/engine-platform/workbench-research-jobs.md#用本地日k生成快照并回测) · [动态复权](./docs/engine-platform/workbench-research-jobs.md#动态复权扩展)
 
 ### 策略研究与盘中使用
 
@@ -204,7 +222,7 @@ docker run -d --name tsp -p 127.0.0.1:3018:3018 --env-file .env \
 | :--- | :--- |
 | 桌面版 | 从 [Releases](https://github.com/shy3130/tick-stock-panel/releases/latest) 下载对应平台的安装包 |
 | Docker Compose | 在 `.env` 中预置 `AUTH_PASSWORD`，执行 `docker compose up --build`，按部署指南配置数据挂载 |
-| 源码运行 | 安装 Python 3.11+、Node.js 20+、uv 和 pnpm，再运行 `./dev.sh` 或 `.\dev.ps1` |
+| 源码运行 | 安装 Node.js 20+、uv 和 pnpm，运行 `./dev.sh` 或 `.\dev.ps1`。启动器自动选用标准 CPython 3.11 至 3.14 |
 
 [部署、升级与低配环境](./docs/deployment.md)　 [配置说明](./docs/configuration.md)　 [访问密码](./docs/deploy-password.md)
 
@@ -389,7 +407,7 @@ git fetch origin && git reset --hard origin/main
 
 ## 文档与社区
 
-[操作说明书](./操作说明书.md)　 [功能手册](./docs/features.md)　 [完整文档索引](./docs/README.md)　 [0.4.4 版本说明](./docs/release-v0.4.4.md)　 [贡献指南](./CONTRIBUTING.md)　 [版本记录](https://github.com/shy3130/tick-stock-panel/releases)
+[操作说明书](./操作说明书.md)　 [功能手册](./docs/features.md)　 [完整文档索引](./docs/README.md)　 [0.5.3 版本说明](./docs/release-v0.5.3.md)　 [贡献指南](./CONTRIBUTING.md)　 [版本记录](https://github.com/shy3130/tick-stock-panel/releases)
 
 <a id="community"></a>
 <a id="️-支持与交流"></a>
@@ -407,7 +425,7 @@ git fetch origin && git reset --hard origin/main
 
 </details>
 
-联系邮箱 shy3130@qq.com。[项目网站](https://tsp.shy313.com/)　 [LINUX DO 社区](https://linux.do)
+[问题反馈](https://github.com/shy3130/tick-stock-panel/issues)　 [LINUX DO 社区](https://linux.do)
 
 <a id="license"></a>
 <a id="-license"></a>
@@ -419,87 +437,15 @@ git fetch origin && git reset --hard origin/main
 
 TSP 工作台采用 [MIT 许可](./LICENSE)。分发副本或实质部分须保留原版权声明和许可文本。贡献请遵循 [CONTRIBUTING.md](./CONTRIBUTING.md) 的 DCO 和贡献再许可条款。
 
-**Tivelo 组件按各自制品授权。** 采用 PolyForm 非商业许可的 Tivelo 自有实现，许可范围外的商用须另获权利人书面授权。已授予的 MIT 权利继续有效，适用范围见制品随附的 LICENSE、LICENSE-MIT 和 NOTICE。应用内可在首次配置的「查看软件许可」或「设置 → 关于 → 查看许可」查看许可声明。[PolyForm Noncommercial License 1.0.0](https://spdx.org/licenses/PolyForm-Noncommercial-1.0.0.html)
-
-```ini
-TICKFLOW_API_KEY=              # 留空 = None 模式(历史日K免费);填 Key 解锁更多
-AI_API_KEY=                    # 留空 = 关闭 AI;填 Key 启用策略生成与 AI 对话助手
-PORT=3018                      # 服务端口
-```
-
-> 📖 完整配置项(数据源档位、AI、服务、密码、老 CPU 兼容)见 [docs/configuration.md](./docs/configuration.md)。
-
----
-
-## 🗺️ 路线图
-
-| Phase                 | 内容                                                                                                                               | 状态          |
-| :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :------------ |
-| 0-1                   | 仓库骨架 · FastAPI 壳 · 能力探测 · K 线同步与分析页                                                                                | ✅            |
-| 2-3                   | Polars enriched 流水线 · Screener · 回测引擎(T+1/手续费/止损)                                                                      | ✅            |
-| 4-5                   | 监控引擎 · 四类监控规则 · 实时 SSE 推送 · 持久化记录                                                                               | ✅            |
-| 6                     | 个股分析(专用日 K + 9 类关键价位 + AI 四维分析)                                                                                    | ✅            |
-| **v0.2**              | 因子挖掘全链路 · 市场阶段与主线识别 · 异动监控 · 数据源插件化                                                                      | ✅            |
-| **v0.3**              | 能力路由矩阵 · fuyao 数据源(财务/龙虎榜/风向标) · 分钟策略与回测 · 交易日探针 · 全时段异动中心 · 回测导出与候选复测                | ✅            |
-| **AI 助手**           | 对话式数据问答与操作: 21 查询 + 4 动作工具(确认卡放行, 含生成信号/回测/加自选/数据补全) · 逐字流式 + 工具足迹卡 · 完全解耦扩展模块 | ✅            |
-| **v0.3.2 开放能力版** | API Token + 六档 scope 网关 · 61 端点契约(快照+CI 守护) · 扩展数据读写闭环 · SSE 事件流 · MCP 服务器 · 核心/扩展域边界标注         | ✅            |
-| **v0.3.6**            | [TdxQuant](https://help.tdx.com.cn/quant/) 数据源(realtime/五档/日K/复权/分钟) · 11 官方页面单文件扩展化 + 运行时页面插件 · 扩展表两级拉取配方(概念/行业出厂即用) · AI Responses 协议与会话跨设备 · 情绪评分口径可配置 · 财务画像手动拉取 · 策略池叠加分组 · 65 端点契约 | 🚧          |
-| **v0.3.7**            | 模拟盘重构(多账户对比·策略自动执行) · 桌面修复(TdxQuant Key 探测·macOS 数据目录移出 .app 包) · 界面缩放 transform scale 修复 · 策略安全校验加固(GH #475) · 68 端点契约 | 🚧          |
-
----
-
-## 📚 完整文档
-
-| 文档                                                                                               | 内容                                                                 |
-| :------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
-| [docs/deployment.md](./docs/deployment.md)                                                         | 部署方式(Dev / Docker / GH Actions)、老 CPU 兼容、更新代码、访问密码 |
-| [docs/configuration.md](./docs/configuration.md)                                                   | 所有 `.env` 配置项详解(数据源、AI、服务、密码、数据目录)             |
-| [docs/features.md](./docs/features.md)                                                             | 各功能模块详细说明(策略/指标/回测/监控/个股分析/数据扩展/开放接口)   |
-| [docs/open-platform-plan.md](./docs/open-platform-plan.md)                                         | 开放平台设计:核心域/扩展域边界、Token 体系、Tier 契约与分期路线      |
-| [mcp-server/README.md](./mcp-server/README.md)                                                     | MCP 服务器配置(AI 客户端接入)与工具清单                              |
-| [examples/open-api](./examples/open-api/README.md)                                                 | 开放接口可运行示例(行情/写入/回测/事件流)                            |
-| [docs/custom-data-source.md](./docs/custom-data-source.md)                                         | 自定义数据源接入、能力路由契约、YAML 配置与 mock 联调示例            |
-| [docs/strategy.md](./docs/strategy.md)                                                             | 策略体系(全自定义化 + 三种扩展方式 + 文件结构)                      |
-| [docs/strategy-iteration.md](./docs/strategy-iteration.md)                                         | AI 策略迭代协议:台账 / 证据包 / 门槛判定 / 提示词卡片                |
-| [docs/mining.md](./docs/mining.md)                                                                 | 因子与策略挖掘口径、防泄漏、任务隔离和发布边界                       |
-| [docs/market-phase.md](./docs/market-phase.md)                                                     | 市场情绪周期 6 阶段与概念/行业主线识别的口径与设计                   |
-| [docs/plugin-development.md](./docs/plugin-development.md)                                         | 数据源插件开发规范(以 fuyao 为参考实现)                  |
-| [docs/secondary-development.md](./docs/secondary-development.md)                                   | 代码二次开发、前端插槽、后端策略接口与 AI 开发模板                   |
-| [docs/page-sdk.md](./docs/page-sdk.md)                                                             | 页面插件开发指南:产物契约、能力桥 ctx、打包与上传、安全边界           |
-| [backend/app/strategy/prompts/strategy-guide.md](./backend/app/strategy/prompts/strategy-guide.md) | 策略开发完整规范(AI 生成与手写)                                      |
-
-## ⚠️ 免责声明
-
-本项目仅供**学习与量化研究**,**不构成任何投资建议**。回测结果不代表未来收益。A 股有风险,入市需谨慎。数据准确性以数据源官方为准。
-
-## 📄 License
-
-[MIT](./LICENSE) © tick-stock-panel contributors
+**Tivelo 和 Tivelo Pro 均不提供商业授权。** 个人可免费自用，包括学习、研究、回测和使用本人资金在本人账户中辅助交易决策。个人投资获利不影响这项许可。个人自用许可不涵盖代客理财、企业经营或对外收费服务。
 
 HS300 基线复用 MIT 的 AkShare 1.19.1；成分识别直接调用中证指数官方公开接口，不再随仓库引入固定成分快照数据集。完整来源记录见 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
 
-> **分发与二次开发须知**:依据 MIT 协议,分发本软件或其任何部分(包括 fork 后发布、修改再发布、封装为自有产品或服务)时,必须完整保留原始版权声明与许可文本。未经版权所有者书面许可,移除、遮蔽或篡改版权署名、许可声明,或在再分发时隐匿本项目来源,均构成协议违约与著作权侵权,版权所有者保留依法追究责任的权利。
->
-> 协议全文与第三方组件许可清单亦可见应用内「设置 → 关于 → 开源许可」。
+- **Tivelo** 自有实现采用 [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)。许可原文允许的其他用途和已授予的 MIT 权利继续有效。具体范围见各组件的 LICENSE、LICENSE-MIT 和 [NOTICE](./packages/tivelo-data/NOTICE)。
+- **Tivelo Pro** 为闭源扩展，仅限个人自用。个人可免费申请[本机使用凭证](./docs/engine-platform/extensions-and-releases.md#安装和升级-tivelo-pro)。不得对外分发扩展或共享凭证。具体条款见签名包内的 `payload/license.json`。
 
-本项目依赖 [TickFlow](https://tickflow.org/auth/register?ref=V3KDKGXPEA) 提供数据服务,使用前请遵守其服务条款
+TSP 的 MIT 许可不覆盖另行授权的组件。应用内可在「设置 → 关于 → 查看许可」核对说明。
 
-内置数据源插件 [fuyao](https://fuyao.aicubes.cn/docs/api-reference/) 提供同花顺 REST 数据接口(行情 / 财务 / 龙虎榜 / 盘前风向标 / 交易日历等),需自备 API Key,使用前请遵守其服务条款
+本项目面向学习与量化研究，回测结果不代表未来收益，不构成投资建议。工作台许可不包含第三方行情或公告的采集、复制和再分发权。使用前请按用途核对来源条款，向外部 AI、Webhook 或其他用户发送数据前还需核对传输权限。详见 [ETF 联网与本地归档](./docs/configuration.md#五档与分红自动同步)。
 
-内置数据源插件 [TdxQuant](https://help.tdx.com.cn/quant/) 提供通达信量化数据服务(实时行情 / 五档盘口 / 日K / 复权因子 / 分钟K),需自备 API Key,使用前请遵守其服务条款
-
-## 社区
-
-本开源项目已链接并认可 [LINUX DO 社区](https://linux.do)。
-
----
-
-<div align="center">
-
-**⭐ 觉得有用?点个 Star 就是最大的支持 · fork 时也请顺手点个 star**
-
-**[⬆️ 回到顶部](#top)**
-
-</div>
-
-本项目仅供学习与量化研究，回测结果不代表未来收益，不构成投资建议。使用数据前请阅读供应商条款。[TickFlow](https://tickflow.org/auth/register?ref=V3KDKGXPEA) · [fuyao](https://fuyao.aicubes.cn/docs/api-reference/) · [TdxQuant](https://help.tdx.com.cn/quant/)
+数据服务入口包括 [TickFlow（推广链接）](https://tickflow.org/auth/register?ref=V3KDKGXPEA) · [fuyao](https://fuyao.aicubes.cn/docs/api-reference/)

@@ -25,8 +25,15 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as pads
+from tivelo_backtest.legacy.factor_rank import (
+    FactorRankResearchMatrixStrategy as BaseFactorRankResearchMatrixStrategy,
+)
 from tivelo_backtest.research.matrix import LEGACY_PRICE_SCALE
 from tivelo_backtest.research.matrix import MarketMatrix as MarketMatrix
+from tivelo_backtest.research.matrix_features import (
+    _ACTIVE_MATRIX_CACHE,
+    _ACTIVE_VALID_BAR_INDEX,
+)
 from tivelo_backtest.research.matrix_features import matrix_feature as research_matrix_feature
 
 from app.backtest.dynamic_daily import REPLAY_SCALE, current_replay
@@ -38,7 +45,9 @@ from app.data_quality.kline_partitions import (
     normal_universe_symbols,
     snapshot_dates,
 )
+from app.etf_rules import etf_rules, is_etf_symbol, pin_etf_rules
 from app.price_limits import (
+    numpy_etf_bands,
     numpy_gem_pre_registration_vector,
     numpy_limit_pct_for_date,
     numpy_limit_pct_vectors,
@@ -90,14 +99,6 @@ def _raise_if_matrix_cancelled(cancel_event: threading.Event | None) -> None:
 _MATRIX_DISK_CACHE_LOCK = threading.RLock()
 _MATRIX_DISK_CACHE_LEASES: dict[str, int] = {}
 _MATRIX_DISK_CACHE_PENDING_DELETE: set[str] = set()
-_ACTIVE_MATRIX_CACHE: ContextVar[MatrixComputeCache | None] = ContextVar(
-    "active_matrix_compute_cache",
-    default=None,
-)
-_ACTIVE_VALID_BAR_INDEX: ContextVar[Any] = ContextVar(
-    "active_valid_bar_index",
-    default=None,
-)
 
 
 def _freeze_cache_value(value: Any) -> Any:
@@ -646,6 +647,7 @@ def build_market_data_matrix(
     )
 
 
+@pin_etf_rules()
 def load_market_data_matrix_from_daily_panel(
     panel: pl.DataFrame,
     start: date,
@@ -664,6 +666,7 @@ def load_market_data_matrix_from_daily_panel(
     )
 
 
+@pin_etf_rules()
 def load_market_data_matrix_from_parquet(
     parquet_root: Path,
     start: date,
@@ -718,6 +721,11 @@ def load_market_data_matrix_from_parquet(
     ):
         instruments = instruments.with_columns(pl.lit(available_end).alias("as_of"))
     instrument_fingerprint = _instrument_fingerprint(instruments).hex()
+    if "etf" in root.name or (
+        instruments is not None and "symbol" in instruments.columns
+        and any(is_etf_symbol(str(s)) for s in instruments["symbol"])
+    ):
+        instrument_fingerprint += etf_rules().fingerprint
 
     partitioning = pads.partitioning(
         pa.schema([("date", pa.date32())]),
@@ -2267,6 +2275,9 @@ def _limit_lock_matrices(
     legacy_pct, current_pct = numpy_limit_pct_vectors(symbols, names)
     pre_gem_pct = numpy_gem_pre_registration_vector(symbols, legacy_pct, names)
 
+    etf_bands = list(numpy_etf_bands(symbols))
+    scales = np.array([1000.0 if is_etf_symbol(s) else 100.0 for s in symbols])
+    tolerance = 0.5 / scales
     previous_close = np.full(shape[1], np.nan, dtype=np.float64)
     previous_raw = np.full(shape[1], np.nan, dtype=np.float64)
     previous_adjustment = np.full(shape[1], np.nan, dtype=np.float64)
@@ -2278,6 +2289,11 @@ def _limit_lock_matrices(
         limit_pct = numpy_limit_pct_for_date(
             trading_date, pre_gem_pct, legacy_pct, current_pct,
         )
+        if etf_bands:
+            limit_pct = limit_pct.copy()
+            for band, indices, starts in etf_bands:
+                if band.start <= trading_date <= band.end:
+                    limit_pct[indices[starts <= trading_date.toordinal()]] = band.value
         present = seen[time_id]
         current_close = close[time_id].astype(np.float64, copy=False)
         current_raw = raw_close[time_id].astype(np.float64, copy=False)
@@ -2312,8 +2328,8 @@ def _limit_lock_matrices(
             & (current_raw > 0)
         )
         if valid.any():
-            up_price = numpy_limit_price(reference, limit_pct, up=True)
-            down_price = numpy_limit_price(reference, limit_pct, up=False)
+            up_price = numpy_limit_price(reference, limit_pct, up=True, scale=scales)
+            down_price = numpy_limit_price(reference, limit_pct, up=False, scale=scales)
             ordinal = trading_date.toordinal()
             if ordinal in quoted_days:
                 matches = quoted_dates == ordinal
@@ -2324,10 +2340,10 @@ def _limit_lock_matrices(
                 up_price = np.where(use_up, latest_up, up_price)
                 down_price = np.where(use_down, latest_down, down_price)
             up_locked[time_id, valid] = (
-                current_raw[valid] >= up_price[valid] - 0.005
+                current_raw[valid] >= up_price[valid] - tolerance[valid]
             ).astype(np.uint8)
             down_locked[time_id, valid] = (
-                current_raw[valid] <= down_price[valid] + 0.005
+                current_raw[valid] <= down_price[valid] + tolerance[valid]
             ).astype(np.uint8)
 
         previous_close[present] = current_close[present]

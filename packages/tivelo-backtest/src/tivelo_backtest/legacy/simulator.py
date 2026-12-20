@@ -179,8 +179,14 @@ class MatcherConfig:
     asset_type: str = "stock"
     score_descending: bool = True
     stamp_tax_schedule: str | None = None
+    hold_limit_up: bool = False
+    take_profit_mode: Literal["intraday", "close"] = "intraday"
 
     def __post_init__(self) -> None:
+        if not isinstance(self.hold_limit_up, bool):
+            raise ValueError("hold_limit_up must be bool")
+        if self.take_profit_mode not in {"intraday", "close"}:
+            raise ValueError("take_profit_mode must be 'intraday' or 'close'")
         # 解析最终口径: 优先 entry_fill/exit_fill, 否则回退到 matching (向后兼容)。
         if self.entry_fill is None:
             self.entry_fill = self.matching
@@ -219,7 +225,14 @@ def _sell_cost_pct_for_date(config: MatcherConfig, trade_date: date | str) -> fl
 
 
 def _portfolio_risk_fill(
-    config: MatcherConfig, pos: dict, low: float, high: float, *, opening: bool
+    config: MatcherConfig,
+    pos: dict,
+    low: float,
+    high: float,
+    *,
+    opening: bool,
+    close: float | None = None,
+    limit_up_locked: bool = False,
 ) -> tuple[str, float] | None:
     """开盘仅传开盘价，盘中才看高低点。两线在同一阶段触发时先执行止损。"""
     entry = float(pos["entry_price"])
@@ -239,8 +252,14 @@ def _portfolio_risk_fill(
         stop, reason = max(valid, key=lambda item: item[0])
         if 0 < low <= stop:
             return reason, low if opening else stop
+    if config.hold_limit_up and limit_up_locked:
+        return None
     if config.take_profit_pct is not None:
         take = entry * (1 + abs(float(config.take_profit_pct)))
+        if config.take_profit_mode == "close":
+            if not opening and close is not None and 0 < take <= close < float("inf"):
+                return "take_profit", close
+            return None
         if 0 < take <= high < float("inf"):
             return "take_profit", high if opening else take
     return None
@@ -654,12 +673,17 @@ class LegacySimulator:
                 return False, "buy_suspended"
             if not _valid_price(entry_prices[time_id, asset_id]):
                 return False, "buy_invalid_price"
-            if config.entry_fill == "close_t" and bool(matrix.limit_up_locked[time_id, asset_id]):
+            intraday_entry = _intraday_entry(time_id, asset_id)
+            if (
+                config.entry_fill == "close_t"
+                and not intraday_entry
+                and bool(matrix.limit_up_locked[time_id, asset_id])
+            ):
                 # close_t 按信号日收盘价成交: 收盘封板(含一字)在收盘价的买队排队
                 # 现实中排不进, 一律拦截 — 旧实现只拦一字板, 尾盘封板股按涨停价
                 # "成交"导致回测收益虚高。open_t+1 按次日开盘成交, 不受此限。
                 return False, "buy_limit_up"
-            if _one_price_limit(time_id, asset_id, "up"):
+            if not intraday_entry and _one_price_limit(time_id, asset_id, "up"):
                 return False, "buy_limit_up"
             return True, ""
 
@@ -708,12 +732,19 @@ class LegacySimulator:
                     return reason, open_price
                 if _valid_price(low_price) and low_price <= stop_price:
                     return reason, stop_price
-            if config.take_profit_pct is not None:
+            if config.take_profit_pct is not None and not (
+                config.hold_limit_up and bool(matrix.limit_up_locked[time_id, asset_id])
+            ):
                 take_profit = entry_price * (1 + abs(float(config.take_profit_pct)))
-                if _valid_price(open_price) and open_price >= take_profit:
-                    return "take_profit", open_price
-                if _valid_price(high_price) and high_price >= take_profit:
-                    return "take_profit", take_profit
+                if config.take_profit_mode == "close":
+                    close_price = float(matrix.close[time_id, asset_id])
+                    if _valid_price(close_price) and close_price >= take_profit:
+                        return "take_profit", close_price
+                else:
+                    if _valid_price(open_price) and open_price >= take_profit:
+                        return "take_profit", open_price
+                    if _valid_price(high_price) and high_price >= take_profit:
+                        return "take_profit", take_profit
             return None, None
 
         def _try_close(
@@ -867,7 +898,13 @@ class LegacySimulator:
                 "max_high": (
                     entry_price
                     if config.entry_fill == "close_t" and not _intraday_entry(time_id, asset_id)
-                    else max(entry_price, float(matrix.high[time_id, asset_id]))
+                    else (
+                        max(entry_price, float(matrix.post_entry_high[time_id, asset_id]))
+                        if _intraday_entry(time_id, asset_id)
+                        and matrix.post_entry_high is not None
+                        and _valid_price(matrix.post_entry_high[time_id, asset_id])
+                        else max(entry_price, float(matrix.high[time_id, asset_id]))
+                    )
                 ),
                 "pending_exit_reason": None,
                 "pending_exit_signal_date": None,
@@ -883,6 +920,11 @@ class LegacySimulator:
                 if reason and _try_close(pos, future, asset_id, reason, date_text, override):
                     closed = True
                     break
+                if config.hold_limit_up and bool(matrix.limit_up_locked[future, asset_id]):
+                    high_price = float(matrix.high[future, asset_id])
+                    if _valid_price(high_price):
+                        pos["max_high"] = max(float(pos["max_high"]), high_price)
+                    continue
                 reason = None
                 signal_date = date_text
                 if pos.get("pending_exit_reason"):
@@ -1687,12 +1729,17 @@ class LegacySimulator:
                 return False, "buy_suspended"
             if not _valid_price(entry_prices[time_id, asset_id]):
                 return False, "buy_invalid_price"
-            if config.entry_fill == "close_t" and bool(matrix.limit_up_locked[time_id, asset_id]):
+            intraday_entry = _intraday_entry(time_id, asset_id)
+            if (
+                config.entry_fill == "close_t"
+                and not intraday_entry
+                and bool(matrix.limit_up_locked[time_id, asset_id])
+            ):
                 # close_t 按信号日收盘价成交: 收盘封板(含一字)在收盘价的买队排队
                 # 现实中排不进, 一律拦截 — 旧实现只拦一字板, 尾盘封板股按涨停价
                 # "成交"导致回测收益虚高。open_t+1 按次日开盘成交, 不受此限。
                 return False, "buy_limit_up"
-            if _one_price_limit(time_id, asset_id, "up"):
+            if not intraday_entry and _one_price_limit(time_id, asset_id, "up"):
                 return False, "buy_limit_up"
             return True, ""
 
@@ -1841,14 +1888,31 @@ class LegacySimulator:
                 if not pos.get("pending_exit_reason") and matrix.tradable[time_id, asset_id]:
                     if opening:
                         low = high = float(matrix.open[time_id, asset_id])
+                        close_val = None
                     else:
                         low = float(matrix.low[time_id, asset_id])
                         high = float(matrix.high[time_id, asset_id])
-                    risk = _portfolio_risk_fill(config, pos, low, high, opening=opening)
+                        close_val = float(matrix.close[time_id, asset_id])
+                    risk = _portfolio_risk_fill(
+                        config,
+                        pos,
+                        low,
+                        high,
+                        opening=opening,
+                        close=close_val,
+                        limit_up_locked=bool(matrix.limit_up_locked[time_id, asset_id]),
+                    )
                     if risk:
                         attempted.add(asset_id)
                         _try_sell(time_id, asset_id, risk[0], date_text, sold_today, risk[1])
                         continue
+                if (
+                    config.hold_limit_up
+                    and bool(matrix.limit_up_locked[time_id, asset_id])
+                    and not pos.get("pending_exit_reason")
+                    and time_id < time_count - 1
+                ):
+                    continue
 
                 # 分钟细化依赖盘中信息。缺分钟并已递延至次日开盘的信号按开盘价成交。
                 at_open = pos.get("pending_exit_next_open") or (
@@ -2058,6 +2122,16 @@ class LegacySimulator:
                 _process_exits(time_id, date_text, sold_today, attempted, opening=False)
 
             for asset_id, pos in positions.items():
+                if (
+                    pos["entry_date"] == date_text
+                    and _intraday_entry(time_id, asset_id)
+                    and matrix.post_entry_high is not None
+                    and _valid_price(matrix.post_entry_high[time_id, asset_id])
+                ):
+                    pos["max_high"] = max(
+                        float(pos["max_high"]), float(matrix.post_entry_high[time_id, asset_id])
+                    )
+                    continue
                 high_price = float(matrix.high[time_id, asset_id])
                 # close_t 且收盘价成交的当日建仓: 当日 high 在建仓之前, 不进移动
                 # 止损峰值; 显式分钟成交及次日开盘成交仍计入。
@@ -3095,10 +3169,11 @@ class LegacySimulator:
         execution_stats: dict[str, int],
         *,
         options: SimulationOptions | None = None,
+        daily_portfolio: list[tuple[str, float, int]] | None = None,
     ) -> SimResult:
         """全量独立候选统计：按每个候选样本的实际执行收益聚合。"""
         options = options or SimulationOptions()
-        if not trades:
+        if not trades and not daily_portfolio:
             return SimResult(
                 equity_curve=[],
                 drawdown_curve=[],
@@ -3114,17 +3189,27 @@ class LegacySimulator:
                 },
             )
 
-        pnls = np.array([t.pnl_pct for t in trades], dtype=float)
-        durations = np.array([t.duration for t in trades], dtype=float)
+        pnls = np.array([t.pnl_pct for t in trades], dtype=float) if trades else np.array([], dtype=float)
+        durations = np.array([t.duration for t in trades], dtype=float) if trades else np.array([], dtype=float)
         wins = pnls[pnls > 0]
         losses = pnls[pnls <= 0]
         avg_win = float(np.mean(wins)) if len(wins) else 0.0
         avg_loss = abs(float(np.mean(losses))) if len(losses) else 0.0
 
         # 按退出日聚合已实现样本收益, 构造“样本收益曲线”。它不是账户净值。
-        daily_returns: dict[str, list[float]] = {}
-        for t in trades:
-            daily_returns.setdefault(str(t.exit_date)[:10], []).append(float(t.pnl_pct))
+        if daily_portfolio is not None:
+            daily_points = [
+                (str(d_str)[:10], float(avg_ret), int(pos_count))
+                for d_str, avg_ret, pos_count in daily_portfolio
+            ]
+        else:
+            daily_returns: dict[str, list[float]] = {}
+            for t in trades:
+                daily_returns.setdefault(str(t.exit_date)[:10], []).append(float(t.pnl_pct))
+            daily_points = [
+                (d_str, float(np.mean(values)) if values else 0.0, len(values))
+                for d_str, values in sorted(daily_returns.items())
+            ]
 
         equity_curve: list[dict] = []
         drawdown_curve: list[dict] = []
@@ -3132,9 +3217,7 @@ class LegacySimulator:
         peak = 1.0
         max_drawdown = 0.0
         daily_avg: list[float] = []
-        for d_str in sorted(daily_returns.keys()):
-            values = daily_returns[d_str]
-            avg_ret = float(np.mean(values)) if values else 0.0
+        for d_str, avg_ret, pos_count in daily_points:
             daily_avg.append(avg_ret)
             equity *= 1 + avg_ret
             peak = max(peak, equity)
@@ -3145,7 +3228,7 @@ class LegacySimulator:
                     {
                         "date": d_str,
                         "value": round(float(equity), 4),
-                        "positions": len(values),
+                        "positions": pos_count,
                     }
                 )
                 drawdown_curve.append(
@@ -3162,20 +3245,21 @@ class LegacySimulator:
         _std = float(np.std(daily, ddof=1)) if len(daily) > 1 else 0.0
         sharpe = float(np.mean(daily) / _std * np.sqrt(252)) if _std > 0 else 0.0
         sortino = LegacySimulator._sortino_ratio(daily)
+        n_days = len(daily_points)
 
         stats = {
             "mode": "full",
             "full_kind": "candidate_execution",
             "n_candidates": int(n_candidates),
             "n_trades": int(len(trades)),
-            "n_days": int(len(daily_returns)),
-            "avg_daily_candidates": round(float(len(trades) / max(len(daily_returns), 1)), 1),
-            "avg_return": round(float(np.mean(pnls)), 4),
-            "median_return": round(float(np.median(pnls)), 4),
+            "n_days": int(n_days),
+            "avg_daily_candidates": round(float(len(trades) / max(n_days, 1)), 1),
+            "avg_return": round(float(np.mean(pnls)), 4) if len(pnls) else 0.0,
+            "median_return": round(float(np.median(pnls)), 4) if len(pnls) else 0.0,
             "win_rate": round(float(len(wins) / len(pnls)), 4) if len(pnls) else 0.0,
             "profit_factor": round(float(avg_win / avg_loss), 2) if avg_loss > 0 else None,
-            "best": round(float(np.max(pnls)), 4),
-            "worst": round(float(np.min(pnls)), 4),
+            "best": round(float(np.max(pnls)), 4) if len(pnls) else 0.0,
+            "worst": round(float(np.min(pnls)), 4) if len(pnls) else 0.0,
             "avg_duration": round(float(np.mean(durations)), 1) if len(durations) else 0.0,
             "total_return": round(float(total_return), 4),
             "max_drawdown": round(float(max_drawdown), 4),
@@ -3183,6 +3267,8 @@ class LegacySimulator:
             "sortino": round(float(sortino), 2) if sortino is not None else None,
             "execution": execution_stats,
         }
+        if not trades:
+            stats["error"] = "no executable trades"
         if options.include_return_distribution:
             lo, hi, nbins = -0.20, 0.20, 20
             clipped = np.clip(pnls, lo, hi)

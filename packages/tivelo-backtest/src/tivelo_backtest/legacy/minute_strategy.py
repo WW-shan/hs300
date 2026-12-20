@@ -1,6 +1,7 @@
 """Run a legacy minute filter without a workbench or provider registry."""
 
 import json
+import time
 from dataclasses import dataclass, replace
 from datetime import date
 from inspect import signature
@@ -21,6 +22,7 @@ from ..research.panel_selection import (
     strategy_result_limit,
 )
 from ..research.scoring import effective_scoring, effective_scoring_directions
+from .minute_prices import prepare_minute_panel
 from .minute_replay import (
     CN_TIMEZONE,
     MinuteReplayResult,
@@ -45,8 +47,11 @@ class LegacyMinuteStrategy:
             raise ValueError("Minute filters with daily history need a daily keyword")
         self.defaults = {**legacy_parameter_defaults(meta), **json.loads(parameters_json)}
         self.required_intraday_signals = frozenset(
-            name for name in (*(meta.get("required_features") or ()),
-                              *(getattr(source, "REQUIRED_FEATURES", None) or ()))
+            name
+            for name in (
+                *(meta.get("required_features") or ()),
+                *(getattr(source, "REQUIRED_FEATURES", None) or ()),
+            )
             if name.startswith("csgi_")
         )
         self.basic_filter = {
@@ -58,11 +63,14 @@ class LegacyMinuteStrategy:
     def evaluate(self, history, current, daily_history, params, *, overrides=None, pool=None):
         overrides = overrides or {}
         if overrides.get("overlay_filter"):
-            raise TiveloError(ErrorCode.UNSUPPORTED_CAPABILITY, "Minute filters do not support daily overlays")
+            raise TiveloError(
+                ErrorCode.UNSUPPORTED_CAPABILITY, "Minute filters do not support daily overlays"
+            )
         missing = self.required_intraday_signals - set(history.columns)
         if missing:
             raise TiveloError(
-                ErrorCode.DATA_COVERAGE_INSUFFICIENT, "Missing intraday signals: " + ", ".join(sorted(missing)),
+                ErrorCode.DATA_COVERAGE_INSUFFICIENT,
+                "Missing intraday signals: " + ", ".join(sorted(missing)),
             )
         weights = effective_scoring(self.meta.get("scoring"), overrides)
         directions = effective_scoring_directions(overrides)
@@ -71,11 +79,15 @@ class LegacyMinuteStrategy:
         kwargs = {"daily": daily_history} if self.daily_bars else {}
         frame = self.filter_history(history, params, **kwargs)
         if not isinstance(frame, pl.DataFrame):
-            raise TiveloError(ErrorCode.STRATEGY_FAILED, "Minute filter must return a Polars DataFrame")
+            raise TiveloError(
+                ErrorCode.STRATEGY_FAILED, "Minute filter must return a Polars DataFrame"
+            )
         if frame.is_empty():
             return [], {}
         if not {"symbol", "close", "last_datetime"} <= set(frame.columns):
-            raise TiveloError(ErrorCode.STRATEGY_FAILED, "Minute hits require symbol, close and last_datetime")
+            raise TiveloError(
+                ErrorCode.STRATEGY_FAILED, "Minute hits require symbol, close and last_datetime"
+            )
         if current is not None and not current.is_empty():
             frame = join_minute_daily_fields(frame, current)
         basic = {**self.basic_filter, **(overrides.get("basic_filter") or {})}
@@ -85,7 +97,8 @@ class LegacyMinuteStrategy:
             frame = frame.filter(pl.col("symbol").is_in(pool))
         frame = score_strategy_rows(frame, weights, directions)
         frame = sort_minute_strategy_rows(
-            frame, overrides.get("order_by", self.meta.get("order_by")),
+            frame,
+            overrides.get("order_by", self.meta.get("order_by")),
             overrides.get("descending", self.meta.get("descending", True)),
         )
         if (limit := strategy_result_limit(self.meta, overrides)) is not None:
@@ -95,7 +108,11 @@ class LegacyMinuteStrategy:
             for name, value in row.items():
                 if isinstance(value, float) and not isfinite(value):
                     row[name] = None
-        scores = {row["symbol"]: float(row.get("score") or 0) for row in rows} if "score" in frame.columns else {}
+        scores = (
+            {row["symbol"]: float(row.get("score") or 0) for row in rows}
+            if "score" in frame.columns
+            else {}
+        )
         return rows, scores
 
 
@@ -105,6 +122,109 @@ class LegacyMinuteResult:
     replay: MinuteReplayResult
     trigger_times: dict[tuple[str, date], str]
     dropped_axis_hits: int
+    candidate_count: int = 0
+    panel_rows: int = 0
+    matrix_build_ms: float = 0.0
+    simulate_ms: float = 0.0
+
+
+def run_minute_backtest(
+    panel: pl.DataFrame,
+    matcher: MatcherConfig,
+    *,
+    start: date,
+    end: date,
+    simulation_end: date | None = None,
+    mode: Literal["position", "full"] = "position",
+    progress_cb=None,
+    cancel_event=None,
+    options=None,
+    exit_on_entry_seal: bool = False,
+    observe_panel=None,
+    daily_bars: int = 0,
+    minute_days=(),
+    load_day,
+    evaluate_day,
+    limit_for,
+    minute_prices_are_raw: bool = True,
+    price_view=None,
+    resolve_entry=None,
+    format_time=None,
+    market_timezone=CN_TIMEZONE,
+) -> LegacyMinuteResult:
+    if matcher.asset_type != "stock" or matcher.exit_fill == "signal_next_minute":
+        raise TiveloError(
+            ErrorCode.UNSUPPORTED_CAPABILITY, "Legacy minute strategy needs stock daily exits"
+        )
+    sim_end = simulation_end or end
+    if start > end or sim_end < end or mode not in {"position", "full"}:
+        raise ValueError("Invalid minute replay range or mode")
+    if price_view is not None:
+        panel = prepare_minute_panel(panel, price_view)
+    if observe_panel is not None:
+        observe_panel(panel)
+
+    replay = replay_minute_signals(
+        panel,
+        start=start,
+        end=end,
+        daily_bars=daily_bars,
+        minute_days=sorted({day for day in minute_days if start <= day <= end}),
+        load_day=load_day,
+        evaluate_day=evaluate_day,
+        limit_for=limit_for,
+        minute_prices_are_raw=minute_prices_are_raw,
+        price_view=price_view,
+        resolve_entry=resolve_entry,
+        format_time=format_time,
+        market_timezone=market_timezone,
+        progress_cb=progress_cb,
+        cancel_event=cancel_event,
+    )
+    if cancel_event is not None and cancel_event.is_set():
+        raise TiveloError(ErrorCode.CANCELLED, "Minute replay was cancelled")
+    sim_panel = panel.filter(pl.col("date").is_between(start, sim_end))
+    if sim_panel.is_empty():
+        raise TiveloError(
+            ErrorCode.DATA_COVERAGE_INSUFFICIENT, "No daily bars in the minute simulation range"
+        )
+    t_build = time.perf_counter()
+    matched = prepare_minute_match(
+        sim_panel,
+        replay.hits,
+        next_open_exit=matcher.exit_fill == "open_t+1",
+        exit_on_entry_seal=exit_on_entry_seal,
+        exact_raw_prices=price_view is not None,
+    )
+    matrix_build_ms = (time.perf_counter() - t_build) * 1000.0
+    matcher = replace(matcher, entry_fill="close_t", minute_fill=False)
+    simulator = LegacySimulator()
+    simulate_options = dict(progress_cb=progress_cb, cancel_event=cancel_event, options=options)
+    t_sim = time.perf_counter()
+    if mode == "full":
+        simulation = simulator.simulate_independent_market_matrix(
+            matched.market, matched.candidate_count, matcher, **simulate_options
+        )
+    else:
+        simulation = simulator.simulate_market_matrix(matched.market, matcher, **simulate_options)
+    simulate_ms = (time.perf_counter() - t_sim) * 1000.0
+    if cancel_event is not None and cancel_event.is_set():
+        raise TiveloError(ErrorCode.CANCELLED, "Minute simulation was cancelled")
+    execution = simulation.stats.get("execution") or {}
+    execution["buy_limit_up"] = int(execution.get("buy_limit_up", 0)) + replay.buy_limit_up
+    simulation.stats["execution"] = execution
+    if price_view is not None:
+        simulation.stats["execution_price_basis"] = "raw_minute_entry_daily_exit"
+    return LegacyMinuteResult(
+        simulation,
+        replay,
+        matched.trigger_times,
+        matched.dropped_axis_hits,
+        matched.candidate_count,
+        sim_panel.height,
+        matrix_build_ms,
+        simulate_ms,
+    )
 
 
 def run_legacy_minute(
@@ -128,47 +248,36 @@ def run_legacy_minute(
     options=None,
 ) -> LegacyMinuteResult:
     """Use raw minute frames for signals and a prepared daily panel for exits."""
-    if matcher.asset_type != "stock" or matcher.exit_fill == "signal_next_minute":
-        raise TiveloError(ErrorCode.UNSUPPORTED_CAPABILITY, "Legacy minute strategy needs stock daily exits")
-    sim_end = simulation_end or end
-    if start > end or sim_end < end or mode not in {"position", "full"}:
-        raise ValueError("Invalid minute replay range or mode")
     if "raw_close" in panel.columns and LEGACY_PRICE_SCALE not in panel.columns:
         factors = panel.select(
             pl.when((pl.col("raw_close") > 0) & (pl.col("close") > 0))
             .then(pl.col("close") / pl.col("raw_close"))
-            .otherwise(1.0).alias(LEGACY_PRICE_SCALE)
+            .otherwise(1.0)
+            .alias(LEGACY_PRICE_SCALE)
         ).to_series()
         if (factors != 1.0).any():
             panel = panel.with_columns(factors)
 
     def evaluate_day(_day, history, current, daily_history):
-        return strategy.evaluate(history, current, daily_history, params or {}, overrides=overrides, pool=pool)
-
-    replay = replay_minute_signals(
-        panel, start=start, end=end, daily_bars=strategy.daily_bars,
-        minute_days=sorted({day for day in minute_days if start <= day <= end}),
-        load_day=load_day, evaluate_day=evaluate_day, limit_for=limit_for,
-        market_timezone=market_timezone, progress_cb=progress_cb, cancel_event=cancel_event,
-    )
-    if cancel_event is not None and cancel_event.is_set():
-        raise TiveloError(ErrorCode.CANCELLED, "Minute replay was cancelled")
-    sim_panel = panel.filter(pl.col("date").is_between(start, sim_end))
-    if sim_panel.is_empty():
-        raise TiveloError(ErrorCode.DATA_COVERAGE_INSUFFICIENT, "No daily bars in the minute simulation range")
-    matched = prepare_minute_match(sim_panel, replay.hits, next_open_exit=matcher.exit_fill == "open_t+1")
-    matcher = replace(matcher, entry_fill="close_t", minute_fill=False)
-    simulator = LegacySimulator()
-    simulate_options = dict(progress_cb=progress_cb, cancel_event=cancel_event, options=options)
-    if mode == "full":
-        simulation = simulator.simulate_independent_market_matrix(
-            matched.market, matched.candidate_count, matcher, **simulate_options,
+        return strategy.evaluate(
+            history, current, daily_history, params or {}, overrides=overrides, pool=pool
         )
-    else:
-        simulation = simulator.simulate_market_matrix(matched.market, matcher, **simulate_options)
-    if cancel_event is not None and cancel_event.is_set():
-        raise TiveloError(ErrorCode.CANCELLED, "Minute simulation was cancelled")
-    execution = simulation.stats.get("execution") or {}
-    execution["buy_limit_up"] = int(execution.get("buy_limit_up", 0)) + replay.buy_limit_up
-    simulation.stats["execution"] = execution
-    return LegacyMinuteResult(simulation, replay, matched.trigger_times, matched.dropped_axis_hits)
+
+    return run_minute_backtest(
+        panel,
+        matcher,
+        start=start,
+        end=end,
+        simulation_end=simulation_end,
+        mode=mode,
+        progress_cb=progress_cb,
+        cancel_event=cancel_event,
+        options=options,
+        daily_bars=strategy.daily_bars,
+        minute_days=minute_days,
+        load_day=load_day,
+        evaluate_day=evaluate_day,
+        limit_for=limit_for,
+        minute_prices_are_raw=True,
+        market_timezone=market_timezone,
+    )

@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from app.backtest.matrix import (
+    BaseFactorRankResearchMatrixStrategy,
     MarketDataMatrix,
     SignalMatrix,
     build_matrix_score,
@@ -65,7 +66,7 @@ _MAX_FACTORS = 8
 _VALID_DIRECTIONS = {"high", "low"}
 
 
-class FactorRankResearchMatrixStrategy:
+class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
     def __init__(
         self,
         scoring: dict[str, float] | None = None,

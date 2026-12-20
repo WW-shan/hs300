@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_EVEN, Context, Decimal, localcontext
 from typing import Literal
 
@@ -50,6 +50,77 @@ class _Lot:
     quantity: Decimal
     cost: Decimal
     sellable_at: datetime
+
+
+@dataclass(frozen=True)
+class _InventoryUpdate:
+    lots: tuple[_Lot, ...]
+    quantity_delta: str
+    cash_delta: str
+
+
+class _AccountInventory:
+    def __init__(self, account: CashEquityAccount):
+        self._account = account
+
+    def prepare_split(self, key: str, ratio_str: str) -> _InventoryUpdate:
+        ratio = _POSITIVE.validate_python(ratio_str)
+        current = self._account._lots.get(key, ())
+        lots = tuple(
+            replace(lot, quantity=_POSITIVE.validate_python(lot.quantity * ratio))
+            for lot in current
+        )
+        if any(lot.quantity != lot.quantity.to_integral_value() for lot in lots):
+            raise TiveloError(
+                ErrorCode.UNSUPPORTED_CAPABILITY,
+                "Fractional split entitlements need a cash-in-lieu policy",
+            )
+        original = sum((lot.quantity for lot in current), Decimal(0))
+        delta = sum((lot.quantity for lot in lots), Decimal(0)) - original
+        return _InventoryUpdate(lots=lots, quantity_delta=str(delta), cash_delta="0")
+
+    def prepare_fill(
+        self,
+        key: str,
+        price_str: str,
+        quantity_str: str,
+        fee_str: str,
+        filled_at_us: int,
+        sellable_at_us: int | None,
+    ) -> _InventoryUpdate | None:
+        price = Decimal(price_str)
+        quantity = _POSITIVE.validate_python(quantity_str)
+        fee = Decimal(fee_str)
+        filled_at = datetime.fromtimestamp(filled_at_us / 1_000_000, tz=UTC)
+        current = self._account._lots.get(key, ())
+        if sellable_at_us is not None:
+            unlock = datetime.fromtimestamp(sellable_at_us / 1_000_000, tz=UTC)
+            if unlock < filled_at:
+                return None
+            cost = price * quantity + fee
+            lots = (*current, _Lot(quantity, cost, unlock))
+            return _InventoryUpdate(lots=lots, quantity_delta=str(quantity), cash_delta=str(-cost))
+        cash_delta = price * quantity - fee
+        remaining, revised = quantity, []
+        for lot in current:
+            sold = min(lot.quantity, remaining) if lot.sellable_at <= filled_at else Decimal(0)
+            remaining -= sold
+            if sold < lot.quantity:
+                cost = (
+                    lot.cost
+                    if sold == 0
+                    else (lot.cost * (lot.quantity - sold) / lot.quantity).quantize(
+                        _QUANTUM, rounding=ROUND_HALF_EVEN
+                    )
+                )
+                revised.append(replace(lot, quantity=lot.quantity - sold, cost=cost))
+        if remaining:
+            return None
+        return _InventoryUpdate(
+            lots=tuple(revised),
+            quantity_delta=str(-quantity),
+            cash_delta=str(cash_delta),
+        )
 
 
 @dataclass(frozen=True)
@@ -125,6 +196,7 @@ class CashEquityAccount:
         self._continuous_orders = order_expiry in ("end_of_day", "confirmed_end_of_day")
         self._cash = self.initial_capital
         self._lots: dict[str, tuple[_Lot, ...]] = {}
+        self._inventory = _AccountInventory(self)
         self._pending: dict[str, _Order] = {}
         self._submitted: dict[tuple[str, datetime], _Order] = {}
         self._continuous_pin: (
@@ -708,18 +780,6 @@ class CashEquityAccount:
         with localcontext(Context(prec=96)):
             if action.action_type == "split":
                 assert action.quantity_ratio is not None
-                lots = tuple(
-                    replace(
-                        lot,
-                        quantity=_POSITIVE.validate_python(lot.quantity * action.quantity_ratio),
-                    )
-                    for lot in self._lots.get(key, ())
-                )
-                if any(lot.quantity != lot.quantity.to_integral_value() for lot in lots):
-                    raise TiveloError(
-                        ErrorCode.UNSUPPORTED_CAPABILITY,
-                        "Fractional split entitlements need a cash-in-lieu policy",
-                    )
                 original = sum((lot.quantity for lot in self._lots.get(key, ())), Decimal(0))
                 if action.record_at is not None and self._entitlements.get(identity) != (
                     digest,
@@ -729,7 +789,8 @@ class CashEquityAccount:
                         ErrorCode.DATA_COVERAGE_INSUFFICIENT,
                         "Split entitlement differs from current ownership",
                     )
-                delta = sum((lot.quantity for lot in lots), Decimal(0)) - original
+                update = self._inventory.prepare_split(key, str(action.quantity_ratio))
+                delta = Decimal(update.quantity_delta)
                 entry = LedgerEntry(
                     entry_id=f"ledger:{len(self._ledger) + 1}",
                     at=at,
@@ -740,7 +801,7 @@ class CashEquityAccount:
                     cash_delta="0",
                     quantity_delta=delta,
                 )
-                self._lots[key] = lots
+                self._lots[key] = update.lots
             elif action.action_type == "cash_dividend":
                 if (
                     self.dividend_treatment != "gross_before_personal_tax"

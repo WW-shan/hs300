@@ -183,6 +183,7 @@ class MarketMatrix:
     # 逐格入场价覆盖 (time x asset, NaN=回退 open/close 惯例)。分钟策略回测用:
     # 信号在盘中第 m 根触发, 入场价 = 触发分钟收盘价, 而非当日开盘/收盘。
     entry_price: np.ndarray | None = None
+    post_entry_high: np.ndarray | None = None
     price_scale: np.ndarray | None = None
     # (asset_id, source_time, signal_code) when the earliest exit is beyond this window.
     unexecuted_exit_intents: tuple[tuple[int, int, int], ...] = ()
@@ -248,7 +249,18 @@ def build_market_data_matrix(
         if column == "price_limit_pct":
             continue
         if column in panel.columns and panel[column].dtype.is_numeric():
-            fields[column] = float_matrix(column)
+            if column == LEGACY_PRICE_SCALE:
+                out_scale = np.full(shape, np.nan, dtype=np.float64)
+                vals = np.array(
+                    panel[column].cast(pl.Float64, strict=False).to_numpy(),
+                    dtype=np.float64,
+                    copy=True,
+                )
+                vals[~np.isfinite(vals)] = np.nan
+                out_scale[time_id, asset_id] = vals
+                fields[column] = out_scale
+            else:
+                fields[column] = float_matrix(column)
         elif column == "raw_close":
             # A live quote is already an unadjusted price when no separate raw
             # field is supplied. Keep this explicit compatibility contract for
@@ -402,6 +414,7 @@ def build_market_matrix_from_signals(
     reference_price: np.ndarray | None = None,
     minute_exit_trigger: bool = False,
     entry_price_override: np.ndarray | None = None,
+    post_entry_high_override: np.ndarray | None = None,
 ) -> MarketMatrix:
     """Combine signals; entry delays use asset bars, exit delays use the global axis."""
     if entry_delay_bars not in (0, 1) or exit_delay_bars not in (0, 1):
@@ -496,8 +509,29 @@ def build_market_matrix_from_signals(
         ) if exit_delay_bars and market.shape[0] else (),
         price_scale=market.fields.get(LEGACY_PRICE_SCALE),
         entry_price=(
-            np.array(entry_price_override, dtype=np.float32, copy=True)
+            np.array(
+                entry_price_override,
+                dtype=(
+                    np.float64
+                    if np.asarray(entry_price_override).dtype == np.float64
+                    else np.float32
+                ),
+                copy=True,
+            )
             if entry_price_override is not None
+            else None
+        ),
+        post_entry_high=(
+            np.array(
+                post_entry_high_override,
+                dtype=(
+                    np.float64
+                    if np.asarray(post_entry_high_override).dtype == np.float64
+                    else np.float32
+                ),
+                copy=True,
+            )
+            if post_entry_high_override is not None
             else None
         ),
     )

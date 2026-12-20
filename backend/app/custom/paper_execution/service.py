@@ -94,7 +94,9 @@ class ExecutionService:
     def get(self, account: str) -> dict | None:
         with self.lock:
             state = self._load(account)
-            return {**state, "differences": DIFFERENCES} if state else None
+            if not state:
+                return None
+            return {**state, "differences": state["snapshot"].get("differences", DIFFERENCES)}
 
     def list_bindings(self) -> list[dict]:
         with self.lock:
@@ -322,9 +324,15 @@ class ExecutionService:
     def _tick_account(self, state: dict, now: datetime, results: dict) -> None:
         try:
             shadow = state.get("execution_mode") == "shadow"
-            check_revision(self.data_dir, self.engine, state["snapshot"])
+            executor = check_revision(self.data_dir, self.engine, state["snapshot"])
             with paper.PAPER_LOCK:
                 self._check_account(state)
+            if executor is not None:
+                if not shadow:
+                    executor.tick(self, state, now, results)
+                state["checked_at"] = now.isoformat()
+                self._save(state)
+                return
             if not shadow and now.weekday() < 5 and now.time() < time(9, 25) and state["exits"]:
                 with paper.PAPER_LOCK:
                     _, positions, orders = self._check_account(state)
@@ -516,6 +524,9 @@ class ExecutionService:
         *,
         qty: int,
         order_type="next_open",
+        valid_before_ms: int | None = None,
+        limit_price: float | None = None,
+        close_if_unfilled: bool = False,
     ) -> dict | None:
         if state.get("execution_mode") == "shadow":
             raise RuntimeError("shadow mode forbids order submission")
@@ -541,8 +552,15 @@ class ExecutionService:
             asset_type="stock",
             order_type=order_type,
             source=source,
+            valid_before_ms=valid_before_ms,
+            limit_price=limit_price,
+            close_if_unfilled=close_if_unfilled,
         )
-        self._event(state, symbol, side, reason, error or "已提交委托", order)
+        message = "已提交委托"
+        if limit_price is not None:
+            fallback = "未成交收盘卖出" if close_if_unfilled else "未成交当日失效"
+            message = f"已提交限价卖单 {limit_price:.2f} 元，{fallback}"
+        self._event(state, symbol, side, reason, error or message, order)
         if order:
             orders.append(order)
         return order

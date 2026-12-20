@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta, timezone
 
 import numpy as np
@@ -18,6 +18,7 @@ from ..research.matrix import (
 )
 
 CN_TIMEZONE = timezone(timedelta(hours=8))
+_OHLC_COLS = ("open", "high", "low", "close")
 
 
 @dataclass
@@ -27,6 +28,7 @@ class MinuteReplayHit:
     entry_price: float
     trigger_time: str
     score: float = 0.0
+    post_entry_high: float | None = None
 
 
 @dataclass
@@ -68,9 +70,14 @@ def _prior_quotes(prior_snapshot: pl.DataFrame) -> dict[str, tuple[float, str, f
         prior_snapshot = prior_snapshot.with_columns(pl.col("close").alias("raw_close"))
     if "name" not in prior_snapshot.columns:
         prior_snapshot = prior_snapshot.with_columns(pl.lit("").alias("name"))
+    has_scale = LEGACY_PRICE_SCALE in prior_snapshot.columns
+    cols = ["symbol", "raw_close", "name", LEGACY_PRICE_SCALE if has_scale else "close"]
     quotes = {}
-    for symbol, raw, name, close in prior_snapshot.select("symbol", "raw_close", "name", "close").iter_rows():
-        factor = float(close) / float(raw) if close and raw and raw > 0 else 0.0
+    for symbol, raw, name, fourth in prior_snapshot.select(*cols).iter_rows():
+        if has_scale:
+            factor = float(fourth or 0.0)
+        else:
+            factor = float(fourth) / float(raw) if fourth and raw and raw > 0 else 0.0
         quotes[str(symbol)] = (float(raw or 0), str(name or ""), factor)
     return quotes
 
@@ -88,6 +95,28 @@ def entry_price_factors(day_rows: pl.DataFrame) -> dict[str, float]:
     }
 
 
+def _project_panel_to_day(panel: pl.DataFrame, day: date) -> pl.DataFrame:
+    if LEGACY_PRICE_SCALE not in panel.columns:
+        return panel
+    day_scales = panel.filter(pl.col("date") == day).select(
+        "symbol", pl.col(LEGACY_PRICE_SCALE).alias("_day_scale")
+    )
+    if day_scales.is_empty():
+        return panel
+    ohlc_Present = [c for c in _OHLC_COLS if c in panel.columns]
+    return (
+        panel.join(day_scales, on="symbol", how="left", maintain_order="left")
+        .with_columns(
+            pl.when(pl.col("_day_scale") > 0)
+            .then(pl.col(c) / pl.col("_day_scale"))
+            .otherwise(pl.col(c))
+            .alias(c)
+            for c in ohlc_Present
+        )
+        .drop("_day_scale")
+    )
+
+
 def replay_minute_signals(
     panel: pl.DataFrame,
     *,
@@ -101,6 +130,9 @@ def replay_minute_signals(
     minute_prices_are_raw: bool = True,
     factors_for=entry_price_factors,
     project_day=None,
+    price_view=None,
+    resolve_entry=None,
+    format_time=None,
     market_timezone=CN_TIMEZONE,
     progress_cb=None,
     cancel_event=None,
@@ -110,6 +142,8 @@ def replay_minute_signals(
     result = MinuteReplayResult()
     if panel.is_empty():
         return result
+    if price_view is not None and project_day is None:
+        project_day = lambda d: _project_panel_to_day(panel, d)  # noqa: E731
     dates = panel["date"].unique().sort().to_list()
     positions = {day: index for index, day in enumerate(dates)}
     observed = tuple(minute_days)
@@ -118,6 +152,8 @@ def replay_minute_signals(
     for step, day in enumerate(observed, start=1):
         if cancel_event is not None and cancel_event.is_set():
             break
+        if price_view is not None:
+            price_view.check()
         if progress_cb is not None:
             progress_cb({"day": step, "total": len(observed), "date": str(day)})
         index = positions.get(day)
@@ -140,7 +176,9 @@ def replay_minute_signals(
                 first_prior = dates[max(0, index - 1 - daily_bars)]
                 window = projected.filter(pl.col("date").is_between(first_prior, last_prior))
                 daily_history = None if window.is_empty() else window
-            prior_rows = panel.filter(pl.col("date") == last_prior) if project_day is not None else current
+            prior_rows = (
+                panel.filter(pl.col("date") == last_prior) if project_day is not None else current
+            )
             if not prior_rows.is_empty():
                 quotes = _prior_quotes(prior_rows)
             if current.is_empty():
@@ -154,15 +192,26 @@ def replay_minute_signals(
         result.replayed_days += 1
         result.strategy_matches += len(rows)
         for row in rows:
-            symbol, close = row.get("symbol"), row.get("close")
-            if not symbol or close is None or float(close) <= 0:
+            symbol = row.get("symbol")
+            if not symbol:
                 continue
             symbol = str(symbol)
+            if resolve_entry is not None:
+                resolved = resolve_entry(row, history)
+                if resolved is None:
+                    continue
+                trigger_dt, minute_close = resolved
+                minute_close = float(minute_close)
+            else:
+                close = row.get("close")
+                if close is None or float(close) <= 0:
+                    continue
+                trigger_dt = row.get("last_datetime")
+                minute_close = float(close)
             prev, name, prev_adjustment = quotes.get(symbol, (0.0, "", 0.0))
             factor = factors.get(symbol, 1.0)
-            minute_close = float(close)
             raw = minute_close if minute_prices_are_raw else minute_close / factor
-            if prev > 0:
+            if prev > 0 and limit_for is not None:
                 reference = (
                     prev * prev_adjustment / factor
                     if prev_adjustment > 0 and factor > 0 and abs(factor - prev_adjustment) > 1e-9
@@ -172,28 +221,91 @@ def replay_minute_signals(
                 if limit is not None and raw >= _scalar_limit_up_price(reference, limit) - 1e-9:
                     result.buy_limit_up += 1
                     continue
-            result.hits.append(MinuteReplayHit(
-                trade_date=day,
-                symbol=symbol,
-                entry_price=raw * factor if minute_prices_are_raw else minute_close,
-                trigger_time=_trigger_hhmm(row.get("last_datetime"), market_timezone),
-                score=float(scores.get(symbol, 0.0) or 0.0),
-            ))
+            trigger_time = (
+                format_time(trigger_dt)
+                if format_time is not None
+                else _trigger_hhmm(trigger_dt, market_timezone)
+            )
+            scaled_entry = raw * factor if minute_prices_are_raw else minute_close
+            post_high = scaled_entry
+            if trigger_dt is not None and {"symbol", "datetime", "high"} <= set(history.columns):
+                later = history.filter(
+                    (pl.col("symbol") == symbol) & (pl.col("datetime") > trigger_dt)
+                )
+                if not later.is_empty():
+                    later_max = later["high"].max()
+                    if later_max is not None and np.isfinite(float(later_max)) and float(later_max) > 0:
+                        scaled_high = (
+                            float(later_max) * factor if minute_prices_are_raw else float(later_max)
+                        )
+                        post_high = max(post_high, scaled_high)
+            result.hits.append(
+                MinuteReplayHit(
+                    trade_date=day,
+                    symbol=symbol,
+                    entry_price=scaled_entry,
+                    trigger_time=trigger_time,
+                    score=float(scores.get(symbol, 0.0) or 0.0),
+                    post_entry_high=post_high,
+                )
+            )
     result.elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
     return result
 
 
+def _exact_daily_prices(market, panel: pl.DataFrame):
+    scale = market.fields.get(LEGACY_PRICE_SCALE)
+    raw_cols = [f"raw_{name}" for name in _OHLC_COLS]
+    if scale is None or not set(raw_cols).issubset(panel.columns):
+        return market
+    time_map = {
+        date.fromisoformat(label[:10]): idx for idx, label in enumerate(market.timestamp_labels)
+    }
+    asset_map = {sym: idx for idx, sym in enumerate(market.symbols)}
+    arrays = {name: np.array(getattr(market, name), dtype=np.float64) for name in _OHLC_COLS}
+    for row in panel.select("date", "symbol", *raw_cols).iter_rows():
+        d, s = row[0], str(row[1])
+        ti, ai = time_map.get(d), asset_map.get(s)
+        if ti is None or ai is None:
+            continue
+        sc = float(scale[ti, ai])
+        if not np.isfinite(sc) or sc <= 0:
+            continue
+        for idx, name in enumerate(_OHLC_COLS, start=2):
+            val = row[idx]
+            if val is not None and np.isfinite(val) and np.isfinite(arrays[name][ti, ai]):
+                arrays[name][ti, ai] = float(val) * sc
+    for arr in arrays.values():
+        arr.setflags(write=False)
+    return replace(market, **arrays)
+
+
 def prepare_minute_match(
-    panel: pl.DataFrame, hits: list[MinuteReplayHit], *, next_open_exit: bool,
+    panel: pl.DataFrame,
+    hits: list[MinuteReplayHit],
+    *,
+    next_open_exit: bool,
+    exit_on_entry_seal: bool = False,
+    exact_raw_prices: bool = False,
 ) -> MinuteMatchInput:
     """Enter at the trigger close and use the existing daily matrix for exits."""
-    market = build_market_data_matrix(panel, field_columns={LEGACY_PRICE_SCALE} & set(panel.columns))
-    time_index = {date.fromisoformat(label[:10]): index for index, label in enumerate(market.timestamp_labels)}
+    market = build_market_data_matrix(
+        panel, field_columns={LEGACY_PRICE_SCALE} & set(panel.columns)
+    )
+    if exact_raw_prices:
+        market = _exact_daily_prices(market, panel)
+    time_index = {
+        date.fromisoformat(label[:10]): index
+        for index, label in enumerate(market.timestamp_labels)
+    }
     asset_index = {symbol: index for index, symbol in enumerate(market.symbols)}
     shape = market.shape
     entry = np.zeros(shape, dtype=np.uint8)
+    exit_mask = np.zeros(shape, dtype=np.uint8)
     score = np.zeros(shape, dtype=np.float32)
-    prices = np.full(shape, np.nan, dtype=np.float32)
+    price_dtype = np.float64 if exact_raw_prices or LEGACY_PRICE_SCALE in market.fields else np.float32
+    prices = np.full(shape, np.nan, dtype=price_dtype)
+    post_highs = np.full(shape, np.nan, dtype=price_dtype)
     trigger_times = {}
     dropped = 0
     for hit in hits:
@@ -204,14 +316,22 @@ def prepare_minute_match(
         entry[time_id, asset_id] = 1
         score[time_id, asset_id] = hit.score
         prices[time_id, asset_id] = hit.entry_price
+        if hit.post_entry_high is not None and np.isfinite(hit.post_entry_high):
+            post_highs[time_id, asset_id] = hit.post_entry_high
         trigger_times[hit.symbol, hit.trade_date] = hit.trigger_time
+        if exit_on_entry_seal and market.limit_up_locked[time_id, asset_id]:
+            exit_mask[time_id, asset_id] = 1
     candidate_count = int(entry.sum())
-    exit_mask = np.zeros(shape, dtype=np.uint8)
     codes = np.zeros(shape, dtype=np.int16)
-    for array in (entry, score, prices, exit_mask, codes):
+    for array in (entry, score, prices, post_highs, exit_mask, codes):
         array.setflags(write=False)
     signals = SignalMatrix(entry, exit_mask, score, codes, codes, (), ())
     matched = build_market_matrix_from_signals(
-        market, signals, entry_delay_bars=0, exit_delay_bars=int(next_open_exit), entry_price_override=prices,
+        market,
+        signals,
+        entry_delay_bars=0,
+        exit_delay_bars=int(next_open_exit),
+        entry_price_override=prices,
+        post_entry_high_override=post_highs,
     )
     return MinuteMatchInput(matched, candidate_count, trigger_times, dropped)

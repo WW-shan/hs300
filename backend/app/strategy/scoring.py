@@ -5,6 +5,12 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 import polars as pl
+from tivelo_backtest.research.scoring import (
+    effective_scoring as effective_scoring,
+)
+from tivelo_backtest.research.scoring import (
+    effective_scoring_directions as effective_scoring_directions,
+)
 from tivelo_backtest.research.scoring import factor_cache_formula
 from tivelo_backtest.research.scoring import scoring_value_expr as research_scoring_value_expr
 
@@ -25,31 +31,6 @@ SCORING_DIRECTIONS = frozenset({SCORING_DIRECTION_HIGH, SCORING_DIRECTION_LOW})
 VIRTUAL_SCORING_DEPENDENCIES: dict[str, frozenset[str]] = dict(_registry_virtual_dependencies())
 
 _ROLLING_SCORING_WARMUP: dict[str, int] = dict(_registry_scoring_warmups())
-
-
-def effective_scoring(
-    defaults: Mapping[str, Any] | None,
-    overrides: Mapping[str, Any] | None,
-) -> dict[str, Any]:
-    """解析有效评分；新配置可完整替换，历史配置保持局部覆盖。"""
-    override_values = (overrides or {}).get("scoring")
-    if (overrides or {}).get("scoring_replace") is True:
-        return dict(override_values) if isinstance(override_values, Mapping) else {}
-    scoring = dict(defaults or {})
-    if isinstance(override_values, Mapping):
-        scoring.update(override_values)
-    return scoring
-
-
-def effective_scoring_directions(overrides: Mapping[str, Any] | None) -> dict[str, str]:
-    values = (overrides or {}).get("scoring_directions")
-    if not isinstance(values, Mapping):
-        return {}
-    return {
-        str(name): str(direction)
-        for name, direction in values.items()
-        if direction in SCORING_DIRECTIONS
-    }
 
 
 NEUTRALIZE_STYLE_MAX = 1
