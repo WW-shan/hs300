@@ -16,7 +16,13 @@ from app.bootstrap.errors import (
     register_exception_handlers,
     shared_work_busy_handler,
 )
-from app.bootstrap.lifespan import run_application_lifespan
+from app.bootstrap.lifespan import (
+    current_extension_context,
+    daily_pipeline,
+    detect_capabilities,
+    run_application_lifespan,
+    start_backend_extensions,
+)
 from app.bootstrap.middleware import (
     auth_middleware,
     register_middlewares,
@@ -53,6 +59,10 @@ async def _application_lifespan(app: FastAPI):
         data_store_cls=DataStore,
         repository_cls=KlineRepository,
         quote_service_cls=QuoteService,
+        detect_capabilities_fn=detect_capabilities,
+        start_backend_extensions_fn=start_backend_extensions,
+        current_extension_context_fn=current_extension_context,
+        daily_pipeline_mod=daily_pipeline,
         log=logger,
     ):
         yield

@@ -1,0 +1,14 @@
+{
+  "id": "uf_r814a_strict_past_r775",
+  "kind": "custom",
+  "lang": "python",
+  "version": 1,
+  "label": "HS300 严格历史宏观门控合成(R804C/R814A)",
+  "group": "HS300核心研究",
+  "formula": "base = ctx.col(\"uf_r811a_static13_cq\")\nmreg = (\n    ctx.col(\"ext_alt_hs300_ah_premium_z\")\n    + ctx.col(\"ext_alt_hs300_shibor_tightness_z\")\n    - ctx.col(\"ext_alt_hs300_qvix_z_252\")\n    - ctx.col(\"ext_alt_hs300_hs300_turnover_z\")\n    - ctx.col(\"ext_alt_hs300_margin_safety_z\")\n    - ctx.col(\"ext_alt_hs300_nh_nl_diff_z\")\n).shift(1).over(\"symbol\")\nmmed = mreg.rolling_median(window_size=252, min_samples=60).over(\"symbol\")\nep = ctx.col(\"roe_latest\") / (100.0 * ctx.col(\"pb_latest\"))\nepr = pl.when(ep.count().over(\"date\") >= 5).then((ep.rank(\"average\").over(\"date\") - 1.0) / (ep.count().over(\"date\") - 1.0)).otherwise(None)\nhr = ctx.col(\"ext_alt_hs300_holder_top10_free_float_share\")\nhrr = pl.when(hr.count().over(\"date\") >= 5).then((hr.rank(\"average\").over(\"date\") - 1.0) / (hr.count().over(\"date\") - 1.0)).otherwise(None)\nepw = pl.when(mreg > mmed).then(0.08).otherwise(0.0)\nnum = base / 100.0 + pl.when(epr.is_not_null()).then(epw * epr).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05 * hrr).otherwise(0.0)\nden = 1.0 + pl.when(epr.is_not_null()).then(epw).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05).otherwise(0.0)\npl.when(base.is_not_null()).then(num / den * 100.0).otherwise(None)",
+  "description": "R804C/R814A 严格过去 252 交易日滚动中位数宏观状态门控合成：仅使用 T-1 历史宏观利差、AH溢价、波动率与市场拥挤度状态动态调节价值因子 E/P (ROE/PB) 激活权重，并融合十大流通股东持股留存与 static13_cq，零未来泄漏。",
+  "direction": "high",
+  "status": "active",
+  "created_at": "2026-12-20T00:00:00",
+  "updated_at": "2026-12-20T00:00:00"
+}

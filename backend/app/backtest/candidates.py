@@ -40,6 +40,7 @@ _CONFIG_FIELDS: dict[str, frozenset[str]] = {
             "fees_pct",
             "slippage_bps",
             "asset_type",
+            "hs300",
         }
     )
     | _MINING_SOURCE_CONFIG_FIELDS,
@@ -57,6 +58,7 @@ _CONFIG_FIELDS: dict[str, frozenset[str]] = {
             "fees_pct",
             "commission_pct",
             "stamp_tax_pct",
+            "stamp_tax_schedule",
             "slippage_bps",
             "max_positions",
             "max_exposure_pct",
@@ -72,6 +74,7 @@ _CONFIG_FIELDS: dict[str, frozenset[str]] = {
             "entry_filters",
             "filter_data_version",
             "price_basis",
+            "hs300",
             "factor_names",
             "directions",
             "weights",

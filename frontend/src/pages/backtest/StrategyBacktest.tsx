@@ -1066,6 +1066,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   )
   const [fees, setFees] = useState(saved?.fees ?? '2')
   const [stampTax, setStampTax] = useState(saved?.stampTax ?? '1')
+  const [stampTaxSchedule, setStampTaxSchedule] = useState<'ashare_statutory' | ''>(saved?.stampTaxSchedule ?? '')
   const [slippage, setSlippage] = useState(saved?.slippage ?? '5')
   const [maxPositions, setMaxPositions] = useState(saved?.maxPositions ?? '10')
   const [maxExposure, setMaxExposure] = useState(saved?.maxExposure ?? '100')
@@ -1149,6 +1150,8 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     if (cfg.commission_pct != null) setFees(String(Math.round(Number(cfg.commission_pct) * 10000)))
     if (cfg.asset_type !== 'etf' && cfg.stamp_tax_pct != null) setStampTax(String(Number(cfg.stamp_tax_pct) * 1000))
+    setStampTaxSchedule(cfg.stamp_tax_schedule === 'ashare_statutory' ? 'ashare_statutory' : '')
+    if ('hs300' in cfg) setHs300Enabled(Boolean(cfg.hs300))
     if (cfg.slippage_bps != null) setSlippage(String(cfg.slippage_bps))
     if (cfg.max_positions != null) setMaxPositions(String(cfg.max_positions))
     if (cfg.max_exposure_pct != null) setMaxExposure(String(Math.round(Number(cfg.max_exposure_pct) * 100)))
@@ -1365,6 +1368,8 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         exitFill,
         fees,
         stampTax,
+        stampTaxSchedule,
+        hs300Enabled,
         slippage,
         maxPositions,
         maxExposure,
@@ -1485,6 +1490,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
       exit_fill: requestedExitFill,
       commission_pct: Number(fees) / 10000,
       stamp_tax_pct: assetType === 'etf' ? 0 : Number(stampTax) / 1000,
+      stamp_tax_schedule: assetType === 'etf' || !stampTaxSchedule ? undefined : stampTaxSchedule,
       slippage_bps: Number(slippage),
       max_positions: Number(maxPositions),
       max_exposure_pct: Number(maxExposure) / 100,
@@ -2455,24 +2461,39 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
               >
                 <span>交易费率</span>
                 <span className="flex items-center gap-1 font-mono text-[10px] text-muted">
-                  佣{fees}‱ · 税{assetType === 'etf' ? 0 : stampTax}‰ · 滑{slippage}‱
+                  佣{fees}‱ · 税{assetType === 'etf' ? '0‰' : stampTaxSchedule === 'ashare_statutory' ? '法定时刻表' : `${stampTax}‰`} · 滑{slippage}‱
                   <ChevronDown className={`h-3 w-3 transition-transform ${feeSettingsOpen ? 'rotate-180' : ''}`} />
                 </span>
               </button>
               {feeSettingsOpen && (
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="mb-1 block text-[10px] font-medium text-secondary">佣金 ‱</label>
-                    <input type="number" min={0} value={fees} onChange={e => setFees(e.target.value)} className={INPUT_CLS} />
+                <div className="mt-2 space-y-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10px] font-medium text-secondary">佣金 ‱</label>
+                      <input type="number" min={0} value={fees} onChange={e => setFees(e.target.value)} className={INPUT_CLS} />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-medium text-secondary">印花税 ‰</label>
+                      <input type="number" min={0} disabled={assetType === 'etf' || stampTaxSchedule === 'ashare_statutory'} value={assetType === 'etf' ? '0' : stampTax} onChange={e => setStampTax(e.target.value)} className={INPUT_CLS} />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-medium text-secondary">滑点 ‱</label>
+                      <input type="number" min={0} value={slippage} onChange={e => setSlippage(e.target.value)} className={INPUT_CLS} />
+                    </div>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[10px] font-medium text-secondary">印花税 ‰</label>
-                    <input type="number" min={0} disabled={assetType === 'etf'} value={assetType === 'etf' ? '0' : stampTax} onChange={e => setStampTax(e.target.value)} className={INPUT_CLS} />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[10px] font-medium text-secondary">滑点 ‱</label>
-                    <input type="number" min={0} value={slippage} onChange={e => setSlippage(e.target.value)} className={INPUT_CLS} />
-                  </div>
+                  {assetType === 'stock' && (
+                    <div>
+                      <label className="mb-1 block text-[10px] font-medium text-secondary">印花税口径</label>
+                      <select
+                        value={stampTaxSchedule}
+                        onChange={e => setStampTaxSchedule(e.target.value === 'ashare_statutory' ? 'ashare_statutory' : '')}
+                        className={INPUT_CLS}
+                      >
+                        <option value="">固定税率</option>
+                        <option value="ashare_statutory">A股法定历史时刻表 (2023-08-28起由1‰减半至0.5‰)</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

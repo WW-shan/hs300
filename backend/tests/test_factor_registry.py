@@ -123,6 +123,7 @@ GOLDEN_COLUMNS: list[dict] = [
     {"id": "roa_ttm", "label": "总资产回报率(TTM)", "group": "财务", "desc": "TTM净利润/总资产; 需要四个连续季度且总资产>0, 缺失或分母非正时为空"},
     {"id": "ep_latest", "label": "盈利收益率(最新公告)", "group": "财务", "desc": "最新已公告每股收益/原始收盘价; 价格<=0或数据缺失时为空"},
     {"id": "operating_margin_ttm", "label": "营业利润率(TTM)", "group": "财务", "desc": "TTM营业利润/TTM营业收入; 四个连续季度且营收>0, 缺失或分母非正时为空"},
+    {"id": "asset_turnover_ttm", "label": "总资产周转率(TTM)", "group": "财务", "desc": "TTM营业收入/当前与四季度前平均总资产(金融行业置空); 需连续四季度利润表与两期资产负债表且分母>0"},
 ]
 
 GOLDEN_VIRTUAL_DEPS: dict[str, frozenset[str]] = {
@@ -254,12 +255,12 @@ def test_scoring_warmup_snapshot() -> None:
 
 def test_catalog_counts_and_kinds() -> None:
     specs = all_factors()
-    assert len(specs) == 100
-    assert len({spec.id for spec in specs}) == 100  # id 唯一
+    assert len(specs) == 101
+    assert len({spec.id for spec in specs}) == 101  # id 唯一
     virtual = [spec for spec in specs if spec.kind == "virtual"]
     assert len(virtual) == 52  # ma/ema 10 + 原有 26 + 扩充批次 16
     financial = [spec for spec in specs if spec.pit]
-    assert len(financial) == 30
+    assert len(financial) == 31
     assert all(spec.pit_source == "financial_announce" for spec in financial)
     assert all(spec.asset_types == frozenset({"stock"}) for spec in financial)
 
@@ -285,7 +286,7 @@ def test_get_factor_and_dependencies() -> None:
 def test_asset_type_filter() -> None:
     stock = all_factors(asset_type="stock")
     etf = all_factors(asset_type="etf")
-    assert len(stock) == 100
+    assert len(stock) == 101
     assert len(etf) == 70  # 财务 7 项仅股票
 
 
@@ -349,7 +350,7 @@ def test_factors_api_contract() -> None:
     assert response.status_code == 200
     payload = response.json()
     factors = payload["factors"]
-    assert len(factors) == 100
+    assert len(factors) == 101
     first = factors[0]
     assert first["id"] == "momentum_5d"
     assert first["kind"] == "base"

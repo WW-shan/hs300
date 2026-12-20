@@ -164,7 +164,7 @@ def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = N
             "differences": snapshot["differences"],
         }
     if s.meta.get("research_only") or s.execution_backend in {"composite", "minute_filter"}:
-        raise ValueError("请选择正式日线独立策略或本机已接入模拟盘的分钟策略")
+        raise ValueError("请选择正式日线独立策略或本机已接入模拟盘的分钟策略（暂不支持叠加或研究模板）")
     if "stock" not in s.meta.get("asset_types", ["stock"]) or "1d" not in s.meta.get(
         "timeframes", ["1d"]
     ):

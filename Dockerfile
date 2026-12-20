@@ -99,6 +99,7 @@ RUN if [ "$USE_CN_MIRROR" = "1" ]; then \
 # (<root>/backend/app/) 推导的, 容器内会错算到 /。这里用环境变量显式指定
 # 三个关键路径；TSP_DOCKER 也确保 env_file 中的相对 DATA_DIR 按 /app 解析。
 COPY backend/app ./app
+COPY scripts/build_alt_factor_data.py /scripts/build_alt_factor_data.py
 COPY tiers.yaml /app/tiers.yaml
 # 与源码目录保持相同的相对路径，/app/app/__init__.py 上溯两级后读取它。
 COPY frontend/package.json /frontend/package.json

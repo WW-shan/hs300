@@ -1885,6 +1885,37 @@ class LegacySimulator:
                 pos = positions[asset_id]
                 if asset_id in attempted or pos["entry_date"] == date_text:
                     continue
+                # 分钟细化依赖盘中信息。缺分钟并已递延至次日开盘的信号按开盘价成交。
+                at_open = pos.get("pending_exit_next_open") or (
+                    config.exit_fill == "open_t+1"
+                    and not (
+                        config.refines_daily_fill("sell")
+                        and (matrix.symbols[asset_id], date_text) in minute_cache
+                    )
+                )
+                hold_locked = (
+                    config.hold_limit_up
+                    and bool(matrix.limit_up_locked[time_id, asset_id])
+                    and not pos.get("pending_exit_reason")
+                    and time_id < time_count - 1
+                )
+                if opening and at_open and not hold_locked:
+                    scheduled_reason = ""
+                    scheduled_signal_date = date_text
+                    if pos.get("pending_exit_reason"):
+                        scheduled_reason = str(pos["pending_exit_reason"])
+                        scheduled_signal_date = str(pos.get("pending_exit_signal_date") or date_text)
+                    elif matrix.exit[time_id, asset_id]:
+                        scheduled_reason = "signal"
+                        scheduled_signal_date = _signal_date(
+                            int(matrix.exit_signal_time[time_id, asset_id]), date_text
+                        )
+                    elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
+                        scheduled_reason = "max_hold"
+                    if scheduled_reason:
+                        attempted.add(asset_id)
+                        _try_sell(time_id, asset_id, scheduled_reason, scheduled_signal_date, sold_today)
+                        continue
                 if not pos.get("pending_exit_reason") and matrix.tradable[time_id, asset_id]:
                     if opening:
                         low = high = float(matrix.open[time_id, asset_id])
@@ -1906,22 +1937,8 @@ class LegacySimulator:
                         attempted.add(asset_id)
                         _try_sell(time_id, asset_id, risk[0], date_text, sold_today, risk[1])
                         continue
-                if (
-                    config.hold_limit_up
-                    and bool(matrix.limit_up_locked[time_id, asset_id])
-                    and not pos.get("pending_exit_reason")
-                    and time_id < time_count - 1
-                ):
+                if hold_locked:
                     continue
-
-                # 分钟细化依赖盘中信息。缺分钟并已递延至次日开盘的信号按开盘价成交。
-                at_open = pos.get("pending_exit_next_open") or (
-                    config.exit_fill == "open_t+1"
-                    and not (
-                        config.refines_daily_fill("sell")
-                        and (matrix.symbols[asset_id], date_text) in minute_cache
-                    )
-                )
                 if opening != at_open:
                     continue
                 reason = ""
@@ -2626,6 +2643,24 @@ class LegacySimulator:
                 if sym in attempted or pos["entry_date"] == d_str:
                     continue
                 idx = row_by_symbol.get(sym)
+                at_open = config.exit_fill == "open_t+1" and not (
+                    config.refines_daily_fill("sell") and (sym, d_str) in minute_cache
+                )
+                if opening and at_open:
+                    scheduled_reason = ""
+                    scheduled_signal_date = d_str
+                    if pos.get("pending_exit_reason"):
+                        scheduled_reason = str(pos["pending_exit_reason"])
+                        scheduled_signal_date = str(pos.get("pending_exit_signal_date") or d_str)
+                    elif sym in exit_events.get(d_str, {}):
+                        scheduled_reason = "signal"
+                        scheduled_signal_date = exit_events[d_str][sym][0]
+                    elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
+                        scheduled_reason = "max_hold"
+                    if scheduled_reason:
+                        attempted.add(sym)
+                        _try_sell(sym, idx, scheduled_reason, scheduled_signal_date, sold_today)
+                        continue
                 if idx is not None and not pos.get("pending_exit_reason") and not _is_suspended(idx):
                     if opening:
                         low = high = float(open_prices[idx])
@@ -2636,9 +2671,6 @@ class LegacySimulator:
                         attempted.add(sym)
                         _try_sell(sym, idx, risk[0], d_str, sold_today, risk[1])
                         continue
-                at_open = config.exit_fill == "open_t+1" and not (
-                    config.refines_daily_fill("sell") and (sym, d_str) in minute_cache
-                )
                 if opening != at_open:
                     continue
                 reason = ""
@@ -3246,6 +3278,11 @@ class LegacySimulator:
         sharpe = float(np.mean(daily) / _std * np.sqrt(252)) if _std > 0 else 0.0
         sortino = LegacySimulator._sortino_ratio(daily)
         n_days = len(daily_points)
+        annual_return = (
+            (1 + total_return) ** (252 / max(n_days, 1)) - 1
+            if total_return > -1
+            else total_return
+        )
 
         stats = {
             "mode": "full",
@@ -3262,6 +3299,7 @@ class LegacySimulator:
             "worst": round(float(np.min(pnls)), 4) if len(pnls) else 0.0,
             "avg_duration": round(float(np.mean(durations)), 1) if len(durations) else 0.0,
             "total_return": round(float(total_return), 4),
+            "annual_return": round(float(annual_return), 4),
             "max_drawdown": round(float(max_drawdown), 4),
             "sharpe": round(float(sharpe), 2),
             "sortino": round(float(sortino), 2) if sortino is not None else None,

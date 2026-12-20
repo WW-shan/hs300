@@ -189,6 +189,8 @@ class MinuteSignalReplayer:
             history = reader(universe, [day], asset_type)
             if history.is_empty():
                 return history
+            if price_basis == "hfq" and "raw_close" not in history.columns and "close" in history.columns:
+                history = history.with_columns(pl.col("close").alias("raw_close"))
             if price_basis == "hfq" and LEGACY_PRICE_SCALE in panel.columns:
                 day_rows = panel.filter(pl.col("date") == day)
                 history = (

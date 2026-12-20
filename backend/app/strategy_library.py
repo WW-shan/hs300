@@ -64,11 +64,11 @@ def library_root() -> Path | None:
 
 
 def strategy_dirs(data_dir: Path) -> list[Path]:
-    dirs = [_APP / "strategy/research"]
-    dirs.extend(
-        data_dir / "strategies" / source
-        for source in ("custom", "paper_ready", "ai", "composite")
-    )
+    dirs = [_APP / "strategy/research", data_dir / "strategies/custom"]
+    paper_ready = data_dir / "strategies/paper_ready"
+    if paper_ready.is_dir():
+        dirs.append(paper_ready)
+    dirs.extend(data_dir / "strategies" / source for source in ("ai", "composite"))
     root = library_root()
     if root:
         dirs.append(root / "data/strategies/custom")

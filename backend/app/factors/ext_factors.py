@@ -233,6 +233,10 @@ def _timeseries_frame(root: Path, config, fields: list) -> pl.DataFrame:
     避免按日期范围缓存导致的键膨胀。
     """
     ts_dir = root / "ext_data" / config.id / "timeseries"
+    if config.id == "alt_hs300":
+        v9_live_dir = root / "ext_data" / "alt_hs300_v9_live" / "timeseries"
+        if v9_live_dir.is_dir() and any(v9_live_dir.glob("date=*/part.parquet")):
+            ts_dir = v9_live_dir
     sig = _timeseries_signature(ts_dir)
     if sig is not None and not sig:
         return pl.DataFrame()

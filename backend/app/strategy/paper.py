@@ -534,11 +534,12 @@ def create_order(
             available, pending_sell = held
             if qty % LOT_SIZE and qty != available - pending_sell:
                 return None, "ETF 不足一手的余量应一次卖出"
+            t1_tag = " (T+1)" if asset_type != "etf" else ""
             if qty > available:
-                return None, f"可卖数量不足: 可卖 {available}, 请求数量 {qty}"
+                return None, f"可卖数量不足{t1_tag}: 可卖 {available}, 请求数量 {qty}"
             if pending_sell + qty > available:
                 return None, (
-                    f"可卖数量不足: 可卖 {available}, "
+                    f"可卖数量不足{t1_tag}: 可卖 {available}, "
                     f"已有待成交卖出 {pending_sell}, 请求数量 {qty}"
                 )
 
@@ -881,7 +882,11 @@ def _fill_order(
 
     if bounds is None:
         has_ref_store = any((data_dir / sub).exists() for sub in ("kline_daily", "instruments"))
-        if asset_type != "etf" and (order.get("valid_before_ms") is None or has_ref_store):
+        if (
+            asset_type != "etf"
+            and order.get("order_type") != "limit"
+            and (order.get("valid_before_ms") is None or has_ref_store)
+        ):
             _defer(data_dir, order, "涨跌停参考价格缺失或无效, 等待有效参考", account_id)
             return None
     else:
@@ -921,7 +926,8 @@ def _fill_order(
         pos = load_positions(data_dir, account_id).get(symbol)
         avail = _available_of(pos, day, symbol, data_dir) if pos else 0
         if pos is None or pos["qty"] < qty or avail < qty:
-            _expire(data_dir, order, f"可卖数量不足: 可卖 {avail}", account_id)
+            t1_tag = " (T+1)" if asset_type != "etf" else ""
+            _expire(data_dir, order, f"可卖数量不足{t1_tag}: 可卖 {avail}", account_id)
             return None
         # 超卖防护 (撮合侧兜底): 只计入 created_at 早于本单的其他 pending 卖出 —
         # 先到先得, 早单优先成交; 剩余额度不足则本单拒 (而非成交出负持仓)。
@@ -1640,14 +1646,19 @@ def _daily_quotes(
     if symbols is not None:
         query = query.filter(pl.col("symbol").is_in(sorted(symbols)))
     # quote_ts 为空是批量历史数据。实时分区只有收盘后的快照能用于结算。
-    ts = pl.from_epoch(pl.col("quote_ts"), time_unit="ms").dt.replace_time_zone("UTC").dt.convert_time_zone("Asia/Shanghai")
-    return query.filter(
+    schema = query.collect_schema()
+    filters = [
         pl.col("date").is_between(start, end),
         pl.col("date").dt.weekday() <= 5,
         ~pl.col("date").is_in(sorted(announced_weekday_closures())),
         pl.col("close").is_finite() & (pl.col("close") > 0),
-        pl.col("quote_ts").is_null() | ((ts.dt.date() == pl.col("date")) & (ts.dt.time() >= _SESSION_CLOSE)),
-    )
+    ]
+    if "quote_ts" in schema:
+        ts = pl.from_epoch(pl.col("quote_ts"), time_unit="ms").dt.replace_time_zone("UTC").dt.convert_time_zone("Asia/Shanghai")
+        filters.append(
+            pl.col("quote_ts").is_null() | ((ts.dt.date() == pl.col("date")) & (ts.dt.time() >= _SESSION_CLOSE))
+        )
+    return query.filter(*filters)
 
 
 def has_settlement_prices(data_dir: Path, day: _date) -> bool:

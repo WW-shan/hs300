@@ -1,0 +1,14 @@
+{
+  "id": "uf_r811a_static13_cq",
+  "kind": "custom",
+  "lang": "python",
+  "version": 1,
+  "label": "HS300 13核心+现金质量残差(R714/R811A)",
+  "group": "HS300核心研究",
+  "formula": "core = ctx.col(\"uf_r811a_static13_core\") / 100.0\ncq = ctx.col(\"ocf_ni\") - ctx.col(\"accrual\")\ncqr = pl.when(cq.count().over(\"date\") >= 5).then((cq.rank(\"average\").over(\"date\") - 1.0) / (cq.count().over(\"date\") - 1.0)).otherwise(None)\nok = core.is_not_null() & cqr.is_not_null() & core.is_finite() & cqr.is_finite()\nxv = pl.when(ok).then(core).otherwise(None)\nyv = pl.when(ok).then(cqr).otherwise(None)\nmx = xv.mean().over(\"date\")\nmy = yv.mean().over(\"date\")\nvx = ((xv - mx) * (xv - mx)).sum().over(\"date\")\ncxy = ((xv - mx) * (yv - my)).sum().over(\"date\")\nbeta = pl.when((xv.count().over(\"date\") >= 5) & (vx > 1e-12)).then(cxy / vx).otherwise(0.0)\nres = pl.when(ok & (xv.count().over(\"date\") >= 5)).then(yv - (my + beta * (xv - mx))).otherwise(None)\nresrk = pl.when(res.count().over(\"date\") >= 5).then((res.rank(\"average\").over(\"date\") - 1.0) / (res.count().over(\"date\") - 1.0)).otherwise(None)\npl.when(core.is_not_null() & resrk.is_not_null()).then((core + 0.025 * resrk) / 1.025 * 100.0).otherwise(core * 100.0)",
+  "description": "R714/R811A 基准核心信号 static13_cq：在 v9 PIT 13核心因子分位基础上，叠加以当日核心分为自变量做横截面 OLS 正交化后的 PIT 现金质量 (ocf_ni - accrual) 残差分位，缺失财报时无损回退至核心分，量纲 0..100。",
+  "direction": "high",
+  "status": "active",
+  "created_at": "2026-12-20T00:00:00",
+  "updated_at": "2026-12-20T00:00:00"
+}

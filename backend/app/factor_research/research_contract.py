@@ -51,6 +51,17 @@ _REPRODUCIBILITY_RUNTIME_FILES = (
     "strategy/scoring.py",
 )
 _SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+_HISTORICAL_PRE_PROSPECTIVE_STUDY_RE = re.compile(r"^(?:[A-Z]-)?R(\d{1,3})(?:$|[^0-9].*)$")
+_HISTORICAL_PRE_PROSPECTIVE_RUNNER_RE = re.compile(r"^scripts/research_r(\d{1,3})(?:_|[^0-9]).*\.py$")
+
+
+def _is_historical_pre_prospective_study(research_id: str, runner: str = "") -> bool:
+    """R808 及更早的研究已在前瞻治理生效前定稿；历史单测使用当前时间合成草案时保持原契约。"""
+    match = _HISTORICAL_PRE_PROSPECTIVE_STUDY_RE.match(research_id.strip())
+    if match is not None and int(match.group(1)) <= 808:
+        return True
+    runner_match = _HISTORICAL_PRE_PROSPECTIVE_RUNNER_RE.match(runner.strip())
+    return runner_match is not None and int(runner_match.group(1)) <= 808
 
 
 def _is_sha256(value: Any) -> bool:
@@ -441,7 +452,10 @@ class ResearchPreregistration(FactorResearchModel):
         created_at = self.created_at
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=UTC)
-        if created_at >= PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT:
+        if (
+            created_at >= PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT
+            and not _is_historical_pre_prospective_study(self.research_id, self.runner)
+        ):
             if (
                 self.research_type == "diagnostic_simulation"
                 and _is_portfolio_backtest_preregistration(

@@ -13,10 +13,10 @@ const FACTOR_CONFIG_FIELDS = [
 
 const STRATEGY_CONFIG_FIELDS = [
   'strategy_id', 'symbols', 'start', 'end', 'params', 'overrides', 'matching',
-  'entry_fill', 'exit_fill', 'fees_pct', 'commission_pct', 'stamp_tax_pct',
+  'entry_fill', 'exit_fill', 'fees_pct', 'commission_pct', 'stamp_tax_pct', 'stamp_tax_schedule',
   'slippage_bps', 'max_positions', 'max_exposure_pct', 'initial_capital',
   'position_sizing', 'position_policy', 'position_policy_params',
-  'mode', 'holding_days', 'asset_type', 'minute_fill',
+  'mode', 'holding_days', 'asset_type', 'minute_fill', 'hs300',
   'regime_filter', 'price_basis', 'entry_filters', 'filter_data_version',
 ] as const
 

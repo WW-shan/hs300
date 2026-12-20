@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 from collections.abc import Callable
 from datetime import date as _date
 from pathlib import Path
@@ -153,6 +154,27 @@ def _resolve_universe(capset: CapabilitySet, repo=None, include_etf: bool = Fals
     进股票池会污染 kline_daily/kline_minute)。ETF 日K也独立存储，分钟任务另行加回自选 ETF。
     """
     base: set[str] = set(get_pool("watchlist"))
+    data_root = repo.store.data_dir if repo is not None else Path(settings.data_dir)
+    if os.environ.get("HS300_PIPELINE_UNIVERSE_ONLY") == "1":
+        try:
+            from app.hs300.current import default_cache_path, load_current_members
+
+            hs300_snap = load_current_members(
+                cache_path=data_root / "hs300" / "current_members.json"
+                if repo is not None
+                else default_cache_path(),
+                background_refresh=False,
+            )
+            base.update(hs300_snap.symbols)
+            if repo is not None:
+                base -= set(repo.get_index_symbol_set())
+                if not include_etf:
+                    base -= set(repo.get_etf_symbol_set())
+            if base:
+                return sorted(base)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("HS300 专属标的池解析降级至全量维表: %s", e)
+
     inst_path = Path(settings.data_dir) / "instruments" / "instruments.parquet"
     if inst_path.exists():
         try:
@@ -778,6 +800,32 @@ def run_now(
             logger.warning("compute_mainline failed (soft): %s", e)
             stage_errors.append(f"compute_mainline: {e}")
             skipped.append("mainline")
+
+    # Step 2.75: HS300 另类因子 (alt_hs300 v9 PIT) 增量计算 — 仅当 alt_hs300 配置已启用时执行。
+    # 软失败: 外网偶发异常或缺少可选事件缓存时不阻断日线与模拟盘结算。
+    alt_hs300_days = 0
+    try:
+        from app.services.ext_data import ExtConfigStore
+
+        alt_cfg = ExtConfigStore(repo.store.data_dir).get("alt_hs300")
+    except Exception:  # noqa: BLE001
+        alt_cfg = None
+    if alt_cfg is not None and alt_cfg.pull is not None and alt_cfg.pull.enabled:
+        try:
+            emit("sync_hs300_alt", 94, "增量计算 HS300 另类因子 (v9 PIT)…")
+            from app.custom.hs300_alt.builder import sync_hs300_alt_incremental
+
+            alt_summary = sync_hs300_alt_incremental(repo.store.data_dir)
+            alt_hs300_days = int(alt_summary.get("written_days", 0) or 0)
+            emit(
+                "sync_hs300_alt",
+                94,
+                f"HS300 另类因子完成，新增 {alt_hs300_days} 天 (最新 {alt_summary.get('latest_date') or '-'})",
+            )
+            _invalidate("ext_data")
+        except Exception as e:  # noqa: BLE001
+            logger.warning("sync_hs300_alt failed (soft): %s", e)
+            stage_errors.append(f"sync_hs300_alt: {e}")
 
     # Step 2.8: 模拟盘结算: ETF 登记权益 → 顺延单撮合 → 股票除权及 ETF 红利到账 → 定版净值。
     # 幂等: 重跑同日不会重复成交/二次除权 (订单状态与 corp_action 台账守卫)。

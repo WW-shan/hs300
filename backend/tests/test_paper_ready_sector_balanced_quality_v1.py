@@ -12,6 +12,7 @@ import numba
 import numba.core.caching as numba_caching
 import polars as pl
 import pytest
+
 from app.strategy import paper
 from app.strategy.engine import StrategyEngine
 
@@ -289,3 +290,57 @@ def test_make_snapshot_and_execution_service_support_shadow_mode_without_data_fi
     assert bound["execution_mode"] == "shadow"
     assert bound["shadow_only"] is True
     assert bound["snapshot"]["strategy_id"] == STRATEGY_ID
+
+
+def test_offline_multi_year_dates_work_without_snapshot_and_live_snapshot_enforces_expiry():
+    module = _module()
+    defensive_path = ROOT / "data/strategies/paper_ready/paper_ready_hs300_defensive_lowvol_v1.py"
+    def_spec = importlib.util.spec_from_file_location("defensive_lowvol_test", defensive_path)
+    assert def_spec and def_spec.loader
+    def_module = importlib.util.module_from_spec(def_spec)
+    def_spec.loader.exec_module(def_module)
+
+    # Multi-year historical (2024) and future (2027) dates without current_members_snapshot
+    symbols = sorted(module.MEMBERS)[:4]
+    hist_rows = []
+    for base_start in (date(2024, 3, 1), date(2027, 2, 1)):
+        for offset in range(90):
+            day = base_start + timedelta(days=offset)
+            for idx, sym in enumerate(symbols):
+                px = 12.0 + idx + offset * (0.015 + idx * 0.002)
+                hist_rows.append(
+                    {
+                        "date": day,
+                        "symbol": sym,
+                        "name": "正常",
+                        "open": px,
+                        "high": px * 1.01,
+                        "low": px * 0.99,
+                        "close": px,
+                        "raw_close": px,
+                        "volume": 10_000_000.0,
+                        "amount": 100_000_000.0,
+                        "turnover_rate": 0.02 + idx * 0.001,
+                        "total_shares": 1_000_000_000.0,
+                    }
+                )
+    multi_year = pl.DataFrame(hist_rows)
+
+    for m in (module, def_module):
+        out = m.filter_history(multi_year, {})
+        assert not out.filter(pl.col("date") <= date(2024, 5, 30)).is_empty()
+        assert not out.filter(pl.col("date") >= date(2027, 4, 25)).is_empty()
+
+        # When current_members_snapshot IS injected (/paper live execution), 30-day freshness is strictly enforced
+        stale_snap = {
+            "as_of": "2026-12-01",
+            "source": "csindex",
+            "count": 300,
+            "members": [{"symbol": s} for s in sorted(m.MEMBERS)],
+        }
+        future_only = multi_year.filter(pl.col("date") >= date(2027, 2, 1))
+        with pytest.raises(ValueError, match="freshness limit"):
+            m.filter_history(future_only, {"current_members_snapshot": stale_snap})
+        hist_only = multi_year.filter(pl.col("date") <= date(2024, 6, 1))
+        with pytest.raises(ValueError, match="refusing future membership"):
+            m.filter_history(hist_only, {"current_members_snapshot": stale_snap})

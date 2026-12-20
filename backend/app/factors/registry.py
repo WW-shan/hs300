@@ -367,6 +367,10 @@ _CATALOG: tuple[FactorSpec, ...] = (
         "operating_margin_ttm", "营业利润率(TTM)",
         "TTM营业利润/TTM营业收入; 四个连续季度且营收>0, 缺失或分母非正时为空",
     ),
+    _financial(
+        "asset_turnover_ttm", "总资产周转率(TTM)",
+        "TTM营业收入/当前与四季度前平均总资产(金融行业置空); 需连续四季度利润表与两期资产负债表且分母>0",
+    ),
 )
 
 _REGISTRY: dict[str, FactorSpec] = {spec.id: spec for spec in _CATALOG}

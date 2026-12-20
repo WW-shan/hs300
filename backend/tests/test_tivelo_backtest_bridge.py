@@ -17,8 +17,15 @@ from app.backtest import position_sizing as host_position_sizing
 
 
 def test_locked_backtest_covers_supported_cpython_targets():
-    lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text("utf-8"))
+    backend_dir = Path(__file__).resolve().parents[1]
+    lock = tomllib.loads((backend_dir / "uv.lock").read_text("utf-8"))
     package, = (item for item in lock["package"] if item["name"] == "tivelo-backtest")
+    editable_rel = (package.get("source") or {}).get("editable")
+    if editable_rel:
+        pkg_pyproject = tomllib.loads((backend_dir / editable_rel / "pyproject.toml").read_text("utf-8"))
+        assert pkg_pyproject["project"]["name"] == "tivelo-backtest"
+        assert pkg_pyproject["project"]["requires-python"].startswith(">=3.11")
+        return
     platforms = ("win_amd64", "macosx_11_0_arm64", "manylinux_2_28_x86_64", "manylinux_2_28_aarch64")
     assert len(package["wheels"]) == len(platforms)
     available = {

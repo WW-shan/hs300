@@ -547,25 +547,34 @@ def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
                 .alias("volatility_of_volatility")
             )
         )
+        has_live_snapshot = "current_members_snapshot" in params
         member_as_of, valid_until, member_symbols = _members_from_params(params)
         latest = ordered.get_column("date").max()
         if latest is None:
             raise ValueError("paper-ready history has no valid visible date")
-        if latest < member_as_of:
-            raise ValueError(
-                f"membership snapshot as_of {member_as_of.isoformat()} is newer than "
-                f"visible market history ({latest.isoformat()}); refusing future membership"
+        if has_live_snapshot:
+            if latest < member_as_of:
+                raise ValueError(
+                    f"membership snapshot as_of {member_as_of.isoformat()} is newer than "
+                    f"visible market history ({latest.isoformat()}); refusing future membership"
+                )
+            if latest > valid_until:
+                raise ValueError(
+                    f"membership snapshot as_of {member_as_of.isoformat()} exceeds freshness "
+                    f"limit ({MAX_MEMBERSHIP_AGE_DAYS}d) for visible market history "
+                    f"({latest.isoformat()})"
+                )
+            universe_guard = (
+                (pl.col("date") >= member_as_of)
+                & (pl.col("date") <= valid_until)
+                & pl.col("symbol").cast(pl.Utf8).is_in(member_symbols)
             )
-        if latest > valid_until:
-            raise ValueError(
-                f"membership snapshot as_of {member_as_of.isoformat()} exceeds freshness "
-                f"limit ({MAX_MEMBERSHIP_AGE_DAYS}d) for visible market history "
-                f"({latest.isoformat()})"
-            )
+        elif ordered.get_column("symbol").n_unique() > 350:
+            universe_guard = pl.col("symbol").cast(pl.Utf8).is_in(member_symbols)
+        else:
+            universe_guard = pl.lit(True)
         eligible = (
-            (pl.col("date") >= member_as_of)
-            & (pl.col("date") <= valid_until)
-            & pl.col("symbol").cast(pl.Utf8).is_in(member_symbols)
+            universe_guard
             & pl.col("name").cast(pl.Utf8).is_not_null()
             & ~pl.col("name").cast(pl.Utf8).str.contains(_ST_NAME_PATTERN)
             & _finite("open")

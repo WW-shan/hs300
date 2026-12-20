@@ -142,6 +142,8 @@ def _bootstrap_providers_and_extensions(
     store,
     repo,
     *,
+    detect_capabilities_fn=detect_capabilities,
+    current_extension_context_fn=current_extension_context,
     log: logging.Logger,
 ):
     """阶段 2：自定义数据源、能力探测、托管扩展启动与升级保护。"""
@@ -155,7 +157,7 @@ def _bootstrap_providers_and_extensions(
         log.warning("custom data sources init failed: %s", e)
 
     # 自定义源必须先注册, 能力探测才能补充其数据集能力。
-    capset = detect_capabilities()
+    capset = detect_capabilities_fn()
     app.state.capabilities = capset
     log.info("ready; %d capabilities active", len(capset.all()))
 
@@ -178,7 +180,7 @@ def _bootstrap_providers_and_extensions(
 
     start_managed_extensions(
         app,
-        current_extension_context(data_dir=store.data_dir, repository=repo),
+        current_extension_context_fn(data_dir=store.data_dir, repository=repo),
     )
 
     # 二次开发升级保护: 后台常备备份用户修改的程序文件 (无清单时自动停用)
@@ -197,6 +199,7 @@ async def _bootstrap_market_and_schedulers(
     capset,
     *,
     quote_service_cls,
+    daily_pipeline_mod=daily_pipeline,
     log: logging.Logger,
 ):
     """阶段 3：行情、盘口、调度器、分钟刷新、自检自愈、扩展拉取与看门狗。"""
@@ -227,12 +230,12 @@ async def _bootstrap_market_and_schedulers(
     app.state.depth_service = depth_service
 
     # 启动调度器(若 enriched 数据为空, 首次启动可手动 POST /api/pipeline/run)
-    daily_pipeline.set_app_state(app.state)  # 供 depth_finalize job 访问 depth_service
+    daily_pipeline_mod.set_app_state(app.state)  # 供 depth_finalize job 访问 depth_service
     if research_only:
         app.state.scheduler = None
     else:
         try:
-            scheduler = daily_pipeline.start_scheduler(repo, capset)
+            scheduler = daily_pipeline_mod.start_scheduler(repo, capset)
             app.state.scheduler = scheduler
         except Exception as e:  # noqa: BLE001
             log.warning("scheduler not started: %s", e)
@@ -343,6 +346,8 @@ def _bootstrap_strategies_and_monitors(
     pull_scheduler,
     seeded_signals: int,
     *,
+    start_backend_extensions_fn=start_backend_extensions,
+    current_extension_context_fn=current_extension_context,
     log: logging.Logger,
 ) -> MatrixCachePrewarmOwner:
     """阶段 4：策略引擎、矩阵预热钩子、监控规则引擎、模拟盘绑定、二开启动钩子与引擎任务。"""
@@ -485,8 +490,8 @@ def _bootstrap_strategies_and_monitors(
 
     # 源码内二次开发启动钩子: 仅暴露稳定只读上下文, 单个扩展失败不影响核心启动。
     extension_registry = app.state.extension_registry
-    start_backend_extensions(
-        current_extension_context(data_dir=store.data_dir, repository=repo),
+    start_backend_extensions_fn(
+        current_extension_context_fn(data_dir=store.data_dir, repository=repo),
         extension_registry,
     )
     if pull_scheduler is not None:
@@ -568,6 +573,10 @@ async def run_application_lifespan(
     data_store_cls,
     repository_cls,
     quote_service_cls,
+    detect_capabilities_fn=detect_capabilities,
+    start_backend_extensions_fn=start_backend_extensions,
+    current_extension_context_fn=current_extension_context,
+    daily_pipeline_mod=daily_pipeline,
     log: logging.Logger,
 ):
     store, repo, seeded_signals = _bootstrap_storage_and_seeds(
@@ -576,13 +585,21 @@ async def run_application_lifespan(
         repository_cls=repository_cls,
         log=log,
     )
-    capset = _bootstrap_providers_and_extensions(app, store, repo, log=log)
+    capset = _bootstrap_providers_and_extensions(
+        app,
+        store,
+        repo,
+        detect_capabilities_fn=detect_capabilities_fn,
+        current_extension_context_fn=current_extension_context_fn,
+        log=log,
+    )
     pull_scheduler = await _bootstrap_market_and_schedulers(
         app,
         store,
         repo,
         capset,
         quote_service_cls=quote_service_cls,
+        daily_pipeline_mod=daily_pipeline_mod,
         log=log,
     )
     matrix_prewarm_owner = _bootstrap_strategies_and_monitors(
@@ -591,6 +608,8 @@ async def run_application_lifespan(
         repo,
         pull_scheduler,
         seeded_signals,
+        start_backend_extensions_fn=start_backend_extensions_fn,
+        current_extension_context_fn=current_extension_context_fn,
         log=log,
     )
     try:

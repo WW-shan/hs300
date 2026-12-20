@@ -703,6 +703,7 @@ def _make_job_key(
     filter_data_version: str | None = None,
     request_id: str | None = None,
     audit_future_leak: bool = True,
+    stamp_tax_schedule: str | None = None,
 ) -> str:
     raw = f"{strategy_id}|{symbols}|{start}|{end}|{matching}|{entry_fill}|{exit_fill}|{fees_pct}|{slippage_bps}|{max_positions}|{max_exposure_pct}|{initial_capital}|{position_sizing}|{params}|{overrides}|{mode}|{holding_days}|{commission_pct}|{stamp_tax_pct}|{asset_type}|{minute_fill}|{regime_filter}|{hs300}|{position_policy}|{position_policy_params}|force={force}"
     if asset_type == "etf":
@@ -711,6 +712,8 @@ def _make_job_key(
         raw += f"|etf_rules={etf_rules().fingerprint}"
     if price_basis != "qfq":
         raw += f"|price_basis={price_basis}"
+    if stamp_tax_schedule:
+        raw += f"|stamp_tax_schedule={stamp_tax_schedule}"
     if not audit_future_leak:
         raw += "|audit_future_leak=0"
     if snapshot:
@@ -733,6 +736,7 @@ async def strategy_stream(
     fees_pct: float = 0.0002,
     commission_pct: float | None = None,
     stamp_tax_pct: float | None = None,
+    stamp_tax_schedule: Literal["ashare_statutory"] | None = None,
     slippage_bps: float = 5.0,
     max_positions: int = 10,
     max_exposure_pct: float = 1.0,
@@ -826,6 +830,7 @@ async def strategy_stream(
         filter_data_version=filter_data_version,
         request_id=request_id,
         audit_future_leak=audit_future_leak,
+        stamp_tax_schedule=stamp_tax_schedule,
     )
 
     _cleanup_stale_jobs()
@@ -880,6 +885,7 @@ async def strategy_stream(
                 fees_pct=fees_pct,
                 commission_pct=commission_pct,
                 stamp_tax_pct=stamp_tax_pct,
+                stamp_tax_schedule=stamp_tax_schedule,
                 slippage_bps=slippage_bps,
                 max_positions=int(max_positions),
                 max_exposure_pct=float(max_exposure_pct),
@@ -1021,6 +1027,8 @@ async def strategy_cancel(request: Request):
         entry_filters=_get("entry_filters") or None,
         filter_data_version=_get("filter_data_version") or None,
         request_id=_get("request_id") or None,
+        audit_future_leak=_query_bool(_get("audit_future_leak", "true")),
+        stamp_tax_schedule=_get("stamp_tax_schedule") or None,
     )
     # 持锁读任务表: 与 _cleanup_stale_jobs 的 pop、stream 的写入互斥
     with _jobs_lock:
@@ -1191,6 +1199,7 @@ async def optimize_robust_stream(
     fees_pct: float = 0.0002,
     commission_pct: float | None = None,
     stamp_tax_pct: float | None = None,
+    stamp_tax_schedule: Literal["ashare_statutory"] | None = None,
     slippage_bps: float = 5.0,
     max_positions: int = 10,
     max_exposure_pct: float = 1.0,
@@ -1388,6 +1397,7 @@ async def walkforward_stream(
     fees_pct: float = 0.0002,
     commission_pct: float | None = None,
     stamp_tax_pct: float | None = None,
+    stamp_tax_schedule: Literal["ashare_statutory"] | None = None,
     slippage_bps: float = 5.0,
     max_positions: int = 10,
     max_exposure_pct: float = 1.0,

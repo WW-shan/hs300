@@ -185,6 +185,8 @@ export const storage = {
     exitFill: 'close_t' | 'open_t+1' | 'signal_next_minute'
     fees: string
     stampTax?: string
+    stampTaxSchedule?: 'ashare_statutory' | ''
+    hs300Enabled?: boolean
     slippage: string
     maxPositions: string
     maxExposure: string

@@ -931,7 +931,9 @@ class StrategyEngine:
             if entry is not None and entry.fingerprint == fingerprint:
                 try:
                     entry.buffer.update(current)
-                    return entry.buffer.snapshot()
+                    return self._attach_matrix_external_fields(
+                        entry.buffer.snapshot(), field_columns, context.asset_type
+                    )
                 except ValueError as exc:
                     logger.info("realtime matrix %s invalidated: %s", cache_key, exc)
 
@@ -957,7 +959,9 @@ class StrategyEngine:
                 fingerprint=fingerprint,
                 buffer=buffer,
             )
-            return buffer.snapshot()
+            return self._attach_matrix_external_fields(
+                buffer.snapshot(), field_columns, context.asset_type
+            )
 
     def realtime_matrix_stats(self, cache_key: str) -> dict[str, int]:
         with self._realtime_matrix_lock:
@@ -1054,6 +1058,7 @@ class StrategyEngine:
             context.current,
             context.history,
             scoring,
+            data_dir=self._user_data_dir() if context.asset_type == "stock" else None,
         )
 
         signal_df = current if current is not None else history
@@ -1519,6 +1524,9 @@ class StrategyEngine:
 
         matrix_t0 = time.perf_counter()
         matrix = build_market_data_matrix(history, field_columns=field_columns)
+        matrix = self._attach_matrix_external_fields(
+            matrix, field_columns, context.asset_type
+        )
         logger.info(
             "run_all: shared matrix built in %.0fms (fields=%d)",
             (time.perf_counter() - matrix_t0) * 1000,
@@ -1578,10 +1586,47 @@ class StrategyEngine:
                     fields.add("raw_close")
         scoring = effective_scoring(strategy.meta.get("scoring"), overrides)
         fields.update(scoring_dependencies(scoring))
+        neutralize = effective_neutralize(strategy.meta, overrides)
+        style_cols = neutralize_columns(neutralize)
+        if style_cols:
+            fields.update(scoring_dependencies({str(name): 1.0 for name in style_cols}))
         order_by = strategy.meta.get("order_by")
         if order_by and order_by != "score":
             fields.add(str(order_by))
         return fields
+
+    def _attach_matrix_external_fields(
+        self,
+        market: Any,
+        field_columns: set[str] | frozenset[str],
+        asset_type: str,
+    ) -> Any:
+        if market is None or asset_type != "stock":
+            return market
+        data_dir = self._user_data_dir()
+        if data_dir is None:
+            return market
+        from app.backtest.fundamentals import (
+            FUNDAMENTAL_FACTOR_NAMES,
+            attach_matrix_fundamental_fields,
+        )
+        from app.factors.ext_factors import attach_matrix_ext_fields
+
+        missing_fund = {
+            name
+            for name in (set(field_columns) & FUNDAMENTAL_FACTOR_NAMES)
+            if name not in market.fields
+        }
+        if missing_fund:
+            market = attach_matrix_fundamental_fields(market, data_dir, missing_fund)
+        missing_ext = {
+            name
+            for name in field_columns
+            if str(name).startswith("ext_") and name not in market.fields
+        }
+        if missing_ext:
+            market = attach_matrix_ext_fields(market, data_dir, missing_ext)
+        return market
 
     def _run_matrix_strategy(
         self,
@@ -1602,6 +1647,7 @@ class StrategyEngine:
         )
 
         source_panel = context.history
+        field_columns = self._matrix_field_columns(strategy, overrides, params)
         market = context.market
         if market is None:
             if source_panel is None:
@@ -1610,8 +1656,11 @@ class StrategyEngine:
                 return StrategyResult(as_of=as_of, strategy_id=strategy_id)
             market = build_market_data_matrix(
                 source_panel,
-                field_columns=self._matrix_field_columns(strategy, overrides, params),
+                field_columns=field_columns,
             )
+        market = self._attach_matrix_external_fields(
+            market, field_columns, context.asset_type
+        )
 
         if source_panel is None or source_panel.is_empty():
             source_panel = context.current
@@ -1627,14 +1676,140 @@ class StrategyEngine:
         from app.backtest.strategy import _basic_filter_for_asset
         basic_filter = _basic_filter_for_asset(basic_filter, context.asset_type)
         scoring = effective_scoring(strategy.meta.get("scoring"), overrides)
+        neutralize_spec = effective_neutralize(strategy.meta, overrides)
+        try:
+            max_industry_positions = int(params.get("max_industry_positions", 0) or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("max_industry_positions must be an integer") from exc
+        if max_industry_positions < 0:
+            raise ValueError("max_industry_positions must be non-negative")
+        industry_by_symbol: dict[str, str] | None = None
+        if neutralize_enabled(neutralize_spec) or max_industry_positions > 0:
+            configured_industries = params.get("industry_by_symbol")
+            if configured_industries is not None:
+                if not isinstance(configured_industries, Mapping) or not configured_industries:
+                    raise ValueError("industry_by_symbol 必须是非空映射")
+                industry_by_symbol = {
+                    str(symbol): str(industry)
+                    for symbol, industry in configured_industries.items()
+                }
+            elif self._industry_loader is not None:
+                industry_frame = self._industry_loader()
+                industry_by_symbol = {
+                    str(row["symbol"]): str(row["industry_l1"])
+                    for row in industry_frame.iter_rows(named=True)
+                }
+            else:
+                from app.services.industry_map import load_industry_l1
+
+                industry_frame = load_industry_l1(self._user_data_dir())
+                industry_by_symbol = {
+                    str(row["symbol"]): str(row["industry_l1"])
+                    for row in industry_frame.iter_rows(named=True)
+                }
+        effective_pool: list[str] | None = list(pool) if pool else None
+        if "current_members_snapshot" in params:
+            snap = params.get("current_members_snapshot")
+            if not isinstance(snap, Mapping):
+                raise ValueError("current_members_snapshot must be a mapping")
+            raw_as_of = snap.get("as_of")
+            if not isinstance(raw_as_of, str) or not raw_as_of.strip():
+                raise ValueError("current_members_snapshot requires ISO date as_of")
+            snap_as_of = date.fromisoformat(raw_as_of.strip())
+            if as_of < snap_as_of:
+                raise ValueError(
+                    f"membership snapshot as_of {snap_as_of.isoformat()} is newer than "
+                    f"evaluated date ({as_of.isoformat()}); refusing future membership"
+                )
+            if (as_of - snap_as_of).days > 30:
+                raise ValueError(
+                    f"membership snapshot as_of {snap_as_of.isoformat()} exceeds freshness "
+                    f"limit (30d) for evaluated date ({as_of.isoformat()})"
+                )
+            snap_source = str(snap.get("source") or "").strip()
+            if snap_source not in {"csindex", "em"}:
+                raise ValueError("current_members_snapshot requires official csindex/em source")
+            raw_members = snap.get("members")
+            if not isinstance(raw_members, list) or not raw_members:
+                raise ValueError("current_members_snapshot requires non-empty members")
+            snap_symbols = [
+                str(item["symbol"]).strip() if isinstance(item, Mapping) and "symbol" in item else str(item).strip()
+                for item in raw_members
+                if item
+            ]
+            snap_set = {s for s in snap_symbols if s}
+            if not snap_set:
+                raise ValueError("current_members_snapshot contains no valid symbols")
+            if effective_pool is not None:
+                effective_pool = [s for s in effective_pool if s in snap_set]
+            else:
+                effective_pool = sorted(snap_set)
+
         asset_mask = None
-        if pool:
-            pool_set = set(pool)
-            asset_mask = np.fromiter(
-                (symbol in pool_set for symbol in market.symbols),
-                dtype=bool,
-                count=len(market.symbols),
-            )
+        if effective_pool is not None:
+            pool_set = set(effective_pool)
+            if strategy.meta.get("hs300_paper_ready"):
+                keep_idx = np.fromiter(
+                    (idx for idx, symbol in enumerate(market.symbols) if symbol in pool_set),
+                    dtype=np.int64,
+                )
+                if keep_idx.size == 0:
+                    return StrategyResult(as_of=as_of, strategy_id=strategy_id)
+                if keep_idx.size < len(market.symbols):
+                    from types import MappingProxyType
+
+                    from app.backtest.matrix import MarketDataMatrix, _make_read_only
+
+                    sliced_fields: dict[str, np.ndarray] = {}
+                    for fname, fvals in market.fields.items():
+                        sliced_arr = (
+                            np.ascontiguousarray(fvals[keep_idx])
+                            if fname in market.vector_fields and fvals.ndim == 1
+                            else np.ascontiguousarray(fvals[:, keep_idx])
+                        )
+                        _make_read_only(sliced_arr)
+                        sliced_fields[fname] = sliced_arr
+                    sliced_core = {
+                        attr: np.ascontiguousarray(getattr(market, attr)[:, keep_idx])
+                        for attr in (
+                            "open",
+                            "high",
+                            "low",
+                            "close",
+                            "volume",
+                            "tradable",
+                            "limit_up_locked",
+                            "limit_down_locked",
+                        )
+                    }
+                    _make_read_only(*sliced_core.values())
+                    market = MarketDataMatrix(
+                        timestamps=market.timestamps,
+                        timestamp_labels=market.timestamp_labels,
+                        session_ids=market.session_ids,
+                        symbols=tuple(market.symbols[int(i)] for i in keep_idx),
+                        names=tuple(market.names[int(i)] for i in keep_idx),
+                        open=sliced_core["open"],
+                        high=sliced_core["high"],
+                        low=sliced_core["low"],
+                        close=sliced_core["close"],
+                        volume=sliced_core["volume"],
+                        tradable=sliced_core["tradable"],
+                        limit_up_locked=sliced_core["limit_up_locked"],
+                        limit_down_locked=sliced_core["limit_down_locked"],
+                        fields=MappingProxyType(sliced_fields),
+                        cache_status="memory",
+                        cache_path=None,
+                        cache_lease=None,
+                        vector_fields=market.vector_fields,
+                        cache_timing_ms=market.cache_timing_ms,
+                    )
+            else:
+                asset_mask = np.fromiter(
+                    (symbol in pool_set for symbol in market.symbols),
+                    dtype=bool,
+                    count=len(market.symbols),
+                )
 
         signals = MatrixStrategyPipeline().run(
             strategy.matrix_strategy,
@@ -1647,6 +1822,9 @@ class StrategyEngine:
                 order_by=strategy.meta.get("order_by"),
                 descending=bool(strategy.meta.get("descending", True)),
                 asset_mask=asset_mask,
+                neutralize=neutralize_spec,
+                industry_by_symbol=industry_by_symbol,
+                max_industry_positions=max_industry_positions,
             ),
         )
         target_ids = [
@@ -1992,9 +2170,9 @@ class StrategyEngine:
     )
 
     def _user_data_dir(self) -> Path | None:
-        """从策略目录推导 data_dir(…/strategies/custom → data_dir)。推不出则跳过注入。"""
+        """从策略目录推导 data_dir(…/strategies/{custom,paper_ready,ai,composite} → data_dir)。"""
         for d in self._strategy_dirs:
-            if d.name == "custom" and d.parent.name == "strategies":
+            if d.name in {"custom", "paper_ready", "ai", "composite"} and d.parent.name == "strategies":
                 return d.parent.parent
         return None
 
@@ -2131,23 +2309,51 @@ class StrategyEngine:
         current: pl.DataFrame | None,
         history: pl.DataFrame | None,
         scoring: Mapping[str, Any],
+        *,
+        data_dir: Path | None = None,
     ) -> tuple[pl.DataFrame | None, pl.DataFrame | None]:
         names = [str(name) for name, weight in scoring.items() if weight]
         if not names:
             return current, history
+        deps = scoring_dependencies({name: 1.0 for name in names})
+
+        def _attach_external(frame: pl.DataFrame | None, *, include_snapshot: bool) -> pl.DataFrame | None:
+            if frame is None or frame.is_empty() or data_dir is None or "date" not in frame.columns:
+                return frame
+            from app.backtest.fundamentals import (
+                FUNDAMENTAL_FACTOR_NAMES,
+                attach_fundamental_factors,
+                load_fundamental_snapshot,
+            )
+            from app.factors.ext_factors import attach_ext_columns
+
+            missing_fund = [c for c in sorted(deps & FUNDAMENTAL_FACTOR_NAMES) if c not in frame.columns]
+            if missing_fund:
+                frame = attach_fundamental_factors(frame, load_fundamental_snapshot(data_dir), missing_fund)
+            missing_ext = frozenset(c for c in deps if c.startswith("ext_") and c not in frame.columns)
+            if missing_ext:
+                frame = attach_ext_columns(
+                    frame, include_snapshot=include_snapshot, data_dir=data_dir, names=missing_ext
+                )
+            return frame
+
         if history is None or history.is_empty():
+            prepared_current = _attach_external(current, include_snapshot=True)
             return (
-                materialize_scoring_columns(current, names) if current is not None else None,
+                materialize_scoring_columns(prepared_current, names) if prepared_current is not None else None,
                 history,
             )
 
-        scored_history = materialize_scoring_columns(history, names)
+        scored_history = materialize_scoring_columns(
+            _attach_external(history, include_snapshot=False), names
+        )
         if current is None or current.is_empty():
             return current, scored_history
         join_keys = [key for key in ("symbol", "date", "datetime") if key in current.columns and key in scored_history.columns]
         added = [name for name in names if name not in current.columns and name in scored_history.columns]
         if not join_keys or not added:
-            return materialize_scoring_columns(current, names), scored_history
+            prepared_current = _attach_external(current, include_snapshot=True)
+            return materialize_scoring_columns(prepared_current, names), scored_history
         values = scored_history.select([*join_keys, *added]).unique(subset=join_keys, keep="last")
         return current.join(values, on=join_keys, how="left"), scored_history
 

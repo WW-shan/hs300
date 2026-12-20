@@ -38,6 +38,8 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from app.services.financial_versions import ReportConflictError, report_day
+
 logger = logging.getLogger(__name__)
 
 PIT_FALLBACK_BUFFER_DAYS = 3
@@ -156,6 +158,11 @@ DERIVED_FUNDAMENTAL_FACTORS: dict[str, dict[str, Any]] = {
         "column": "net_debt_to_equity_improvement_yoy",
         "price_ratio": False,
         "announce_column": "_announce_net_debt_to_equity_improvement_yoy",
+    },
+    "asset_turnover_ttm": {
+        "column": "asset_turnover_ttm",
+        "price_ratio": False,
+        "announce_column": "_announce_asset_turnover_ttm",
     },
 }
 
@@ -395,25 +402,17 @@ def _load_optional_table(
     if first_column is not None:
         announcement_present = announcement_present | pl.col(first_column).is_not_null()
     date_expressions = [
-        pl.col("period_end").cast(pl.Utf8).str.slice(0, 10).str.to_date(strict=False),
+        report_day("period_end").alias("period_end"),
     ]
     if "announce_date" in loaded.columns:
         date_expressions.append(
-            pl.col("announce_date")
-            .cast(pl.Utf8)
-            .str.slice(0, 10)
-            .str.to_date(strict=False)
-            .alias("_raw_announce")
+            report_day("announce_date").alias("_raw_announce")
         )
     else:
         date_expressions.append(pl.lit(None, dtype=pl.Date).alias("_raw_announce"))
     if first_column is not None:
         date_expressions.append(
-            pl.col(first_column)
-            .cast(pl.Utf8)
-            .str.slice(0, 10)
-            .str.to_date(strict=False)
-            .alias("_raw_first_announce")
+            report_day(first_column).alias("_raw_first_announce")
         )
     else:
         date_expressions.append(pl.lit(None, dtype=pl.Date).alias("_raw_first_announce"))
@@ -482,28 +481,25 @@ def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
         metrics
         .filter(pl.col("symbol").is_not_null() & announcement_present)
         .with_columns([
-            pl.col("announce_date").cast(pl.Utf8).str.slice(0, 10).alias("announce_date"),
-            pl.col("announce_date")
-            .cast(pl.Utf8)
-            .str.slice(0, 10)
-            .str.to_date(strict=False)
-            .alias("_raw_announce"),
+            report_day("announce_date").alias("_raw_announce"),
         ])
+        .with_columns(
+            pl.when(pl.col("_raw_announce").is_not_null())
+            .then(pl.col("_raw_announce").cast(pl.Utf8))
+            .otherwise(pl.col("announce_date").cast(pl.Utf8).str.slice(0, 10))
+            .alias("announce_date")
+        )
     )
     if first_column is not None:
         metrics = metrics.with_columns(
-            pl.col(first_column)
-            .cast(pl.Utf8)
-            .str.slice(0, 10)
-            .str.to_date(strict=False)
-            .alias("first_announce_date")
+            report_day(first_column).alias("first_announce_date")
         )
     else:
         metrics = metrics.with_columns(pl.lit(None, dtype=pl.Date).alias("first_announce_date"))
     metrics = metrics.with_columns(pl.col("first_announce_date").alias("_raw_first_announce"))
     if has_period_end:
         metrics = metrics.with_columns(
-            pl.col("period_end").cast(pl.Utf8).str.slice(0, 10).str.to_date(strict=False)
+            report_day("period_end").alias("period_end")
         )
         metrics = metrics.with_columns(
             _pit_expr("_raw_announce", "_raw_first_announce").alias("_announce_metrics")
@@ -518,9 +514,37 @@ def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
         metrics = metrics.with_columns(pl.lit(None, dtype=pl.Float64).alias("revenue"))
     if "net_income" not in metrics.columns:
         metrics = metrics.with_columns(pl.lit(None, dtype=pl.Float64).alias("net_income"))
+    metrics = metrics.drop("_raw_announce", "_raw_first_announce").unique(maintain_order=True)
+    if has_period_end:
+        metrics = (
+            metrics.filter(
+                pl.col("period_end").is_null()
+                | pl.col("_announce_metrics").is_null()
+                | (pl.col("period_end") <= pl.col("_announce_metrics"))
+            )
+            .sort(["symbol", "_announce_metrics", "period_end"])
+            .filter(
+                pl.col("period_end").is_null()
+                | (pl.col("period_end") == pl.col("period_end").max().over("symbol", "_announce_metrics"))
+            )
+            .filter(
+                pl.col("period_end").is_null()
+                | (pl.col("period_end") == pl.col("period_end").cum_max().over("symbol"))
+            )
+        )
+        conflicts = metrics.filter(
+            pl.col("period_end").is_not_null()
+            & pl.col("_announce_metrics").is_not_null()
+            & pl.struct("symbol", "period_end", "_announce_metrics").is_duplicated()
+        )
+        if not conflicts.is_empty():
+            row = conflicts.row(0, named=True)
+            raise ReportConflictError(
+                f"{row['symbol']} metrics {row['period_end']} 在 {row['_announce_metrics']} 的公告版本冲突，请核对原始财报"
+            )
+        return metrics.sort(["symbol", "period_end", "_announce_metrics"])
     return (
-        metrics.drop("_raw_announce", "_raw_first_announce")
-        .sort(["symbol", "period_end", "announce_date"])
+        metrics.sort(["symbol", "period_end", "announce_date"])
         .unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
         .sort(["symbol", "period_end"])
     )
@@ -626,6 +650,10 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("_announce_balance").shift(4).over("symbol"))
         .otherwise(None)
         .alias("_announce_balance_lag4"),
+        pl.when(lag_four_consecutive)
+        .then(pl.col("total_assets").shift(4).over("symbol"))
+        .otherwise(None)
+        .alias("_total_assets_lag4"),
         pl.when(pl.col("total_assets") > 0)
         .then(pl.col("cash_and_equivalents") / pl.col("total_assets"))
         .otherwise(None)
@@ -649,6 +677,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .alias("_cash_and_equivalents_lag4"),
         ((pl.col("inventory") + pl.col("_inventory_lag4")) / 2.0).alias("_inventory_avg4"),
         ((pl.col("accounts_receivable") + pl.col("_receivable_lag4")) / 2.0).alias("_receivable_avg4"),
+        ((pl.col("total_assets") + pl.col("_total_assets_lag4")) / 2.0).alias("_total_assets_avg4"),
         pl.when(lag_four_consecutive)
         .then(pl.col("_ttm_income_revenue").shift(4).over("symbol"))
         .otherwise(None)
@@ -703,6 +732,14 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         .then(pl.col("_ttm_income_revenue") / pl.col("_receivable_avg4"))
         .otherwise(None)
         .alias("receivable_turnover_ttm"),
+        pl.when(
+            (pl.col("_ttm_income_revenue") > 0)
+            & (pl.col("total_assets") > 0)
+            & (pl.col("_total_assets_lag4") > 0)
+        )
+        .then(pl.col("_ttm_income_revenue") / pl.col("_total_assets_avg4"))
+        .otherwise(None)
+        .alias("asset_turnover_ttm"),
         pl.when(pl.col("_ttm_income_revenue") > 0)
         .then(pl.col("_ttm_selling_expenses") / pl.col("_ttm_income_revenue"))
         .otherwise(None)
@@ -839,6 +876,9 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
             "_announce_balance", "_announce_balance_lag4", "_income4",
         ).alias("_announce_receivable_turnover_ttm"),
         _rowwise_max_dates(
+            "_announce_balance", "_announce_balance_lag4", "_income4",
+        ).alias("_announce_asset_turnover_ttm"),
+        _rowwise_max_dates(
             "_announce_balance", "_announce_balance_lag4", "_announce_balance_lag8",
             "_income8",
         ).alias("_announce_inventory_turnover_improvement_yoy"),
@@ -862,6 +902,7 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         "_ttm_income_revenue", "_ttm_income_operating_costs",
         "_ttm_income_revenue_lag4", "_ttm_income_operating_costs_lag4",
         "_inventory_lag4", "_receivable_lag4", "_inventory_avg4", "_receivable_avg4",
+        "_total_assets_lag4", "_total_assets_avg4",
         "_cash_to_assets", "_cash_to_assets_lag4",
         "_inventory_turnover_lag4", "_receivable_turnover_lag4",
         "_announce_balance_lag4", "_announce_balance_lag8",
@@ -961,9 +1002,40 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
             _rowwise_coalesce_dates("_announce_balance", "_announce_metrics").alias("_announce_debt_ratio"),
             pl.col("_announce_metrics").alias("_announce"),
         ])
-        .sort(["symbol", "period_end"])
+        .sort(["symbol", "period_end", "_announce_metrics"])
     )
-    snapshot = _derive_ttm_factors(snapshot)
+    if snapshot.n_unique(["symbol", "period_end"]) < snapshot.height:
+        derived = _derive_ttm_factors(
+            snapshot.unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
+        )
+        extra_cols = [c for c in derived.columns if c not in snapshot.columns]
+        if extra_cols:
+            snapshot = snapshot.join(
+                derived.select(["symbol", "period_end", *extra_cols]),
+                on=["symbol", "period_end"],
+                how="left",
+                maintain_order="left",
+            )
+    else:
+        snapshot = _derive_ttm_factors(snapshot)
+    try:
+        from app.services.industry_map import load_industry_l1
+
+        financial_symbols = set(
+            load_industry_l1(data_dir)
+            .filter(pl.col("industry_l1").is_in(["银行", "非银金融", "48", "49", "480000", "490000"]))
+            .get_column("symbol")
+            .to_list()
+        )
+    except Exception:  # noqa: BLE001 — 无行业表时保留一般制造业/全样本资产周转率计算
+        financial_symbols = set()
+    if financial_symbols:
+        snapshot = snapshot.with_columns(
+            pl.when(pl.col("symbol").is_in(sorted(financial_symbols)))
+            .then(pl.lit(None, dtype=pl.Float64))
+            .otherwise(pl.col("asset_turnover_ttm"))
+            .alias("asset_turnover_ttm")
+        )
     keep = [
         "symbol", "period_end", "announce_date",
         "_announce", "_announce_metrics", "_announce_balance", "_announce_cash", "_announce_income",
@@ -971,6 +1043,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_operating_margin_ttm", "_announce_ocf_debt",
         "_announce_core_earnings",
         "_announce_inventory_turnover_ttm", "_announce_receivable_turnover_ttm",
+        "_announce_asset_turnover_ttm",
         "_announce_inventory_turnover_improvement_yoy",
         "_announce_receivable_turnover_improvement_yoy",
         "_announce_receivable_growth_minus_revenue_growth",
@@ -987,7 +1060,7 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
         "_announce_net_margin_stability_8q_low",
         *sorted({spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}),
         "ocf_ni", "accrual", "roa_ttm", "operating_margin_ttm", "ocf_debt", "core_earnings_ratio",
-        "inventory_turnover_ttm", "receivable_turnover_ttm",
+        "inventory_turnover_ttm", "receivable_turnover_ttm", "asset_turnover_ttm",
         "inventory_turnover_improvement_yoy", "receivable_turnover_improvement_yoy",
         "receivable_growth_minus_revenue_growth", "inventory_growth_minus_cogs_growth",
         "sales_expense_ratio_ttm_low", "management_expense_ratio_ttm_low",

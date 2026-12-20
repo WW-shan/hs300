@@ -28,11 +28,57 @@ import pyarrow.dataset as pads
 from tivelo_backtest.legacy.factor_rank import (
     FactorRankResearchMatrixStrategy as BaseFactorRankResearchMatrixStrategy,
 )
-from tivelo_backtest.research.matrix import LEGACY_PRICE_SCALE
-from tivelo_backtest.research.matrix import MarketMatrix as MarketMatrix
-from tivelo_backtest.research.matrix_features import (
+from tivelo_backtest.research.matrix import (  # noqa: F401
+    LEGACY_PRICE_SCALE,
+    MarketDataMatrix,
+    MarketMatrix,
+    PanelMatrixEncoding,
+    SignalMatrix,
+    ValidBarIndex,
+    _build_valid_bar_index,
+    _finalize_signal_matrix,
+    make_signal_matrix,
+    slice_market_data_matrix,
+    slice_signal_matrix,
+    validate_signal_matrix,
+)
+from tivelo_backtest.research.matrix_features import (  # noqa: F401
+    MatrixComputeCache,
     _ACTIVE_MATRIX_CACHE,
     _ACTIVE_VALID_BAR_INDEX,
+    _activate_valid_bar_index,
+    _cached_matrix_operation,
+    _freeze_cache_value,
+    _matrix_ema,
+    _matrix_macd,
+    _matrix_ratio,
+    _matrix_relative,
+    _matrix_rolling_corr,
+    _matrix_rolling_skew,
+    _resolve_valid_bar_index,
+    _rolling_reduce,
+    _valid_ewm_kernel,
+    _valid_return_over_bars,
+    _valid_rolling_kernel,
+    _valid_rolling_reduce,
+    _valid_shift_kernel,
+    active_matrix_compute_cache,
+    ewm_adjust_false,
+    rolling_max,
+    rolling_mean,
+    rolling_min,
+    rolling_quantile,
+    rolling_std,
+    rolling_sum,
+    safe_divide,
+    shift,
+    valid_ewm_adjust_false,
+    valid_rolling_max,
+    valid_rolling_mean,
+    valid_rolling_min,
+    valid_rolling_std,
+    valid_rolling_sum,
+    valid_shift,
 )
 from tivelo_backtest.research.matrix_features import matrix_feature as research_matrix_feature
 
@@ -101,298 +147,6 @@ _MATRIX_DISK_CACHE_LEASES: dict[str, int] = {}
 _MATRIX_DISK_CACHE_PENDING_DELETE: set[str] = set()
 
 
-def _freeze_cache_value(value: Any) -> Any:
-    if isinstance(value, np.generic):
-        value = value.item()
-    if isinstance(value, dict):
-        return tuple(
-            (str(key), _freeze_cache_value(item))
-            for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
-        )
-    if isinstance(value, (list, tuple)):
-        return tuple(_freeze_cache_value(item) for item in value)
-    if isinstance(value, set):
-        return tuple(sorted((_freeze_cache_value(item) for item in value), key=repr))
-    if isinstance(value, float):
-        if np.isnan(value):
-            return ("float", "nan")
-        if np.isposinf(value):
-            return ("float", "inf")
-        if np.isneginf(value):
-            return ("float", "-inf")
-        return ("float", value)
-    if isinstance(value, (str, int, bool, bytes, type(None))):
-        return value
-    return (type(value).__qualname__, repr(value))
-
-
-class MatrixComputeCache:
-    """Job-scoped byte-bounded cache for deterministic matrix operations."""
-
-    def __init__(
-        self,
-        *,
-        max_bytes: int = 512 * 1024 * 1024,
-        max_item_bytes: int = 256 * 1024 * 1024,
-    ) -> None:
-        if max_bytes <= 0:
-            raise ValueError("matrix cache max_bytes must be positive")
-        if max_item_bytes <= 0:
-            raise ValueError("matrix cache max_item_bytes must be positive")
-        self.max_bytes = int(max_bytes)
-        self.max_item_bytes = min(int(max_item_bytes), self.max_bytes)
-        self._entries: OrderedDict[tuple, np.ndarray] = OrderedDict()
-        self._lineage: dict[int, tuple[weakref.ReferenceType[np.ndarray], tuple]] = {}
-        self._market_tokens: dict[int, tuple[MarketDataMatrix, tuple]] = {}
-        self._market_counter = 0
-        self._lock = threading.RLock()
-        self._closed = False
-        self._current_bytes = 0
-        self._peak_bytes = 0
-        self._calls = 0
-        self._hits = 0
-        self._misses = 0
-        self._evictions = 0
-        self._skipped = 0
-        self._fingerprint_bytes = 0
-        self._fingerprint_ms = 0.0
-        self._operations: dict[str, dict[str, int | float]] = {}
-
-    @contextmanager
-    def activate(self, market: MarketDataMatrix) -> Iterator[MatrixComputeCache]:
-        self.register_market(market)
-        token = _ACTIVE_MATRIX_CACHE.set(self)
-        try:
-            yield self
-        finally:
-            _ACTIVE_MATRIX_CACHE.reset(token)
-
-    def register_market(self, market: MarketDataMatrix) -> tuple:
-        self._ensure_open()
-        market_id = id(market)
-        with self._lock:
-            existing = self._market_tokens.get(market_id)
-            if existing is not None and existing[0] is market:
-                return existing[1]
-            self._market_counter += 1
-            token = ("market", self._market_counter)
-            self._market_tokens[market_id] = (market, token)
-            arrays = {
-                "timestamps": market.timestamps,
-                "session_ids": market.session_ids,
-                "valid_bar_offsets": market.valid_bars.offsets,
-                "valid_bar_rows": market.valid_bars.rows,
-                "open": market.open,
-                "high": market.high,
-                "low": market.low,
-                "close": market.close,
-                "volume": market.volume,
-                "tradable": market.tradable,
-                "limit_up_locked": market.limit_up_locked,
-                "limit_down_locked": market.limit_down_locked,
-                **{f"field:{name}": values for name, values in market.fields.items()},
-            }
-            for name, values in arrays.items():
-                self._register_lineage(values, (token, name))
-            return token
-
-    @contextmanager
-    def suspend(self) -> Iterator[None]:
-        """Temporarily bypass this cache without changing its retained entries."""
-        token = _ACTIVE_MATRIX_CACHE.set(None)
-        try:
-            yield
-        finally:
-            _ACTIVE_MATRIX_CACHE.reset(token)
-
-    def market_token(self, market: MarketDataMatrix) -> tuple:
-        return self.register_market(market)
-
-    def get_or_compute(
-        self,
-        operation: str,
-        inputs: tuple[np.ndarray, ...],
-        params: Any,
-        compute: Callable[[], np.ndarray],
-        *,
-        key_parts: Any = (),
-    ) -> np.ndarray:
-        self._ensure_open()
-        input_tokens = tuple(self._array_token(values) for values in inputs)
-        key = (
-            _MATRIX_CACHE_VERSION,
-            str(operation),
-            input_tokens,
-            _freeze_cache_value(params),
-            _freeze_cache_value(key_parts),
-        )
-        with self._lock:
-            self._calls += 1
-            op_stats = self._operations.setdefault(
-                str(operation),
-                {
-                    "calls": 0,
-                    "hits": 0,
-                    "misses": 0,
-                    "compute_ms": 0.0,
-                    "computed_bytes": 0,
-                },
-            )
-            op_stats["calls"] += 1
-            cached = self._entries.get(key)
-            if cached is not None:
-                self._hits += 1
-                op_stats["hits"] += 1
-                self._entries.move_to_end(key)
-                return cached
-            self._misses += 1
-            op_stats["misses"] += 1
-
-        compute_started = time.perf_counter()
-        result = np.asarray(compute())
-        compute_ms = (time.perf_counter() - compute_started) * 1000.0
-        with self._lock:
-            op_stats = self._operations[str(operation)]
-            op_stats["compute_ms"] = float(op_stats["compute_ms"]) + compute_ms
-            op_stats["computed_bytes"] = int(op_stats["computed_bytes"]) + int(result.nbytes)
-        if result.ndim == 0:
-            raise ValueError(f"cached matrix operation {operation} returned a scalar")
-        if result.flags.writeable:
-            result.flags.writeable = False
-        if result.nbytes > self.max_item_bytes or result.nbytes > self.max_bytes:
-            with self._lock:
-                self._skipped += 1
-            return result
-
-        with self._lock:
-            existing = self._entries.get(key)
-            if existing is not None:
-                self._entries.move_to_end(key)
-                return existing
-            self._evict_for(result.nbytes)
-            self._entries[key] = result
-            self._current_bytes += int(result.nbytes)
-            self._peak_bytes = max(self._peak_bytes, self._current_bytes)
-            derived = hashlib.blake2b(repr(key).encode("utf-8"), digest_size=16).digest()
-            self._register_lineage(result, ("derived", derived))
-        return result
-
-    def snapshot(self) -> dict[str, Any]:
-        with self._lock:
-            hit_rate = self._hits / self._calls if self._calls else 0.0
-            return {
-                "enabled": True,
-                "max_bytes": self.max_bytes,
-                "max_item_bytes": self.max_item_bytes,
-                "current_bytes": self._current_bytes,
-                "peak_bytes": self._peak_bytes,
-                "entries": len(self._entries),
-                "calls": self._calls,
-                "hits": self._hits,
-                "misses": self._misses,
-                "evictions": self._evictions,
-                "skipped": self._skipped,
-                "hit_rate": round(float(hit_rate), 6),
-                "fingerprint_bytes": self._fingerprint_bytes,
-                "fingerprint_ms": round(self._fingerprint_ms, 3),
-                "operations": {
-                    name: {
-                        **values,
-                        "compute_ms": round(float(values["compute_ms"]), 3),
-                    }
-                    for name, values in sorted(self._operations.items())
-                },
-            }
-
-    @property
-    def current_bytes(self) -> int:
-        with self._lock:
-            return int(self._current_bytes)
-
-    def has_cached_operation(self, operation: str) -> bool:
-        with self._lock:
-            return any(key[1] == operation for key in self._entries)
-
-    def close(self) -> None:
-        with self._lock:
-            self._entries.clear()
-            self._lineage.clear()
-            self._market_tokens.clear()
-            self._current_bytes = 0
-            self._closed = True
-
-    def _ensure_open(self) -> None:
-        if self._closed:
-            raise RuntimeError("matrix compute cache is closed")
-
-    def _array_token(self, values: np.ndarray) -> tuple:
-        array = np.asarray(values)
-        with self._lock:
-            existing = self._lineage.get(id(array))
-            if existing is not None and existing[0]() is array:
-                return existing[1]
-
-        contiguous = array if array.flags.c_contiguous else np.ascontiguousarray(array)
-        started = time.perf_counter()
-        digest = hashlib.blake2b(contiguous.view(np.uint8), digest_size=16).digest()
-        elapsed_ms = (time.perf_counter() - started) * 1000.0
-        with self._lock:
-            self._fingerprint_bytes += int(contiguous.nbytes)
-            self._fingerprint_ms += elapsed_ms
-        return ("content", array.dtype.str, tuple(array.shape), digest)
-
-    def _register_lineage(self, array: np.ndarray, token: tuple) -> None:
-        array_id = id(array)
-
-        def _remove(reference: weakref.ReferenceType[np.ndarray]) -> None:
-            with self._lock:
-                current = self._lineage.get(array_id)
-                if current is not None and current[0] is reference:
-                    self._lineage.pop(array_id, None)
-
-        reference = weakref.ref(array, _remove)
-        self._lineage[array_id] = (reference, token)
-
-    def _evict_for(self, incoming_bytes: int) -> None:
-        while self._entries and self._current_bytes + incoming_bytes > self.max_bytes:
-            _, evicted = self._entries.popitem(last=False)
-            self._current_bytes -= int(evicted.nbytes)
-            self._evictions += 1
-
-
-def active_matrix_compute_cache() -> MatrixComputeCache | None:
-    return _ACTIVE_MATRIX_CACHE.get()
-
-
-@contextmanager
-def _activate_valid_bar_index(index: ValidBarIndex) -> Iterator[None]:
-    token = _ACTIVE_VALID_BAR_INDEX.set(index)
-    try:
-        yield
-    finally:
-        _ACTIVE_VALID_BAR_INDEX.reset(token)
-
-
-def _cached_matrix_operation(
-    operation: str,
-    inputs: tuple[np.ndarray, ...],
-    params: Any,
-    compute: Callable[[], np.ndarray],
-    *,
-    key_parts: Any = (),
-) -> np.ndarray:
-    cache = active_matrix_compute_cache()
-    if cache is None:
-        return compute()
-    return cache.get_or_compute(
-        operation,
-        inputs,
-        params,
-        compute,
-        key_parts=key_parts,
-    )
-
-
 @dataclass(frozen=True)
 class MatrixCacheProfile:
     """Shared disk-cache boundary for one matrix-native asset universe."""
@@ -402,140 +156,6 @@ class MatrixCacheProfile:
     forward_bars: int
     max_disk_bytes: int = _MATRIX_DISK_CACHE_DEFAULT_MAX_BYTES
     generation: str = "default"
-
-
-@dataclass(frozen=True)
-class ValidBarIndex:
-    """Asset-major CSR index of effective market bars."""
-
-    shape: tuple[int, int]
-    offsets: np.ndarray
-    rows: np.ndarray
-
-    @property
-    def nbytes(self) -> int:
-        return int(self.offsets.nbytes + self.rows.nbytes)
-
-
-def _build_valid_bar_index(valid_mask: np.ndarray) -> ValidBarIndex:
-    valid = np.asarray(valid_mask, dtype=bool)
-    if valid.ndim != 2:
-        raise ValueError("valid bar index requires a 2D mask")
-    counts = np.count_nonzero(valid, axis=0).astype(np.int64, copy=False)
-    offsets = np.empty(valid.shape[1] + 1, dtype=np.int64)
-    offsets[0] = 0
-    np.cumsum(counts, out=offsets[1:])
-    packed = np.flatnonzero(valid.T)
-    if packed.size:
-        packed %= valid.shape[0]
-    rows = packed.astype(np.int32, copy=False)
-    offsets.flags.writeable = False
-    rows.flags.writeable = False
-    return ValidBarIndex(shape=valid.shape, offsets=offsets, rows=rows)
-
-
-@dataclass(frozen=True)
-class MarketDataMatrix:
-    """Compact base market data shared by matrix-native strategies and matchers."""
-
-    timestamps: np.ndarray
-    timestamp_labels: tuple[str, ...]
-    session_ids: np.ndarray
-    symbols: tuple[str, ...]
-    names: tuple[str, ...]
-
-    open: np.ndarray
-    high: np.ndarray
-    low: np.ndarray
-    close: np.ndarray
-    volume: np.ndarray
-    tradable: np.ndarray
-    limit_up_locked: np.ndarray
-    limit_down_locked: np.ndarray
-    fields: Mapping[str, np.ndarray]
-    cache_status: str = "memory"
-    cache_path: str | None = None
-    cache_lease: Any | None = field(default=None, compare=False, repr=False)
-    vector_fields: frozenset[str] = field(default_factory=frozenset)
-    cache_timing_ms: Mapping[str, float] = field(default_factory=dict)
-    _valid_bars: ValidBarIndex | None = field(
-        default=None,
-        compare=False,
-        repr=False,
-    )
-
-    @property
-    def shape(self) -> tuple[int, int]:
-        return self.open.shape
-
-    @property
-    def nbytes(self) -> int:
-        arrays = [
-            self.timestamps,
-            self.session_ids,
-            self.open,
-            self.high,
-            self.low,
-            self.close,
-            self.volume,
-            self.tradable,
-            self.limit_up_locked,
-            self.limit_down_locked,
-            *self.fields.values(),
-        ]
-        index_bytes = self._valid_bars.nbytes if self._valid_bars is not None else 0
-        return int(sum(array.nbytes for array in arrays) + index_bytes)
-
-    @property
-    def valid_bars(self) -> ValidBarIndex:
-        index = self._valid_bars
-        if index is None:
-            index = _build_valid_bar_index(np.isfinite(self.close))
-            object.__setattr__(self, "_valid_bars", index)
-        return index
-
-    def field(self, name: str) -> np.ndarray:
-        if name == "open":
-            return self.open
-        if name == "high":
-            return self.high
-        if name == "low":
-            return self.low
-        if name == "close":
-            return self.close
-        if name == "volume":
-            return self.volume
-        try:
-            return self.fields[name]
-        except KeyError as exc:
-            raise ValueError(f"MarketDataMatrix missing field: {name}") from exc
-
-
-@dataclass(frozen=True)
-class SignalMatrix:
-    """Strategy output before execution delays are applied."""
-
-    entry: np.ndarray
-    exit: np.ndarray
-    score: np.ndarray
-    entry_signal_code: np.ndarray
-    exit_signal_code: np.ndarray
-    entry_signal_ids: tuple[str, ...] = ()
-    exit_signal_ids: tuple[str, ...] = ()
-
-    @property
-    def shape(self) -> tuple[int, int]:
-        return self.entry.shape
-
-    @property
-    def nbytes(self) -> int:
-        return int(sum(
-            value.nbytes
-            for value in self.__dict__.values()
-            if isinstance(value, np.ndarray)
-        ))
-
-
 
 
 def build_market_data_matrix(
@@ -2352,83 +1972,6 @@ def _limit_lock_matrices(
     return up_locked, down_locked
 
 
-def make_signal_matrix(
-    shape: tuple[int, int],
-    *,
-    entry: np.ndarray | None = None,
-    exit: np.ndarray | None = None,
-    score: np.ndarray | None = None,
-    entry_signal_code: np.ndarray | None = None,
-    exit_signal_code: np.ndarray | None = None,
-    entry_signal_ids: tuple[str, ...] = (),
-    exit_signal_ids: tuple[str, ...] = (),
-) -> SignalMatrix:
-    """Create a compact read-only signal matrix with canonical dtypes."""
-    entry_array = _coerce_array(entry, shape, np.uint8, 0)
-    exit_array = _coerce_array(exit, shape, np.uint8, 0)
-    score_array = _coerce_array(score, shape, np.float32, 0.0)
-    entry_codes = _coerce_array(entry_signal_code, shape, np.int16, -1)
-    exit_codes = _coerce_array(exit_signal_code, shape, np.int16, -1)
-    return _finalize_signal_matrix(
-        entry_array,
-        exit_array,
-        score_array,
-        entry_codes,
-        exit_codes,
-        entry_signal_ids=entry_signal_ids,
-        exit_signal_ids=exit_signal_ids,
-    )
-
-
-def _finalize_signal_matrix(
-    entry: np.ndarray,
-    exit_: np.ndarray,
-    score: np.ndarray,
-    entry_signal_code: np.ndarray,
-    exit_signal_code: np.ndarray,
-    *,
-    entry_signal_ids: tuple[str, ...] = (),
-    exit_signal_ids: tuple[str, ...] = (),
-) -> SignalMatrix:
-    shape = entry.shape
-    _make_read_only(entry, exit_, score, entry_signal_code, exit_signal_code)
-    result = SignalMatrix(
-        entry=entry,
-        exit=exit_,
-        score=score,
-        entry_signal_code=entry_signal_code,
-        exit_signal_code=exit_signal_code,
-        entry_signal_ids=tuple(entry_signal_ids),
-        exit_signal_ids=tuple(exit_signal_ids),
-    )
-    validate_signal_matrix(result, shape)
-    return result
-
-
-def validate_signal_matrix(signals: SignalMatrix, shape: tuple[int, int]) -> None:
-    """Fail explicitly when a matrix strategy violates the shared output contract."""
-    specs = {
-        "entry": (signals.entry, np.dtype(np.uint8)),
-        "exit": (signals.exit, np.dtype(np.uint8)),
-        "score": (signals.score, np.dtype(np.float32)),
-        "entry_signal_code": (signals.entry_signal_code, np.dtype(np.int16)),
-        "exit_signal_code": (signals.exit_signal_code, np.dtype(np.int16)),
-    }
-    for name, (array, dtype) in specs.items():
-        if not isinstance(array, np.ndarray):
-            raise TypeError(f"SignalMatrix.{name} must be a numpy array")
-        if array.shape != shape:
-            raise ValueError(
-                f"SignalMatrix.{name} shape {array.shape} does not match market {shape}"
-            )
-        if array.dtype != dtype:
-            raise TypeError(f"SignalMatrix.{name} must use {dtype}, got {array.dtype}")
-        if array.flags.writeable:
-            raise ValueError(f"SignalMatrix.{name} must be read-only")
-    if not np.isfinite(signals.score).all():
-        raise ValueError("SignalMatrix.score must contain only finite values")
-
-
 def build_market_matrix_from_signals(
     market: MarketDataMatrix,
     signals: SignalMatrix,
@@ -2576,31 +2119,6 @@ def build_market_matrix(
     )
 
 
-@dataclass(frozen=True)
-class PanelMatrixEncoding:
-    """长面板 → 矩阵的参数无关编码, 供优化器跨参数组复用 (P2a-2)。
-
-    行情矩阵不带 score 场 — score 随参数组的 universe 掩码变化 (_apply_score
-    把非候选行置空), 由 build_market_matrix_from_encoding 逐组散布进信号
-    矩阵; 全部数组只读共享, 复用零拷贝。"""
-
-    market: MarketDataMatrix
-    time_id: np.ndarray
-    asset_id: np.ndarray
-    panel_rows: int
-    entry_signal_code: np.ndarray
-    entry_signal_ids: tuple[str, ...]
-    exit_signal_code: np.ndarray
-    exit_signal_ids: tuple[str, ...]
-    # 编码所用的列序; 调用方与当组 sim_columns 比对, 不一致回退整建
-    # (回退是优化放弃, 不是正确性闸门 — 整建结果总是正确)。
-    sim_columns: tuple[str, ...]
-
-    @property
-    def shape(self) -> tuple[int, int]:
-        return self.market.shape
-
-
 def encode_panel_matrix(
     panel: pl.DataFrame,
     *,
@@ -2683,58 +2201,6 @@ def build_market_matrix_from_encoding(
         entry_delay_bars=entry_delay_bars,
         exit_delay_bars=exit_delay_bars,
         minute_exit_trigger=minute_exit_trigger,
-    )
-
-
-def slice_market_data_matrix(market: MarketDataMatrix, start: int, stop: int) -> MarketDataMatrix:
-    """Return a read-only time slice without copying the underlying market arrays."""
-    fields = {name: values[start:stop] for name, values in market.fields.items()}
-    result = MarketDataMatrix(
-        timestamps=market.timestamps[start:stop],
-        timestamp_labels=market.timestamp_labels[start:stop],
-        session_ids=market.session_ids[start:stop],
-        symbols=market.symbols,
-        names=market.names,
-        open=market.open[start:stop],
-        high=market.high[start:stop],
-        low=market.low[start:stop],
-        close=market.close[start:stop],
-        volume=market.volume[start:stop],
-        tradable=market.tradable[start:stop],
-        limit_up_locked=market.limit_up_locked[start:stop],
-        limit_down_locked=market.limit_down_locked[start:stop],
-        fields=MappingProxyType(fields),
-        cache_status=market.cache_status,
-        cache_path=market.cache_path,
-        cache_lease=market.cache_lease,
-        vector_fields=market.vector_fields,
-        cache_timing_ms=market.cache_timing_ms,
-    )
-    _make_read_only(
-        result.timestamps,
-        result.session_ids,
-        result.open,
-        result.high,
-        result.low,
-        result.close,
-        result.volume,
-        result.tradable,
-        result.limit_up_locked,
-        result.limit_down_locked,
-        *fields.values(),
-    )
-    return result
-
-
-def slice_signal_matrix(signals: SignalMatrix, start: int, stop: int) -> SignalMatrix:
-    return _finalize_signal_matrix(
-        signals.entry[start:stop],
-        signals.exit[start:stop],
-        signals.score[start:stop],
-        signals.entry_signal_code[start:stop],
-        signals.exit_signal_code[start:stop],
-        entry_signal_ids=signals.entry_signal_ids,
-        exit_signal_ids=signals.exit_signal_ids,
     )
 
 
@@ -3125,581 +2591,6 @@ def _make_read_only(*arrays: np.ndarray) -> None:
 
 
 # ============================================================================
-# Shared NumPy feature primitives
-# ============================================================================
-
-
-def shift(values: np.ndarray, periods: int = 1) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    out = np.full(source.shape, np.nan, dtype=np.float32)
-    if periods == 0:
-        out[:] = source
-    elif periods > 0 and periods < source.shape[0]:
-        out[periods:] = source[:-periods]
-    elif periods < 0 and -periods < source.shape[0]:
-        out[:periods] = source[-periods:]
-    return out
-
-
-def _resolve_valid_bar_index(
-    source: np.ndarray,
-    valid: np.ndarray,
-    bar_index: ValidBarIndex | None,
-) -> ValidBarIndex:
-    if bar_index is not None:
-        if bar_index.shape != source.shape:
-            raise ValueError("valid bar index shape does not match values")
-        return bar_index
-    active = _ACTIVE_VALID_BAR_INDEX.get()
-    if isinstance(active, ValidBarIndex) and active.shape == source.shape:
-        return active
-    return _build_valid_bar_index(valid)
-
-
-@njit(cache=True, nogil=True, parallel=True)
-def _valid_shift_kernel(
-    source: np.ndarray,
-    valid: np.ndarray,
-    offsets: np.ndarray,
-    rows: np.ndarray,
-    periods: int,
-) -> np.ndarray:
-    out = np.full(source.shape, np.nan, dtype=np.float32)
-    distance = abs(periods)
-    for asset_id in prange(source.shape[1]):
-        start = int(offsets[asset_id])
-        stop = int(offsets[asset_id + 1])
-        ring = np.empty(distance, dtype=np.int32)
-        seen = 0
-        if periods > 0:
-            for position in range(start, stop):
-                row = int(rows[position])
-                if not valid[row, asset_id] or not np.isfinite(source[row, asset_id]):
-                    continue
-                slot = seen % distance
-                if seen >= distance:
-                    out[row, asset_id] = source[int(ring[slot]), asset_id]
-                ring[slot] = row
-                seen += 1
-        else:
-            for position in range(stop - 1, start - 1, -1):
-                row = int(rows[position])
-                if not valid[row, asset_id] or not np.isfinite(source[row, asset_id]):
-                    continue
-                slot = seen % distance
-                if seen >= distance:
-                    out[row, asset_id] = source[int(ring[slot]), asset_id]
-                ring[slot] = row
-                seen += 1
-    return out
-
-
-def valid_shift(
-    values: np.ndarray,
-    periods: int = 1,
-    valid_mask: np.ndarray | None = None,
-    *,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    """Shift by effective observations, skipping missing market bars.
-
-    The matrix keeps a shared time axis, so a suspended asset can have NaN
-    rows between two valid bars.  Standard per-symbol indicators must treat
-    those rows as absent rather than as observations.
-    """
-    source = np.asarray(values, dtype=np.float32)
-    valid = (
-        np.isfinite(source)
-        if valid_mask is None
-        else np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    )
-    if valid.shape != source.shape:
-        raise ValueError("valid_shift mask shape does not match values")
-    if periods == 0:
-        out = np.full(source.shape, np.nan, dtype=np.float32)
-        out[valid] = source[valid]
-        return out
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-
-    return _cached_matrix_operation(
-        "valid_shift",
-        (source, valid, index.offsets, index.rows),
-        {"periods": int(periods)},
-        lambda: run_numba_parallel(
-            lambda: _valid_shift_kernel(
-                source,
-                valid,
-                index.offsets,
-                index.rows,
-                int(periods),
-            )
-        ),
-    )
-
-
-def rolling_min(values: np.ndarray, window: int) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    return _cached_matrix_operation(
-        "rolling_min",
-        (source,),
-        {"window": int(window)},
-        lambda: _rolling_reduce(source, window, np.min),
-    )
-
-
-def rolling_max(values: np.ndarray, window: int) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    return _cached_matrix_operation(
-        "rolling_max",
-        (source,),
-        {"window": int(window)},
-        lambda: _rolling_reduce(source, window, np.max),
-    )
-
-
-def rolling_mean(values: np.ndarray, window: int) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    return _cached_matrix_operation(
-        "rolling_mean",
-        (source,),
-        {"window": int(window)},
-        lambda: _rolling_reduce(source, window, np.mean),
-    )
-
-
-def rolling_sum(values: np.ndarray, window: int) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    return _cached_matrix_operation(
-        "rolling_sum",
-        (source,),
-        {"window": int(window)},
-        lambda: _rolling_reduce(source, window, np.sum),
-    )
-
-
-def rolling_std(values: np.ndarray, window: int, *, ddof: int = 0) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    return _cached_matrix_operation(
-        "rolling_std",
-        (source,),
-        {"window": int(window), "ddof": int(ddof)},
-        lambda: _rolling_reduce(
-            source,
-            window,
-            lambda view, axis: np.std(view, axis=axis, ddof=int(ddof)),
-            materialized_window_budget_bytes=_ROLLING_MATERIALIZED_WINDOW_BUDGET_BYTES,
-        ),
-    )
-
-
-_VALID_REDUCE_MIN = 0
-_VALID_REDUCE_MAX = 1
-_VALID_REDUCE_MEAN = 2
-_VALID_REDUCE_STD = 3
-_VALID_REDUCE_SUM = 4
-
-
-@njit(cache=True, nogil=True, parallel=True)
-def _valid_rolling_kernel(
-    source: np.ndarray,
-    valid: np.ndarray,
-    offsets: np.ndarray,
-    rows: np.ndarray,
-    window: int,
-    operation: int,
-    ddof: int,
-) -> np.ndarray:
-    out = np.full(source.shape, np.nan, dtype=np.float32)
-    window_value = float(window)
-    denominator = float(window - ddof)
-    for asset_id in prange(source.shape[1]):
-        start = int(offsets[asset_id])
-        stop = int(offsets[asset_id + 1])
-        ring = np.empty(window, dtype=np.float32)
-        seen = 0
-        for position in range(start, stop):
-            row = int(rows[position])
-            value = source[row, asset_id]
-            if not valid[row, asset_id] or not np.isfinite(value):
-                continue
-            ring[seen % window] = value
-            seen += 1
-            if seen < window:
-                continue
-            first = seen - window
-            if operation == _VALID_REDUCE_MIN:
-                result = ring[first % window]
-                for offset in range(1, window):
-                    candidate = ring[(first + offset) % window]
-                    if candidate < result:
-                        result = candidate
-                out[row, asset_id] = result
-            elif operation == _VALID_REDUCE_MAX:
-                result = ring[first % window]
-                for offset in range(1, window):
-                    candidate = ring[(first + offset) % window]
-                    if candidate > result:
-                        result = candidate
-                out[row, asset_id] = result
-            else:
-                total = 0.0
-                for offset in range(window):
-                    total += float(ring[(first + offset) % window])
-                mean = total / window_value
-                if operation == _VALID_REDUCE_MEAN:
-                    out[row, asset_id] = mean
-                elif operation == _VALID_REDUCE_SUM:
-                    out[row, asset_id] = total
-                else:
-                    squared = 0.0
-                    for offset in range(window):
-                        delta = float(ring[(first + offset) % window]) - mean
-                        squared += delta * delta
-                    out[row, asset_id] = np.sqrt(squared / denominator)
-    return out
-
-
-def _valid_rolling_reduce(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    window: int,
-    operation: int,
-    *,
-    ddof: int = 0,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool)
-    if source.ndim != 2 or valid.shape != source.shape:
-        raise ValueError("valid rolling inputs must be matching 2D arrays")
-    if window <= 0:
-        raise ValueError("valid rolling window must be positive")
-    if ddof < 0 or ddof >= window:
-        raise ValueError("valid rolling ddof must be in [0, window)")
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-    return run_numba_parallel(
-        lambda: _valid_rolling_kernel(
-            source,
-            valid,
-            index.offsets,
-            index.rows,
-            int(window),
-            int(operation),
-            int(ddof),
-        )
-    )
-
-
-def valid_rolling_min(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    window: int,
-    *,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-    return _cached_matrix_operation(
-        "valid_rolling_min",
-        (source, valid, index.offsets, index.rows),
-        {"window": int(window)},
-        lambda: _valid_rolling_reduce(
-            source,
-            valid,
-            window,
-            _VALID_REDUCE_MIN,
-            bar_index=index,
-        ),
-    )
-
-
-def valid_rolling_max(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    window: int,
-    *,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-    return _cached_matrix_operation(
-        "valid_rolling_max",
-        (source, valid, index.offsets, index.rows),
-        {"window": int(window)},
-        lambda: _valid_rolling_reduce(
-            source,
-            valid,
-            window,
-            _VALID_REDUCE_MAX,
-            bar_index=index,
-        ),
-    )
-
-
-def valid_rolling_mean(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    window: int,
-    *,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-    return _cached_matrix_operation(
-        "valid_rolling_mean",
-        (source, valid, index.offsets, index.rows),
-        {"window": int(window)},
-        lambda: _valid_rolling_reduce(
-            source,
-            valid,
-            window,
-            _VALID_REDUCE_MEAN,
-            bar_index=index,
-        ),
-    )
-
-
-def valid_rolling_std(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    window: int,
-    *,
-    ddof: int = 0,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-    return _cached_matrix_operation(
-        "valid_rolling_std",
-        (source, valid, index.offsets, index.rows),
-        {"window": int(window), "ddof": int(ddof)},
-        lambda: _valid_rolling_reduce(
-            source,
-            valid,
-            window,
-            _VALID_REDUCE_STD,
-            ddof=int(ddof),
-            bar_index=index,
-        ),
-    )
-
-
-def valid_rolling_sum(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    window: int,
-    *,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-    return _cached_matrix_operation(
-        "valid_rolling_sum",
-        (source, valid, index.offsets, index.rows),
-        {"window": int(window)},
-        lambda: _valid_rolling_reduce(
-            source,
-            valid,
-            window,
-            _VALID_REDUCE_SUM,
-            bar_index=index,
-        ),
-    )
-
-
-def rolling_quantile(values: np.ndarray, window: int, quantile: float) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float32)
-    q = float(quantile)
-    if not 0.0 <= q <= 1.0:
-        raise ValueError("rolling quantile must be in [0, 1]")
-    return _cached_matrix_operation(
-        "rolling_quantile",
-        (source,),
-        {"window": int(window), "quantile": q},
-        lambda: _rolling_reduce(
-            source,
-            window,
-            lambda view, axis: np.quantile(view, q, axis=axis),
-            materialized_window_budget_bytes=_ROLLING_MATERIALIZED_WINDOW_BUDGET_BYTES,
-        ),
-    )
-
-
-def ewm_adjust_false(
-    values: np.ndarray,
-    *,
-    span: int | None = None,
-    alpha: float | None = None,
-) -> np.ndarray:
-    """Pandas-compatible EWM mean for ``adjust=False, ignore_na=False``."""
-    if alpha is None:
-        if span is None or span <= 0:
-            raise ValueError("span must be positive when alpha is omitted")
-        alpha = 2.0 / (float(span) + 1.0)
-    if not 0.0 < float(alpha) <= 1.0:
-        raise ValueError("alpha must be in (0, 1]")
-
-    source = np.asarray(values, dtype=np.float32)
-    alpha_value = float(alpha)
-
-    def _compute() -> np.ndarray:
-        out = np.full(source.shape, np.nan, dtype=np.float32)
-        weighted = np.zeros(source.shape[1], dtype=np.float64)
-        old_weight = np.ones(source.shape[1], dtype=np.float64)
-        initialized = np.zeros(source.shape[1], dtype=bool)
-        decay = 1.0 - alpha_value
-
-        for time_id in range(source.shape[0]):
-            row = source[time_id].astype(np.float64, copy=False)
-            finite = np.isfinite(row)
-            continuing = finite & initialized
-            starting = finite & ~initialized
-
-            old_weight[initialized] *= decay
-            if continuing.any():
-                denominator = old_weight[continuing] + alpha_value
-                weighted[continuing] = (
-                    old_weight[continuing] * weighted[continuing]
-                    + alpha_value * row[continuing]
-                ) / denominator
-                old_weight[continuing] = 1.0
-            if starting.any():
-                weighted[starting] = row[starting]
-                old_weight[starting] = 1.0
-                initialized[starting] = True
-            out[time_id, initialized] = weighted[initialized].astype(np.float32)
-        return out
-
-    return _cached_matrix_operation(
-        "ewm_adjust_false",
-        (source,),
-        {"alpha": alpha_value},
-        _compute,
-    )
-
-
-@njit(cache=True, nogil=True, parallel=True)
-def _valid_ewm_kernel(
-    source: np.ndarray,
-    valid: np.ndarray,
-    offsets: np.ndarray,
-    rows: np.ndarray,
-    alpha: float,
-) -> np.ndarray:
-    out = np.full(source.shape, np.nan, dtype=np.float32)
-    decay = 1.0 - alpha
-    for asset_id in prange(source.shape[1]):
-        start = int(offsets[asset_id])
-        stop = int(offsets[asset_id + 1])
-        initialized = False
-        state = 0.0
-        for position in range(start, stop):
-            row = int(rows[position])
-            value = source[row, asset_id]
-            if not valid[row, asset_id] or not np.isfinite(value):
-                continue
-            if initialized:
-                state = decay * state + alpha * float(value)
-            else:
-                state = float(value)
-                initialized = True
-            out[row, asset_id] = np.float32(state)
-    return out
-
-
-def valid_ewm_adjust_false(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    *,
-    span: int | None = None,
-    alpha: float | None = None,
-    bar_index: ValidBarIndex | None = None,
-) -> np.ndarray:
-    """Pandas-compatible EWM that advances only on effective observations."""
-    if alpha is None:
-        if span is None or span <= 0:
-            raise ValueError("span must be positive when alpha is omitted")
-        alpha = 2.0 / (float(span) + 1.0)
-    if not 0.0 < float(alpha) <= 1.0:
-        raise ValueError("alpha must be in (0, 1]")
-    source = np.asarray(values, dtype=np.float32)
-    valid = np.asarray(valid_mask, dtype=bool) & np.isfinite(source)
-    if valid.shape != source.shape:
-        raise ValueError("valid_ewm mask shape does not match values")
-    alpha_value = float(alpha)
-    index = _resolve_valid_bar_index(source, valid, bar_index)
-
-    return _cached_matrix_operation(
-        "valid_ewm_adjust_false",
-        (source, valid, index.offsets, index.rows),
-        {"alpha": alpha_value},
-        lambda: run_numba_parallel(
-            lambda: _valid_ewm_kernel(
-                source,
-                valid,
-                index.offsets,
-                index.rows,
-                alpha_value,
-            )
-        ),
-    )
-
-
-def safe_divide(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
-    out = np.full(np.broadcast_shapes(numerator.shape, denominator.shape), np.nan, dtype=np.float32)
-    np.divide(
-        numerator,
-        denominator,
-        out=out,
-        where=np.isfinite(denominator) & (denominator != 0),
-    )
-    return out
-
-
-def _rolling_reduce(
-    values: np.ndarray,
-    window: int,
-    reducer: Callable[..., np.ndarray],
-    *,
-    asset_chunk_size: int = 256,
-    materialized_window_budget_bytes: int | None = None,
-) -> np.ndarray:
-    if window <= 0:
-        raise ValueError("rolling window must be positive")
-    source = np.asarray(values, dtype=np.float32)
-    if source.ndim != 2:
-        raise ValueError("matrix rolling features require a 2D array")
-    out = np.full(source.shape, np.nan, dtype=np.float32)
-    if source.shape[0] < window:
-        return out
-
-    if materialized_window_budget_bytes is not None:
-        output_rows = source.shape[0] - window + 1
-        logical_bytes_per_asset = output_rows * window * source.itemsize
-        if logical_bytes_per_asset > 0:
-            budget_chunk_size = max(
-                1,
-                int(materialized_window_budget_bytes) // logical_bytes_per_asset,
-            )
-            asset_chunk_size = min(asset_chunk_size, budget_chunk_size)
-
-    for start in range(0, source.shape[1], asset_chunk_size):
-        stop = min(start + asset_chunk_size, source.shape[1])
-        view = np.lib.stride_tricks.sliding_window_view(
-            source[:, start:stop],
-            window_shape=window,
-            axis=0,
-        )
-        out[window - 1 :, start:stop] = reducer(view, axis=-1).astype(np.float32, copy=False)
-    return out
-
-
-# ============================================================================
 # Matrix-native strategy protocol and framework-owned pipeline
 # ============================================================================
 
@@ -3792,7 +2683,7 @@ class MatrixStrategyPipeline:
                 if not config.industry_by_symbol:
                     raise ValueError("矩阵评分中性化缺少 industry_by_symbol")
                 style_columns = neutralize_columns(config.neutralize)
-                scoring_names = _neutralize_scoring_names(config, params)
+                scoring_names = _neutralize_scoring_names(config, params, strategy)
                 if not scoring_names:
                     raise ValueError("矩阵评分中性化缺少评分字段")
                 industry_ids = np.asarray(
@@ -3905,15 +2796,17 @@ def _limit_industry_positions(
 def _neutralize_scoring_names(
     config: MatrixPipelineConfig,
     params: dict,
+    strategy: Any = None,
 ) -> list[str]:
     """Return the score fields owned by either the pipeline or the strategy.
 
     ``factor_rank_research`` deliberately keeps ``META["scoring"]`` empty and
-    passes its research factor set through ``params["scoring"]``.  The
-    pipeline must neutralize those strategy-owned fields too; otherwise the
-    accepted neutralization override silently leaves the signal matrix
-    unchanged.  Dynamic per-day scoring has no single static cross-section to
-    neutralize, so reject it rather than pretending the override applied.
+    passes its research factor set through ``params["scoring"]`` or instance
+    scoring.  The pipeline must neutralize those strategy-owned fields too;
+    otherwise the accepted neutralization override silently leaves the signal
+    matrix unchanged.  Dynamic per-day scoring has no single static
+    cross-section to neutralize, so reject it rather than pretending the
+    override applied.
     """
     if config.scoring:
         return list(config.scoring)
@@ -3921,9 +2814,12 @@ def _neutralize_scoring_names(
     if dynamic is not None:
         raise ValueError("矩阵评分中性化暂不支持 dynamic_scoring")
     raw = params.get("scoring")
-    if not isinstance(raw, Mapping):
-        return []
-    return [str(name) for name in raw]
+    if isinstance(raw, Mapping):
+        return [str(name) for name in raw]
+    parameter_fields = getattr(strategy, "required_fields_for_params", None)
+    if callable(parameter_fields):
+        return [str(name) for name in parameter_fields(params)]
+    return []
 
 
 def _estimate_pipeline_cache_bytes(
@@ -4590,76 +3486,6 @@ def _compute_matrix_feature(market: MarketDataMatrix, name: str) -> np.ndarray:
     raise ValueError(f"unsupported matrix feature: {name}")
 
 
-def _matrix_rolling_skew(values: np.ndarray, window: int) -> np.ndarray:
-    valid = np.isfinite(values)
-    first = valid_rolling_mean(values, valid, window)
-    second = valid_rolling_mean(np.square(values, dtype=np.float32), valid, window)
-    third = valid_rolling_mean(
-        (values * values * values).astype(np.float32), valid, window
-    )
-    variance = second - np.square(first, dtype=np.float32)
-    central_third = (
-        third
-        - np.float32(3.0) * first * second
-        + np.float32(2.0) * np.power(first, 3)
-    )
-    out = _matrix_ratio(central_third, np.sqrt(np.power(variance, 3)))
-    out[np.isfinite(variance) & (variance <= 0)] = np.nan
-    return out
-
-
-def _matrix_rolling_corr(
-    left: np.ndarray, right: np.ndarray, valid_mask: np.ndarray, window: int
-) -> np.ndarray:
-    valid = valid_mask & np.isfinite(left) & np.isfinite(right)
-    product = (left * right).astype(np.float32)
-    mean_left = valid_rolling_mean(left, valid, window)
-    mean_right = valid_rolling_mean(right, valid, window)
-    mean_product = valid_rolling_mean(product, valid, window)
-    mean_left_sq = valid_rolling_mean(
-        np.square(left, dtype=np.float32), valid, window
-    )
-    mean_right_sq = valid_rolling_mean(
-        np.square(right, dtype=np.float32), valid, window
-    )
-    covariance = mean_product - mean_left * mean_right
-    variance_left = mean_left_sq - np.square(mean_left, dtype=np.float32)
-    variance_right = mean_right_sq - np.square(mean_right, dtype=np.float32)
-    denominator = np.sqrt(variance_left * variance_right)
-    out = _matrix_ratio(covariance, denominator)
-    degenerate = (
-        np.isfinite(variance_left)
-        & np.isfinite(variance_right)
-        & ((variance_left <= 0) | (variance_right <= 0))
-    )
-    out[degenerate] = np.nan
-    return out
-
-
-def _matrix_ema(values: np.ndarray, valid: np.ndarray, period: int) -> np.ndarray:
-    return valid_ewm_adjust_false(values, valid, alpha=2.0 / (period + 1.0))
-
-
-def _matrix_macd(values: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    dif = _matrix_ema(values, valid, 12) - _matrix_ema(values, valid, 26)
-    dif = dif.astype(np.float32, copy=False)
-    dea = valid_ewm_adjust_false(dif, np.isfinite(dif), alpha=2.0 / 10.0)
-    return dif, dea
-
-
-def _matrix_ratio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
-    out = np.full(numerator.shape, np.nan, dtype=np.float32)
-    valid = np.isfinite(numerator) & np.isfinite(denominator) & (denominator != 0)
-    np.divide(numerator, denominator, out=out, where=valid)
-    return out
-
-
-def _matrix_relative(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
-    out = _matrix_ratio(numerator, denominator)
-    out[np.isfinite(out)] -= np.float32(1.0)
-    return out
-
-
 def apply_time_masks(
     signals: SignalMatrix,
     entry_time_mask: np.ndarray,
@@ -4686,18 +3512,6 @@ def apply_time_masks(
         entry_signal_ids=signals.entry_signal_ids,
         exit_signal_ids=signals.exit_signal_ids,
     )
-
-
-def _valid_return_over_bars(
-    values: np.ndarray,
-    valid_mask: np.ndarray,
-    bars: int,
-) -> np.ndarray:
-    previous = valid_shift(values, bars, valid_mask)
-    out = np.full(values.shape, np.nan, dtype=np.float32)
-    np.divide(values, previous, out=out, where=np.isfinite(previous) & (previous != 0))
-    out -= np.float32(1.0)
-    return out
 
 
 def _optional_field(market: MarketDataMatrix, name: str) -> np.ndarray:
