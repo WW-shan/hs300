@@ -1,0 +1,1114 @@
+{
+  "created_at": "2026-12-20T15:21:39+00:00",
+  "data_source": "project",
+  "execution": {
+    "cost_multiplier": 2,
+    "cost_stress_multiplier": 3,
+    "cost_warning_multiplier": 5,
+    "leverage": "none",
+    "matching": "open_t+1",
+    "max_exposure_pct": 1.0
+  },
+  "falsification_checks": [
+    "exact_422_symbol_R802_dynamic_membership_and_327900_full_member_days",
+    "v9_PIT_factor_inputs_are_shared_by_all_four_variants",
+    "half_neutral_score_is_exactly_one_half_global_and_one_half_within_PIT_industry_percentile",
+    "R787_asset_turnover_uses_four_consecutive_single_quarter_revenues_and_lag_four_assets",
+    "asset_turnover_has_strict_past_announcement_effective_dates_and_financial_sector_exclusion",
+    "PIT_industry_asof_never_uses_effective_date_after_signal_date",
+    "small_or_null_industry_groups_fall_back_to_daily_cross_sectional_rank",
+    "finite_nonmember_scores_and_nonmember_entries_are_rejected",
+    "r802_member_removed_exit_is_preserved_by_sector_cap_wrapper",
+    "entries_are_positive_for_all_four_variants_after_null_capital_filter_override",
+    "48_standard_runs_and_four_full_2x_statutory_tax_runs_are_exact",
+    "all_runs_use_run_with_evidence_and_saved_manifest_sha256",
+    "price_index_and_official_H00300_metrics_are_reported_for_every_run",
+    "GBM_100_paths_four_scenarios_two_betas_three_costs_and_deterministic_replay"
+  ],
+  "gates": {
+    "active_version": null,
+    "benchmark": [
+      "000300.SH price_index_excess",
+      "H00300 official_total_return"
+    ],
+    "known_limits": [
+      "R381 membership is consumed on its observed daily axis; the source remains a reconstruction proxy, not independently verified publication-time membership.",
+      "The cleanest R802 PIT scoring input is fixed to alt_hs300_v9_sh_pit_2026_11_05; missing dataset or industry history fails closed with no fallback.",
+      "R802 member removal emits r802_member_removed and uses the project engine's next-executable-open exit path, including pending exits through unfillable gaps.",
+      "Historical total_shares and float_shares remain NaN on the R802 matrix. The capitalization bounds are explicitly disabled so they cannot filter every dynamic member.",
+      "PIT industry labels are joined with effective_date <= date. Null or undersized industry groups use the same day's cross-sectional score rank.",
+      "Candidate industry entry caps are enforced by the runner's per-date PIT mapping; the shared pipeline receives a unique no-op industry map to avoid a static current-industry cap leaking backward.",
+      "Asset turnover uses only four consecutive single-quarter revenue observations and current/lag-four balance-sheet assets; announcement-aware factor events become usable on the following day, and missing turnover stays null.",
+      "Banks and non-bank financials retain the unadjusted static13_cq score in the turnover candidate because their turnover factor is set to null before ranking.",
+      "The H00300 total-return series is the official-index snapshot used by R798; it does not model index methodology or constituent-weight history beyond that source.",
+      "The synthetic GBM suite validates portfolio mechanics and cost sensitivity, not real-market alpha or future performance.",
+      "The turnover tilt is a preregistered research score transform only; no factor is registered or activated, and no orders, paper target, or production behavior are enabled."
+    ],
+    "planned_execution_count": 52,
+    "standard_cells": 48,
+    "statutory_stamp_tax_runs": 4
+  },
+  "hypothesis": "A fixed 50/50 blend preserves half of global static13_cq cross-sector spread while neutralizing half within PIT industries; a fixed 0.05 R787 asset-turnover rank may add a small within-sector efficiency tilt without future data.",
+  "input_hashes": {
+    "data_factor_research_research_r714_financial_correction_replay_preregistration.json": "47aead570e24d01b2d8e8b2148e39277a546f6553178945f4a300096a6d0fdd9",
+    "data_factor_research_research_r714_financial_correction_replay_preregistration.json.sha256": "c69ee4e8ef330316438f2634ddab8e43bb8e7f3c4405f6e38df6e88a70ba82c9",
+    "data_factor_research_research_r714_financial_correction_replay_result.json": "ef9e27e5e560ddc844c38b77746a3e6fdc154dbb80d9100e2617688dde8b9da4",
+    "data_factor_research_research_r714_financial_correction_replay_result.json.sha256": "b898c3ec54f0dc91d6f9f921023b4eb3a21a2280b1ce5bc813650dda637ea1aa",
+    "data_factor_research_research_r775_r769_r768_blend_preregistration.json": "62f9e3867d8551b0c788786b40c957389ba0c152ae8481ee499bcf17e366d016",
+    "data_factor_research_research_r775_r769_r768_blend_preregistration.json.sha256": "c1e39cc11740ebf7a9bd0cfda43133bb4d3db16a63c64c2d593df69c74b631c6",
+    "data_factor_research_research_r775_r769_r768_blend_result.json": "603da6b7bb522807fea291abe456fd3d1af6c99a116146c85d5bff670c7f16bd",
+    "data_factor_research_research_r775_r769_r768_blend_result.json.sha256": "67d7908da8b9c9d4d9b864d136aa5badd4bdc763e291768ba77401d0acff8e95",
+    "data_financials_balance_sheet_part.parquet": "9253a260bb045c37c0409617bdb3082624e7f21f253d35a147036e5eeac47283",
+    "data_financials_income_part.parquet": "9bf784d2939de14c4f9da2e96ad3fbecd3c87ae85e8c7dfea056b636ee8164e2",
+    "data_research_r381_membership_daily_snapshots.parquet": "3c7bee9c7dd8cb318cd1038a560dd3742a36f63f1ecb45a07d24e77c1d24781d",
+    "data_research_r381_pit_industry_industry_history.parquet": "4f9fd44eb17e2a3acb5c91c0b6c15afb2595e36a9174f70de29611e6d3c6a30f",
+    "data_research_r797_membership_price_supplement_part.parquet": "7dd80ab3cadb5bc274226882d0ca6aa2db30c01716b051492535ef305991845b",
+    "data_research_r798_hs300_total_return_h00300_total_return.parquet": "794ff4da6987632447855acbe0226eebbb6f97af8361ff4814cc03b3b210374f",
+    "kline_tree_f1": "4b3972f476de3d4d452a3cd09de745fff2bdae5eed862ebc720750b080c92dc8",
+    "kline_tree_f2": "89909e132783bc80286b923a46b3fab814581ae30a900f2494ce8ee62a9570d4",
+    "kline_tree_f3": "442b763b9a29ce2a6f60d2e42be2ab9ba4fd787ada383d651d959998c699d4f1",
+    "kline_tree_full": "bcb41b30b7a64fc9cdbf38cc964abfaf27f9ea11c6026247b162b4afa05fc4bf",
+    "kline_tree_recent": "a8b806a19f8749b98773474035241adf729c8cc58747114440467769ccc5823d",
+    "kline_tree_train": "442b763b9a29ce2a6f60d2e42be2ab9ba4fd787ada383d651d959998c699d4f1",
+    "kline_tree_validation": "936589fef3a4e0b2b2ac7ee023b63ceeeb1c88731c78a651e2352a8719ecb76c",
+    "r802_dynamic_inputs_code": "d74d94b316c324cada4e7d23f594f7d8e774d5d0b21b04cd3f9a985832f98c98",
+    "r802_input_source_metadata": "514671ed51379175c3299fa454ebf2b48b551b132d3f782def1ebe7e9eb6c283",
+    "r802_member_score_preflight_code": "736374bdd2c445e5d01ee723823bcbf8102dbcb49843db5a6535b3110ef3ab12",
+    "r802_signal_preflight_code": "fcf826b59eed9e8972f39efcf563d1b323ea76e74581c403db0ebd493eb6c716",
+    "r802_v9_factor_tree": "d6dc850c19ef7b533431deebe79c9e71b3bbacdcb44ba139a7224ff159fa206b",
+    "runtime_backtest_engine_py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+    "runtime_backtest_matrix_py": "4b190697067d25ebc3b9693fff46f44294ed1b4021b36fbaaa8856515d3d3e31",
+    "runtime_backtest_stats_v2_py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+    "runtime_backtest_strategy_py": "ecc8e344cab449fa5bd341e3dbfa35c6f46e1ee4929413fb4de5da9bdfdddca5",
+    "runtime_backtest_synthetic_gbm_py": "44b996bf9ed4c9798a9e8aa7b2e6a6348b57b03e25b966fcda2dc6da357dbe15",
+    "runtime_code_sha256": "0d460c71bd6e9ebf0507460fb8e597c5c4248d3243086be0e69baeda28eeeddd",
+    "runtime_strategy_engine_py": "7093f458ba33854edd46d6527b2e3c5320dde8ed650a1903fda56ad7d136c91d",
+    "runtime_strategy_scoring_py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+  },
+  "output_policy": {
+    "active_version": null,
+    "orders_generated": false,
+    "paper_target_generated": false,
+    "production_enabled": false
+  },
+  "parameters": {
+    "input_source": {
+      "asset_turnover_excluded_pit_industries": [
+        "银行",
+        "非银金融",
+        "48",
+        "49"
+      ],
+      "asset_turnover_inputs": [
+        "data/financials/income/part.parquet",
+        "data/financials/balance_sheet/part.parquet"
+      ],
+      "asset_turnover_method": "R787 TTM single-quarter revenue / mean current and lag-four total assets, strict-past effective date",
+      "factor_dataset": "data/ext_data/alt_hs300_v9_sh_pit_2026_11_05/timeseries",
+      "full_member_days": 327900,
+      "historical_member_source": "data/research/r381_membership/daily_snapshots.parquet",
+      "member_symbols": 422,
+      "pit_industry_source": "data/research/r381_pit_industry/industry_history.parquet",
+      "pit_join": "effective_date <= date, join_asof(strategy='backward') by symbol",
+      "score_transforms": {
+        "dyn_v9_r714_at_half_neutral_pit_p15_c2": "R787 high asset-turnover rank mixed into static13_cq at 0.05, then the same 50/50 half-neutral transform",
+        "dyn_v9_r714_global_pit_p15_c2": "daily active-member static13_cq percentile, 0-100",
+        "dyn_v9_r714_half_neutral_pit_p15_c2": "50% global member percentile + 50% PIT-industry percentile; industry groups under 3 finite rows fall back to global"
+      }
+    },
+    "planned_execution_count": 52,
+    "portfolio_binding_required": true,
+    "portfolio_construction": {
+      "candidate_asset_turnover": "R787 asset_turnover_ttm high rank at weight 0.05, then the same 50/50 half-neutral transform; top_rank=30; max_positions=15; PIT daily industry cap=2",
+      "candidate_global_pit": "daily active-member static13_cq percentile; top_rank=30; max_positions=15; PIT daily industry cap=2",
+      "candidate_half_neutral": "50/50 global and PIT-industry static13_cq percentiles; top_rank=30; max_positions=15; PIT daily industry cap=2",
+      "capital_filter": "market_cap and float_cap bounds are None because R802 historical share fields are NaN",
+      "control": "raw v9 static13_cq; top_rank=20; max_positions=10; max_industry_positions=3; R802 control industry_by_symbol retained",
+      "member_removal_exit": "r802_member_removed at next executable open, pending through gaps",
+      "no_new_alpha": true,
+      "small_group_fallback": "daily cross-sectional percentile when the PIT industry has fewer than three finite member scores or the PIT label is null"
+    },
+    "prepared_matrix_binding": {
+      "measured_before_any_return_run": true,
+      "score_binding": {
+        "f1": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "d84c8eaf0ea673d373e636340608e7b0d6f5bc62af6ce35f6e16a39cd83e2fbd",
+          "dyn_v9_r714_global_p10_c3": "f136817d0f00c9b4513dc9bbfef7a3617d9fc3c1085776241c60fe6d018f81e6",
+          "dyn_v9_r714_global_pit_p15_c2": "154585e65e92627a524ebb776548e5c149a636df354140067c4ae19c2adc6422",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "9ab7e24c95554314d5f4337831692ce0947af4d51929de733071eb12b2e1edf1"
+        },
+        "f2": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "87a6dc951f270315d1373659518502afc48ccc09d73a157b941fd823976c87c8",
+          "dyn_v9_r714_global_p10_c3": "5384ab45d1246f8fde0d0bfa8b69d4633f4d4420ba4b7ca5a7dc218a48212e5d",
+          "dyn_v9_r714_global_pit_p15_c2": "f2bfccf2d57a00ebab6748b8a3588ac23cbc35068e20418caaffacff04b548db",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "30ceb29429d89075f147444e778de64afb573fe9f7aae6c5db08c375976e0def"
+        },
+        "f3": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "4cdc9fb452c51e1ab7c54502d58ebc2bc73f4de4959e06660bfa5d1085416fb3",
+          "dyn_v9_r714_global_p10_c3": "b2b4aadd2e9adecfb49fc607267c07197d0e3d3e672621c0912ca4dfc11c5cba",
+          "dyn_v9_r714_global_pit_p15_c2": "8615f0b0638dac8c794ea7973a99d54ba0a110eb984fa0c82ae850a6a525725d",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "865b0d7d417f8b468e99dcf58367f7206aeab73c6be3dee22bbeb2cdad686fe8"
+        },
+        "full": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "8a53d54e2bc26fc36c8b2c5211b09db5767c52c464313415a128f9c90401255c",
+          "dyn_v9_r714_global_p10_c3": "9fef07c543de95fb05cc884014c6e6996d3ddd91c6ca80e08490ad21facadf0e",
+          "dyn_v9_r714_global_pit_p15_c2": "5e84913f25abdccafc39a333303a4362e3e32eeef07fb6449182c4adae934390",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "60a5e7557e7dab9a4e87ef78a2dcf29b871bd9c62df2877f5b8fd020e1d911d9"
+        },
+        "recent": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "5baf704c4d5103392d07246f3f23335644a0e8a5adcc9eb8971a9763bafb33dd",
+          "dyn_v9_r714_global_p10_c3": "a2148682a48be63b88eb94c994516ec2b67ab5ced5ead2d9d4b225c43ef33c6c",
+          "dyn_v9_r714_global_pit_p15_c2": "fb821311e788cee5fd470ae423ed6be6abc20b239ac599009f8c4d024610d03a",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "01d21c91717897ec118b7be3b36b7a5ef432dbc0d0682e74e314fcf4797e7828"
+        },
+        "train": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "485d9f9562f632c135f3a62b09a80ef76a481140f8120b8fe2603d4a22d1fa86",
+          "dyn_v9_r714_global_p10_c3": "01ffff7bf51e1645d2115bf1dcc862e63d93b09b44cd60b1e2f142d7aa379cb3",
+          "dyn_v9_r714_global_pit_p15_c2": "78cfe2f21497d7b67c3927961dbfaaaf2afb83f46b84059244e0aad3532f978c",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "97fdfb84aca1fefb621ba775a79b5b930c0caffb49dce14c80af023ffd104ec3"
+        },
+        "validation": {
+          "dyn_v9_r714_at_half_neutral_pit_p15_c2": "f20f85b474af3d899ff03abab38c68a8e3bab814cf875420c34287c65f243f31",
+          "dyn_v9_r714_global_p10_c3": "1b37fa4f457bc43252f9522270cfe25b41577408a4ab5f1c03fbb62f61d6ca6a",
+          "dyn_v9_r714_global_pit_p15_c2": "3ef12ead522a678574ac3a94f69e1902d7f2a348be7a6f036a8dfb368e8634fc",
+          "dyn_v9_r714_half_neutral_pit_p15_c2": "721c9b4b6e792ddec87c23e5d6a8cd663b4d94bce7b0b90c873a9efa66ebf7e9"
+        }
+      },
+      "windows": {
+        "f1": {
+          "close_sha256": "477f3e50b366a1ce252d9638244798a32b5256d991982537e2ba0fd60006dc48",
+          "dates": 241,
+          "dates_sha256": "3070b58aba33d5cdfb364692cff450c0af5ed6578b328dbfbe450f4092298ff9",
+          "end": "2022-12-30",
+          "rows": 101702,
+          "start": "2022-01-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "f2": {
+          "close_sha256": "d701ee0788fd392b24bc001d463beb6b8bddc866ac40d113ab62c17014d06323",
+          "dates": 321,
+          "dates_sha256": "a66489db9b49c6a550ccffafb8ddefa7673d95a6c3b84ad1c6ba7c24d158fcf7",
+          "end": "2023-12-29",
+          "rows": 135462,
+          "start": "2022-09-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "f3": {
+          "close_sha256": "e9718ed86182b7080b1ce9ffff11c150b9b526f19e5b93e18df0ed05b7cb0531",
+          "dates": 321,
+          "dates_sha256": "13e9401594a528024ddaf142a8cea299921b48cf9d65f9d40b2abad9da20c83a",
+          "end": "2024-12-31",
+          "rows": 135462,
+          "start": "2023-09-04",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "full": {
+          "close_sha256": "d1b5bdcb3034d062552efe402a7ab05ad625c5c76ce48681d09dfff9cf60a7cf",
+          "dates": 1169,
+          "dates_sha256": "a21d0d3e32e573b686542201b5db68bbb98d444415f57939f45e96c9759b0719",
+          "end": "2026-11-05",
+          "rows": 493318,
+          "start": "2022-01-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "recent": {
+          "close_sha256": "fd0696dc3aa8cfab001a2299fe295fab2abec4d98f82759fb1ff4d6fd9031adb",
+          "dates": 338,
+          "dates_sha256": "f4cc37215bca7b55a2a8dafaf309c4b4a54b955b7de77b8eeadb79fed80d793f",
+          "end": "2026-11-05",
+          "rows": 142636,
+          "start": "2025-06-16",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "train": {
+          "close_sha256": "7d1a7a0be83e9ed89e3e59575deec234ac51e10507e3ce842caff4c103b423ca",
+          "dates": 725,
+          "dates_sha256": "7b6b9f2bfa73e16deb6b0d29fa7480561ba77eb5bf19d3abb1167d5790a7269a",
+          "end": "2024-12-31",
+          "rows": 305950,
+          "start": "2022-01-05",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        },
+        "validation": {
+          "close_sha256": "8e1184d5653a54cfb7605030f128e7513f70e094b3bf8eea50644b5f592cb61f",
+          "dates": 265,
+          "dates_sha256": "37c2ca651467c1226ff6e5e331e55081e63dbe28d3ba69a9ad4d3748c72be9cc",
+          "end": "2025-10-13",
+          "rows": 111830,
+          "start": "2024-09-03",
+          "symbols": 422,
+          "symbols_sha256": "92c27274b9f1d59a3f1c8d8f724d8d61dd56f4a8639512633a0a07d66d083432"
+        }
+      }
+    },
+    "run_plan": [
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2022-12-30",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/f1/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "f1"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2023-12-29",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/f2/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-09-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "f2"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/f3/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2023-09-04",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "f3"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/train/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "train"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/validation/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/recent/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/full/2x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2024-12-31",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/train/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "train"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2025-10-13",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/validation/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2024-09-03",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "validation"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/recent/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2025-06-16",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "recent"
+      },
+      {
+        "cost": "3x",
+        "cost_multiplier": 3,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/full/3x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "5x",
+        "cost_multiplier": 5,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/full/5x/flat",
+        "stamp_tax_schedule": null,
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "run_key": "dyn_v9_r714_global_p10_c3/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 20,
+        "variant": "dyn_v9_r714_global_p10_c3",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_global_pit_p15_c2/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_global_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_half_neutral_pit_p15_c2/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_half_neutral_pit_p15_c2",
+        "window": "full"
+      },
+      {
+        "cost": "2x",
+        "cost_multiplier": 2,
+        "end": "2026-11-05",
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "run_key": "dyn_v9_r714_at_half_neutral_pit_p15_c2/full/2x/ashare_statutory",
+        "stamp_tax_schedule": "ashare_statutory",
+        "start": "2022-05-05",
+        "top_rank": 30,
+        "variant": "dyn_v9_r714_at_half_neutral_pit_p15_c2",
+        "window": "full"
+      }
+    ],
+    "runtime_code_binding": {
+      "code_sha256": "0d460c71bd6e9ebf0507460fb8e597c5c4248d3243086be0e69baeda28eeeddd",
+      "files": {
+        "backtest/engine.py": "28401373657932e402d53242cf53fb5174c8557a0d98a5253061275ed11208c4",
+        "backtest/matrix.py": "4b190697067d25ebc3b9693fff46f44294ed1b4021b36fbaaa8856515d3d3e31",
+        "backtest/stats_v2.py": "7b39d257f4dd0718320a6bf413d476db2f04cf0471667e01ffb81cfa6691a871",
+        "backtest/strategy.py": "ecc8e344cab449fa5bd341e3dbfa35c6f46e1ee4929413fb4de5da9bdfdddca5",
+        "backtest/synthetic_gbm.py": "44b996bf9ed4c9798a9e8aa7b2e6a6348b57b03e25b966fcda2dc6da357dbe15",
+        "factor_research/evidence_guard.py": "1b2efc4d99dd802fd06e8791e16f2c7ba1ca03a31bf4e5bd4a8b0971045831b7",
+        "factor_research/research_contract.py": "10bcf8dbb2d74a50716fbbfb2b90f509d369cfb77d9a3957dfb6eb74bc68d21a",
+        "factor_research/standard_validation.py": "144c647435e4736b06e792f3faa3ebd69504b9326f4d2791771e080b31aded37",
+        "factor_research/trial_registry.py": "deead56e7ba61523b6ac4d89b8779c94ecd3d354e0463c2cad7dc40b8b932c91",
+        "packages/tivelo-backtest/src/tivelo_backtest/legacy/simulator.py": "db92c3cdf91b348bac1aa8fd88940ee11eb713a187a44d887b2f7212c73a31f8",
+        "scripts/preflight_r802_dynamic_membership.py": "41a7ff0fc486d7c5e9ac9ffb554d308ca167e41046f9939266640b1743d33b77",
+        "scripts/preflight_r802_member_scores.py": "736374bdd2c445e5d01ee723823bcbf8102dbcb49843db5a6535b3110ef3ab12",
+        "scripts/preflight_r802_signal_equivalence.py": "fcf826b59eed9e8972f39efcf563d1b323ea76e74581c403db0ebd493eb6c716",
+        "scripts/preflight_r803_real_inputs.py": "bdf6ae0a68a680e70accb92b4776ddeb27c359f2320d341a6d97a18824731f41",
+        "scripts/r802_dynamic_inputs.py": "d74d94b316c324cada4e7d23f594f7d8e774d5d0b21b04cd3f9a985832f98c98",
+        "scripts/r804_replay.py": "558a93a4eb5db83c2b230ce405dc4eb75e622084a834a5890a5d0ed15bdcc3b1",
+        "scripts/research_factor_increment_p5.py": "a5f683a0bb55214029f3e5d7fb1b1c6ce0b9822cd310ebf722c45ea4be8559ea",
+        "scripts/research_r554_industry_neutral_confirmation.py": "b7b56594f7c9b8fbf548f498fa7a96c353453a67e15c5a163b467e6b71f10496",
+        "scripts/research_r630_fixed_current_universe_evaluation.py": "f16e03ab531dd9cd2ca072ee1acadd2ef1cc68f362e7cf1d863c1bc449defd1e",
+        "scripts/research_r714_financial_correction_replay.py": "9a67a2758ede6b06cf6466ab15e791414db7316d4f27cfb68accce948bf61d83",
+        "scripts/research_r775_r769_r768_blend.py": "8ff09ad604e1345295709a624fc077a08e49ef9371ce3195c16e268db7d0cf74",
+        "scripts/research_r798_hs300_total_return_official.py": "e517a6b68ba8fc03184ce40ff0135aafe3c32fd5470117dfc0539a0b304f6a2d",
+        "scripts/research_r802_dynamic_membership.py": "cb9955d715546fb3af5781afc1cd783bc1061d57d203701d11d59802b6f71a19",
+        "scripts/research_r804_execution_macro_impact.py": "e09ba4410f1e9c9c967bb5d01dac4735eb7328b51701f977b33f2383cdd8a10b",
+        "scripts/research_r804c_conditional_impact.py": "e1548ff93b0e285bb1cf418d37d88db8ee8d551d5f54b26da84248fe1c4f9fcd",
+        "strategy/engine.py": "7093f458ba33854edd46d6527b2e3c5320dde8ed650a1903fda56ad7d136c91d",
+        "strategy/scoring.py": "15685c1d68960ac88610ddb5175ce955412488f432fbd7f3c5b45350959fae5e"
+      }
+    },
+    "stamp_tax": {
+      "flat_cost_grid": [
+        "2x",
+        "3x",
+        "5x"
+      ],
+      "statutory_runs": "full-window 2x for each variant; 4 runs, not a new cost dimension",
+      "statutory_schedule": "ashare_statutory"
+    },
+    "standard_execution_count": 48,
+    "standard_validation": {
+      "gbm": {
+        "benchmark": "same_path_equal_weight_buy_and_hold",
+        "betas": [
+          0.0,
+          0.7
+        ],
+        "cost_multipliers": [
+          2,
+          3,
+          5
+        ],
+        "evaluation_days": 126,
+        "path_count": 100,
+        "required": true,
+        "scenarios": [
+          "neutral",
+          "bull",
+          "bear",
+          "high_volatility"
+        ]
+      },
+      "parameter_mc": {
+        "reason": "four structural variants and their cost grid are fixed before returns; no parameter selection.",
+        "required": false,
+        "status": "not_applicable"
+      },
+      "suite_version": "v1"
+    },
+    "statutory_stamp_tax_execution_count": 4,
+    "trial_family_id": "r813_dynamic_half_neutral_and_turnover",
+    "variants": {
+      "dyn_v9_r714_at_half_neutral_pit_p15_c2": {
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "pit_sector_cap": true,
+        "role": "candidate",
+        "score_field": "static13_cq",
+        "source_score": "static13_cq",
+        "top_rank": 30
+      },
+      "dyn_v9_r714_global_p10_c3": {
+        "max_industry_positions": 3,
+        "max_positions": 10,
+        "pit_sector_cap": false,
+        "role": "control",
+        "score_field": "static13_cq",
+        "source_score": "static13_cq",
+        "top_rank": 20
+      },
+      "dyn_v9_r714_global_pit_p15_c2": {
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "pit_sector_cap": true,
+        "role": "candidate",
+        "score_field": "static13_cq",
+        "source_score": "static13_cq",
+        "top_rank": 30
+      },
+      "dyn_v9_r714_half_neutral_pit_p15_c2": {
+        "max_industry_positions": 2,
+        "max_positions": 15,
+        "pit_sector_cap": true,
+        "role": "candidate",
+        "score_field": "static13_cq",
+        "source_score": "static13_cq",
+        "top_rank": 30
+      }
+    },
+    "windows": {
+      "f1": {
+        "end": "2022-12-30",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-29",
+        "start": "2022-09-05"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "start": "2023-09-04"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-06-16"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2024-09-03"
+      }
+    }
+  },
+  "question": "Does half-neutral PIT-industry scoring and a small strict-past asset-turnover contribution improve R714 portfolio construction without replacing its global factor signal?",
+  "research_id": "R813",
+  "research_type": "project_formal",
+  "runner": "scripts/research_r813_dynamic_half_neutral_and_turnover.py",
+  "runner_sha256": "bd99ec389928b32466e8796c542a824c9a682f860eebd2d4b04a2b8d8f8dd549",
+  "sample": {
+    "daily_members": 300,
+    "end": "2026-11-05",
+    "full_member_days": 327900,
+    "historical_symbols": 422,
+    "start": "2022-05-05",
+    "windows": {
+      "f1": {
+        "end": "2022-12-30",
+        "start": "2022-05-05"
+      },
+      "f2": {
+        "end": "2023-12-29",
+        "start": "2022-09-05"
+      },
+      "f3": {
+        "end": "2024-12-31",
+        "start": "2023-09-04"
+      },
+      "full": {
+        "end": "2026-11-05",
+        "start": "2022-05-05"
+      },
+      "recent": {
+        "end": "2026-11-05",
+        "start": "2025-06-16"
+      },
+      "train": {
+        "end": "2024-12-31",
+        "start": "2022-05-05"
+      },
+      "validation": {
+        "end": "2025-10-13",
+        "start": "2024-09-03"
+      }
+    }
+  },
+  "schema_version": 1,
+  "study_scope": "research_only"
+}
