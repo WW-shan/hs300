@@ -574,12 +574,10 @@ def compute_alt_hs300_window(
             if fill_zero_cols:
                 base = base.with_columns([pl.col(name).fill_null(0.0) for name in fill_zero_cols])
 
-            field_names = [
-                f.name for f in mod.FIELDS if f.name not in _BUILTIN_FUNDAMENTAL_DUPLICATES
-            ]
+            all_script_fields = [f.name for f in mod.FIELDS]
             missing_fields = [
                 pl.lit(None, dtype=pl.Float64).alias(name)
-                for name in field_names
+                for name in all_script_fields
                 if name not in base.columns
             ]
             if missing_fields:
@@ -587,7 +585,7 @@ def compute_alt_hs300_window(
 
             result = (
                 base.filter(pl.col("date").is_in(target_dates))
-                .select(["symbol", "date", *field_names])
+                .select(["symbol", "date", *all_script_fields])
                 .sort(["date", "symbol"])
             )
             return result, partial_errors
@@ -670,12 +668,31 @@ def sync_hs300_alt_incremental(
         symbols=symbols,
         lookback_bars=lookback_bars,
     )
+    target_cols = ["symbol", *[f.name for f in alt_fields()]]
+    if existing_dates:
+        sample_day = max(existing_dates)
+        sample_path = primary_dir / f"date={sample_day.isoformat()}" / "part.parquet"
+        try:
+            existing_cols = pl.read_parquet(sample_path, n_rows=0).columns
+            if existing_cols and "symbol" in existing_cols:
+                target_cols = [c for c in existing_cols if c != "date"]
+        except Exception:  # noqa: BLE001
+            pass
+
     written = 0
     written_dates: list[str] = []
     if not panel.is_empty():
         for part in panel.partition_by("date", maintain_order=True):
             day: date = part["date"][0]
             payload = part.drop("date")
+            extra_missing = [
+                pl.lit(None, dtype=pl.Float64).alias(c)
+                for c in target_cols
+                if c not in payload.columns
+            ]
+            if extra_missing:
+                payload = payload.with_columns(extra_missing)
+            payload = payload.select(target_cols)
             out_file = primary_dir / f"date={day.isoformat()}" / "part.parquet"
             out_file.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_parquet(payload, out_file)
