@@ -210,6 +210,10 @@ def _ext_data_dir(config: ExtConfig, data_dir: Path) -> Path:
     """
     cfg_dir = data_dir / "ext_data" / config.id
     if config.mode == "timeseries":
+        if config.id == "alt_hs300":
+            v9_live = data_dir / "ext_data" / "alt_hs300_v9_live" / "timeseries"
+            if v9_live.is_dir() and any(v9_live.glob("date=*/part.parquet")):
+                return v9_live
         return cfg_dir / "timeseries"
     return cfg_dir
 
@@ -223,7 +227,7 @@ def _parquet_glob(config: ExtConfig, data_dir: Path) -> str:
     cfg_dir = data_dir / "ext_data" / config.id
     if config.mode == "snapshot":
         return parquet_glob(cfg_dir, "*.parquet")
-    return parquet_glob(cfg_dir / "timeseries")
+    return parquet_glob(_ext_data_dir(config, data_dir))
 
 
 def _safe_json_value(value):
@@ -286,7 +290,7 @@ def _read_ext_dataframe(
             return pl.DataFrame(), None
         return collect(pl.scan_parquet(path, glob=False)), _latest_sync_date(config, data_dir)
 
-    base = cfg_dir / "timeseries"
+    base = _ext_data_dir(config, data_dir)
     if not base.exists():
         return pl.DataFrame(), None
 

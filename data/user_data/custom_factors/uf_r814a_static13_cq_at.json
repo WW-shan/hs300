@@ -2,13 +2,13 @@
   "id": "uf_r814a_static13_cq_at",
   "kind": "custom",
   "lang": "python",
-  "version": 1,
+  "version": 2,
   "label": "HS300 现金质量+资产周转率合成(R814A)",
   "group": "HS300核心研究",
-  "formula": "base = ctx.col(\"uf_r811a_static13_cq\")\nat = ctx.col(\"asset_turnover_ttm\")\natr = pl.when(at.count().over(\"date\") >= 5).then((at.rank(\"average\").over(\"date\") - 1.0) / (at.count().over(\"date\") - 1.0)).otherwise(None)\npl.when(base.is_not_null() & atr.is_not_null()).then((base / 100.0 + 0.05 * atr) / 1.05 * 100.0).otherwise(base)",
+  "formula": "base = ctx.col(\"uf_r811a_static13_cq\")\nat = ctx.col(\"asset_turnover_ttm\").fill_nan(None)\natr = pl.when(at.count().over(\"date\") >= 5).then((at.rank(\"average\").over(\"date\") - 1.0) / (at.count().over(\"date\") - 1.0)).otherwise(None)\npl.when(base.is_not_null() & atr.is_not_null()).then((base / 100.0 + 0.05 * atr) / 1.05 * 100.0).otherwise(base)",
   "description": "R787/R809/R814A 运营效率增强信号：在 static13_cq 基础上按 0.05 权重融合非金融行业 PIT 总资产周转率 (asset_turnover_ttm) 横截面分位；银行/非银金融及财报缺失标的保持原 static13_cq 分值不惩罚，量纲 0..100。",
   "direction": "high",
   "status": "active",
   "created_at": "2026-12-20T00:00:00",
-  "updated_at": "2026-12-20T00:00:00"
+  "updated_at": "2026-12-21T00:00:00"
 }

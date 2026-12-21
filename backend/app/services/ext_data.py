@@ -532,22 +532,26 @@ class ExtConfig:
 # (目录名, mtime_ns, size) 签名失效 (新增/编辑/删除配置都会改变签名)。
 _load_all_cache: dict[tuple[str, bool], tuple[tuple, list[ExtConfig]]] = {}
 INTERNAL_CONFIG_MARKER = ".research_internal"
+PULL_STATE_SIDECAR = "pull_state.json"
 
 
 def _ext_config_dir_signature(base: Path) -> tuple | None:
-    """配置目录签名; marker 变化也要失效缓存。"""
+    """配置目录签名; marker 与 pull_state 变化也要失效缓存。"""
     try:
         sig = []
         for d in sorted(base.iterdir()):
             cp = d / "config.json"
             if d.is_dir() and cp.exists():
                 st = cp.stat()
+                ps = d / PULL_STATE_SIDECAR
+                ps_mtime = ps.stat().st_mtime_ns if ps.exists() else 0
                 sig.append(
                     (
                         d.name,
                         st.st_mtime_ns,
                         st.st_size,
                         (d / INTERNAL_CONFIG_MARKER).exists(),
+                        ps_mtime,
                     )
                 )
         return tuple(sig)
@@ -594,7 +598,13 @@ class ExtConfigStore:
                     continue
                 try:
                     raw = json.loads(cp.read_text(encoding="utf-8"))
-                    configs.append(ExtConfig.from_dict(raw))
+                    cfg = ExtConfig.from_dict(raw)
+                    if cfg.pull is None and (d / PULL_STATE_SIDECAR).is_file():
+                        with suppress(Exception):
+                            cfg.pull = PullConfig.from_dict(
+                                json.loads((d / PULL_STATE_SIDECAR).read_text(encoding="utf-8"))
+                            )
+                    configs.append(cfg)
                 except Exception as e:
                     logger.warning("扩展表配置解析失败 %s: %s", cp, e)
         if sig is not None and configs:
@@ -611,7 +621,12 @@ class ExtConfigStore:
             return None
         try:
             raw = json.loads(cp.read_text(encoding="utf-8"))
-            return ExtConfig.from_dict(raw)
+            cfg = ExtConfig.from_dict(raw)
+            ps = cp.parent / PULL_STATE_SIDECAR
+            if cfg.pull is None and ps.is_file():
+                with suppress(Exception):
+                    cfg.pull = PullConfig.from_dict(json.loads(ps.read_text(encoding="utf-8")))
+            return cfg
         except Exception:
             return None
 
@@ -634,12 +649,34 @@ class ExtConfigStore:
             raise
 
     def upsert(self, config: ExtConfig, *, keep_strategy_cache: bool = False) -> None:
-        config.updated_at = datetime.now().isoformat()
         cp = self._config_path(config.id)
         cp.parent.mkdir(parents=True, exist_ok=True)
+        # 若 alt_hs300/config.json 为受审计追踪的无 pull 原始配置且字段未变，
+        # 将运行期 pull 状态独立落入未入库的 pull_state.json，保持 config.json 字节指纹恒定。
+        if config.id == "alt_hs300" and cp.is_file():
+            with suppress(Exception):
+                existing_raw = json.loads(cp.read_text(encoding="utf-8"))
+                same_fields = [f.get("name") for f in existing_raw.get("fields", [])] == [
+                    f.name for f in config.fields
+                ]
+                if "pull" not in existing_raw and same_fields:
+                    ps = cp.parent / PULL_STATE_SIDECAR
+                    if config.pull is not None:
+                        atomic_write_text(
+                            ps, json.dumps(config.pull.to_dict(), ensure_ascii=False, indent=2)
+                        )
+                    else:
+                        ps.unlink(missing_ok=True)
+                    _invalidate_ext_derived(
+                        self._base.parent, keep_strategy_cache=keep_strategy_cache
+                    )
+                    return
+        config.updated_at = datetime.now().isoformat()
         atomic_write_text(
             cp, json.dumps(config.to_dict(), ensure_ascii=False, indent=2),
         )
+        with suppress(OSError):
+            (cp.parent / PULL_STATE_SIDECAR).unlink(missing_ok=True)
         # 字段集/模式变化会改变扩展列集合: 失效扩展帧缓存与策略结果缓存。
         # 定时拉取循环的 last_run/next_run 例行回写传 keep_strategy_cache=True,
         # 否则每轮拉取后策略页缓存被状态回写清空 (数据写入链路已另行放行)。

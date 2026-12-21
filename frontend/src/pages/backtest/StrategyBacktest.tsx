@@ -1041,7 +1041,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const [symbols, setSymbols] = useState(snapshotInput?.symbols.join(',') ?? saved?.symbols ?? '')
   const [assetType, setAssetType] = useState<'stock' | 'etf'>(snapshotInput ? 'stock' : saved?.assetType ?? 'stock')
   // HS300 动态筛选: 后端按官方当前成分过滤, symbols 只代表用户自选池
-  const [hs300Enabled, setHs300Enabled] = useState(false)
+  const [hs300Enabled, setHs300Enabled] = useState(!snapshotInput && (saved?.hs300Enabled ?? false))
   const [priceBasis, setPriceBasis] = useState<BacktestPriceBasis>(snapshotInput ? 'qfq' : readPriceBasis(saved?.priceBasis))
   const dynamicMode = priceBasis === 'dynamic'
   const enginePriceViews = useQuery({

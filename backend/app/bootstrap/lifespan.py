@@ -1,7 +1,9 @@
 """应用生命周期引导：分阶段启动与逆序优雅关闭。"""
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
 from contextlib import asynccontextmanager
 from functools import partial
 
@@ -80,6 +82,12 @@ def _bootstrap_storage_and_seeds(
         log.warning("signal seeding failed (ignored): %s", e)
 
     # 自定义/复合因子载入注册表 (P3); 单个失败只跳过该因子 (fail-隔离)
+    if not os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("HS300_FORCE_STARTUP_SEED") == "1":
+        with contextlib.suppress(Exception):
+            from app.custom.hs300_alt.builder import ensure_hs300_alt_config
+
+            ensure_hs300_alt_config(store.data_dir)
+
     with startup_phase(log, "custom factor module import"):
         from app.factors.store import load_runtime_registry
 

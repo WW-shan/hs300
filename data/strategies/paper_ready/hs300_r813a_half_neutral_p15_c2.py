@@ -9,7 +9,7 @@ from app.strategy.research.factor_rank_research import FactorRankResearchMatrixS
 META = {
     "id": "hs300_r813a_half_neutral_p15_c2",
     "name": "HS300 行业半中性PIT优选 (R813A p15/c2)",
-    "description": "基于 v9 PIT static13_cq，采用申万一级行业 shrink=0.5 半中性化评分（兼顾跨行业绝对质量与行业内相对龙头），15 仓、单行业上限 2 只。",
+    "description": "基于 v9 PIT static13_cq，采用 R813A 50%全截面分位 + 50%申万一级行业内分位混合评分（小样本行业<3只回退全截面分位），15 仓、单行业上限 2 只。",
     "tags": ["HS300", "多因子", "行业半中性", "均衡配置", "R813A"],
     "asset_types": ["stock"],
     "timeframes": ["1d"],
@@ -24,7 +24,6 @@ META = {
         {"id": "max_industry_positions", "label": "单行业最多入选数", "type": "int", "default": 2, "min": 0, "max": 10, "step": 1},
     ],
     "scoring": {},
-    "neutralize": {"industry": "industry_l1", "shrink": 0.5},
     "order_by": "score",
     "descending": True,
     "limit": 15,
@@ -45,7 +44,7 @@ BASIC_FILTER = {
 SCORING = {"uf_r811a_static13_cq": 1.0}
 DIRECTIONS = {"uf_r811a_static13_cq": "high"}
 EXECUTION_BACKEND = "matrix_native"
-MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS)
+MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS, industry_percentile_blend=0.5)
 ENTRY_SIGNALS = ["signal_factor_rank_entry"]
 EXIT_SIGNALS = ["signal_factor_rank_exit"]
 STOP_LOSS = -0.12

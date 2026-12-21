@@ -2316,7 +2316,13 @@ class StrategyBacktestService:
                 if max_industry_positions < 0:
                     raise ValueError("max_industry_positions must be non-negative")
                 industry_by_symbol = None
-                if neutralize_enabled(neutralize_spec) or max_industry_positions > 0:
+                needs_industry = (
+                    neutralize_enabled(neutralize_spec)
+                    or max_industry_positions > 0
+                    or bool(getattr(s.matrix_strategy, "requires_industry_map", False))
+                    or bool(params.get("industry_percentile_blend"))
+                )
+                if needs_industry:
                     configured_industries = params.get("industry_by_symbol")
                     if configured_industries is not None:
                         if not isinstance(configured_industries, Mapping) or not configured_industries:
@@ -2357,11 +2363,16 @@ class StrategyBacktestService:
                     max_industry_positions=max_industry_positions,
                     protect_strategy_cache=prepared is not None,
                 )
+                run_params = (
+                    {**params, "industry_by_symbol": industry_by_symbol}
+                    if industry_by_symbol and "industry_by_symbol" not in params
+                    else params
+                )
                 if prepared is None:
                     signal_matrix = MatrixStrategyPipeline().run(
                         s.matrix_strategy,
                         market_data,
-                        params,
+                        run_params,
                         pipeline_config,
                         timing_ms,
                     )
@@ -2370,7 +2381,7 @@ class StrategyBacktestService:
                         signal_matrix = MatrixStrategyPipeline().run(
                             s.matrix_strategy,
                             market_data,
-                            params,
+                            run_params,
                             pipeline_config,
                             timing_ms,
                         )
@@ -2380,7 +2391,7 @@ class StrategyBacktestService:
             if evidence is not None:
                 def _evaluate_matrix(data):
                     return MatrixStrategyPipeline().run(
-                        s.matrix_strategy, data, params, pipeline_config,
+                        s.matrix_strategy, data, run_params, pipeline_config,
                     )
 
                 def _evaluate_truncated_matrix(data, cutoff):
@@ -2396,7 +2407,7 @@ class StrategyBacktestService:
                         asset_mask=mask[: cutoff + 1],
                     )
                     return MatrixStrategyPipeline().run(
-                        s.matrix_strategy, data, params, truncated,
+                        s.matrix_strategy, data, run_params, truncated,
                     )
 
                 evidence.check_matrix(

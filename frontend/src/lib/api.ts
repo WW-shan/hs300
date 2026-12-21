@@ -4481,6 +4481,7 @@ export const api = {
     fees_pct?: number
     commission_pct?: number
     stamp_tax_pct?: number
+    stamp_tax_schedule?: 'ashare_statutory' | null
     slippage_bps?: number
     max_positions?: number
     initial_capital?: number
@@ -4489,6 +4490,7 @@ export const api = {
     position_policy_params?: Record<string, number | boolean | string> | null
     asset_type?: 'stock' | 'etf' | 'index'
     minute_fill?: boolean
+    hs300?: boolean
     price_basis?: BacktestPriceBasis
     audit_future_leak?: boolean
   }) =>

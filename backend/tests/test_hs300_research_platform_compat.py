@@ -48,6 +48,20 @@ from app.strategy.ai_generator import AIStrategyGenerator
 from app.strategy.engine import StrategyDataContext, StrategyEngine
 
 
+@pytest.fixture(autouse=True)
+def _isolate_global_factor_registry():
+    """防止测试期间动态注册的 uf_/cf_/ext_ 因子跨模块污染全局注册表黄金断言。"""
+    from app.factors.registry import all_factors, unregister_factor
+
+    before_ids = {spec.id for spec in all_factors()}
+    yield
+    current_ids = [spec.id for spec in all_factors() if spec.id not in before_ids]
+    for fid in current_ids:
+        unregister_factor(fid)
+    ext_factors._frame_cache.clear()
+    ext_factors._sync_state = None
+
+
 def _write_pit_financial_fixture(data_dir: Path) -> None:
     fin_root = data_dir / "financials"
     periods = [
@@ -632,3 +646,470 @@ def test_docker_pid1_restart_orphan_publication_recovery_and_low_ram_merge_chunk
 
     monkeypatch.setattr(pipeline_mod, "_total_ram_bytes", lambda: 16 * 1024**3)
     assert pipeline_mod._effective_merge_date_chunks(2176) == pipeline_mod._MERGE_DATE_CHUNKS
+
+
+def test_strategy_run_request_stamp_tax_schedule_and_candidate_rebalance_healing(
+    tmp_path: Path,
+) -> None:
+    """Verify StrategyBacktestRequest honors stamp_tax_schedule and factor candidates pass Pydantic."""
+    import json
+
+    from app.api.backtest import FactorBacktestRequest, StrategyBacktestRequest
+    from app.custom.hs300_alt.seeds import _candidate_specs, refresh_seeded_candidate_end_dates
+
+    # 1. Every seeded factor candidate config must validate cleanly against FactorBacktestRequest
+    for spec in _candidate_specs("2026-12-21"):
+        if spec["kind"] == "factor":
+            req = FactorBacktestRequest(**spec["config"])
+            assert req.rebalance in ("daily", "weekly", "monthly")
+            assert req.hs300 is True
+        else:
+            sreq = StrategyBacktestRequest(**spec["config"])
+            assert sreq.stamp_tax_schedule == "ashare_statutory"
+            assert sreq.hs300 is True
+
+    # 2. Legacy integer rebalance (5 / 20) in research_candidates.json is healed on refresh
+    cand_dir = tmp_path / "user_data"
+    cand_dir.mkdir(parents=True, exist_ok=True)
+    cand_path = cand_dir / "research_candidates.json"
+    cand_path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "c1",
+                    "kind": "factor",
+                    "source_id": "uf_r811a_static13_cq",
+                    "data_as_of": "2026-12-18",
+                    "config": {
+                        "factor_name": "uf_r811a_static13_cq",
+                        "start": "2022-05-05",
+                        "end": "2026-12-18",
+                        "rebalance": 5,
+                        "hs300": True,
+                    },
+                },
+                {
+                    "id": "c2",
+                    "kind": "factor",
+                    "source_id": "asset_turnover_ttm",
+                    "data_as_of": "2026-12-18",
+                    "config": {
+                        "factor_name": "asset_turnover_ttm",
+                        "start": "2022-05-05",
+                        "end": "2026-12-18",
+                        "rebalance": 20,
+                        "hs300": True,
+                    },
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert refresh_seeded_candidate_end_dates(tmp_path, "2026-12-21") == 2
+    healed = json.loads(cand_path.read_text(encoding="utf-8"))
+    assert healed[0]["config"]["rebalance"] == "weekly"
+    assert healed[0]["config"]["end"] == "2026-12-21"
+    assert healed[1]["config"]["rebalance"] == "monthly"
+    for item in healed:
+        FactorBacktestRequest(**item["config"])
+
+    # 3. Pre-2023-08-28 backtest via StrategyBacktestRequest charges 0.001 under ashare_statutory vs 0.0005 flat
+    strat_dir = tmp_path / "strategies"
+    strat_dir.mkdir(parents=True, exist_ok=True)
+    (strat_dir / "flip_strat.py").write_text(
+        """
+from app.strategy.research.factor_rank_research import FactorRankResearchMatrixStrategy
+META = {
+    "id": "flip_strat",
+    "name": "Flip",
+    "description": "test",
+    "tags": [],
+    "asset_types": ["stock"],
+    "timeframes": ["1d"],
+    "params": [
+        {"id": "entry_score", "label": "in", "type": "float", "default": 50.0, "min": 0.0, "max": 100.0},
+        {"id": "exit_score", "label": "out", "type": "float", "default": 10.0, "min": 0.0, "max": 100.0},
+        {"id": "top_rank", "label": "top", "type": "int", "default": 1, "min": 1, "max": 10},
+    ],
+    "scoring": {},
+    "order_by": "score",
+    "descending": True,
+    "limit": 1,
+}
+SCORING = {"change_pct": 1.0}
+DIRECTIONS = {"change_pct": "high"}
+EXECUTION_BACKEND = "matrix_native"
+MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS)
+ENTRY_SIGNALS = ["signal_factor_rank_entry"]
+EXIT_SIGNALS = ["signal_factor_rank_exit"]
+MAX_HOLD_DAYS = 2
+""",
+        encoding="utf-8",
+    )
+    cur = date(2023, 7, 3)
+    d_idx = 0
+    while cur <= date(2023, 8, 18):
+        if cur.weekday() < 5:
+            p = tmp_path / "kline_daily_enriched" / f"date={cur.isoformat()}" / "part.parquet"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            pl.DataFrame(
+                [
+                    {
+                        "symbol": s,
+                        "name": s,
+                        "date": cur,
+                        "open": 10.0,
+                        "high": 10.2,
+                        "low": 9.9,
+                        "close": 10.1,
+                        "raw_close": 10.1,
+                        "raw_high": 10.2,
+                        "raw_low": 9.9,
+                        "prev_close": 10.0,
+                        "volume": 1_000_000.0,
+                        "amount": 50_000_000.0,
+                        "turnover_rate": 1.0,
+                        "total_shares": 1_000_000_000.0,
+                        "float_shares": 800_000_000.0,
+                        "change_pct": (0.02 if (d_idx + s_idx) % 2 == 0 else -0.01),
+                        "signal_limit_up": False,
+                        "signal_limit_down": False,
+                    }
+                    for s_idx, s in enumerate(["000001.SZ", "000002.SZ"])
+                ]
+            ).write_parquet(p)
+            d_idx += 1
+        cur += timedelta(days=1)
+
+    datastore = DataStore(data_dir=tmp_path)
+    bt_svc = StrategyBacktestService(
+        BacktestEngine(KlineRepository(datastore)),
+        StrategyEngine(strategy_dirs=[strat_dir]),
+    )
+    base_payload = {
+        "strategy_id": "flip_strat",
+        "symbols": ["000001.SZ", "000002.SZ"],
+        "start": "2023-07-03",
+        "end": "2023-08-18",
+        "params": {"entry_score": 50.0, "exit_score": 10.0, "top_rank": 1},
+        "stamp_tax_pct": 0.0005,
+        "commission_pct": 0.0,
+        "slippage_bps": 0.0,
+    }
+    req_flat = StrategyBacktestRequest(**base_payload)
+    req_stat = StrategyBacktestRequest(**base_payload, stamp_tax_schedule="ashare_statutory")
+    res_flat = bt_svc.run(
+        StrategyBacktestConfig(
+            strategy_id=req_flat.strategy_id,
+            symbols=req_flat.symbols,
+            start=date.fromisoformat(str(req_flat.start)),
+            end=date.fromisoformat(str(req_flat.end)),
+            params=req_flat.params,
+            commission_pct=req_flat.commission_pct,
+            stamp_tax_pct=req_flat.stamp_tax_pct,
+            stamp_tax_schedule=req_flat.stamp_tax_schedule,
+            slippage_bps=req_flat.slippage_bps,
+            audit_future_leak=False,
+        )
+    )
+    res_stat = bt_svc.run(
+        StrategyBacktestConfig(
+            strategy_id=req_stat.strategy_id,
+            symbols=req_stat.symbols,
+            start=date.fromisoformat(str(req_stat.start)),
+            end=date.fromisoformat(str(req_stat.end)),
+            params=req_stat.params,
+            commission_pct=req_stat.commission_pct,
+            stamp_tax_pct=req_stat.stamp_tax_pct,
+            stamp_tax_schedule=req_stat.stamp_tax_schedule,
+            slippage_bps=req_stat.slippage_bps,
+            audit_future_leak=False,
+        )
+    )
+    assert res_flat.error is None, res_flat.error
+    assert res_stat.error is None, res_stat.error
+    assert res_flat.stats["n_trades"] >= 2
+    assert res_stat.stats["total_return"] < res_flat.stats["total_return"]
+
+
+def test_r813a_industry_percentile_blend_and_min_group_fallback() -> None:
+    """Verify R813A 50% global + 50% within-industry percentile blend & <3 group fallback."""
+    from app.backtest.matrix import build_market_data_matrix
+    from app.strategy.research.factor_rank_research import FactorRankResearchMatrixStrategy
+
+    # 9 stocks across 3 industries:
+    # - 电子 (count=4 >= 3): raw [10, 20, 30, 50] -> 000004.SZ(50) is industry leader (within_pct = 100)
+    # - 医药 (count=3 >= 3): raw [45, 55, 60] -> 000006.SZ(55) is #2 in industry (within_pct = 50)
+    # - 综合 (count=2 < 3):  raw [15, 25] -> <3 stocks, must fall back to global percentile!
+    symbols = [f"00000{i}.SZ" for i in range(1, 10)]
+    ind_map = {
+        "000001.SZ": "电子",
+        "000002.SZ": "电子",
+        "000003.SZ": "电子",
+        "000004.SZ": "电子",
+        "000005.SZ": "医药",
+        "000006.SZ": "医药",
+        "000007.SZ": "医药",
+        "000008.SZ": "综合",
+        "000009.SZ": "综合",
+    }
+    raw_scores = [10.0, 20.0, 30.0, 50.0, 45.0, 55.0, 60.0, 15.0, 25.0]
+    panel = pl.DataFrame(
+        {
+            "symbol": symbols,
+            "date": [date(2026, 12, 18)] * len(symbols),
+            "open": [20.0] * len(symbols),
+            "high": [20.5] * len(symbols),
+            "low": [19.5] * len(symbols),
+            "close": [20.0] * len(symbols),
+            "volume": [1_000_000.0] * len(symbols),
+            "f_test": raw_scores,
+        }
+    )
+    market = build_market_data_matrix(panel, field_columns={"f_test"})
+    strat_global = FactorRankResearchMatrixStrategy({"f_test": 1.0}, {"f_test": "high"})
+    strat_half = FactorRankResearchMatrixStrategy(
+        {"f_test": 1.0}, {"f_test": "high"}, industry_percentile_blend=0.5
+    )
+    out_g = strat_global.compute_signals(
+        market,
+        {"entry_score": 85.0, "exit_score": 40.0, "top_rank": 9, "industry_by_symbol": ind_map},
+    )
+    out_h = strat_half.compute_signals(
+        market,
+        {"entry_score": 85.0, "exit_score": 40.0, "top_rank": 9, "industry_by_symbol": ind_map},
+    )
+    idx_ind_a_leader = symbols.index("000004.SZ")  # raw 50
+    idx_ind_b_second = symbols.index("000006.SZ")  # raw 55
+    # Globally: 000006.SZ(55) > 000004.SZ(50) (87.5 vs 75.0)
+    assert out_g.score[0, idx_ind_b_second] > out_g.score[0, idx_ind_a_leader]
+    assert bool(out_g.entry[0, idx_ind_a_leader]) is False
+    # Under R813A 50/50 blend: 000004.SZ (0.5*75 + 0.5*100 = 87.5) overtakes 000006.SZ (0.5*87.5 + 0.5*50 = 68.75)!
+    assert out_h.score[0, idx_ind_a_leader] > out_h.score[0, idx_ind_b_second]
+    assert bool(out_h.entry[0, idx_ind_a_leader]) is True
+    assert bool(out_h.entry[0, idx_ind_b_second]) is False
+
+    # Verify <3 group fallback: 000008.SZ(15) vs 000002.SZ(20) — if 2-stock group were ranked within-industry,
+    # 000008.SZ would drop to 0% while 000009.SZ(25) would jump to 100% (> 000005.SZ(45)!);
+    # with <3 fallback, 000009.SZ(25, global 37.5) stays strictly below 000003.SZ(30, global 50, within 2/3 -> 58.3)!
+    assert out_h.score[0, symbols.index("000009.SZ")] < out_h.score[0, symbols.index("000003.SZ")]
+
+
+def test_ext_cache_invalidation_nan_safety_sidecar_and_appledouble_immunity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify audited config.json preservation, AppleDouble immunity, NaN safety, and matrix cache bust."""
+    import hashlib
+    import json
+
+    from app.config import settings
+    from app.custom.hs300_alt.builder import ensure_hs300_alt_config
+    from app.services.ext_data import ExtConfigStore
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+
+    # 1. Audited config.json without "pull" + factor_research/audits dir must keep exact bytes via pull_state.json
+    audits_dir = tmp_path / "factor_research" / "audits"
+    audits_dir.mkdir(parents=True, exist_ok=True)
+    (audits_dir / "audit.json").write_text("{}", encoding="utf-8")
+
+    alt_dir = tmp_path / "ext_data" / "alt_hs300"
+    alt_dir.mkdir(parents=True, exist_ok=True)
+    frozen_cfg = {
+        "id": "alt_hs300",
+        "label": "HS300另类因子",
+        "mode": "timeseries",
+        "fields": [{"name": f.name, "label": f.label, "dtype": f.dtype} for f in alt_fields()],
+        "description": "audited",
+    }
+    cfg_bytes = (json.dumps(frozen_cfg, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    cfg_path = alt_dir / "config.json"
+    cfg_path.write_bytes(cfg_bytes)
+    orig_sha = hashlib.sha256(cfg_bytes).hexdigest()
+
+    resolved = ensure_hs300_alt_config(tmp_path)
+    assert resolved.pull is not None
+    assert resolved.pull.collector == COLLECTOR_ID
+    assert hashlib.sha256(cfg_path.read_bytes()).hexdigest() == orig_sha
+    assert (alt_dir / "pull_state.json").is_file()
+    assert ExtConfigStore(tmp_path).get("alt_hs300").pull.collector == COLLECTOR_ID
+
+    # 2. AppleDouble ._* files in strategies, margin cache, and timeseries must not crash loaders
+    seed_hs300_research_pack(tmp_path)
+    strat_dir = tmp_path / "strategies" / "paper_ready"
+    (strat_dir / "._hs300_r813a_half_neutral_p15_c2.py").write_bytes(b"\x00\x05\x16\x07macosx")
+    margin_dir = tmp_path / "research" / "r50_margin"
+    margin_dir.mkdir(parents=True, exist_ok=True)
+    (margin_dir / "._szse_2026-12-01.parquet").write_bytes(b"\x00\x05\x16\x07macosx")
+    _sanitize_existing_margin_dir(margin_dir, {})
+
+    engine = StrategyEngine(strategy_dirs=[strat_dir])
+    assert "hs300_r813a_half_neutral_p15_c2" in {s["id"] for s in engine.list_strategies()}
+
+    # 3. IEEE float('nan') in alt_hs300 Parquet + cache bust on new alt_hs300 partition
+    symbols = [f"00000{i}.SZ" for i in range(1, 7)]
+    d1, d2 = date(2026, 12, 17), date(2026, 12, 18)
+    panel_rows = []
+    for d in (d1, d2):
+        day_rows = [
+            {
+                "symbol": s,
+                "name": s,
+                "date": d,
+                "open": 20.0,
+                "high": 20.5,
+                "low": 19.8,
+                "close": 20.2,
+                "raw_close": 20.2,
+                "volume": 1_000_000.0,
+                "amount": 100_000_000.0,
+                "turnover_rate": 1.2,
+            }
+            for s in symbols
+        ]
+        panel_rows.extend(day_rows)
+        kp = tmp_path / "kline_daily_enriched" / f"date={d.isoformat()}" / "part.parquet"
+        kp.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(day_rows).write_parquet(kp)
+
+    def _write_alt_day(d: date) -> None:
+        rows = []
+        for idx, s in enumerate(symbols):
+            row: dict[str, object] = {"symbol": s}
+            for f in alt_fields():
+                # Inject IEEE float('nan') into dividend_yield while keeping other 12 core cols finite!
+                row[f.name] = float("nan") if f.name == "dividend_yield" else float(idx + 1)
+            rows.append(row)
+        ap = alt_dir / "timeseries" / f"date={d.isoformat()}" / "part.parquet"
+        ap.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(rows).write_parquet(ap)
+
+    _write_alt_day(d1)
+    ext_factors.invalidate_ext_caches()
+
+    hist_df = pl.DataFrame(panel_rows)
+    ctx = StrategyDataContext(
+        asset_type="stock",
+        timeframe="1d",
+        as_of=d2,
+        current=hist_df.filter(pl.col("date") == d2),
+        history=hist_df.filter(pl.col("date") < d2),
+        data_generation="fixed-enriched-gen",
+        cache_key="stock:1d:test",
+    )
+    from app.backtest.matrix import matrix_feature
+
+    mat1 = engine.prepare_realtime_matrix(ctx, ["hs300_r811a_static13_cq_p10_c3"])
+    assert mat1 is not None
+    f1 = matrix_feature(mat1, "uf_r811a_static13_cq")
+    # On d1 (row 0), despite dividend_yield=NaN, other 12 core cols produce finite scores (not poisoned by NaN)!
+    assert np.isfinite(f1[0]).all()
+    # On d2 (row 1), alt_hs300 partition does not exist yet -> all NaN
+    assert np.isnan(f1[1]).all()
+
+    # Now write d2 to alt_hs300 WITHOUT changing data_generation, and invalidate ext caches
+    _write_alt_day(d2)
+    ext_factors.invalidate_ext_caches()
+    mat2 = engine.prepare_realtime_matrix(ctx, ["hs300_r811a_static13_cq_p10_c3"])
+    assert mat2 is not None
+    f2 = matrix_feature(mat2, "uf_r811a_static13_cq")
+    assert np.isfinite(f2[1]).all()
+
+
+def test_current_members_snapshot_30_vs_31_day_boundary_across_backends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify exact 30-day pass, 31-day reject, and future as_of reject on both polars & matrix strategies."""
+    from pathlib import Path as _Path
+
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    seed_hs300_research_pack(tmp_path)
+    repo_paper_ready = _Path(__file__).resolve().parents[2] / "data" / "strategies" / "paper_ready"
+    for fn in ("paper_ready_hs300_sector_balanced_quality_v1.py",):
+        src = repo_paper_ready / fn
+        if src.is_file():
+            (tmp_path / "strategies" / "paper_ready" / fn).write_text(
+                src.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+
+    symbols = [f"00000{i}.SZ" for i in range(1, 7)]
+    as_of = date(2026, 12, 18)
+    hy_dir = tmp_path / "ext_data" / "ext_hy_ths"
+    hy_dir.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame({"symbol": symbols, "所属同花顺行业": ["电子"] * len(symbols)}).write_parquet(
+        hy_dir / "part.parquet"
+    )
+    alt_part = tmp_path / "ext_data" / "alt_hs300" / "timeseries" / f"date={as_of.isoformat()}" / "part.parquet"
+    alt_part.parent.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(
+        [{"symbol": s, **{f.name: float(i + 1) for f in alt_fields()}} for i, s in enumerate(symbols)]
+    ).write_parquet(alt_part)
+    ext_factors.invalidate_ext_caches()
+    rows = []
+    cur = date(2026, 9, 1)
+    while cur <= as_of:
+        if cur.weekday() < 5:
+            for idx, s in enumerate(symbols):
+                px = 30.0 + idx * 2.0
+                rows.append(
+                    {
+                        "symbol": s,
+                        "name": s,
+                        "date": cur,
+                        "open": px,
+                        "high": px * 1.01,
+                        "low": px * 0.99,
+                        "close": px,
+                        "raw_close": px,
+                        "prev_close": px,
+                        "volume": 5_000_000.0,
+                        "amount": 150_000_000.0,
+                        "turnover_rate": 1.5,
+                        "total_shares": 1_000_000_000.0,
+                        "float_shares": 800_000_000.0,
+                        "change_pct": 0.002,
+                        "amplitude": 0.02,
+                        "ma5": px,
+                        "ma10": px,
+                        "ma20": px,
+                        "ma30": px,
+                        "ma60": px,
+                        "signal_limit_up": False,
+                        "signal_limit_down": False,
+                    }
+                )
+        cur += timedelta(days=1)
+    hist = pl.DataFrame(rows)
+    ctx = StrategyDataContext(
+        asset_type="stock",
+        timeframe="1d",
+        as_of=as_of,
+        current=hist.filter(pl.col("date") == as_of),
+        history=hist,
+    )
+    engine = StrategyEngine(strategy_dirs=[tmp_path / "strategies" / "paper_ready"])
+
+    full_300 = symbols + [f"{601000 + i:06d}.SH" for i in range(300 - len(symbols))]
+
+    def _snap(snap_date: str) -> dict[str, object]:
+        return {
+            "as_of": snap_date,
+            "source": "csindex",
+            "count": 300,
+            "members": [{"symbol": s} for s in full_300],
+        }
+
+    for sid in (
+        "hs300_r813a_half_neutral_p15_c2",
+        "paper_ready_hs300_sector_balanced_quality_v1",
+    ):
+        # Exactly 30 days old (2026-11-18 vs 2026-12-18) -> allowed!
+        engine.run(sid, ctx, params={"current_members_snapshot": _snap("2026-11-18")})
+        # 31 days old (2026-11-17 vs 2026-12-18) -> rejected!
+        with pytest.raises(ValueError, match="freshness limit"):
+            engine.run(sid, ctx, params={"current_members_snapshot": _snap("2026-11-17")})
+        # Future snapshot (2026-12-19 vs 2026-12-18) -> rejected!
+        with pytest.raises(ValueError):
+            engine.run(sid, ctx, params={"current_members_snapshot": _snap("2026-12-19")})

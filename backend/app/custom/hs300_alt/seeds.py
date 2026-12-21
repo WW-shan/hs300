@@ -75,16 +75,21 @@ def _build_static13_core_formula() -> str:
     dvars = [f"{r}.is_not_null().cast(pl.Float64)" for r in rvars]
     lines.append(f"den=pl.sum_horizontal([{','.join(dvars)}])")
     lines.append(
-        f"pl.when(den>=2.0).then(pl.sum_horizontal([{','.join(rvars)}])/den*100.0).otherwise(None)"
+        f"pl.when(den>=1.0).then(pl.sum_horizontal([{','.join(rvars)}])/den*100.0).otherwise(None)"
     )
     return "\n".join(lines)
 
 
-FORMULA_STATIC13_CORE = _build_static13_core_formula()
-
-FORMULA_STATIC13_CQ = """
-core = ctx.col("uf_r811a_static13_core") / 100.0
-cq = ctx.col("ocf_ni") - ctx.col("accrual")
+def _build_static13_cq_formula() -> str:
+    all13 = (*_CORE12_HIGH_COLS, "ext_alt_hs300_cs_spread_60d")
+    den_terms = [
+        f'(ctx.col("{col}").is_not_null()&(ctx.col("{col}").count().over("date")>=5)).cast(pl.Float64)'
+        for col in all13
+    ]
+    return f"""core = ctx.col("uf_r811a_static13_core") / 100.0
+den = pl.sum_horizontal([{",".join(den_terms)}])
+num = core * den
+cq = (ctx.col("ocf_ni") - ctx.col("accrual")).fill_nan(None)
 cqr = pl.when(cq.count().over("date") >= 5).then((cq.rank("average").over("date") - 1.0) / (cq.count().over("date") - 1.0)).otherwise(None)
 ok = core.is_not_null() & cqr.is_not_null() & core.is_finite() & cqr.is_finite()
 xv = pl.when(ok).then(core).otherwise(None)
@@ -96,12 +101,16 @@ cxy = ((xv - mx) * (yv - my)).sum().over("date")
 beta = pl.when((xv.count().over("date") >= 5) & (vx > 1e-12)).then(cxy / vx).otherwise(0.0)
 res = pl.when(ok & (xv.count().over("date") >= 5)).then(yv - (my + beta * (xv - mx))).otherwise(None)
 resrk = pl.when(res.count().over("date") >= 5).then((res.rank("average").over("date") - 1.0) / (res.count().over("date") - 1.0)).otherwise(None)
-pl.when(core.is_not_null() & resrk.is_not_null()).then((core + 0.025 * resrk) / 1.025 * 100.0).otherwise(core * 100.0)
-""".strip()
+pl.when(den >= 1.0).then((num + pl.when(resrk.is_not_null()).then(0.25 * resrk).otherwise(0.0)) / (den + pl.when(resrk.is_not_null()).then(0.25).otherwise(0.0)) * 100.0).otherwise(None)"""
+
+
+FORMULA_STATIC13_CORE = _build_static13_core_formula()
+
+FORMULA_STATIC13_CQ = _build_static13_cq_formula()
 
 FORMULA_STATIC13_CQ_AT = """
 base = ctx.col("uf_r811a_static13_cq")
-at = ctx.col("asset_turnover_ttm")
+at = ctx.col("asset_turnover_ttm").fill_nan(None)
 atr = pl.when(at.count().over("date") >= 5).then((at.rank("average").over("date") - 1.0) / (at.count().over("date") - 1.0)).otherwise(None)
 pl.when(base.is_not_null() & atr.is_not_null()).then((base / 100.0 + 0.05 * atr) / 1.05 * 100.0).otherwise(base)
 """.strip()
@@ -117,13 +126,13 @@ mreg = (
     - ctx.col("ext_alt_hs300_nh_nl_diff_z")
 ).shift(1).over("symbol")
 mmed = mreg.rolling_median(window_size=252, min_samples=60).over("symbol")
-ep = ctx.col("roe_latest") / (100.0 * ctx.col("pb_latest"))
+ep = (ctx.col("roe_latest") / (100.0 * ctx.col("pb_latest"))).fill_nan(None)
 epr = pl.when(ep.count().over("date") >= 5).then((ep.rank("average").over("date") - 1.0) / (ep.count().over("date") - 1.0)).otherwise(None)
 hr = ctx.col("ext_alt_hs300_holder_top10_free_float_share")
 hrr = pl.when(hr.count().over("date") >= 5).then((hr.rank("average").over("date") - 1.0) / (hr.count().over("date") - 1.0)).otherwise(None)
-epw = pl.when(mreg > mmed).then(0.08).otherwise(0.0)
-num = base / 100.0 + pl.when(epr.is_not_null()).then(epw * epr).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05 * hrr).otherwise(0.0)
-den = 1.0 + pl.when(epr.is_not_null()).then(epw).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05).otherwise(0.0)
+epw = pl.when(mreg > mmed).then(1.5).otherwise(0.0)
+num = (base / 100.0) * 13.25 + pl.when(epr.is_not_null()).then(epw * epr).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05 * hrr).otherwise(0.0)
+den = 13.25 + pl.when(epr.is_not_null()).then(epw).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05).otherwise(0.0)
 pl.when(base.is_not_null()).then(num / den * 100.0).otherwise(None)
 """.strip()
 
@@ -161,43 +170,43 @@ RESEARCH_CUSTOM_FACTORS: tuple[dict[str, Any], ...] = (
         "id": "uf_r811a_static13_core",
         "kind": "custom",
         "lang": "python",
-        "version": 1,
+        "version": 2,
         "label": "HS300 13核心因子合成(v9 PIT)",
         "group": "HS300核心研究",
         "formula": FORMULA_STATIC13_CORE,
         "description": (
             "R811A 修复沪市历史除权流通股本与活跃日龙虎榜口径后的 13 项 PIT 核心因子等权横截面分位合成"
             "（股息率、基金低拥挤、十大流通股东环比/同比变动、龙虎榜低频与机构净买、融券低拥挤、"
-            "20/40/60日低特质波动、20/60日波动率稳定性、60日低买卖价差），至少2项有效因子激活，量纲 0..100。"
+            "20/40/60日低特质波动、20/60日波动率稳定性、60日低买卖价差），按当日有效因子数等权归一化，量纲 0..100。"
         ),
         "direction": "high",
         "status": "active",
         "created_at": "2026-12-20T00:00:00",
-        "updated_at": "2026-12-20T00:00:00",
+        "updated_at": "2026-12-21T00:00:00",
     },
     {
         "id": "uf_r811a_static13_cq",
         "kind": "custom",
         "lang": "python",
-        "version": 1,
+        "version": 2,
         "label": "HS300 13核心+现金质量残差(R714/R811A)",
         "group": "HS300核心研究",
         "formula": FORMULA_STATIC13_CQ,
         "description": (
-            "R714/R811A 基准核心信号 static13_cq：在 v9 PIT 13核心因子分位基础上，"
-            "叠加以当日核心分为自变量做横截面 OLS 正交化后的 PIT 现金质量 (ocf_ni - accrual) 残差分位，"
+            "R714/R811A 基准核心信号 static13_cq：在 v9 PIT 13核心因子实际有效因子数(最多13单位)底座上，"
+            "按 0.25 因子单位叠加以当日核心分为自变量做横截面 OLS 正交化后的 PIT 现金质量 (ocf_ni - accrual) 残差分位，"
             "缺失财报时无损回退至核心分，量纲 0..100。"
         ),
         "direction": "high",
         "status": "active",
         "created_at": "2026-12-20T00:00:00",
-        "updated_at": "2026-12-20T00:00:00",
+        "updated_at": "2026-12-21T00:00:00",
     },
     {
         "id": "uf_r814a_static13_cq_at",
         "kind": "custom",
         "lang": "python",
-        "version": 1,
+        "version": 2,
         "label": "HS300 现金质量+资产周转率合成(R814A)",
         "group": "HS300核心研究",
         "formula": FORMULA_STATIC13_CQ_AT,
@@ -208,24 +217,24 @@ RESEARCH_CUSTOM_FACTORS: tuple[dict[str, Any], ...] = (
         "direction": "high",
         "status": "active",
         "created_at": "2026-12-20T00:00:00",
-        "updated_at": "2026-12-20T00:00:00",
+        "updated_at": "2026-12-21T00:00:00",
     },
     {
         "id": "uf_r814a_strict_past_r775",
         "kind": "custom",
         "lang": "python",
-        "version": 1,
+        "version": 2,
         "label": "HS300 严格历史宏观门控合成(R804C/R814A)",
         "group": "HS300核心研究",
         "formula": FORMULA_STRICT_PAST_R775,
         "description": (
             "R804C/R814A 严格过去 252 交易日滚动中位数宏观状态门控合成：仅使用 T-1 历史宏观利差、"
-            "AH溢价、波动率与市场拥挤度状态动态调节价值因子 E/P (ROE/PB) 激活权重，并融合十大流通股东持股留存与 static13_cq，零未来泄漏。"
+            "AH溢价、波动率与市场拥挤度状态在 13.25 因子单位底座上按 1.5 单位调节价值因子 E/P (ROE/PB) 激活权重，并融合 0.05 单位股东结构信号，零未来泄漏。"
         ),
         "direction": "high",
         "status": "active",
         "created_at": "2026-12-20T00:00:00",
-        "updated_at": "2026-12-20T00:00:00",
+        "updated_at": "2026-12-21T00:00:00",
     },
     {
         "id": "cf_r811a_lowrisk_crowding",
@@ -285,10 +294,16 @@ def _render_matrix_strategy(
     top_rank: int,
     max_industry_positions: int,
     neutralize: dict[str, Any] | None = None,
+    industry_percentile_blend: float | None = None,
 ) -> str:
     neutralize_line = (
         f'    "neutralize": {json.dumps(neutralize, ensure_ascii=False)},\n'
         if neutralize is not None
+        else ""
+    )
+    blend_arg = (
+        f", industry_percentile_blend={float(industry_percentile_blend)}"
+        if industry_percentile_blend is not None
         else ""
     )
     tags_json = json.dumps(tags, ensure_ascii=False)
@@ -338,7 +353,7 @@ BASIC_FILTER = {{
 SCORING = {{"{factor_id}": 1.0}}
 DIRECTIONS = {{"{factor_id}": "high"}}
 EXECUTION_BACKEND = "matrix_native"
-MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS)
+MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS{blend_arg})
 ENTRY_SIGNALS = ["signal_factor_rank_entry"]
 EXIT_SIGNALS = ["signal_factor_rank_exit"]
 STOP_LOSS = -0.12
@@ -378,13 +393,13 @@ RESEARCH_STRATEGIES: tuple[tuple[str, str], ...] = (
         _render_matrix_strategy(
             strategy_id="hs300_r813a_half_neutral_p15_c2",
             name="HS300 行业半中性PIT优选 (R813A p15/c2)",
-            description="基于 v9 PIT static13_cq，采用申万一级行业 shrink=0.5 半中性化评分（兼顾跨行业绝对质量与行业内相对龙头），15 仓、单行业上限 2 只。",
+            description="基于 v9 PIT static13_cq，采用 R813A 50%全截面分位 + 50%申万一级行业内分位混合评分（小样本行业<3只回退全截面分位），15 仓、单行业上限 2 只。",
             tags=["HS300", "多因子", "行业半中性", "均衡配置", "R813A"],
             factor_id="uf_r811a_static13_cq",
             limit=15,
             top_rank=30,
             max_industry_positions=2,
-            neutralize={"industry": "industry_l1", "shrink": 0.5},
+            industry_percentile_blend=0.5,
         ),
     ),
     (
@@ -687,7 +702,7 @@ def _candidate_specs(end_date: str) -> list[dict[str, Any]]:
                 "start": "2022-05-05",
                 "end": end_date,
                 "n_groups": 5,
-                "rebalance": 5,
+                "rebalance": "weekly",
                 "weight": "equal",
                 "fees_pct": 0.0004,
                 "slippage_bps": 5.0,
@@ -711,7 +726,7 @@ def _candidate_specs(end_date: str) -> list[dict[str, Any]]:
                 "start": "2022-05-05",
                 "end": end_date,
                 "n_groups": 5,
-                "rebalance": 5,
+                "rebalance": "weekly",
                 "weight": "equal",
                 "fees_pct": 0.0004,
                 "slippage_bps": 5.0,
@@ -735,7 +750,7 @@ def _candidate_specs(end_date: str) -> list[dict[str, Any]]:
                 "start": "2022-05-05",
                 "end": end_date,
                 "n_groups": 5,
-                "rebalance": 20,
+                "rebalance": "monthly",
                 "weight": "equal",
                 "fees_pct": 0.0004,
                 "slippage_bps": 5.0,
@@ -754,7 +769,7 @@ def _candidate_specs(end_date: str) -> list[dict[str, Any]]:
 
 
 def refresh_seeded_candidate_end_dates(data_dir: Path, end_date: str | None = None) -> int:
-    """将内置研究候选方案的默认回测截止日推进至本地最新交易日，避免加载配置时停留在旧截止日。"""
+    """将内置研究候选方案的默认回测截止日推进至本地最新交易日，并自愈旧版整数 rebalance 字段。"""
     root = Path(data_dir)
     target_end = end_date or _latest_data_date_iso(root)
     cand_path = root / "user_data" / "research_candidates.json"
@@ -767,14 +782,23 @@ def refresh_seeded_candidate_end_dates(data_dir: Path, end_date: str | None = No
         return 0
     if not isinstance(items, list):
         return 0
+    rebalance_fix = {1: "daily", 5: "weekly", 20: "monthly"}
     updated = 0
     for item in items:
         if not isinstance(item, dict) or item.get("source_id") not in seeded_sources:
             continue
         cfg = item.get("config")
-        if isinstance(cfg, dict) and cfg.get("end") != target_end:
+        if not isinstance(cfg, dict):
+            continue
+        changed_item = False
+        if cfg.get("end") != target_end:
             cfg["end"] = target_end
             item["data_as_of"] = target_end
+            changed_item = True
+        if item.get("kind") == "factor" and isinstance(cfg.get("rebalance"), int):
+            cfg["rebalance"] = rebalance_fix.get(cfg["rebalance"], "monthly")
+            changed_item = True
+        if changed_item:
             updated += 1
     if updated > 0:
         atomic_write_text(cand_path, json.dumps(items, ensure_ascii=False, indent=2))
@@ -794,20 +818,42 @@ def seed_hs300_research_pack(
     custom_factor_dir = root / "user_data" / "custom_factors"
     custom_factor_dir.mkdir(parents=True, exist_ok=True)
     written_factors = 0
-    for definition in (*PREREQUISITE_FACTORS, *RESEARCH_CUSTOM_FACTORS):
+    all_seed_defs = (*PREREQUISITE_FACTORS, *RESEARCH_CUSTOM_FACTORS)
+    for definition in all_seed_defs:
         fid = str(definition["id"])
         target = custom_factor_dir / f"{fid}.json"
         if not target.exists():
             factor_store.save_one(root, definition)
             written_factors += 1
+            continue
+        if fid.startswith("uf_r81"):
+            try:
+                cur_raw = json.loads(target.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                cur_raw = {}
+            if int(cur_raw.get("version", 0) or 0) < int(definition.get("version", 1)):
+                factor_store.save_one(root, definition)
+                written_factors += 1
 
     from app.factors.registry import get_factor
 
-    need_reload = written_factors > 0 or any(
-        get_factor(str(d["id"])) is None
-        for d in (*PREREQUISITE_FACTORS, *RESEARCH_CUSTOM_FACTORS)
-    )
-    loaded_factors = factor_store.load_runtime_registry(root) if need_reload else []
+    loaded_factors: list[str] = []
+    for definition in all_seed_defs:
+        fid = str(definition["id"])
+        cur_spec = get_factor(fid)
+        target_ver = int(definition.get("version", 1))
+        if cur_spec is None or cur_spec.version < target_ver:
+            disk_path = custom_factor_dir / f"{fid}.json"
+            try:
+                payload = (
+                    json.loads(disk_path.read_text(encoding="utf-8"))
+                    if disk_path.is_file()
+                    else definition
+                )
+                factor_store.register_definition(payload)
+                loaded_factors.append(fid)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("HS300 因子注册跳过 %s: %s", fid, exc)
 
     paper_ready_dir = root / "strategies" / "paper_ready"
     paper_ready_dir.mkdir(parents=True, exist_ok=True)
@@ -817,6 +863,14 @@ def seed_hs300_research_pack(
         if not target.exists():
             atomic_write_text(target, code)
             written_strategies += 1
+        elif sid == "hs300_r813a_half_neutral_p15_c2":
+            try:
+                existing_code = target.read_text(encoding="utf-8")
+            except OSError:
+                existing_code = ""
+            if '"shrink": 0.5' in existing_code and "industry_percentile_blend" not in existing_code:
+                atomic_write_text(target, code)
+                written_strategies += 1
 
     if strategy_engine is not None and written_strategies > 0:
         try:

@@ -38,6 +38,7 @@ vi.mock('@/lib/api', () => ({
   regimeRecompute: vi.fn(async () => ({ ok: true, computed: 0 })),
   strategySaveConfig: vi.fn(async () => ({ ok: true })),
   researchCandidateCreate: vi.fn(async () => ({})),
+  hs300Current: vi.fn(async () => ({ count: 300, as_of: '2026-12-21', source: 'csindex', fetched_at: '2026-12-21T16:00:00', members: [] })),
   },
   REGIME_STATE_LABELS: { strong: '强势' } as Record<string, string>,
   REGIME_STATE_COLORS: {} as Record<string, string>,
@@ -744,4 +745,46 @@ it('ETF 限价、盘口、仓位策略和分红选项提交到工作台回测', 
     overrides: expect.objectContaining({ etf_orders: expect.objectContaining({ buy: { signal: true }, sell: { signal: true }, queue: 'depth', public_actions: true }) }),
   }))
   expect(toggle.querySelector('input')!.checked).toBe(false)
+})
+
+it('股票回测恢复 hs300Enabled 与法定印花税时刻表并传递至回测请求', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    indicators_ready: true,
+    stats_pending: false,
+    daily: { earliest_date: '2022-01-04', latest_date: '2026-12-21', trading_days: 1200 },
+    enriched: { earliest_date: '2022-01-04', latest_date: '2026-12-21', trading_days: 1200 },
+    etf_enriched: null,
+  } as unknown as DataStatus)
+  const strategy = {
+    ...libraryStrategies[0],
+    id: 'hs300_r813a_half_neutral_p15_c2',
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    params: [],
+    params_defaults: {},
+    basic_filter: {},
+    scoring: {},
+    entry_signals: [],
+    exit_signals: [],
+  } as StrategyDetail
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: [strategy], load_errors: [], legacy_migration: undefined })
+  vi.mocked(api.strategyGet).mockResolvedValue(strategy)
+  storage.strategyBacktestLast.set({
+    assetType: 'stock',
+    selectedStrategy: 'hs300_r813a_half_neutral_p15_c2',
+    start: '2022-05-05',
+    end: '2026-12-21',
+    hs300Enabled: true,
+    stampTaxSchedule: 'ashare_statutory',
+  } as unknown as Parameters<typeof storage.strategyBacktestLast.set>[0])
+
+  await renderPage()
+  expect(host.textContent).toContain('法定时刻表')
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+    hs300: true,
+    stamp_tax_schedule: 'ashare_statutory',
+  }))
 })

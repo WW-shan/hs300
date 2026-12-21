@@ -371,6 +371,7 @@ class StrategyBacktestRequest(BaseModel):
     fees_pct: float = 0.0002
     commission_pct: float | None = None
     stamp_tax_pct: float | None = None
+    stamp_tax_schedule: Literal["ashare_statutory"] | None = None
     slippage_bps: float = 5.0
     max_positions: int = 10
     max_exposure_pct: float = 1.0
@@ -483,6 +484,7 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
         fees_pct=req.fees_pct,
         commission_pct=req.commission_pct,
         stamp_tax_pct=req.stamp_tax_pct,
+        stamp_tax_schedule=req.stamp_tax_schedule,
         slippage_bps=req.slippage_bps,
         max_positions=req.max_positions,
         max_exposure_pct=req.max_exposure_pct,
@@ -1088,8 +1090,9 @@ def _make_opt_job_key(
 def _opt_backtest_kwargs(
     matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
     max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
+    stamp_tax_schedule=None,
 ) -> dict:
-    return {
+    kwargs = {
         "matching": matching,
         "fees_pct": fees_pct,
         "commission_pct": commission_pct,
@@ -1102,6 +1105,9 @@ def _opt_backtest_kwargs(
         "mode": mode,
         "holding_days": int(holding_days),
     }
+    if stamp_tax_schedule:
+        kwargs["stamp_tax_schedule"] = stamp_tax_schedule
+    return kwargs
 
 
 @router.get("/optimize-robust/preview")
@@ -1246,8 +1252,11 @@ async def optimize_robust_stream(
     bt_kwargs = _opt_backtest_kwargs(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
+        stamp_tax_schedule=stamp_tax_schedule,
     )
     bt_sig = "|".join(f"{k}={bt_kwargs[k]}" for k in _OPT_BT_FIELDS)
+    if stamp_tax_schedule:
+        bt_sig += f"|stamp_tax_schedule={stamp_tax_schedule}"
     job_key = "robust:" + _make_opt_job_key(
         strategy_id, symbols, start, end, param_grid, objective, direction,
         bt_sig, params, overrides, matrix_cache_max_mb,
@@ -1435,8 +1444,11 @@ async def walkforward_stream(
     bt_kwargs = _opt_backtest_kwargs(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
+        stamp_tax_schedule=stamp_tax_schedule,
     )
     bt_sig = "|".join(f"{k}={bt_kwargs[k]}" for k in _OPT_BT_FIELDS)
+    if stamp_tax_schedule:
+        bt_sig += f"|stamp_tax_schedule={stamp_tax_schedule}"
     windows = f"{train_days}/{test_days}/{step_days}"
     job_key = _make_wf_job_key(
         strategy_id,

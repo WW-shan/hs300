@@ -329,7 +329,7 @@ class StrategyEngine:
             if not d.exists():
                 continue
             for f in sorted(d.glob("*.py")):
-                if f.name.startswith("_"):
+                if f.name.startswith(("_", ".")):
                     continue
                 try:
                     s = self._load_file(f)
@@ -916,6 +916,11 @@ class StrategyEngine:
         if not isinstance(as_of, date):
             raise ValueError("realtime matrix timestamp cannot be converted to date")
         symbols = tuple(current["symbol"].cast(pl.Utf8).unique().sort().to_list())
+        ext_gen = None
+        if any(str(c).startswith("ext_") for c in field_columns):
+            from app.factors import ext_factors
+
+            ext_gen = ext_factors.cache_generation()
         fingerprint = (
             context.asset_type,
             context.timeframe,
@@ -923,6 +928,7 @@ class StrategyEngine:
             tuple(sorted(field_columns)),
             max_warmup,
             symbols,
+            ext_gen,
         )
 
         with self._realtime_matrix_lock:
@@ -1502,6 +1508,11 @@ class StrategyEngine:
         generation = getattr(context, "data_generation", None)
         fingerprint: tuple | None = None
         if generation and "date" in history.columns:
+            ext_gen = None
+            if any(str(c).startswith("ext_") for c in field_columns):
+                from app.factors import ext_factors
+
+                ext_gen = ext_factors.cache_generation()
             window = (
                 str(history["date"].min()),
                 str(history["date"].max()),
@@ -1513,6 +1524,7 @@ class StrategyEngine:
                 tuple(sorted(field_columns)),
                 window,
                 generation,
+                ext_gen,
             )
             with self._realtime_matrix_lock:
                 cached_matrix = self._shared_matrix_cache.get(fingerprint)
@@ -1684,7 +1696,13 @@ class StrategyEngine:
         if max_industry_positions < 0:
             raise ValueError("max_industry_positions must be non-negative")
         industry_by_symbol: dict[str, str] | None = None
-        if neutralize_enabled(neutralize_spec) or max_industry_positions > 0:
+        needs_industry = (
+            neutralize_enabled(neutralize_spec)
+            or max_industry_positions > 0
+            or bool(getattr(strategy.matrix_strategy, "requires_industry_map", False))
+            or bool(params.get("industry_percentile_blend"))
+        )
+        if needs_industry:
             configured_industries = params.get("industry_by_symbol")
             if configured_industries is not None:
                 if not isinstance(configured_industries, Mapping) or not configured_industries:
@@ -1811,10 +1829,15 @@ class StrategyEngine:
                     count=len(market.symbols),
                 )
 
+        run_params = (
+            {**params, "industry_by_symbol": industry_by_symbol}
+            if industry_by_symbol and "industry_by_symbol" not in params
+            else params
+        )
         signals = MatrixStrategyPipeline().run(
             strategy.matrix_strategy,
             market,
-            params,
+            run_params,
             MatrixPipelineConfig(
                 basic_filter=basic_filter,
                 scoring=scoring,

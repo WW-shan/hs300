@@ -55,6 +55,12 @@ _WINDOWED_SCAN_MIN_PARTITIONS = 400
 # 已注册集合以注册表为权威 (ext_ 前缀条目), 不单独记账 —— 失效入口清空
 # 状态后, 重新同步仍能从注册表注销已移除的扩展因子。
 _sync_state: tuple | None = None
+_cache_generation: int = 0
+
+
+def cache_generation() -> int:
+    """返回扩展因子帧缓存代数，供共享矩阵缓存感知扩展表增量刷新。"""
+    return _cache_generation
 
 
 def ext_column_name(config_id: str, field_name: str) -> str:
@@ -218,8 +224,10 @@ def _select_fields(df: pl.DataFrame, config, fields: list, *, with_date: str | N
         name = ext_column_name(config.id, f.name)
         if f.name not in df.columns:
             continue  # 分区 schema 漂移: 缺列以 null 补 (diagonal concat)
-        dtype = pl.Float64 if f.dtype in _NUMERIC_DTYPES else pl.Utf8
-        exprs.append(pl.col(f.name).cast(dtype).alias(name))
+        if f.dtype in _NUMERIC_DTYPES:
+            exprs.append(pl.col(f.name).cast(pl.Float64, strict=False).fill_nan(None).alias(name))
+        else:
+            exprs.append(pl.col(f.name).cast(pl.Utf8).alias(name))
     if len(exprs) == 1:
         return pl.DataFrame()
     out = df.select(exprs)
@@ -499,11 +507,12 @@ def invalidate_ext_caches(data_dir: Path | None = None, *, keep_strategy_cache: 
     重算之间整页空白 (小服务器上全量重算需分钟级), 例行刷新的取舍是保留旧
     结果 (页面秒加载) 而非黑屏; 手动上传/配置变更仍走全清。
     """
-    global _sync_state
+    global _sync_state, _cache_generation
     root_key = str(_resolve_dir(data_dir))
     for key in [k for k in _frame_cache if k[0] == root_key]:
         _frame_cache.pop(key, None)
     _sync_state = None
+    _cache_generation += 1
     if keep_strategy_cache:
         return
     from app.config import settings as _settings

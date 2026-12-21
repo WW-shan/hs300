@@ -110,15 +110,11 @@ def ensure_hs300_alt_config(data_dir: Path) -> ExtConfig:
         store.upsert(default_cfg)
         ext_factors.ensure_synced(data_dir)
         return default_cfg
-    v9_live_dir = Path(data_dir) / "ext_data" / "alt_hs300_v9_live" / "timeseries"
-    has_frozen_audits = (Path(data_dir) / "factor_research" / "audits").is_dir()
-    if v9_live_dir.is_dir() and has_frozen_audits:
-        ext_factors.ensure_synced(data_dir)
-        return existing
     updated = False
+    has_frozen_audits = (Path(data_dir) / "factor_research" / "audits").is_dir()
     existing_names = [f.name for f in existing.fields]
     default_names = [f.name for f in default_cfg.fields]
-    if existing_names != default_names:
+    if existing_names != default_names and not has_frozen_audits:
         existing.fields = default_cfg.fields
         updated = True
     if existing.pull is None or not getattr(existing.pull, "collector", None):
@@ -126,7 +122,7 @@ def ensure_hs300_alt_config(data_dir: Path) -> ExtConfig:
         updated = True
     if updated:
         store.upsert(existing)
-        ext_factors.ensure_synced(data_dir)
+    ext_factors.ensure_synced(data_dir)
     return existing
 
 
@@ -218,6 +214,8 @@ def _sanitize_existing_margin_dir(margin_dir: Path, code_to_symbol: dict[str, st
     if not margin_dir.exists():
         return
     for path in sorted(margin_dir.glob("*.parquet")):
+        if path.name.startswith("."):
+            continue
         try:
             schema_names = set(pl.read_parquet(path, n_rows=0).columns)
         except Exception:  # noqa: BLE001
@@ -319,6 +317,8 @@ def refresh_public_alt_caches(
         if margin_dir.exists():
             latest_snap: date | None = None
             for path in sorted(margin_dir.glob("*.parquet")):
+                if path.name.startswith("."):
+                    continue
                 try:
                     s_max = pl.read_parquet(path, columns=["snapshot_date"])["snapshot_date"].max()
                     if isinstance(s_max, date) and (latest_snap is None or s_max > latest_snap):
@@ -370,10 +370,15 @@ def _resolve_alt_symbols(data_dir: Path) -> list[str]:
     symbols: set[str] = set()
     r87_dir = data_dir / "research" / "r87_sina_holder_full"
     if r87_dir.exists():
-        symbols.update(p.stem for p in r87_dir.glob("*.parquet") if p.is_file())
+        symbols.update(
+            p.stem for p in r87_dir.glob("*.parquet")
+            if p.is_file() and not p.name.startswith(".")
+        )
     r163_dir = data_dir / "research" / "r163_holder_batch"
     if r163_dir.exists():
         for p in sorted(r163_dir.glob("*.parquet")):
+            if p.name.startswith("."):
+                continue
             try:
                 symbols.update(pl.read_parquet(p, columns=["symbol"])["symbol"].drop_nulls().to_list())
             except Exception:  # noqa: BLE001

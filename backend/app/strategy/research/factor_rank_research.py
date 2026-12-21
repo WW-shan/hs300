@@ -9,6 +9,7 @@ from app.backtest.matrix import (
     SignalMatrix,
     build_matrix_score,
     make_signal_matrix,
+    matrix_feature,
 )
 
 META = {
@@ -71,6 +72,9 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
         self,
         scoring: dict[str, float] | None = None,
         directions: dict[str, str] | None = None,
+        *,
+        industry_percentile_blend: float = 0.0,
+        min_industry_group: int = 3,
     ) -> None:
         self._scoring = _validated_scoring(scoring) if scoring is not None else None
         self._directions = (
@@ -78,6 +82,17 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
             if directions is not None and self._scoring is not None
             else None
         )
+        blend = float(industry_percentile_blend)
+        if not np.isfinite(blend) or not 0.0 <= blend <= 1.0:
+            raise ValueError("industry_percentile_blend must be between 0 and 1")
+        if int(min_industry_group) < 1:
+            raise ValueError("min_industry_group must be >= 1")
+        self._industry_percentile_blend = blend
+        self._min_industry_group = int(min_industry_group)
+
+    @property
+    def requires_industry_map(self) -> bool:
+        return self._industry_percentile_blend > 0.0
 
     def required_fields(self) -> frozenset[str]:
         return frozenset({
@@ -135,15 +150,43 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
             raise ValueError("exit_score must not exceed entry_score")
 
         universe = np.isfinite(market.close)
-        score = build_matrix_score(
-            market,
-            universe,
-            scoring,
-            "score",
-            True,
-            fallback=np.zeros(market.shape, dtype=np.float32),
-            directions=directions,
+        blend = float(
+            params.get("industry_percentile_blend", self._industry_percentile_blend) or 0.0
         )
+        if not np.isfinite(blend) or not 0.0 <= blend <= 1.0:
+            raise ValueError("industry_percentile_blend must be between 0 and 1")
+        if blend > 0.0:
+            if not industry_by_symbol:
+                raise ValueError("industry_percentile_blend requires industry_by_symbol")
+            blended_raw = _industry_blended_percentile_matrix(
+                market,
+                universe,
+                scoring,
+                directions,
+                industry_by_symbol,
+                blend=blend,
+                min_industry_group=self._min_industry_group,
+            )
+            score = build_matrix_score(
+                market,
+                universe,
+                {"_half_neutral": 1.0},
+                "score",
+                True,
+                fallback=np.zeros(market.shape, dtype=np.float32),
+                directions={"_half_neutral": "high"},
+                resolve_feature=lambda _m, _n: blended_raw,
+            )
+        else:
+            score = build_matrix_score(
+                market,
+                universe,
+                scoring,
+                "score",
+                True,
+                fallback=np.zeros(market.shape, dtype=np.float32),
+                directions=directions,
+            )
         entry = universe & (score >= np.float32(entry_score))
         entry = _limit_top_rank(entry, score, top_rank)
         if industry_by_symbol and max_industry_positions > 0:
@@ -343,6 +386,74 @@ def _limit_top_rank(
         order = np.argsort(-score[time_id, asset_ids], kind="stable")[:top_rank]
         result[time_id, asset_ids[order]] = True
     return result
+
+
+def _industry_blended_percentile_matrix(
+    market: MarketDataMatrix,
+    universe: np.ndarray,
+    scoring: dict[str, float],
+    directions: dict[str, str] | None,
+    industry_by_symbol: dict[str, str],
+    *,
+    blend: float,
+    min_industry_group: int = 3,
+) -> np.ndarray:
+    """R813A: (1 - blend) * global percentile + blend * within-industry percentile."""
+    import polars as pl
+
+    valid = universe.copy()
+    for name in scoring:
+        valid &= np.isfinite(matrix_feature(market, name))
+    raw_composite = build_matrix_score(
+        market,
+        universe,
+        scoring,
+        "score",
+        True,
+        fallback=np.zeros(market.shape, dtype=np.float32),
+        directions=directions,
+    )
+    t_idx, a_idx = np.nonzero(valid)
+    out = np.full(market.shape, np.nan, dtype=np.float32)
+    if t_idx.size == 0:
+        return out
+    ind_per_asset = np.asarray(
+        [industry_by_symbol.get(sym, "") or "" for sym in market.symbols],
+        dtype=object,
+    )
+    df = (
+        pl.DataFrame(
+            {
+                "t": t_idx.astype(np.int32),
+                "ind": ind_per_asset[a_idx],
+                "val": raw_composite[t_idx, a_idx].astype(np.float64),
+            }
+        )
+        .with_columns(
+            pl.col("val").rank(method="average").over("t").alias("g_rk"),
+            pl.col("val").count().over("t").alias("g_n"),
+            pl.col("val").rank(method="average").over(["t", "ind"]).alias("i_rk"),
+            pl.col("val").count().over(["t", "ind"]).alias("i_n"),
+        )
+        .with_columns(
+            pl.when(pl.col("g_n") > 1)
+            .then((pl.col("g_rk") - 1.0) / (pl.col("g_n") - 1.0) * 100.0)
+            .otherwise(50.0)
+            .alias("g_pct"),
+            pl.when(pl.col("i_n") > 1)
+            .then((pl.col("i_rk") - 1.0) / (pl.col("i_n") - 1.0) * 100.0)
+            .otherwise(50.0)
+            .alias("i_pct"),
+        )
+        .select(
+            pl.when((pl.col("ind") != "") & (pl.col("i_n") >= min_industry_group))
+            .then((1.0 - blend) * pl.col("g_pct") + blend * pl.col("i_pct"))
+            .otherwise(pl.col("g_pct"))
+            .alias("blended")
+        )
+    )
+    out[t_idx, a_idx] = df["blended"].to_numpy().astype(np.float32)
+    return out
 
 
 MATRIX_STRATEGY = FactorRankResearchMatrixStrategy()
