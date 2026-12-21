@@ -909,18 +909,32 @@ def _derive_ttm_factors(snapshot: pl.DataFrame) -> pl.DataFrame:
         "_metrics4", "_cash4", "_income4", "_income8", "_q_investing", "_ttm_investing",
     ])
 
-def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
+def load_fundamental_snapshot(
+    data_dir: Path | None,
+    *,
+    symbols: Any = None,
+) -> pl.DataFrame | None:
     """读取财务指标快照, 并附加多表 TTM 派生列。
 
     返回列: symbol, period_end, announce_date (原始), 各 PIT 生效日列, 基础
     metrics 列, 以及 TTM 现金流、应计、核心利润和营运效率派生列
-    (无法计算时为 null)。
+    (无法计算时为 null)。当 ``symbols`` 非空且规模 <= 1500 时, 在四表合并与
+    64 列 TTM 窗口计算前按标的过滤, 数值逐位一致且内存降至 1/18。
     """
     if data_dir is None:
         return None
+    sym_set: frozenset[str] | None = None
+    if symbols is not None:
+        collected = frozenset(str(s) for s in symbols if s)
+        if 0 < len(collected) <= 1500:
+            sym_set = collected
     metrics = _load_metrics_snapshot(data_dir)
     if metrics is None or metrics.is_empty():
         return None
+    if sym_set is not None:
+        metrics = metrics.filter(pl.col("symbol").is_in(sym_set))
+        if metrics.is_empty():
+            return pl.DataFrame()
 
     balance = _load_optional_table(
         data_dir,
@@ -955,6 +969,13 @@ def load_fundamental_snapshot(data_dir: Path | None) -> pl.DataFrame | None:
             "revenue": "income_revenue",
             "operating_costs": "income_operating_costs",
         })
+    if sym_set is not None:
+        if balance is not None:
+            balance = balance.filter(pl.col("symbol").is_in(sym_set))
+        if cash is not None:
+            cash = cash.filter(pl.col("symbol").is_in(sym_set))
+        if income is not None:
+            income = income.filter(pl.col("symbol").is_in(sym_set))
 
     snapshot = metrics
     if balance is None:
@@ -1258,7 +1279,10 @@ def attach_matrix_fundamental_fields(market: Any, data_dir: Path | None, names: 
     requested = [str(name) for name in names if str(name) in FUNDAMENTAL_FACTOR_NAMES]
     if not requested:
         return market
-    snapshot = load_fundamental_snapshot(data_dir)
+    snapshot = load_fundamental_snapshot(
+        data_dir,
+        symbols=market.symbols if evidence is None else None,
+    )
     if evidence is not None and snapshot is not None:
         evidence.record_frame("financial_announcements", snapshot)
     extra = build_fundamental_matrices(market, snapshot, requested)

@@ -120,7 +120,11 @@ class _InFlight:
 class PanelCache:
     """LRU + TTL 数据面板缓存。"""
 
-    def __init__(self, max_size: int = 2, ttl_seconds: int = 180):
+    def __init__(self, max_size: int | None = None, ttl_seconds: int = 180):
+        if max_size is None:
+            from app.indicators.pipeline import _total_ram_bytes
+
+            max_size = 1 if _total_ram_bytes() < int(2.5 * 1024**3) else 2
         self._cache: OrderedDict[str, _CacheEntry] = OrderedDict()
         self._max_size = max_size
         self._ttl = ttl_seconds

@@ -307,12 +307,17 @@ class FactorBacktestService:
         *,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorBatchResult:
+        import gc
+
         from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
         with shared_heavy_job_limiter.slot("exclusive"):
-            return self._with_snapshot_retry(
-                lambda: self._run_batch(config, regime_by_date=regime_by_date)
-            )
+            try:
+                return self._with_snapshot_retry(
+                    lambda: self._run_batch(config, regime_by_date=regime_by_date)
+                )
+            finally:
+                gc.collect()
 
     def _run_batch(
         self,
@@ -485,7 +490,16 @@ class FactorBacktestService:
         return loader(asset_type) if callable(loader) else None
 
     def _fundamentals_missing(self) -> bool:
-        return load_fundamental_snapshot(self._fundamentals_data_dir()) is None
+        data_dir = self._fundamentals_data_dir()
+        if data_dir is None:
+            return True
+        metrics_path = Path(data_dir) / "financials" / "metrics" / "part.parquet"
+        if not metrics_path.is_file():
+            return True
+        try:
+            return pl.scan_parquet(metrics_path, glob=False).head(1).collect().is_empty()
+        except Exception:  # noqa: BLE001
+            return True
 
     def _fundamentals_data_dir(self) -> Path | None:
         repo = getattr(self.engine, "repo", None)
@@ -540,9 +554,18 @@ class FactorBacktestService:
         fundamental_names = sorted(_fundamental_dependency_closure(factor_names))
         if fundamental_names:
             # 点时财务因子: 公告日门控, 无数据标的保持 null (不参与该日截面)。
+            data_dir = self._fundamentals_data_dir()
+            try:
+                snap = (
+                    load_fundamental_snapshot(data_dir, symbols=config.symbols)
+                    if config.symbols
+                    else load_fundamental_snapshot(data_dir)
+                )
+            except TypeError:
+                snap = load_fundamental_snapshot(data_dir)
             panel = attach_fundamental_factors(
                 panel,
-                load_fundamental_snapshot(self._fundamentals_data_dir()),
+                snap,
                 fundamental_names,
             )
         missing = set(factor_names) - set(panel.columns)

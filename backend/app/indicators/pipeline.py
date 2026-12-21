@@ -657,7 +657,11 @@ def _needed_references_limit_prices(needed: set[str]) -> bool:
     return False
 
 def compute_signals(
-    df: pl.DataFrame, needed: set[str] | None = None, *, attach_extensions: bool = True,
+    df: pl.DataFrame,
+    needed: set[str] | None = None,
+    *,
+    attach_extensions: bool = True,
+    ext_names: frozenset[str] | None = None,
 ) -> pl.DataFrame:
     """注入自定义信号布尔列 (含迁移自内置的 signal_* 定义)。
 
@@ -672,7 +676,7 @@ def compute_signals(
     # 历史回看注入会引入未来数据 (CONTRIBUTING §5.3)。
     from app.factors import ext_factors
     if attach_extensions:
-        df = ext_factors.attach_ext_columns(df, include_snapshot=False)
+        df = ext_factors.attach_ext_columns(df, include_snapshot=False, names=ext_names)
     # 条件引用的注册表因子列先复用评分物化管线补算 (虚拟/自定义/复合均可)。
     from app.strategy import custom_signals
     exprs = _get_custom_signal_exprs()
@@ -1460,13 +1464,28 @@ def compute_enriched_history_window(
     if sym_batch is None:
         rows_per_sym = max(1, df_hist.height // max(len(symbols), 1))
         sym_batch = _adaptive_sym_batch(2000, rows_per_sym)
+    attach_ext = True
+    ext_deps: frozenset[str] | None = None
+    if _total_ram_bytes() < 4 * 1024**3:
+        from app.strategy import custom_signals
+        from app.strategy.scoring import scoring_dependencies
+
+        exprs = _get_custom_signal_exprs()
+        raw_deps = {
+            str(dep)
+            for deps in custom_signals.expression_dependencies(exprs).values()
+            for dep in deps
+        }
+        expanded = scoring_dependencies({d: 1.0 for d in raw_deps}) | raw_deps
+        ext_deps = frozenset(d for d in expanded if d.startswith("ext_"))
+        attach_ext = bool(ext_deps)
     parts: list[pl.DataFrame] = []
     for bs in range(0, len(symbols), sym_batch):
         batch = symbols[bs:bs + sym_batch]
         part = df_hist.filter(pl.col("symbol").is_in(batch)).sort(["symbol", "date"])
         part = compute_indicators(part)
         part = attach_deviation_columns(part, data_dir)
-        part = compute_signals(part)
+        part = compute_signals(part, attach_extensions=attach_ext, ext_names=ext_deps)
         if instruments is not None and not instruments.is_empty():
             inst_batch = instruments.filter(pl.col("symbol").is_in(batch))
             shares_batch = (

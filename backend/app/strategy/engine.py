@@ -2352,7 +2352,16 @@ class StrategyEngine:
 
             missing_fund = [c for c in sorted(deps & FUNDAMENTAL_FACTOR_NAMES) if c not in frame.columns]
             if missing_fund:
-                frame = attach_fundamental_factors(frame, load_fundamental_snapshot(data_dir), missing_fund)
+                frame_syms = (
+                    frame["symbol"].cast(pl.Utf8).drop_nulls().unique().to_list()
+                    if "symbol" in frame.columns
+                    else None
+                )
+                frame = attach_fundamental_factors(
+                    frame,
+                    load_fundamental_snapshot(data_dir, symbols=frame_syms),
+                    missing_fund,
+                )
             missing_ext = frozenset(c for c in deps if c.startswith("ext_") and c not in frame.columns)
             if missing_ext:
                 frame = attach_ext_columns(

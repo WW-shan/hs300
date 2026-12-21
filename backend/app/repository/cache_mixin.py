@@ -253,8 +253,10 @@ class CacheMixin:
             try:
                 from datetime import timedelta
 
-                from app.indicators.pipeline import compute_enriched_history_window
-                start_full = latest - timedelta(days=300)
+                from app.indicators.pipeline import _total_ram_bytes, compute_enriched_history_window
+
+                window_days = 150 if _total_ram_bytes() < int(2.5 * 1024**3) else 300
+                start_full = latest - timedelta(days=window_days)
                 lf = (
                     scan_enriched_parquet(self._enriched_glob)
                     .filter(pl.col("date") >= start_full)
