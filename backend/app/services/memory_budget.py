@@ -67,6 +67,20 @@ def _memory_groups() -> list[tuple[Path, Path, bool]]:
     return groups
 
 
+def _read_reclaimable_file_cache(group: Path, unified: bool) -> int:
+    """Return evictable inactive file page cache from cgroup memory.stat (Kubernetes working-set definition)."""
+    key = "inactive_file" if unified else "total_inactive_file"
+    try:
+        for line in (group / "memory.stat").read_text().splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0] == key:
+                val = int(parts[1])
+                return val if val > 0 else 0
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
 def memory_budget(vm=None) -> MemoryBudget:
     vm = psutil.virtual_memory() if vm is None else vm
     total = int(getattr(vm, "total", vm.available))
@@ -75,6 +89,8 @@ def memory_budget(vm=None) -> MemoryBudget:
         current = leaf
         while True:
             usage = _read_int(current / ("memory.current" if unified else "memory.usage_in_bytes"))
+            if usage is not None:
+                usage = max(0, usage - _read_reclaimable_file_cache(current, unified))
             names = ("memory.max", "memory.high") if unified else ("memory.limit_in_bytes",)
             for name in names:
                 limit = _read_int(current / name)

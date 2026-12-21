@@ -101,3 +101,12 @@ def test_escaped_mount_path_and_host_pressure(cgroup, monkeypatch):
     write(moved / "parent/job", memory_max=4*GIB, memory_current=GIB)
     monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=32*GIB, available=GIB//2))
     assert memory_budget.memory_budget() == memory_budget.MemoryBudget(4*GIB, GIB//2)
+
+
+def test_reclaimable_inactive_file_cache_is_counted_as_available(cgroup):
+    _, mount = cgroup
+    write(mount / "parent/job", memory_max=GIB, memory_current=900 * 1024**2)
+    (mount / "parent/job/memory.stat").write_text(f"anon {500 * 1024**2}\ninactive_file {350 * 1024**2}\n")
+    budget = memory_budget.memory_budget()
+    assert budget.total_bytes == GIB
+    assert budget.available_bytes == GIB - (900 - 350) * 1024**2
