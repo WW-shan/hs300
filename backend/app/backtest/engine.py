@@ -404,7 +404,9 @@ class BacktestEngine:
         data_dir = self.repo.store.data_dir if self.repo is not None else None
         ext_names = set(getattr(feature_plan, "ext_columns", frozenset())) & ext_factor_ids(data_dir)
         if ext_names:
-            df = attach_ext_columns(df, include_snapshot=False, data_dir=data_dir)
+            df = attach_ext_columns(
+                df, include_snapshot=False, data_dir=data_dir, names=frozenset(ext_names)
+            )
 
         from app.backtest.fundamentals import (
             load_fundamental_snapshot,

@@ -266,8 +266,9 @@ def _timeseries_frame(
     fields: list,
     *,
     date_bounds: tuple[str, str] | None = None,
+    symbols: frozenset[str] | None = None,
 ) -> pl.DataFrame:
-    """时序扩展帧 (symbol, _ext_date, ext 列); 按分区签名与字节预算缓存。"""
+    """时序扩展帧 (symbol, _ext_date, ext 列); 按分区签名、日期窗口、标的集与字节预算缓存。"""
     ts_dir = root / "ext_data" / config.id / "timeseries"
     if config.id == "alt_hs300":
         v9_live_dir = root / "ext_data" / "alt_hs300_v9_live" / "timeseries"
@@ -276,27 +277,43 @@ def _timeseries_frame(
     sig = _timeseries_signature(ts_dir)
     if sig is not None and not sig:
         return pl.DataFrame()
-    key = (
+
+    window_filter: tuple[str, str] | None = None
+    if date_bounds is not None and sig is not None:
+        d_min, d_max = date_bounds
+        with contextlib.suppress(ValueError):
+            if _date.fromisoformat(d_min[:10]) <= _date.fromisoformat(d_max[:10]):
+                window_filter = (d_min[:10], d_max[:10])
+
+    symbols_tuple = tuple(sorted(symbols)) if symbols else None
+    full_key = (
         str(root),
         config.id,
         "timeseries",
         tuple(sorted(f.name for f in fields)),
     )
+    key = (
+        full_key
+        if window_filter is None and symbols_tuple is None
+        else (*full_key, window_filter, symbols_tuple)
+    )
     if sig is not None:
         cached = _frame_cache.get(key)
         if cached is not None and cached[0] == sig:
             return cached[1]
-
-    window_filter: tuple[str, str] | None = None
-    if (
-        date_bounds is not None
-        and sig is not None
-        and len(sig) >= _WINDOWED_SCAN_MIN_PARTITIONS
-    ):
-        d_min, d_max = date_bounds
-        with contextlib.suppress(ValueError):
-            if 0 <= (_date.fromisoformat(d_max[:10]) - _date.fromisoformat(d_min[:10])).days <= _WINDOWED_SCAN_MAX_DAYS:
-                window_filter = (d_min[:10], d_max[:10])
+        if key != full_key:
+            full_cached = _frame_cache.get(full_key)
+            if full_cached is not None and full_cached[0] == sig:
+                sub = full_cached[1]
+                if not sub.is_empty():
+                    if window_filter is not None:
+                        sub = sub.filter(
+                            (pl.col("_ext_date") >= window_filter[0])
+                            & (pl.col("_ext_date") <= window_filter[1])
+                        )
+                    if symbols is not None:
+                        sub = sub.filter(pl.col("symbol").is_in(symbols))
+                return sub
 
     wanted_raw = tuple(dict.fromkeys(["symbol", *(f.name for f in fields)]))
     parts: list[pl.DataFrame] = []
@@ -315,6 +332,10 @@ def _timeseries_frame(
                 continue
             if raw.is_empty():
                 continue
+            if symbols is not None:
+                raw = raw.filter(pl.col("symbol").cast(pl.Utf8).is_in(symbols))
+                if raw.is_empty():
+                    continue
             frag = _select_fields(raw, config, fields, with_date=None)
             if not frag.is_empty():
                 # Each partition owns one date. Reduce intraday records before
@@ -324,7 +345,7 @@ def _timeseries_frame(
                     .with_columns(pl.lit(day_str).alias("_ext_date"))
                 )
     frame = pl.concat(parts, how="diagonal") if parts else pl.DataFrame()
-    if sig is not None and window_filter is None:
+    if sig is not None:
         _cache_put_bounded(key, sig, frame)
     return frame
 
@@ -388,6 +409,11 @@ def attach_ext_columns(
             d_str = df["date"].cast(pl.Utf8).drop_nulls()
             if not d_str.is_empty():
                 date_bounds = (str(d_str.min()), str(d_str.max()))
+    symbol_filter: frozenset[str] | None = None
+    with contextlib.suppress(Exception):
+        uniq_syms = df["symbol"].cast(pl.Utf8).drop_nulls().unique()
+        if 0 < uniq_syms.len() <= 1000:
+            symbol_filter = frozenset(uniq_syms.to_list())
     tmp_date = False
     try:
         for cfg in configs:
@@ -405,7 +431,13 @@ def attach_ext_columns(
                     ext = (
                         inputs.legacy_frame(cfg)
                         if inputs is not None
-                        else _timeseries_frame(root, cfg, fields, date_bounds=date_bounds)
+                        else _timeseries_frame(
+                            root,
+                            cfg,
+                            fields,
+                            date_bounds=date_bounds,
+                            symbols=symbol_filter,
+                        )
                     )
                     if inputs is not None and not ext.is_empty():
                         columns = {ext_column_name(cfg.id, field.name) for field in fields}

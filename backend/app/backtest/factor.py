@@ -235,12 +235,17 @@ class FactorBacktestService:
         *,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorResult:
+        import gc
+
         from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
         with shared_heavy_job_limiter.slot("exclusive"):
-            return self._with_snapshot_retry(
-                lambda: self._run(config, regime_by_date=regime_by_date)
-            )
+            try:
+                return self._with_snapshot_retry(
+                    lambda: self._run(config, regime_by_date=regime_by_date)
+                )
+            finally:
+                gc.collect()
 
     def _run(
         self,
@@ -816,8 +821,11 @@ class FactorBacktestService:
         from app.factors import ext_factors
 
         ordered = factor_calculation_order(factor_cols)
-        if any(name.startswith("ext_") for name in ordered):
-            panel = ext_factors.attach_ext_columns(panel, include_snapshot=False, data_dir=data_dir)
+        ext_names = frozenset(name for name in ordered if name.startswith("ext_"))
+        if ext_names:
+            panel = ext_factors.attach_ext_columns(
+                panel, include_snapshot=False, data_dir=data_dir, names=ext_names
+            )
 
         from app.indicators.pipeline import compute_indicators
 
@@ -827,19 +835,26 @@ class FactorBacktestService:
             name for name in ordered
             if (spec := get_factor(name)) is not None and spec.kind in ("custom", "composite")
         }
-        factor_cols = set(ordered) - registry_names - set(panel.columns)
+        missing_base = set(ordered) - registry_names - set(panel.columns)
 
-        derived = factor_cols & set(DERIVED_FACTOR_DEPENDENCIES)
-        indicator_columns = factor_cols - derived
+        derived = missing_base & set(DERIVED_FACTOR_DEPENDENCIES)
+        indicator_columns = missing_base - derived
         for factor_name in derived:
             indicator_columns.update(DERIVED_FACTOR_DEPENDENCIES[factor_name])
-        panel = compute_indicators(
-            panel,
-            needed=indicator_columns,
-            assume_sorted=assume_sorted,
-        )
-        panel = FactorBacktestService._compute_derived_factors(panel, derived)
-        return materialize_scoring_columns(panel, registry_names) if registry_names else panel
+        if indicator_columns:
+            panel = compute_indicators(
+                panel,
+                needed=indicator_columns,
+                assume_sorted=assume_sorted,
+            )
+        elif not assume_sorted and registry_names and factor_warmup_bars(registry_names) > 1:
+            panel = panel.sort(["symbol", "date"])
+        if derived:
+            panel = FactorBacktestService._compute_derived_factors(panel, derived)
+        if registry_names:
+            panel = materialize_scoring_columns(panel, registry_names)
+        transient_ext = [c for c in ext_names if c not in factor_cols and c in panel.columns]
+        return panel.drop(transient_ext) if transient_ext else panel
 
     @staticmethod
     def _compute_derived_factors(panel: pl.DataFrame, factor_cols: set[str]) -> pl.DataFrame:

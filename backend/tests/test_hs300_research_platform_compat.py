@@ -1113,3 +1113,83 @@ def test_current_members_snapshot_30_vs_31_day_boundary_across_backends(
         # Future snapshot (2026-12-19 vs 2026-12-18) -> rejected!
         with pytest.raises(ValueError):
             engine.run(sid, ctx, params={"current_members_snapshot": _snap("2026-12-19")})
+
+
+def test_multiyear_factor_backtest_projects_only_needed_ext_cols_and_dates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify >450d FactorBacktestService skips out-of-window partitions and unrequested ext cols."""
+    from app.backtest.factor import FactorBacktestService, FactorConfig
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    seed_hs300_research_pack(tmp_path)
+
+    symbols = [f"00000{i}.SZ" for i in range(1, 7)]
+    out_of_window = date(2019, 1, 4)
+    in_window_start = date(2024, 1, 2)
+    in_window_end = date(2026, 6, 15)  # > 890 calendar days (> old 450d limit!)
+    sample_dates = [out_of_window, in_window_start, date(2025, 3, 3), in_window_end]
+
+    for d_idx, d in enumerate(sample_dates):
+        kp = tmp_path / "kline_daily_enriched" / f"date={d.isoformat()}" / "part.parquet"
+        kp.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(
+            [
+                {
+                    "symbol": s,
+                    "name": s,
+                    "date": d,
+                    "open": 20.0 + d_idx + s_idx,
+                    "high": 21.0 + d_idx + s_idx,
+                    "low": 19.5 + d_idx + s_idx,
+                    "close": 20.5 + d_idx * (1.0 + 0.1 * s_idx) + s_idx,
+                    "raw_close": 20.5 + d_idx + s_idx,
+                    "raw_high": 21.0 + d_idx + s_idx,
+                    "raw_low": 19.5 + d_idx + s_idx,
+                    "prev_close": 20.0 + d_idx + s_idx,
+                    "volume": 1_000_000.0,
+                    "amount": 50_000_000.0,
+                    "turnover_rate": 1.2,
+                    "change_pct": 0.01,
+                    "total_shares": 1_000_000_000.0,
+                    "float_shares": 800_000_000.0,
+                    "signal_limit_up": False,
+                    "signal_limit_down": False,
+                }
+                for s_idx, s in enumerate(symbols)
+            ]
+        ).write_parquet(kp)
+        ap = tmp_path / "ext_data" / "alt_hs300" / "timeseries" / f"date={d.isoformat()}" / "part.parquet"
+        ap.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(
+            [{"symbol": s, **{f.name: float(s_idx + d_idx + 1) for f in alt_fields()}} for s_idx, s in enumerate(symbols)]
+        ).write_parquet(ap)
+
+    ext_factors.invalidate_ext_caches()
+    read_calls: list[tuple[str, tuple[str, ...]]] = []
+    orig_read = ext_factors._read_projected_parquet
+
+    def _spy_read(part: Path, wanted_raw: tuple[str, ...]) -> pl.DataFrame:
+        read_calls.append((part.parent.name, wanted_raw))
+        return orig_read(part, wanted_raw)
+
+    monkeypatch.setattr(ext_factors, "_read_projected_parquet", _spy_read)
+
+    svc = FactorBacktestService(BacktestEngine(KlineRepository(DataStore(data_dir=tmp_path))))
+    res = svc.run(
+        FactorConfig(
+            factor_name="uf_r811a_static13_core",
+            symbols=symbols,
+            start=in_window_start,
+            end=in_window_end,
+            n_groups=3,
+            rebalance="daily",
+        )
+    )
+    assert res.error is None
+    scanned_dirs = {d_name for d_name, _ in read_calls}
+    assert "date=2019-01-04" not in scanned_dirs
+    for _, cols in read_calls:
+        # Must project only symbol + 13 core columns (14 total), NEVER all 109 alt_hs300 columns!
+        assert len(cols) == 14
