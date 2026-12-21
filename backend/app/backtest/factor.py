@@ -238,6 +238,8 @@ class FactorBacktestService:
             from app.factors import ext_factors
 
             ext_factors._frame_cache.clear()
+            if post_run and hasattr(self.engine, "clear_panel_cache"):
+                self.engine.clear_panel_cache()
             if not post_run:
                 repo = getattr(self.engine, "repo", None)
                 if repo is not None and hasattr(repo, "_drop_history_slices"):

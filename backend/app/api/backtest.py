@@ -71,8 +71,13 @@ def _release_low_memory_parent_caches(app_state, *, clear_panel_cache: bool) -> 
             bt_engine.clear_panel_cache()
     if app_state is not None:
         repo = getattr(app_state, "repo", None)
-        if repo is not None and hasattr(repo, "_drop_history_slices"):
-            repo._drop_history_slices()
+        if repo is not None:
+            if hasattr(repo, "_drop_history_slices"):
+                repo._drop_history_slices()
+            if clear_panel_cache:
+                repo._enriched_history_cache = None
+                repo._enriched_history_snapshot = None
+                repo._enriched_history_start = None
         strat_engine = getattr(app_state, "strategy_engine", None)
         lock = getattr(strat_engine, "_realtime_matrix_lock", None)
         if strat_engine is not None and lock is not None:
@@ -550,6 +555,8 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
     from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
     admit_request(request, COOKIE_NAME)
+    if shared_heavy_job_limiter.in_use == 0:
+        _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
     with shared_heavy_job_limiter.slot(_strategy_worker_slot_kind()):
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
         workload.record("backtest.task", "executed")
@@ -962,6 +969,8 @@ async def strategy_stream(
                 )
 
                 try:
+                    if shared_heavy_job_limiter.in_use == 0:
+                        _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                     with shared_heavy_job_limiter.slot(
                         _strategy_worker_slot_kind(),
                         cancel_event=job.cancel_event,

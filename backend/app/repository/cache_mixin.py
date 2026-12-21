@@ -339,6 +339,17 @@ class CacheMixin:
                             self._enriched_history_snapshot = (df_full, refresh_snapshot)
                             self._enriched_cache = repaired_today
                             df_today = repaired_today
+                        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+                        if is_low_memory_budget():
+                            # <2.5 GiB 容器仅保留最新单日缓存与盘中递推状态 (~6 MiB)，
+                            # 释放 ~360 MiB 多日宽表常驻帧，避免挤占子进程回测内存。
+                            self._enriched_history_cache = None
+                            self._enriched_history_snapshot = None
+                            self._enriched_history_start = None
+                            self._drop_history_slices()
+                            del df_full
+                            trim_native_heap()
                         logger.info("enriched 缓存已计算: %d 只, 日期 %s (即时计算)", len(df_today), latest)
                         logger.info("enriched refresh done (%.2fs)", time.perf_counter() - started)
                         return
@@ -1037,10 +1048,10 @@ class CacheMixin:
         """从预计算 enriched 历史缓存返回完整区间；缓存不覆盖时返回 None。"""
         self._assert_daily_usable(symbols=symbols, end=end)
         if self._enriched_history_cache is None:
-            if self._enriched_warming:
-                # 后台预热中: 返回 None (缓存不覆盖), 调用方各自走慢路径;
-                # 否则请求线程会与预热线程并发重复 300 天全量重算
-                # (同 get_enriched_latest 的守卫语义)。
+            from app.services.memory_budget import is_low_memory_budget
+
+            if self._enriched_warming or is_low_memory_budget():
+                # 后台预热中或低内存不常驻历史宽表: 返回 None, 调用方走按需扫盘。
                 return None
             self._refresh_enriched()
         cache = self._enriched_history_cache

@@ -35,8 +35,11 @@ _MEMORY_POLL_S = 5.0
 def _memory_admission_ok() -> bool:
     if _HEAVY_MIN_AVAILABLE_BYTES <= 0:
         return True
-    from app.services.memory_budget import memory_budget
+    from app.services.memory_budget import memory_budget, trim_native_heap
 
+    if memory_budget().available_bytes >= _HEAVY_MIN_AVAILABLE_BYTES:
+        return True
+    trim_native_heap()
     return memory_budget().available_bytes >= _HEAVY_MIN_AVAILABLE_BYTES
 
 
