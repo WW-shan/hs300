@@ -1193,3 +1193,47 @@ def test_multiyear_factor_backtest_projects_only_needed_ext_cols_and_dates(
     for _, cols in read_calls:
         # Must project only symbol + 13 core columns (14 total), NEVER all 109 alt_hs300 columns!
         assert len(cols) == 14
+
+
+def test_low_ram_panel_eviction_worker_slot_and_evidence_ext_projection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify PanelCache evicts BEFORE compute_fn, low-RAM worker slot is exclusive, and empty ext names fast-path."""
+    from app.api import backtest as backtest_api
+    from app.backtest.engine import PanelCache
+    from app.factors import ext_factors
+    from app.services import memory_budget as mb
+
+    # 1. PanelCache(max_size=1) must evict previous frame BEFORE calling compute_fn on miss
+    cache = PanelCache(max_size=1, ttl_seconds=600)
+    evicted_before_second_compute = False
+
+    def _compute_first(*_args):
+        return pl.DataFrame({"symbol": ["000001.SZ"], "close": [10.0]})
+
+    def _compute_second(*_args):
+        nonlocal evicted_before_second_compute
+        evicted_before_second_compute = len(cache._cache) == 0
+        return pl.DataFrame({"symbol": ["000001.SZ"], "close": [11.0]})
+
+    cache.get_or_compute(["000001.SZ"], date(2025, 1, 1), date(2025, 6, 1), ["close"], _compute_first)
+    assert len(cache._cache) == 1
+    cache.get_or_compute(["000001.SZ"], date(2024, 1, 1), date(2025, 6, 1), ["close"], _compute_second)
+    assert evicted_before_second_compute is True
+    assert len(cache._cache) == 1
+
+    # 2. _strategy_worker_slot_kind switches to "exclusive" under <2.5 GiB cgroup/host budgets
+    monkeypatch.setattr(
+        mb, "memory_budget", lambda vm=None: mb.MemoryBudget(1024 * 1024**2, 512 * 1024**2)
+    )
+    assert backtest_api._strategy_worker_slot_kind() == "exclusive"
+
+    monkeypatch.setattr(
+        mb, "memory_budget", lambda vm=None: mb.MemoryBudget(8 * 1024**3, 6 * 1024**3)
+    )
+    assert backtest_api._strategy_worker_slot_kind() == "normal"
+
+    # 3. attach_ext_columns with empty frozenset names returns input frame without disk scan
+    base = pl.DataFrame({"symbol": ["000001.SZ"], "date": [date(2026, 12, 21)], "close": [12.3]})
+    out = ext_factors.attach_ext_columns(base, include_snapshot=False, names=frozenset())
+    assert out.columns == ["symbol", "date", "close"]

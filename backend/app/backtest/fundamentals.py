@@ -1279,10 +1279,14 @@ def attach_matrix_fundamental_fields(market: Any, data_dir: Path | None, names: 
     requested = [str(name) for name in names if str(name) in FUNDAMENTAL_FACTOR_NAMES]
     if not requested:
         return market
-    snapshot = load_fundamental_snapshot(
-        data_dir,
-        symbols=market.symbols if evidence is None else None,
-    )
+    try:
+        snapshot = (
+            load_fundamental_snapshot(data_dir, symbols=market.symbols)
+            if market.symbols
+            else load_fundamental_snapshot(data_dir)
+        )
+    except TypeError:
+        snapshot = load_fundamental_snapshot(data_dir)
     if evidence is not None and snapshot is not None:
         evidence.record_frame("financial_announcements", snapshot)
     extra = build_fundamental_matrices(market, snapshot, requested)

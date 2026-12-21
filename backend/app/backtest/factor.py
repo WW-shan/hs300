@@ -229,23 +229,41 @@ class FactorBacktestService:
                 if attempt + 1 >= self._SNAPSHOT_MAX_ATTEMPTS:
                     raise
 
+    def _release_low_memory_transient_caches(self, *, post_run: bool = False) -> None:
+        import contextlib
+
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            from app.factors import ext_factors
+
+            ext_factors._frame_cache.clear()
+            if not post_run:
+                repo = getattr(self.engine, "repo", None)
+                if repo is not None and hasattr(repo, "_drop_history_slices"):
+                    repo._drop_history_slices()
+                with contextlib.suppress(Exception):
+                    from app.services.screener import ScreenerService
+
+                    ScreenerService.clear_history_cache()
+        trim_native_heap()
+
     def run(
         self,
         config: FactorConfig,
         *,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorResult:
-        import gc
-
         from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
         with shared_heavy_job_limiter.slot("exclusive"):
+            self._release_low_memory_transient_caches(post_run=False)
             try:
                 return self._with_snapshot_retry(
                     lambda: self._run(config, regime_by_date=regime_by_date)
                 )
             finally:
-                gc.collect()
+                self._release_low_memory_transient_caches(post_run=True)
 
     def _run(
         self,
@@ -307,17 +325,16 @@ class FactorBacktestService:
         *,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorBatchResult:
-        import gc
-
         from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
         with shared_heavy_job_limiter.slot("exclusive"):
+            self._release_low_memory_transient_caches(post_run=False)
             try:
                 return self._with_snapshot_retry(
                     lambda: self._run_batch(config, regime_by_date=regime_by_date)
                 )
             finally:
-                gc.collect()
+                self._release_low_memory_transient_caches(post_run=True)
 
     def _run_batch(
         self,

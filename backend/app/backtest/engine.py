@@ -168,9 +168,18 @@ class PanelCache:
             # single-flight: 同 key 若已有线程在算, 登记为跟随者; 否则本线程当 leader。
             flight = self._inflight.get(key)
             leader = flight is None
+            evicted = False
             if leader:
+                while len(self._cache) >= self._max_size and self._cache:
+                    self._cache.popitem(last=False)
+                    evicted = True
                 flight = _InFlight()
                 self._inflight[key] = flight
+
+        if evicted:
+            from app.services.memory_budget import trim_native_heap
+
+            trim_native_heap()
 
         if not leader:
             # 跟随者: 等 leader 算完直接复用, 不重复 compute (消除缓存踩踏)。
@@ -403,13 +412,28 @@ class BacktestEngine:
         # 扩展表因子（ext_*）不在 enriched parquet 中，必须从扩展数据按
         # (symbol, date) 时序对齐后注入，才能被 polars_expr 策略的 filter/scoring
         # 真正消费。历史回测固定 include_snapshot=False，避免把最新快照带入过去。
-        from app.factors.ext_factors import attach_ext_columns, ext_factor_ids
+        from app.factors import ext_factors
 
         data_dir = self.repo.store.data_dir if self.repo is not None else None
-        ext_names = set(getattr(feature_plan, "ext_columns", frozenset())) & ext_factor_ids(data_dir)
-        if ext_names:
-            df = attach_ext_columns(
-                df, include_snapshot=False, data_dir=data_dir, names=frozenset(ext_names)
+        ext_names = frozenset(
+            set(getattr(feature_plan, "ext_columns", frozenset()))
+            & ext_factors.ext_factor_ids(data_dir)
+        )
+        inputs = self._entry_data
+        locked_inputs = inputs is not None and (inputs.version is not None or inputs.configs())
+        full_ext_fallback = locked_inputs or bool(getattr(feature_plan, "full_feature_fallback", False))
+        if evidence is not None:
+            # 扩展时序值固定在本次原始快照内；检查期间不重新读取磁盘。
+            df = ext_factors.attach_ext_columns(
+                df,
+                include_snapshot=False,
+                data_dir=data_dir,
+                names=None if full_ext_fallback else ext_names,
+                **({"inputs": inputs} if locked_inputs else {}),
+            )
+        elif ext_names:
+            df = ext_factors.attach_ext_columns(
+                df, include_snapshot=False, data_dir=data_dir, names=ext_names,
             )
 
         from app.backtest.fundamentals import (
@@ -420,9 +444,16 @@ class BacktestEngine:
             getattr(feature_plan, "fundamental_columns", frozenset())
             or frozenset()
         )
-        financials = load_fundamental_snapshot(
-            self.repo.store.data_dir if self.repo is not None else None,
-        ) if fundamental_names else None
+        financials = None
+        if fundamental_names:
+            try:
+                financials = (
+                    load_fundamental_snapshot(data_dir, symbols=symbols)
+                    if symbols
+                    else load_fundamental_snapshot(data_dir)
+                )
+            except TypeError:
+                financials = load_fundamental_snapshot(data_dir)
         instruments = (
             self.repo.get_instruments_asset(asset_type)
             if self.repo is not None
@@ -433,16 +464,6 @@ class BacktestEngine:
             if asset_type == "stock" and self.repo is not None and not instruments.is_empty()
             else None
         )
-        if evidence is not None:
-            from app.factors.ext_factors import attach_ext_columns
-
-            # 扩展时序值也要固定在本次原始快照内；检查期间不重新读取磁盘。
-            inputs = self._entry_data
-            locked_inputs = inputs is not None and (inputs.version is not None or inputs.configs())
-            df = attach_ext_columns(
-                df, include_snapshot=False, data_dir=self.repo.store.data_dir,
-                **({"inputs": inputs} if locked_inputs else {}),
-            )
 
         def prepare(raw):
             return self._prepare_panel_features(
@@ -473,9 +494,16 @@ class BacktestEngine:
             df = attach_fundamental_factors(df, financials, fundamental_names)
         matrix_native = feature_plan.execution_backend == "matrix_native"
         if not matrix_native:
+            signal_ext_names = (
+                None
+                if getattr(feature_plan, "full_feature_fallback", False)
+                else frozenset(getattr(feature_plan, "ext_columns", frozenset()))
+            )
             df = compute_indicators(df, needed=set(feature_plan.indicator_columns))
             df = compute_signals(
-                df, needed=set(feature_plan.signal_columns),
+                df,
+                needed=set(feature_plan.signal_columns),
+                ext_names=signal_ext_names,
                 **({"attach_extensions": False} if not attach_extensions else {}),
             )
         if not instruments.is_empty():

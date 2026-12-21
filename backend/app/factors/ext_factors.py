@@ -435,6 +435,8 @@ def attach_ext_columns(
     """
     if df.is_empty() or "symbol" not in df.columns:
         return df
+    if names is not None and not names:
+        return df
     root = _resolve_dir(data_dir)
     configs = inputs.configs() if inputs is not None else _load_configs(root)
     if not configs:
@@ -564,6 +566,12 @@ def attach_matrix_ext_fields(market: Any, data_dir: Path | None, names: Any, *, 
         arr.flags.writeable = False
         extra[name] = arr
     merged = {**dict(market.fields), **extra}
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    if is_low_memory_budget():
+        _frame_cache.clear()
+        del skeleton, enriched
+        trim_native_heap()
     return dataclasses.replace(market, fields=MappingProxyType(merged))
 
 

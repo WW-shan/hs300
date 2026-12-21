@@ -105,3 +105,21 @@ def memory_budget(vm=None) -> MemoryBudget:
                 break
             current = current.parent
     return MemoryBudget(total, min(total, max(0, available)))
+
+
+def is_low_memory_budget(threshold_gib: float = 2.5) -> bool:
+    """Return True when the effective host/cgroup memory ceiling is below threshold_gib."""
+    return memory_budget().total_bytes < int(threshold_gib * (1024**3))
+
+
+def trim_native_heap() -> None:
+    """Force gc + Linux glibc malloc_trim(0) so freed Arrow/NumPy pages return to cgroup RSS."""
+    import contextlib
+    import ctypes
+    import gc
+    import sys
+
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        with contextlib.suppress(Exception):
+            ctypes.CDLL("libc.so.6").malloc_trim(0)

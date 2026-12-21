@@ -50,6 +50,46 @@ def _get_engine(request: Request):
     return engine
 
 
+def _strategy_worker_slot_kind():
+    """Serialize spawned backtest workers inside <2.5 GiB cgroup/host budgets."""
+    from app.services.memory_budget import is_low_memory_budget
+
+    return "exclusive" if is_low_memory_budget() else "normal"
+
+
+def _release_low_memory_parent_caches(app_state, *, clear_panel_cache: bool) -> None:
+    """Drop evictable parent-process caches before heavy backtest execution on <2.5 GiB hosts."""
+    import contextlib
+
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    if not is_low_memory_budget():
+        return
+    if clear_panel_cache and app_state is not None:
+        bt_engine = getattr(app_state, "backtest_engine", None)
+        if bt_engine is not None and hasattr(bt_engine, "clear_panel_cache"):
+            bt_engine.clear_panel_cache()
+    if app_state is not None:
+        repo = getattr(app_state, "repo", None)
+        if repo is not None and hasattr(repo, "_drop_history_slices"):
+            repo._drop_history_slices()
+        strat_engine = getattr(app_state, "strategy_engine", None)
+        lock = getattr(strat_engine, "_realtime_matrix_lock", None)
+        if strat_engine is not None and lock is not None:
+            with lock:
+                strat_engine._realtime_matrices.clear()
+                strat_engine._shared_matrix_cache.clear()
+    with contextlib.suppress(Exception):
+        from app.services.screener import ScreenerService
+
+        ScreenerService.clear_history_cache()
+    with contextlib.suppress(Exception):
+        from app.factors import ext_factors
+
+        ext_factors._frame_cache.clear()
+    trim_native_heap()
+
+
 def _query_bool(value: str) -> bool:
     """Parse the truthy spellings accepted by FastAPI/Pydantic boolean query params."""
     return value.strip().lower() in {"1", "true", "t", "yes", "y", "on"}
@@ -198,6 +238,7 @@ def factor_run(req: FactorBacktestRequest, request: Request):
     )
     try:
         admit_request(request, COOKIE_NAME)
+        _release_low_memory_parent_caches(request.app.state, clear_panel_cache=False)
         result = svc.run(cfg)
     except DailyIntegrityError:
         raise
@@ -251,6 +292,7 @@ def factor_batch(req: FactorBatchRequest, request: Request):
     svc = FactorBacktestService(_get_engine(request))
     try:
         admit_request(request, COOKIE_NAME)
+        _release_low_memory_parent_caches(request.app.state, clear_panel_cache=False)
         result = svc.run_batch(FactorBatchConfig(
             factor_names=factor_names,
             symbols=symbols,
@@ -508,7 +550,8 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
     from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
     admit_request(request, COOKIE_NAME)
-    with shared_heavy_job_limiter.slot("normal"):
+    with shared_heavy_job_limiter.slot(_strategy_worker_slot_kind()):
+        _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
         workload.record("backtest.task", "executed")
         try:
             result = run_worker_task(task)
@@ -910,6 +953,8 @@ async def strategy_stream(
                 audit_future_leak=audit_future_leak,
             )
 
+            app_state = request.app.state
+
             def _run_backtest():
                 from app.services.heavy_job_limiter import (
                     HeavyJobCancelledError,
@@ -918,9 +963,10 @@ async def strategy_stream(
 
                 try:
                     with shared_heavy_job_limiter.slot(
-                        "normal",
+                        _strategy_worker_slot_kind(),
                         cancel_event=job.cancel_event,
                     ):
+                        _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                         task = make_worker_task("backtest", settings.data_dir, cfg)
                         workload.record("backtest.task", "executed")
                         result = run_worker_task(
@@ -1312,6 +1358,8 @@ async def optimize_robust_stream(
                     backtest_kwargs=bt_kwargs,
                 )
 
+                app_state = request.app.state
+
                 def _run_robust():
                     from app.services.heavy_job_limiter import (
                         HeavyJobCancelledError,
@@ -1320,9 +1368,10 @@ async def optimize_robust_stream(
 
                     try:
                         with shared_heavy_job_limiter.slot(
-                            "normal",
+                            _strategy_worker_slot_kind(),
                             cancel_event=job.cancel_event,
                         ):
+                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                             task = make_worker_task("robust_optimize", settings.data_dir, rcfg)
                             workload.record("backtest.task", "executed")
                             result = run_worker_task(
@@ -1526,6 +1575,8 @@ async def walkforward_stream(
                     matrix_cache_max_mb=int(matrix_cache_max_mb),
                 )
 
+                app_state = request.app.state
+
                 def _run_wf():
                     from app.services.heavy_job_limiter import (
                         HeavyJobCancelledError,
@@ -1534,9 +1585,10 @@ async def walkforward_stream(
 
                     try:
                         with shared_heavy_job_limiter.slot(
-                            "normal",
+                            _strategy_worker_slot_kind(),
                             cancel_event=job.cancel_event,
                         ):
+                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                             task = make_worker_task("walkforward", settings.data_dir, wf_cfg)
                             workload.record("backtest.task", "executed")
                             result = run_worker_task(
