@@ -25,12 +25,11 @@
 from __future__ import annotations
 
 import contextlib
-import dataclasses
 import logging
+import os
 import re
+from datetime import date as _date
 from pathlib import Path
-from types import MappingProxyType
-
 from typing import Any
 
 import numpy as np
@@ -49,6 +48,9 @@ _SIGNAL_DTYPES = _NUMERIC_DTYPES | {"string"}
 # (目录/分区签名, DataFrame)。字段集合必须进 key: 同一扩展表会因不同策略请求
 # 而产生不同投影，若只按表/模式缓存，先跑的窄请求会把后跑的宽请求“污染”成缺列帧。
 _frame_cache: dict[tuple[str, str, str, tuple[str, ...]], tuple[tuple, pl.DataFrame]] = {}
+_FRAME_CACHE_MAX_BYTES = max(16, int(os.environ.get("EXT_FRAME_CACHE_MAX_MB", "128"))) * 1024 * 1024
+_WINDOWED_SCAN_MAX_DAYS = 450
+_WINDOWED_SCAN_MIN_PARTITIONS = 400
 # 注册同步状态: (data_dir, 配置签名); None/失配 → 下次调用重新同步。
 # 已注册集合以注册表为权威 (ext_ 前缀条目), 不单独记账 —— 失效入口清空
 # 状态后, 重新同步仍能从注册表注销已移除的扩展因子。
@@ -226,12 +228,38 @@ def _select_fields(df: pl.DataFrame, config, fields: list, *, with_date: str | N
     return out
 
 
-def _timeseries_frame(root: Path, config, fields: list) -> pl.DataFrame:
-    """全量时序扩展帧 (symbol, _ext_date, ext 列); 按分区签名缓存。
+def _cache_put_bounded(key: tuple, sig: tuple, frame: pl.DataFrame) -> None:
+    """按字节预算缓存时序/快照扩展帧，防止低内存实例累积多份宽表触发 OOM。"""
+    est = int(frame.estimated_size()) if not frame.is_empty() else 0
+    if est > _FRAME_CACHE_MAX_BYTES:
+        _frame_cache.pop(key, None)
+        return
+    _frame_cache.pop(key, None)
+    total = sum(int(v[1].estimated_size()) for v in _frame_cache.values() if not v[1].is_empty())
+    while _frame_cache and total + est > _FRAME_CACHE_MAX_BYTES:
+        oldest_key = next(iter(_frame_cache))
+        evicted = _frame_cache.pop(oldest_key)[1]
+        if not evicted.is_empty():
+            total -= int(evicted.estimated_size())
+    _frame_cache[key] = (sig, frame)
 
-    缓存不过滤日期范围: 调用方用帧自身日期范围在 join 后自然裁剪,
-    避免按日期范围缓存导致的键膨胀。
-    """
+
+def _read_projected_parquet(part: Path, wanted_raw: tuple[str, ...]) -> pl.DataFrame:
+    schema = pl.read_parquet_schema(part)
+    cols = [c for c in wanted_raw if c in schema]
+    if "symbol" not in cols:
+        return pl.DataFrame()
+    return pl.read_parquet(part, columns=cols, glob=False)
+
+
+def _timeseries_frame(
+    root: Path,
+    config,
+    fields: list,
+    *,
+    date_bounds: tuple[str, str] | None = None,
+) -> pl.DataFrame:
+    """时序扩展帧 (symbol, _ext_date, ext 列); 按分区签名与字节预算缓存。"""
     ts_dir = root / "ext_data" / config.id / "timeseries"
     if config.id == "alt_hs300":
         v9_live_dir = root / "ext_data" / "alt_hs300_v9_live" / "timeseries"
@@ -250,16 +278,34 @@ def _timeseries_frame(root: Path, config, fields: list) -> pl.DataFrame:
         cached = _frame_cache.get(key)
         if cached is not None and cached[0] == sig:
             return cached[1]
+
+    window_filter: tuple[str, str] | None = None
+    if (
+        date_bounds is not None
+        and sig is not None
+        and len(sig) >= _WINDOWED_SCAN_MIN_PARTITIONS
+    ):
+        d_min, d_max = date_bounds
+        with contextlib.suppress(ValueError):
+            if 0 <= (_date.fromisoformat(d_max[:10]) - _date.fromisoformat(d_min[:10])).days <= _WINDOWED_SCAN_MAX_DAYS:
+                window_filter = (d_min[:10], d_max[:10])
+
+    wanted_raw = tuple(dict.fromkeys(["symbol", *(f.name for f in fields)]))
     parts: list[pl.DataFrame] = []
     if sig is not None:
         for d in sorted(ts_dir.glob("date=*")):
+            day_str = d.name[5:]
+            if window_filter is not None and not (window_filter[0] <= day_str <= window_filter[1]):
+                continue
             part = d / "part.parquet"
             if not (d.is_dir() and part.exists()):
                 continue
             try:
-                raw = pl.read_parquet(part, glob=False)
-            except Exception as e:
+                raw = _read_projected_parquet(part, wanted_raw)
+            except Exception as e:  # noqa: BLE001
                 logger.warning("扩展表 %s 分区 %s 读取失败, 跳过: %s", config.id, d.name, e)
+                continue
+            if raw.is_empty():
                 continue
             frag = _select_fields(raw, config, fields, with_date=None)
             if not frag.is_empty():
@@ -267,11 +313,11 @@ def _timeseries_frame(root: Path, config, fields: list) -> pl.DataFrame:
                 # concatenation so the join never materializes the full tape.
                 parts.append(
                     frag.unique(subset=["symbol"], keep="last", maintain_order=True)
-                    .with_columns(pl.lit(d.name[5:]).alias("_ext_date"))
+                    .with_columns(pl.lit(day_str).alias("_ext_date"))
                 )
     frame = pl.concat(parts, how="diagonal") if parts else pl.DataFrame()
-    if sig is not None:
-        _frame_cache[key] = (sig, frame)
+    if sig is not None and window_filter is None:
+        _cache_put_bounded(key, sig, frame)
     return frame
 
 
@@ -294,10 +340,11 @@ def _snapshot_frame(root: Path, config, fields: list) -> pl.DataFrame:
         cached = _frame_cache.get(key)
         if cached is not None and cached[0] == sig:
             return cached[1]
-        frame = _select_fields(pl.read_parquet(path, glob=False), config, fields, with_date=None)
+        wanted_raw = tuple(dict.fromkeys(["symbol", *(f.name for f in fields)]))
+        frame = _select_fields(_read_projected_parquet(path, wanted_raw), config, fields, with_date=None)
         if not frame.is_empty():
             frame = frame.unique(subset=["symbol"], keep="last")
-        _frame_cache[key] = (sig, frame)
+        _cache_put_bounded(key, sig, frame)
         return frame
     except Exception as e:
         logger.warning("扩展表 %s 快照读取失败, 跳过: %s", config.id, e)
@@ -327,6 +374,12 @@ def attach_ext_columns(
     if "_ext_date" in df.columns:  # pragma: no cover - 防御内部临时列名被占用
         return df
     has_date = "date" in df.columns
+    date_bounds: tuple[str, str] | None = None
+    if has_date:
+        with contextlib.suppress(Exception):
+            d_str = df["date"].cast(pl.Utf8).drop_nulls()
+            if not d_str.is_empty():
+                date_bounds = (str(d_str.min()), str(d_str.max()))
     tmp_date = False
     try:
         for cfg in configs:
@@ -341,7 +394,11 @@ def attach_ext_columns(
                 if cfg.mode == "timeseries":
                     if not has_date:
                         continue  # 无日期列无法 PIT 对齐, 跳过 (ETF/指数单行帧等)
-                    ext = inputs.legacy_frame(cfg) if inputs is not None else _timeseries_frame(root, cfg, fields)
+                    ext = (
+                        inputs.legacy_frame(cfg)
+                        if inputs is not None
+                        else _timeseries_frame(root, cfg, fields, date_bounds=date_bounds)
+                    )
                     if inputs is not None and not ext.is_empty():
                         columns = {ext_column_name(cfg.id, field.name) for field in fields}
                         ext = ext.select("symbol", "_ext_date", *sorted(columns & set(ext.columns)))
