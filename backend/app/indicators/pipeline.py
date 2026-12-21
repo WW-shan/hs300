@@ -1396,6 +1396,15 @@ _RAM_LARGE_BYTES = 8 * 1024 ** 3      # ≥8GB 视为内存充裕, 批次保持�
 _BATCH_TARGET_ROWS = 150_000          # 小内存单批目标行数 (宽表 ~60-80MB)
 _BATCH_MIN_SYMBOLS = 50
 _MERGE_DATE_CHUNKS = 15               # 最终合并按日期切 15 块流式执行
+_RAM_SMALL_MERGE_BYTES = 4 * 1024 ** 3
+_SMALL_RAM_MERGE_MAX_DATES = 20
+
+
+def _effective_merge_date_chunks(num_dates: int) -> int:
+    ram = _total_ram_bytes()
+    if ram is not None and 0 < ram < _RAM_SMALL_MERGE_BYTES:
+        return max(_MERGE_DATE_CHUNKS, -(-max(1, num_dates) // _SMALL_RAM_MERGE_MAX_DATES))
+    return _MERGE_DATE_CHUNKS
 
 
 def _total_ram_bytes() -> int | None:
@@ -1747,36 +1756,71 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                 logger.info("增量写入: %.2fs, %d 行", t_write_new - t_new, written)
             del raw_new, hist_df, raw_full, enriched_new
 
-        # 3. 受除权因子影响的个股: 重算全部已有日期 (累积因子链变了)
+        # 3. 受除权因子影响的个股: 按自适应 symbol 批次流式重算并合并已有日期,
+        # 避免小内存主机一次性拉起数百只×两千天全历史宽表触发 OOM/Swap。
         if symbols:
-            sym_set = set(symbols)
-            raw_sym = scan_daily_parquet(daily_glob, cast_options=_cast).sort(["symbol", "date"])
-            raw_sym = raw_sym.filter(pl.col("symbol").is_in(list(sym_set)))
-            raw_sym = raw_sym.collect(streaming=True)
-            if not raw_sym.is_empty():
-                factors_sym = factors.filter(pl.col("symbol").is_in(list(sym_set))) if not factors.is_empty() else factors
-                inst_sym = instruments.filter(pl.col("symbol").is_in(list(sym_set))) if not instruments.is_empty() else instruments
-                shares_sym = historical_shares.filter(pl.col("symbol").is_in(list(sym_set))) if not historical_shares.is_empty() else historical_shares
-                enriched_sym = _compute_storage_batches(
+            import gc
+
+            from app.services import preferences as prefs_mod
+
+            ordered_syms = sorted(set(symbols))
+            existing_days = max(1, len(enriched_dates) + len(new_date_dirs))
+            sym_batch = _adaptive_sym_batch(prefs_mod.get_enriched_batch_size(), existing_days)
+            sym_written = 0
+            for batch_start in range(0, len(ordered_syms), sym_batch):
+                batch_syms = ordered_syms[batch_start:batch_start + sym_batch]
+                raw_sym = (
+                    scan_daily_parquet(daily_glob, cast_options=_cast)
+                    .filter(pl.col("symbol").is_in(batch_syms))
+                    .sort(["symbol", "date"])
+                    .collect(streaming=True)
+                )
+                if raw_sym.is_empty():
+                    continue
+                factors_sym = factors.filter(pl.col("symbol").is_in(batch_syms)) if not factors.is_empty() else factors
+                inst_sym = instruments.filter(pl.col("symbol").is_in(batch_syms)) if not instruments.is_empty() else instruments
+                shares_sym = historical_shares.filter(pl.col("symbol").is_in(batch_syms)) if not historical_shares.is_empty() else historical_shares
+                enriched_sym = compute_enriched(
                     raw_sym,
                     factors=factors_sym,
                     instruments=inst_sym,
                     historical_shares=shares_sym,
                 )
-                for date_df in enriched_sym.partition_by("date"):
-                    dt = date_df["date"][0]
-                    ds = dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
-                    out = enriched_base / f"date={ds}" / "part.parquet"
-                    out.parent.mkdir(parents=True, exist_ok=True)
-                    date_df_storage = _select_storage_cols(date_df)
-                    if out.exists():
+                covered_dates: set[str] = set()
+                if not enriched_sym.is_empty():
+                    for date_df in _select_storage_cols(enriched_sym).partition_by("date"):
+                        dt = date_df["date"][0]
+                        ds = dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
+                        covered_dates.add(ds)
+                        out = enriched_base / f"date={ds}" / "part.parquet"
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        date_df_storage = _select_storage_cols(date_df)
+                        if out.exists():
+                            existing = pl.read_parquet(out, glob=False)
+                            existing = existing.filter(~pl.col("symbol").is_in(batch_syms))
+                            date_df_storage = pl.concat([existing, date_df_storage], how="diagonal_relaxed")
+                        date_df_storage = date_df_storage.sort(["symbol"])
+                        publication.write_parquet(date_df_storage, out)
+                        written += date_df.height
+                        sym_written += date_df.height
+                if enriched_base.exists():
+                    for part_dir in sorted(enriched_base.glob("date=*")):
+                        ds = part_dir.stem.split("=")[1]
+                        if ds in covered_dates:
+                            continue
+                        out = part_dir / "part.parquet"
+                        if not out.exists():
+                            continue
                         existing = pl.read_parquet(out, glob=False)
-                        existing = existing.filter(~pl.col("symbol").is_in(list(sym_set)))
-                        date_df_storage = pl.concat([existing, date_df_storage], how="diagonal_relaxed")
-                    date_df_storage = date_df_storage.sort(["symbol"])
-                    publication.write_parquet(date_df_storage, out)
-                    written += date_df.height
-                logger.info("除权重算: %d 只, 共写入 %d 行", len(sym_set), written)
+                        if "symbol" in existing.columns and existing.filter(pl.col("symbol").is_in(batch_syms)).height > 0:
+                            cleaned = existing.filter(~pl.col("symbol").is_in(batch_syms)).sort(["symbol"])
+                            publication.write_parquet(cleaned, out)
+                del raw_sym, enriched_sym, factors_sym, inst_sym, shares_sym
+                gc.collect()
+                publication.heartbeat()
+            if sym_written:
+                logger.info("除权重算: %d 只 (分批 %d 只/批), 共写入 %d 行",
+                            len(ordered_syms), sym_batch, sym_written)
         publication.commit()
         t_done = _t.perf_counter()
         logger.info("增量管道完成: %.2fs, %d 行", t_done - t0, written)
@@ -1952,7 +1996,8 @@ def _run_pipeline_impl(data_dir: Path | None = None,
 
             base.mkdir(parents=True, exist_ok=True)
 
-            chunk = max(1, -(-len(unique_dates) // _MERGE_DATE_CHUNKS))
+            merge_chunks = _effective_merge_date_chunks(len(unique_dates))
+            chunk = max(1, -(-len(unique_dates) // merge_chunks))
             for ci in range(0, len(unique_dates), chunk):
                 lo = unique_dates[ci]
                 hi = unique_dates[min(ci + chunk, len(unique_dates)) - 1]
@@ -1968,7 +2013,9 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                     out = base / f"date={ds_str}" / "part.parquet"
                     out.parent.mkdir(parents=True, exist_ok=True)
                     publication.write_parquet(date_df.sort(["symbol"]), out)
-            gc.collect()
+                del block
+                gc.collect()
+                publication.heartbeat()
             logger.info("全量暂存合并完成: %d 个日期分区", len(unique_dates))
     finally:
         # 无论成功/失败/取消都清掉本次暂存 (历史残留由 _sweep_stale_staging 兜底)

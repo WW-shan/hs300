@@ -31,4 +31,8 @@ services:
       # 复用主机 Codex 登录态；后端只读后复制到单次请求的临时 CODEX_HOME。
       # Windows PowerShell/CMD 下 HOME 常未设置, 可通过 .env 里 CODEX_HOME_HOST 覆盖。
       - ${CODEX_HOME_HOST:-${HOME}/.codex}:/root/.codex:ro
+    # 容器内存硬上限与 swap 上限保护: 防止单次重任务耗尽宿主机物理内存并挤占 sshd/内核陷入 swap 假死。
+    # 低配主机(如 2GB RAM)建议在 .env 设为 DOCKER_MEM_LIMIT=1200m 与 DOCKER_MEMSWAP_LIMIT=1350m。
+    mem_limit: ${DOCKER_MEM_LIMIT:-4g}
+    memswap_limit: ${DOCKER_MEMSWAP_LIMIT:-4g}
     restart: unless-stopped

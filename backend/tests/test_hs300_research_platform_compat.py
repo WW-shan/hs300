@@ -584,3 +584,51 @@ def test_seed_pack_and_end_to_end_screener_paper_backtest_compat(
     assert bt_res.error is None
     assert bt_res.stats["n_trades"] >= 1
     assert len(bt_res.equity_curve) > 10
+
+
+def test_docker_pid1_restart_orphan_publication_recovery_and_low_ram_merge_chunks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify container PID-1 restart orphan recovery and <4GiB merge chunking."""
+    import json
+    import os
+
+    from app.enriched_generation import (
+        enriched_publication_incomplete,
+        get_enriched_generation,
+        recover_stale_publications,
+    )
+    from app.indicators import pipeline as pipeline_mod
+
+    # Simulate a previous container's PID == os.getpid() crashing mid-publish:
+    # same numeric PID, fresh timestamp, but a different owner_instance UUID.
+    marker_path = tmp_path / ".matrix_generation_stock.json"
+    marker_path.write_text(
+        json.dumps(
+            {
+                "state": "publishing",
+                "generation": "dead-container-gen",
+                "publication_id": "dead-container-pub",
+                "owner_pid": os.getpid(),
+                "owner_instance": "00000000000000000000000000000000",
+                "updated_at_ns": 9_999_999_999_999_999_999,
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert recover_stale_publications(tmp_path) == ["stock"]
+    assert enriched_publication_incomplete(tmp_path, "stock") is False
+    recovered = json.loads(marker_path.read_text(encoding="utf-8"))
+    assert recovered["state"] == "ready"
+    assert recovered["generation"] != "dead-container-gen"
+    assert get_enriched_generation(tmp_path, "stock") == recovered["generation"]
+
+    # Verify <4GiB RAM shrinks full-rebuild merge date slices to <=20 dates/chunk
+    monkeypatch.setattr(pipeline_mod, "_total_ram_bytes", lambda: int(1.6 * 1024**3))
+    chunks_low = pipeline_mod._effective_merge_date_chunks(2176)
+    assert chunks_low >= 108
+    assert -(-2176 // chunks_low) <= 20
+
+    monkeypatch.setattr(pipeline_mod, "_total_ram_bytes", lambda: 16 * 1024**3)
+    assert pipeline_mod._effective_merge_date_chunks(2176) == pipeline_mod._MERGE_DATE_CHUNKS

@@ -30,6 +30,7 @@ _WRITER_LOCKS: dict[tuple[str, str], threading.RLock] = {}
 _ACTIVE_PUBLICATIONS: weakref.WeakValueDictionary[str, EnrichedPublication] = (
     weakref.WeakValueDictionary()
 )
+_PROCESS_INSTANCE_ID = uuid.uuid4().hex
 # 认领冲突的退避间隔: 实时行情一轮发布只持有几毫秒到几百毫秒, 0.2s 足够错开
 _CLAIM_RETRY_BACKOFF_S = 0.2
 # 发布心跳: 长任务每写一个分区刷新一次 updated_at_ns, 避免被误判为僵死。
@@ -166,6 +167,19 @@ def _publication_claim_is_running(payload: dict[str, Any]) -> bool:
     return owner_pid != os.getpid() and _process_is_alive(owner_pid)
 
 
+def _is_dead_same_pid_instance(payload: dict[str, Any]) -> bool:
+    """识别容器重启后的同 PID 孤儿标记 (典型如 Docker PID 1 uvicorn 重启)。"""
+    owner_pid = payload.get("owner_pid")
+    owner_instance = payload.get("owner_instance")
+    return (
+        isinstance(owner_pid, int)
+        and owner_pid == os.getpid()
+        and isinstance(owner_instance, str)
+        and bool(owner_instance)
+        and owner_instance != _PROCESS_INSTANCE_ID
+    )
+
+
 def _orphaned_publishing_claim(payload: dict[str, Any]) -> bool:
     """标记是否指向确定已死的发布: 属主是其他进程且已退出, 或心跳已超时。
 
@@ -174,9 +188,13 @@ def _orphaned_publishing_claim(payload: dict[str, Any]) -> bool:
     (如清库删了一半), 读取方恢复 ready 会放行读取半修改数据; 必须由下一个
     写入方接管重发布。心跳超时后数据已不可能继续推进, 此时允许恢复 (下面
     get_enriched_generation 会换新 generation, 让按代缓存整体失效)。
+    若标记同时记录了与本进程不同的 owner_instance (如容器 PID 1 重启后复用),
+    则确定为已退出的前代进程孤儿, 允许启动自检立即恢复。
     """
     if _ACTIVE_PUBLICATIONS.get(str(payload.get("publication_id"))) is not None:
         return False
+    if _is_dead_same_pid_instance(payload):
+        return True
     owner_pid = payload.get("owner_pid")
     if (
         isinstance(owner_pid, int)
@@ -529,6 +547,7 @@ class EnrichedPublication:
             ),
             "publication_id": self._publication_id,
             "owner_pid": os.getpid(),
+            "owner_instance": _PROCESS_INSTANCE_ID,
             "updated_at_ns": now_ns,
             **({"purpose": self.purpose} if self.purpose is not None else {}),
         })
@@ -581,6 +600,7 @@ class EnrichedPublication:
             "generation": generation,
             "publication_id": self._publication_id,
             "owner_pid": os.getpid(),
+            "owner_instance": _PROCESS_INSTANCE_ID,
             "updated_at_ns": time.time_ns(),
             **({"purpose": self.purpose} if self.purpose is not None else {}),
         })
