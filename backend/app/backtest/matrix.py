@@ -3192,6 +3192,14 @@ def _registered_matrix_feature(market: MarketDataMatrix, name: str) -> np.ndarra
             raise ValueError(f"factor {name} is missing required inputs")
         result = np.full(market.shape, np.nan, dtype=np.float32)
         result[times, assets] = frame[name].cast(pl.Float32).to_numpy()
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            from app.factors.materialize_cache import clear_memory_cache
+
+            del frame
+            clear_memory_cache()
+            trim_native_heap()
         return result
 
     # 把全部依赖的定义与输入纳入键, 子因子改公式后父因子也必须重新计算。

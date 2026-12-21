@@ -236,8 +236,10 @@ class FactorBacktestService:
 
         if is_low_memory_budget():
             from app.factors import ext_factors
+            from app.factors.materialize_cache import clear_memory_cache
 
             ext_factors._frame_cache.clear()
+            clear_memory_cache()
             if post_run and hasattr(self.engine, "clear_panel_cache"):
                 self.engine.clear_panel_cache()
             if not post_run:

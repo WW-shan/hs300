@@ -163,6 +163,15 @@ def get_cached(key: str, expected_rows: int) -> pl.Series | None:
     return series
 
 
+def clear_memory_cache() -> None:
+    """清空进程内 L1 内存列缓存，保留磁盘 L2 parquet 缓存供跨进程复用。"""
+    global _lru_bytes
+    with _lock:
+        _lru.clear()
+        _lru_bytes = 0
+        _frame_digests.clear()
+
+
 def put_cached(key: str, series: pl.Series) -> None:
     """写入两层缓存; 超限/故障静默跳过 (fail-open)。"""
     global _lru_bytes

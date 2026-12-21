@@ -90,8 +90,10 @@ def _release_low_memory_parent_caches(app_state, *, clear_panel_cache: bool) -> 
         ScreenerService.clear_history_cache()
     with contextlib.suppress(Exception):
         from app.factors import ext_factors
+        from app.factors.materialize_cache import clear_memory_cache
 
         ext_factors._frame_cache.clear()
+        clear_memory_cache()
     trim_native_heap()
 
 

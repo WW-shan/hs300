@@ -343,7 +343,11 @@ class CacheMixin:
 
                         if is_low_memory_budget():
                             # <2.5 GiB 容器仅保留最新单日缓存与盘中递推状态 (~6 MiB)，
-                            # 释放 ~360 MiB 多日宽表常驻帧，避免挤占子进程回测内存。
+                            # 先 rechunk + shrink_to_fit 切断对 df_full 的 Arrow StringView 引用，再释放宽表。
+                            if self._enriched_cache is not None:
+                                self._enriched_cache = self._enriched_cache.rechunk().shrink_to_fit()
+                            if self._live_agg_cache is not None:
+                                self._live_agg_cache = self._live_agg_cache.rechunk().shrink_to_fit()
                             self._enriched_history_cache = None
                             self._enriched_history_snapshot = None
                             self._enriched_history_start = None

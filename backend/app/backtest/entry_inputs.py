@@ -96,6 +96,7 @@ class EntryInputData:
         self._manifest = None
         self._scope = None
         self._frames: dict[str, pl.DataFrame] = {}
+        self._spilled_files: dict[str, _InputFile] = {}
         self._table_fields: dict[str, frozenset[str] | None] = {}
         self._metadata: dict[str, tuple[str, dict | None]] = {}
         self._configs: list[ExtConfig] | None = None
@@ -150,11 +151,45 @@ class EntryInputData:
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise ValueError("无法读取已固定的过滤数据") from exc
 
+    def _try_spill_frame(self, key: str, frame: pl.DataFrame, label: str, config: dict | None) -> bool:
+        from app.repository import replace_with_retry
+        from app.services.memory_budget import is_low_memory_budget
+
+        if not is_low_memory_budget() or frame.is_empty() or int(frame.estimated_size()) < 2 * 1024 * 1024:
+            return False
+        try:
+            if self.root.is_symlink():
+                return False
+            self.root.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=self.root, prefix="spill-") as staging:
+                temporary = Path(staging) / "input.parquet"
+                frame.write_parquet(temporary)
+                digest = _digest(temporary)
+                target = self._path(digest, ".parquet")
+                if not target.exists() or _digest(target) != digest:
+                    replace_with_retry(temporary, target)
+            self._spilled_files[key] = _InputFile(digest=digest, label=label, config=config)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
     def _load(self, key, label, reader, config=None) -> pl.DataFrame:
-        if key not in self._frames:
-            self._frames[key] = self._read(key) if self._manifest is not None else reader()
-            self._metadata[key] = (label, config)
-        return self._frames[key]
+        if key in self._frames:
+            return self._frames[key]
+        if key in self._spilled_files:
+            spilled = self._spilled_files[key]
+            path = self._path(spilled.digest, ".parquet")
+            try:
+                if _digest(path) != spilled.digest:
+                    raise ValueError("过滤数据版本校验失败")
+                return pl.read_parquet(path, glob=False)
+            except (OSError, pl.exceptions.PolarsError) as exc:
+                raise ValueError("无法读取已固定的过滤数据") from exc
+        frame = self._read(key) if self._manifest is not None else reader()
+        self._metadata[key] = (label, config)
+        if self._manifest is not None or not self._try_spill_frame(key, frame, label, config):
+            self._frames[key] = frame
+        return frame
 
     def builtin(self) -> pl.DataFrame:
         from app.services.regime_builder import load_regime_history
@@ -229,13 +264,14 @@ class EntryInputData:
         if config is None or config.market_level != market:
             raise ValueError(f"扩展时序表「{table_id}」不可用，请选择匹配的数据范围")
         key = "ext:" + table_id
-        if self._manifest is None and key in self._frames:
+        if self._manifest is None and (key in self._frames or key in self._spilled_files):
             prev_fields = self._table_fields.get(key)
             if prev_fields is not None and (field_names is None or not field_names.issubset(prev_fields)):
                 merged_fields = None if field_names is None else (prev_fields | field_names)
                 self._frames.pop(key, None)
+                self._spilled_files.pop(key, None)
                 field_names = merged_fields
-        if key not in self._frames and self._manifest is None:
+        if key not in self._frames and key not in self._spilled_files and self._manifest is None:
             self._table_fields[key] = field_names
         frame = self._load(
             key,
@@ -383,13 +419,13 @@ class EntryInputData:
     def freeze(self) -> str | None:
         from app.repository import replace_with_retry
 
-        if not self._frames or self.version is not None:
+        if (not self._frames and not self._spilled_files) or self.version is not None:
             return self.version
         start, end, symbols = self._scope
         if self.root.is_symlink():
             raise ValueError("过滤数据版本目录不能是符号链接")
         self.root.mkdir(parents=True, exist_ok=True)
-        files = {}
+        files = dict(self._spilled_files)
         with TemporaryDirectory(dir=self.root, prefix="publish-") as staging:
             temporary = Path(staging) / "input.parquet"
             for key, frame in sorted(self._frames.items()):
