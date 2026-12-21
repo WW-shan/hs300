@@ -27,6 +27,7 @@ from app.custom.hs300_alt import COLLECTOR_ID, EXTENSION_ID, HS300AltCollector
 from app.custom.hs300_alt.builder import (
     _sanitize_existing_margin_dir,
     alt_fields,
+    ensure_hs300_alt_config,
     sync_hs300_alt_incremental,
 )
 from app.custom.hs300_alt.seeds import (
@@ -1237,3 +1238,103 @@ def test_low_ram_panel_eviction_worker_slot_and_evidence_ext_projection(
     base = pl.DataFrame({"symbol": ["000001.SZ"], "date": [date(2026, 12, 21)], "close": [12.3]})
     out = ext_factors.attach_ext_columns(base, include_snapshot=False, names=frozenset())
     assert out.columns == ["symbol", "date", "close"]
+
+
+def test_panel_evidence_run_projects_empty_ext_columns_even_when_alt_configs_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Formal panel runs with full_feature_fallback=False and no ext_columns must not load all ext_data."""
+    from app.config import settings
+    from tests.signal_seeds import install_pipeline_caches
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    install_pipeline_caches(monkeypatch)
+    ensure_hs300_alt_config(tmp_path)
+
+    symbols = ["000001.SZ", "600000.SH"]
+    start = date(2024, 1, 2)
+    for i in range(12):
+        d = start + timedelta(days=i)
+        kp = tmp_path / "kline_daily_enriched" / f"date={d.isoformat()}" / "part.parquet"
+        kp.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(
+            [
+                {
+                    "symbol": sym,
+                    "date": d,
+                    "open": 10.0 + i + s_idx,
+                    "high": 11.0 + i + s_idx,
+                    "low": 9.5 + i + s_idx,
+                    "close": 10.5 + i + s_idx,
+                    "raw_close": 10.5 + i + s_idx,
+                    "raw_high": 11.0 + i + s_idx,
+                    "raw_low": 9.5 + i + s_idx,
+                    "volume": 100_000.0,
+                    "amount": 1_000_000.0,
+                    "turnover_rate": 1.0,
+                    "consecutive_limit_ups": 0,
+                    "consecutive_limit_downs": 0,
+                }
+                for s_idx, sym in enumerate(symbols)
+            ]
+        ).write_parquet(kp)
+        ap = tmp_path / "ext_data" / "alt_hs300" / "timeseries" / f"date={d.isoformat()}" / "part.parquet"
+        ap.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(
+            [{"symbol": sym, **{f.name: float(i + 1) for f in alt_fields()}} for sym in symbols]
+        ).write_parquet(ap)
+
+    inst_path = tmp_path / "instruments" / "part.parquet"
+    inst_path.parent.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(
+        {
+            "symbol": symbols,
+            "name": ["PingAn", "SPDB"],
+            "float_shares": [1e9, 2e9],
+            "total_shares": [2e9, 3e9],
+        }
+    ).write_parquet(inst_path)
+
+    strat_dir = tmp_path / "strategies" / "custom"
+    strat_dir.mkdir(parents=True, exist_ok=True)
+    (strat_dir / "panel_no_ext.py").write_text(
+        """
+import polars as pl
+META = {"id": "panel_no_ext", "name": "panel_no_ext", "params": [], "scoring": {}}
+EXECUTION_BACKEND = "python_history_legacy"
+LOOKBACK_DAYS = 2
+REQUIRED_FEATURES = frozenset({"symbol", "date", "close", "volume"})
+def filter_history(df, params):
+    return df.filter(pl.col("close") > 0).with_columns(pl.lit(1.0).alias("score"))
+""",
+        encoding="utf-8",
+    )
+
+    seen_names: list[frozenset[str] | None] = []
+    orig_attach = ext_factors.attach_ext_columns
+
+    def _spy_attach(frame: pl.DataFrame, **kwargs):
+        seen_names.append(kwargs.get("names"))
+        return orig_attach(frame, **kwargs)
+
+    monkeypatch.setattr(ext_factors, "attach_ext_columns", _spy_attach)
+    store = DataStore(tmp_path)
+    try:
+        repo = KlineRepository(store)
+        service = StrategyBacktestService(BacktestEngine(repo), StrategyEngine(strategy_dirs=[strat_dir]))
+        res = service.run_with_evidence(
+            StrategyBacktestConfig(
+                strategy_id="panel_no_ext",
+                symbols=symbols,
+                start=date(2024, 1, 5),
+                end=date(2024, 1, 13),
+                overrides={"basic_filter": {"enabled": False}},
+            )
+        )
+        assert res.error is None
+        assert res.evidence["lookahead"]["status"] == "passed"
+        assert seen_names == [frozenset()]
+        base_fields = res.evidence["data"]["datasets"]["daily_base"]["fields"]
+        assert not any(f.startswith("ext_alt_hs300_") for f in base_fields)
+    finally:
+        store.db.close()

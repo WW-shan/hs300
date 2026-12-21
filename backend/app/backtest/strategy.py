@@ -148,6 +148,7 @@ class ResolvedFeaturePlan:
     # 扩展数据因子列不落 enriched 存储, 由 engine 在加载口按 (symbol, date)
     # 时序对齐附加；只允许历史路径，快照不得进入回测。
     ext_columns: frozenset[str] = frozenset()
+    full_ext_fallback: bool = False
 
 
 def _merge_resolved_feature_plans(
@@ -177,6 +178,7 @@ def _merge_resolved_feature_plans(
         execution_backend=backends.pop(),
         fundamental_columns=_union("fundamental_columns"),
         ext_columns=_union("ext_columns"),
+        full_ext_fallback=any(plan.full_ext_fallback for plan in plans),
     )
 
 

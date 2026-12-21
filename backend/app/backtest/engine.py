@@ -421,7 +421,10 @@ class BacktestEngine:
         )
         inputs = self._entry_data
         locked_inputs = inputs is not None and (inputs.version is not None or inputs.configs())
-        full_ext_fallback = locked_inputs or bool(getattr(feature_plan, "full_feature_fallback", False))
+        full_ext_fallback = bool(
+            getattr(feature_plan, "full_feature_fallback", False)
+            or getattr(feature_plan, "full_ext_fallback", False)
+        )
         if evidence is not None:
             # 扩展时序值固定在本次原始快照内；检查期间不重新读取磁盘。
             df = ext_factors.attach_ext_columns(
@@ -431,9 +434,12 @@ class BacktestEngine:
                 names=None if full_ext_fallback else ext_names,
                 **({"inputs": inputs} if locked_inputs else {}),
             )
-        elif ext_names:
+        elif full_ext_fallback or ext_names:
             df = ext_factors.attach_ext_columns(
-                df, include_snapshot=False, data_dir=data_dir, names=ext_names,
+                df,
+                include_snapshot=False,
+                data_dir=data_dir,
+                names=None if full_ext_fallback else ext_names,
             )
 
         from app.backtest.fundamentals import (
