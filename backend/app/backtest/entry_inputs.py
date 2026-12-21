@@ -96,6 +96,7 @@ class EntryInputData:
         self._manifest = None
         self._scope = None
         self._frames: dict[str, pl.DataFrame] = {}
+        self._table_fields: dict[str, frozenset[str] | None] = {}
         self._metadata: dict[str, tuple[str, dict | None]] = {}
         self._configs: list[ExtConfig] | None = None
         if version is not None:
@@ -217,16 +218,39 @@ class EntryInputData:
 
         return self._load(_CALENDAR, "市场交易日历", read)
 
-    def table(self, table_id: str, *, market: bool) -> tuple[ExtConfig, pl.DataFrame]:
+    def table(
+        self,
+        table_id: str,
+        *,
+        market: bool,
+        field_names: frozenset[str] | None = None,
+    ) -> tuple[ExtConfig, pl.DataFrame]:
         config = next((cfg for cfg in self.configs() if cfg.id == table_id), None)
         if config is None or config.market_level != market:
             raise ValueError(f"扩展时序表「{table_id}」不可用，请选择匹配的数据范围")
+        key = "ext:" + table_id
+        if self._manifest is None and key in self._frames:
+            prev_fields = self._table_fields.get(key)
+            if prev_fields is not None and (field_names is None or not field_names.issubset(prev_fields)):
+                merged_fields = None if field_names is None else (prev_fields | field_names)
+                self._frames.pop(key, None)
+                field_names = merged_fields
+        if key not in self._frames and self._manifest is None:
+            self._table_fields[key] = field_names
         frame = self._load(
-            "ext:" + table_id, config.label, lambda: self._capture_table(config), _describe(config)
+            key,
+            config.label,
+            lambda: self._capture_table(config, field_names=self._table_fields.get(key)),
+            _describe(config),
         )
         return config, frame
 
-    def _capture_table(self, config: ExtConfig) -> pl.DataFrame:
+    def _capture_table(
+        self,
+        config: ExtConfig,
+        *,
+        field_names: frozenset[str] | None = None,
+    ) -> pl.DataFrame:
         start, end, selected = self._scope
         if config.market_level:
             calendar = self.calendar()
@@ -247,51 +271,107 @@ class EntryInputData:
 
         try:
             files = inventory()
-            parts = []
-            fields = [field for field in config.fields if field.dtype in ("int", "float", "string")]
             for path in files:
                 if path.is_symlink() or path.parent.is_symlink():
                     raise ValueError(f"扩展表「{config.label}」含有无效的历史分区路径")
-                scan = pl.scan_parquet(path, glob=False)
-                schema = scan.collect_schema()
-                columns = []
-                if not config.market_level:
-                    if "symbol" not in schema:
-                        raise ValueError(f"扩展时序表「{config.label}」缺少标的列")
-                    if selected:
-                        scan = scan.filter(pl.col("symbol").is_in(selected))
-                    columns.append(pl.col("symbol").cast(pl.String))
-                for field in fields:
-                    if field.name in schema:
-                        dtype = pl.String if field.dtype == "string" else pl.Float64
-                        columns.append(pl.col(field.name).cast(dtype).alias(ext_column_name(config.id, field.name)))
-                if "available_at" in schema:
-                    columns.extend((
-                        _known_time("available_at").alias(_KNOWN),
-                        pl.col("available_at").is_not_null().alias("_has_publication_time"),
-                    ))
-                if not columns:
-                    continue
-                part = scan.select(columns).collect()
-                if "_has_publication_time" in part.columns:
-                    if part.select((pl.col("_has_publication_time") & pl.col(_KNOWN).is_null()).any()).item():
-                        raise ValueError(f"扩展表「{config.label}」在 {path.parent.name[5:]} 的可知时间无效")
-                    part = part.drop("_has_publication_time")
-                elif config.market_level:
-                    part = part.tail(1)
-                else:
-                    part = part.unique(subset=["symbol"], keep="last", maintain_order=True)
-                if not part.is_empty():
-                    parts.append(part.with_columns(pl.lit(date.fromisoformat(path.parent.name[5:])).alias(_DATE)))
+            fields = [
+                field
+                for field in config.fields
+                if field.dtype in ("int", "float", "string")
+                and (
+                    field_names is None
+                    or field.name in field_names
+                    or ext_column_name(config.id, field.name) in field_names
+                )
+            ]
+            fast_frame: pl.DataFrame | None = None
+            if len(files) >= 8 and not config.market_level:
+                try:
+                    first_schema = pl.read_parquet_schema(next(iter(files)))
+                    if "symbol" in first_schema and "available_at" not in first_schema:
+                        lf = pl.scan_parquet(
+                            [str(p) for p in files],
+                            glob=False,
+                            hive_partitioning=False,
+                            include_file_paths="_fp",
+                            extra_columns="ignore",
+                            missing_columns="insert",
+                        )
+                        schema = lf.collect_schema()
+                        if "symbol" in schema and "available_at" not in schema:
+                            if selected:
+                                lf = lf.filter(pl.col("symbol").cast(pl.String).is_in(list(selected)))
+                            exprs: list[pl.Expr] = [pl.col("symbol").cast(pl.String)]
+                            for field in fields:
+                                if field.name in schema:
+                                    dtype = pl.String if field.dtype == "string" else pl.Float64
+                                    exprs.append(
+                                        pl.col(field.name).cast(dtype).alias(ext_column_name(config.id, field.name))
+                                    )
+                            exprs.append(
+                                pl.col("_fp")
+                                .str.extract(r"date=(\d{4}-\d{2}-\d{2})/", 1)
+                                .str.to_date("%Y-%m-%d", strict=False)
+                                .alias(_DATE)
+                            )
+                            collected = lf.select(exprs).collect()
+                            if collected["symbol"].null_count() == 0 and collected[_DATE].null_count() == 0:
+                                fast_frame = collected.unique(
+                                    subset=["symbol", _DATE], keep="last", maintain_order=True
+                                )
+                except Exception:  # noqa: BLE001
+                    fast_frame = None
+
+            parts = []
+            if fast_frame is None:
+                for path in files:
+                    scan = pl.scan_parquet(path, glob=False)
+                    schema = scan.collect_schema()
+                    columns = []
+                    if not config.market_level:
+                        if "symbol" not in schema:
+                            raise ValueError(f"扩展时序表「{config.label}」缺少标的列")
+                        if selected:
+                            scan = scan.filter(pl.col("symbol").is_in(selected))
+                        columns.append(pl.col("symbol").cast(pl.String))
+                    for field in fields:
+                        if field.name in schema:
+                            dtype = pl.String if field.dtype == "string" else pl.Float64
+                            columns.append(pl.col(field.name).cast(dtype).alias(ext_column_name(config.id, field.name)))
+                    if "available_at" in schema:
+                        columns.extend((
+                            _known_time("available_at").alias(_KNOWN),
+                            pl.col("available_at").is_not_null().alias("_has_publication_time"),
+                        ))
+                    if not columns:
+                        continue
+                    part = scan.select(columns).collect()
+                    if "_has_publication_time" in part.columns:
+                        if part.select((pl.col("_has_publication_time") & pl.col(_KNOWN).is_null()).any()).item():
+                            raise ValueError(f"扩展表「{config.label}」在 {path.parent.name[5:]} 的可知时间无效")
+                        part = part.drop("_has_publication_time")
+                    elif config.market_level:
+                        part = part.tail(1)
+                    else:
+                        part = part.unique(subset=["symbol"], keep="last", maintain_order=True)
+                    if not part.is_empty():
+                        parts.append(part.with_columns(pl.lit(date.fromisoformat(path.parent.name[5:])).alias(_DATE)))
             current = ExtConfigStore(self.data_dir).get(config.id)
             if inventory() != files or current is None or _describe(current) != _describe(config):
                 raise ValueError(f"扩展表「{config.label}」在固定版本时更新，请重新运行")
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise ValueError(f"无法读取扩展表「{config.label}」的历史数据") from exc
+        if fast_frame is not None:
+            return fast_frame
         return pl.concat(parts, how="diagonal_relaxed") if parts else pl.DataFrame()
 
-    def legacy_frame(self, config: ExtConfig) -> pl.DataFrame:
-        _, frame = self.table(config.id, market=False)
+    def legacy_frame(
+        self,
+        config: ExtConfig,
+        *,
+        field_names: frozenset[str] | None = None,
+    ) -> pl.DataFrame:
+        _, frame = self.table(config.id, market=False, field_names=field_names)
         if frame.is_empty():
             return frame
         return (
@@ -329,6 +409,11 @@ class EntryInputData:
                 atomic_write_text(staged_manifest, payload.decode("utf-8"), durable=True)
                 replace_with_retry(staged_manifest, target)
         self.version = version
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            self._frames.clear()
+            trim_native_heap()
         return version
 
     def sources(self) -> list[dict]:

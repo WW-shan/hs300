@@ -470,17 +470,20 @@ def attach_ext_columns(
                 if cfg.mode == "timeseries":
                     if not has_date:
                         continue  # 无日期列无法 PIT 对齐, 跳过 (ETF/指数单行帧等)
-                    ext = (
-                        inputs.legacy_frame(cfg)
-                        if inputs is not None
-                        else _timeseries_frame(
+                    if inputs is not None:
+                        wanted_field_names = frozenset(f.name for f in fields)
+                        try:
+                            ext = inputs.legacy_frame(cfg, field_names=wanted_field_names)
+                        except TypeError:
+                            ext = inputs.legacy_frame(cfg)
+                    else:
+                        ext = _timeseries_frame(
                             root,
                             cfg,
                             fields,
                             date_bounds=date_bounds,
                             symbols=symbol_filter,
                         )
-                    )
                     if inputs is not None and not ext.is_empty():
                         columns = {ext_column_name(cfg.id, field.name) for field in fields}
                         ext = ext.select("symbol", "_ext_date", *sorted(columns & set(ext.columns)))

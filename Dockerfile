@@ -136,6 +136,8 @@ ENV UV_DEFAULT_INDEX=${PYPI_INDEX} \
     UV_EXTRA_INDEX_URL=${PYPI_FALLBACK}
 # 兜底时区: 交易时段判断已在代码里显式用北京时间 (app/market_time.py),
 # 此处让日志时间戳等其余 naive 时间也对齐北京时间。
-ENV TZ=Asia/Shanghai
+ENV TZ=Asia/Shanghai \
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_CONF="dirty_decay_ms:0,muzzy_decay_ms:0,narenas:1,background_thread:false"
 EXPOSE 3018
 CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3018"]

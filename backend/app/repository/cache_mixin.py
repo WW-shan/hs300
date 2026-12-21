@@ -255,7 +255,7 @@ class CacheMixin:
 
                 from app.indicators.pipeline import _total_ram_bytes, compute_enriched_history_window
 
-                window_days = 150 if _total_ram_bytes() < int(2.5 * 1024**3) else 300
+                window_days = 100 if _total_ram_bytes() < int(2.5 * 1024**3) else 300
                 start_full = latest - timedelta(days=window_days)
                 lf = (
                     scan_enriched_parquet(self._enriched_glob)
