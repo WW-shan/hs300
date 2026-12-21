@@ -316,19 +316,61 @@ def _timeseries_frame(
                 return sub
 
     wanted_raw = tuple(dict.fromkeys(["symbol", *(f.name for f in fields)]))
-    parts: list[pl.DataFrame] = []
+    matched_parts: list[tuple[str, Path]] = []
     if sig is not None:
         for d in sorted(ts_dir.glob("date=*")):
             day_str = d.name[5:]
             if window_filter is not None and not (window_filter[0] <= day_str <= window_filter[1]):
                 continue
             part = d / "part.parquet"
-            if not (d.is_dir() and part.exists()):
-                continue
+            if d.is_dir() and part.exists():
+                matched_parts.append((day_str, part))
+
+    frame: pl.DataFrame | None = None
+    if len(matched_parts) >= 8:
+        try:
+            first_schema = pl.read_parquet_schema(matched_parts[0][1])
+            avail_cols = [c for c in wanted_raw if c in first_schema]
+            if "symbol" in avail_cols and len(avail_cols) > 1:
+                lf = pl.scan_parquet(
+                    [p for _, p in matched_parts],
+                    hive_partitioning=False,
+                    include_file_paths="_ext_src_path",
+                ).select(
+                    [
+                        *avail_cols,
+                        pl.col("_ext_src_path")
+                        .str.extract(r"date=([^/\\]+)[/\\]part\.parquet$", 1)
+                        .alias("_ext_date"),
+                    ]
+                )
+                if symbols is not None:
+                    lf = lf.filter(pl.col("symbol").cast(pl.Utf8).is_in(symbols))
+                raw_all = lf.collect()
+                if raw_all.is_empty():
+                    frame = pl.DataFrame()
+                else:
+                    dedup = raw_all.unique(
+                        subset=["symbol", "_ext_date"],
+                        keep="last",
+                        maintain_order=True,
+                    )
+                    selected = _select_fields(dedup, config, fields, with_date=None)
+                    frame = (
+                        selected.with_columns(dedup["_ext_date"])
+                        if not selected.is_empty()
+                        else pl.DataFrame()
+                    )
+        except Exception:  # noqa: BLE001 — 异构 schema 或损坏单分区回退逐文件容错扫描
+            frame = None
+
+    if frame is None:
+        parts: list[pl.DataFrame] = []
+        for day_str, part in matched_parts:
             try:
                 raw = _read_projected_parquet(part, wanted_raw)
             except Exception as e:  # noqa: BLE001
-                logger.warning("扩展表 %s 分区 %s 读取失败, 跳过: %s", config.id, d.name, e)
+                logger.warning("扩展表 %s 分区 date=%s 读取失败, 跳过: %s", config.id, day_str, e)
                 continue
             if raw.is_empty():
                 continue
@@ -338,13 +380,11 @@ def _timeseries_frame(
                     continue
             frag = _select_fields(raw, config, fields, with_date=None)
             if not frag.is_empty():
-                # Each partition owns one date. Reduce intraday records before
-                # concatenation so the join never materializes the full tape.
                 parts.append(
                     frag.unique(subset=["symbol"], keep="last", maintain_order=True)
                     .with_columns(pl.lit(day_str).alias("_ext_date"))
                 )
-    frame = pl.concat(parts, how="diagonal") if parts else pl.DataFrame()
+        frame = pl.concat(parts, how="diagonal") if parts else pl.DataFrame()
     if sig is not None:
         _cache_put_bounded(key, sig, frame)
     return frame
