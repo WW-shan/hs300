@@ -582,3 +582,180 @@ def test_cold_load_can_register_custom_factor_using_ext_field(data_dir):
         assert get_factor(COL) is None
         assert store.load_runtime_registry(data_dir) == ["uf_hot"]
         assert get_factor("uf_hot").inputs == {COL}
+
+
+# ── 矩阵直接散射 vs 稠密骨架左连接逐比特等价 & 低内存回归 ─────────────
+
+
+def _dense_skeleton_reference(market, data_dir, wanted: list[str]) -> dict[str, np.ndarray]:
+    labels = list(market.timestamp_labels)
+    symbols = list(market.symbols)
+    n_t, n_a = len(labels), len(symbols)
+    skeleton = pl.DataFrame({
+        "date": np.repeat(np.array(labels, dtype=object), n_a),
+        "symbol": np.tile(np.array(symbols, dtype=object), n_t),
+    })
+    enriched = ext_factors.attach_ext_columns(
+        skeleton,
+        include_snapshot=False,
+        data_dir=data_dir,
+        names=frozenset(wanted),
+    )
+    out: dict[str, np.ndarray] = {}
+    for name in wanted:
+        arr = (
+            enriched[name]
+            .cast(pl.Float64)
+            .fill_null(float("nan"))
+            .to_numpy()
+            .astype(np.float32)
+            .reshape(n_t, n_a)
+        )
+        out[name] = arr
+    return out
+
+
+def test_attach_matrix_ext_fields_bit_identical_to_dense_join_without_skeleton(data_dir, monkeypatch):
+    from datetime import timedelta
+
+    from app.backtest.matrix import build_market_data_matrix
+
+    cfg = _mk_config(data_dir, mode="timeseries")
+    base_day = date(2026, 1, 5)
+    # 写 12 个分区 (覆盖 >=8 scan_parquet 快路径 + 窗口外前后分区 + 分区内重复 symbol keep="last")
+    for offset in range(-2, 10):
+        day = base_day + timedelta(days=offset)
+        if offset == 3:
+            continue  # 故意缺一天分区 -> 整行 NaN
+        part_dir = data_dir / "ext_data" / cfg.id / "timeseries" / f"date={day.isoformat()}"
+        part_dir.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame({
+            "symbol": ["600000.SH", "000001.SZ", "600000.SH", "999999.BJ"],
+            "hot": [0.1 + offset, None if offset == 2 else -1.25 * offset, 0.3333333 + offset, 99.0],
+            "cnt": [1, 2, 10 + offset, 77],
+            "name": ["旧", "银", "新", "外"],
+        }).write_parquet(part_dir / "part.parquet")
+
+    market_days = [base_day + timedelta(days=i) for i in range(9)]
+    market_syms = ["600000.SH", "000001.SZ", "300750.SZ"]  # 300750 全程无扩展行 -> 全列 NaN
+    panel_rows = [
+        {
+            "date": d,
+            "symbol": s,
+            "open": 10.0,
+            "high": 10.5,
+            "low": 9.5,
+            "close": 10.0 + idx,
+            "volume": 1000.0,
+            "amount": 10000.0,
+            "turnover_rate": 1.0,
+        }
+        for idx, d in enumerate(market_days)
+        for s in market_syms
+    ]
+    market = build_market_data_matrix(pl.DataFrame(panel_rows))
+    wanted = ["ext_tags_hot", "ext_tags_cnt"]
+    expected = _dense_skeleton_reference(market, data_dir, wanted)
+
+    ext_factors._frame_cache.clear()
+    monkeypatch.setattr(
+        ext_factors,
+        "attach_ext_columns",
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError("禁止构造 T*A 笛卡尔 skeleton")),
+    )
+    attached = ext_factors.attach_matrix_ext_fields(market, data_dir, wanted)
+
+    for col in wanted:
+        actual = attached.field(col)
+        ref = expected[col]
+        assert actual.dtype == np.float32
+        assert not actual.flags.writeable
+        assert actual.shape == market.shape
+        np.testing.assert_array_equal(np.isnan(actual), np.isnan(ref))
+        finite = ~np.isnan(ref)
+        np.testing.assert_array_equal(
+            actual[finite].view(np.uint32),
+            ref[finite].view(np.uint32),
+        )
+    # 重复 symbol 行验证 keep="last": offset=0 -> hot = 0.3333333, cnt = 10
+    csi_idx = market.symbols.index("600000.SH")
+    catl_idx = market.symbols.index("300750.SZ")
+    assert attached.field("ext_tags_hot")[0, csi_idx] == pytest.approx(0.3333333)
+    assert attached.field("ext_tags_cnt")[0, csi_idx] == pytest.approx(10.0)
+    assert np.isnan(attached.field("ext_tags_hot")[:, catl_idx]).all()
+
+
+def test_attach_matrix_ext_fields_missing_or_out_of_window_raises_exact_message(data_dir):
+    from app.backtest.matrix import build_market_data_matrix
+
+    cfg = _mk_config(data_dir, mode="timeseries")
+    # 仅写入窗口外日期 2025-12-01, 矩阵区间为 2026-01-05
+    write_ext_parquet(
+        pl.DataFrame({"symbol": ["600000.SH"], "hot": [0.5]}),
+        cfg,
+        data_dir,
+        snapshot_date=date(2025, 12, 1),
+    )
+    snap_cfg = _mk_config(data_dir, cid="snap_only", mode="snapshot")
+    write_ext_parquet(
+        pl.DataFrame({"symbol": ["600000.SH"], "hot": [1.2]}),
+        snap_cfg,
+        data_dir,
+        snapshot_date=date(2026, 1, 5),
+    )
+    market = build_market_data_matrix(
+        pl.DataFrame({
+            "date": [date(2026, 1, 5)],
+            "symbol": ["600000.SH"],
+            "open": [10.0],
+            "high": [10.5],
+            "low": [9.5],
+            "close": [10.0],
+            "volume": [1000.0],
+        })
+    )
+    for bad_col in (COL, "ext_snap_only_hot", "ext_unknown_missing"):
+        with pytest.raises(
+            ValueError,
+            match=rf"扩展字段数据不可用: \['{bad_col}'\] — 检查扩展数据是否已拉取、字段是否仍存在",
+        ):
+            ext_factors.attach_matrix_ext_fields(market, data_dir, [bad_col])
+
+
+def test_attach_ext_columns_native_date_large_symbol_universe_and_low_memory(data_dir, monkeypatch):
+    from app.services import memory_budget
+
+    cfg = _mk_config(data_dir, mode="timeseries")
+    # 写入窗口内与窗口外分区, 验证 >1000 标的 (symbol_filter=None) 下 date_bounds 仍下推且保序
+    write_ext_parquet(
+        pl.DataFrame({"symbol": ["S0001", "S1049"], "hot": [99.0, 88.0]}),
+        cfg,
+        data_dir,
+        snapshot_date=date(2025, 12, 31),
+    )
+    write_ext_parquet(
+        pl.DataFrame({"symbol": ["S0001", "S1049"], "hot": [1.25, 3.75]}),
+        cfg,
+        data_dir,
+        snapshot_date=date(2026, 1, 5),
+    )
+    syms = [f"S{i:04d}" for i in range(1050)]  # > 1000 -> symbol_filter skipped
+    # 故意打乱行序验证 pl.Date 直连 join 严格保持左表行序
+    native_df = pl.DataFrame({
+        "symbol": list(reversed(syms)),
+        "date": [date(2026, 1, 5)] * len(syms),
+        "close": [float(i) for i in range(len(syms))],
+    })
+    utf8_df = native_df.with_columns(pl.col("date").cast(pl.Utf8))
+
+    out_utf8 = ext_factors.attach_ext_columns(utf8_df, include_snapshot=False, data_dir=data_dir)
+    monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda *a, **kw: True)
+    out_native = ext_factors.attach_ext_columns(native_df, include_snapshot=False, data_dir=data_dir)
+
+    assert out_native["symbol"].to_list() == native_df["symbol"].to_list()
+    assert out_native["date"].dtype == pl.Date
+    assert out_native[COL].to_list() == out_utf8[COL].to_list()
+    by_sym = dict(zip(out_native["symbol"].to_list(), out_native[COL].to_list(), strict=True))
+    assert by_sym["S0001"] == pytest.approx(1.25)
+    assert by_sym["S1049"] == pytest.approx(3.75)
+    assert by_sym["S0500"] is None

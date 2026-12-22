@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import os
+import shutil
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,6 +90,55 @@ def _known_time(column: str) -> pl.Expr:
     return zoned.str.to_datetime(format="%+", time_zone="UTC", strict=False)
 
 
+def _read_parquet_projected(path: Path, columns: Sequence[str] | None = None) -> pl.DataFrame:
+    if columns is None:
+        return pl.read_parquet(path, glob=False)
+    schema = pl.read_parquet_schema(path)
+    if not schema:
+        return pl.DataFrame()
+    avail = [c for c in dict.fromkeys(columns) if c in schema]
+    if not avail:
+        return pl.DataFrame()
+    return pl.read_parquet(path, columns=avail, glob=False)
+
+
+def _projected_table_columns(
+    config: ExtConfig,
+    field_names: frozenset[str] | None,
+    *,
+    include_known: bool = True,
+) -> list[str] | None:
+    if field_names is None:
+        return None
+    cols: list[str] = []
+    if not config.market_level:
+        cols.append("symbol")
+    cols.append(_DATE)
+    if include_known:
+        cols.append(_KNOWN)
+    for field in config.fields:
+        if field.dtype in ("int", "float", "string") and (
+            field.name in field_names
+            or ext_column_name(config.id, field.name) in field_names
+        ):
+            cols.append(ext_column_name(config.id, field.name))
+    return cols
+
+
+def _sweep_dead_spill_dirs(root: Path) -> None:
+    import psutil
+
+    with contextlib.suppress(OSError):
+        for entry in root.glob(".spill-*"):
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            parts = entry.name.split("-", 2)
+            if len(parts) < 3 or not parts[1].isdigit():
+                continue
+            if not psutil.pid_exists(int(parts[1])):
+                shutil.rmtree(entry, ignore_errors=True)
+
+
 class EntryInputData:
     """Capture the consumed history once, or read the same content on replay."""
 
@@ -97,6 +150,8 @@ class EntryInputData:
         self._scope = None
         self._frames: dict[str, pl.DataFrame] = {}
         self._spilled_files: dict[str, _InputFile] = {}
+        self._spill_paths: dict[str, Path] = {}
+        self._spill_dir: TemporaryDirectory[str] | None = None
         self._table_fields: dict[str, frozenset[str] | None] = {}
         self._metadata: dict[str, tuple[str, dict | None]] = {}
         self._configs: list[ExtConfig] | None = None
@@ -108,6 +163,12 @@ class EntryInputData:
                 self._manifest = _InputManifest.model_validate_json(path.read_bytes())
             except OSError as exc:
                 raise ValueError("找不到本次回测的过滤数据版本") from exc
+
+    def cleanup(self) -> None:
+        if self._spill_dir is not None:
+            with contextlib.suppress(OSError):
+                self._spill_dir.cleanup()
+            self._spill_dir = None
 
     def set_scope(self, start: date, end: date, symbols: list[str] | None) -> None:
         selected = tuple(sorted(set(symbols))) if symbols else None
@@ -139,7 +200,7 @@ class EntryInputData:
             raise ValueError("过滤数据版本标识无效")
         return self.root / (digest + suffix)
 
-    def _read(self, key: str) -> pl.DataFrame:
+    def _read(self, key: str, *, columns: Sequence[str] | None = None) -> pl.DataFrame:
         file = self._manifest.files.get(key)
         if file is None:
             raise ValueError("已固定版本中没有这项输入，请使用新数据版本")
@@ -147,9 +208,31 @@ class EntryInputData:
         try:
             if _digest(path) != file.digest:
                 raise ValueError("过滤数据版本校验失败")
-            return pl.read_parquet(path, glob=False)
+            return _read_parquet_projected(path, columns)
         except (OSError, pl.exceptions.PolarsError) as exc:
             raise ValueError("无法读取已固定的过滤数据") from exc
+
+    def _ensure_spill_dir(self) -> Path:
+        if self._spill_dir is None:
+            self.root.mkdir(parents=True, exist_ok=True)
+            _sweep_dead_spill_dirs(self.root)
+            self._spill_dir = TemporaryDirectory(
+                dir=self.root,
+                prefix=f".spill-{os.getpid()}-",
+            )
+        return Path(self._spill_dir.name)
+
+    def _drop_spill_entry(self, key: str) -> None:
+        self._spilled_files.pop(key, None)
+        old_path = self._spill_paths.pop(key, None)
+        if (
+            old_path is not None
+            and self._spill_dir is not None
+            and old_path.parent == Path(self._spill_dir.name)
+            and old_path not in self._spill_paths.values()
+        ):
+            with contextlib.suppress(OSError):
+                old_path.unlink(missing_ok=True)
 
     def _try_spill_frame(self, key: str, frame: pl.DataFrame, label: str, config: dict | None) -> bool:
         from app.repository import replace_with_retry
@@ -160,36 +243,67 @@ class EntryInputData:
         try:
             if self.root.is_symlink():
                 return False
-            self.root.mkdir(parents=True, exist_ok=True)
-            with TemporaryDirectory(dir=self.root, prefix="spill-") as staging:
-                temporary = Path(staging) / "input.parquet"
-                frame.write_parquet(temporary)
-                digest = _digest(temporary)
-                target = self._path(digest, ".parquet")
-                if not target.exists() or _digest(target) != digest:
-                    replace_with_retry(temporary, target)
+            spill_root = self._ensure_spill_dir()
+            temporary = spill_root / f"{key.replace(':', '_')}.tmp.parquet"
+            frame.write_parquet(temporary)
+            digest = _digest(temporary)
+            staged = spill_root / f"{digest}.parquet"
+            if not staged.exists() or _digest(staged) != digest:
+                replace_with_retry(temporary, staged)
+            else:
+                temporary.unlink(missing_ok=True)
+            self._drop_spill_entry(key)
             self._spilled_files[key] = _InputFile(digest=digest, label=label, config=config)
+            self._spill_paths[key] = staged
             return True
         except Exception:  # noqa: BLE001
             return False
 
-    def _load(self, key, label, reader, config=None) -> pl.DataFrame:
+    def _project_memory_frame(
+        self, frame: pl.DataFrame, columns: Sequence[str] | None
+    ) -> pl.DataFrame:
+        if columns is None or frame.is_empty():
+            return frame
+        avail = [c for c in dict.fromkeys(columns) if c in frame.columns]
+        return frame.select(avail) if avail else pl.DataFrame()
+
+    def _load(
+        self,
+        key,
+        label,
+        reader,
+        config=None,
+        *,
+        columns: Sequence[str] | None = None,
+    ) -> pl.DataFrame:
         if key in self._frames:
-            return self._frames[key]
+            return self._project_memory_frame(self._frames[key], columns)
         if key in self._spilled_files:
             spilled = self._spilled_files[key]
-            path = self._path(spilled.digest, ".parquet")
+            path = self._spill_paths.get(key) or self._path(spilled.digest, ".parquet")
             try:
                 if _digest(path) != spilled.digest:
                     raise ValueError("过滤数据版本校验失败")
-                return pl.read_parquet(path, glob=False)
+                return _read_parquet_projected(path, columns)
             except (OSError, pl.exceptions.PolarsError) as exc:
                 raise ValueError("无法读取已固定的过滤数据") from exc
-        frame = self._read(key) if self._manifest is not None else reader()
+        if self._manifest is not None:
+            from app.services.memory_budget import is_low_memory_budget
+
+            frame = self._read(key, columns=columns)
+            self._metadata[key] = (label, config)
+            if columns is None and (
+                not is_low_memory_budget()
+                or frame.is_empty()
+                or int(frame.estimated_size()) < 2 * 1024 * 1024
+            ):
+                self._frames[key] = frame
+            return frame
+        frame = reader()
         self._metadata[key] = (label, config)
-        if self._manifest is not None or not self._try_spill_frame(key, frame, label, config):
+        if not self._try_spill_frame(key, frame, label, config):
             self._frames[key] = frame
-        return frame
+        return self._project_memory_frame(frame, columns)
 
     def builtin(self) -> pl.DataFrame:
         from app.services.regime_builder import load_regime_history
@@ -259,27 +373,50 @@ class EntryInputData:
         *,
         market: bool,
         field_names: frozenset[str] | None = None,
+        include_known: bool = True,
     ) -> tuple[ExtConfig, pl.DataFrame]:
         config = next((cfg for cfg in self.configs() if cfg.id == table_id), None)
         if config is None or config.market_level != market:
             raise ValueError(f"扩展时序表「{table_id}」不可用，请选择匹配的数据范围")
         key = "ext:" + table_id
+        requested_fields = field_names
         if self._manifest is None and (key in self._frames or key in self._spilled_files):
             prev_fields = self._table_fields.get(key)
             if prev_fields is not None and (field_names is None or not field_names.issubset(prev_fields)):
                 merged_fields = None if field_names is None else (prev_fields | field_names)
                 self._frames.pop(key, None)
-                self._spilled_files.pop(key, None)
+                self._drop_spill_entry(key)
                 field_names = merged_fields
         if key not in self._frames and key not in self._spilled_files and self._manifest is None:
             self._table_fields[key] = field_names
+        projected_cols = _projected_table_columns(
+            config, requested_fields, include_known=include_known
+        )
         frame = self._load(
             key,
             config.label,
             lambda: self._capture_table(config, field_names=self._table_fields.get(key)),
             _describe(config),
+            columns=projected_cols,
         )
         return config, frame
+
+    def _resolve_timeseries_dir(self, config: ExtConfig) -> Path:
+        ext_root = (self.data_dir / "ext_data").resolve()
+        directory = self.data_dir / "ext_data" / config.id / "timeseries"
+        if config.id == "alt_hs300":
+            v9_live_dir = self.data_dir / "ext_data" / "alt_hs300_v9_live" / "timeseries"
+            if (
+                not v9_live_dir.is_symlink()
+                and not v9_live_dir.parent.is_symlink()
+                and v9_live_dir.is_dir()
+                and v9_live_dir.resolve().is_relative_to(ext_root)
+                and any(v9_live_dir.glob("date=*/part.parquet"))
+            ):
+                directory = v9_live_dir
+        if not directory.resolve().is_relative_to(ext_root):
+            raise ValueError("扩展数据表目录无效")
+        return directory
 
     def _capture_table(
         self,
@@ -294,9 +431,7 @@ class EntryInputData:
                 first = calendar.filter(pl.col("date") >= start)["previous_date"].min()
                 if first is not None:
                     start = first
-        directory = self.data_dir / "ext_data" / config.id / "timeseries"
-        if not directory.resolve().is_relative_to((self.data_dir / "ext_data").resolve()):
-            raise ValueError("扩展数据表目录无效")
+        directory = self._resolve_timeseries_dir(config)
 
         def inventory():
             return {
@@ -355,6 +490,7 @@ class EntryInputData:
                                 fast_frame = collected.unique(
                                     subset=["symbol", _DATE], keep="last", maintain_order=True
                                 )
+                            del collected
                 except Exception:  # noqa: BLE001
                     fast_frame = None
 
@@ -407,7 +543,12 @@ class EntryInputData:
         *,
         field_names: frozenset[str] | None = None,
     ) -> pl.DataFrame:
-        _, frame = self.table(config.id, market=False, field_names=field_names)
+        _, frame = self.table(
+            config.id,
+            market=False,
+            field_names=field_names,
+            include_known=False,
+        )
         if frame.is_empty():
             return frame
         return (
@@ -426,6 +567,17 @@ class EntryInputData:
             raise ValueError("过滤数据版本目录不能是符号链接")
         self.root.mkdir(parents=True, exist_ok=True)
         files = dict(self._spilled_files)
+        for key, spilled in sorted(self._spilled_files.items()):
+            spill_path = self._spill_paths.get(key)
+            target = self._path(spilled.digest, ".parquet")
+            if spill_path is not None and spill_path != target:
+                if _digest(spill_path) != spilled.digest:
+                    raise ValueError("过滤数据版本校验失败")
+                if not target.exists() or _digest(target) != spilled.digest:
+                    replace_with_retry(spill_path, target)
+                else:
+                    spill_path.unlink(missing_ok=True)
+                self._spill_paths[key] = target
         with TemporaryDirectory(dir=self.root, prefix="publish-") as staging:
             temporary = Path(staging) / "input.parquet"
             for key, frame in sorted(self._frames.items()):
@@ -445,6 +597,7 @@ class EntryInputData:
                 atomic_write_text(staged_manifest, payload.decode("utf-8"), durable=True)
                 replace_with_retry(staged_manifest, target)
         self.version = version
+        self.cleanup()
         from app.services.memory_budget import is_low_memory_budget, trim_native_heap
 
         if is_low_memory_budget():

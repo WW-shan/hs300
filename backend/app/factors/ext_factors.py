@@ -238,13 +238,20 @@ def _select_fields(df: pl.DataFrame, config, fields: list, *, with_date: str | N
 
 def _cache_put_bounded(key: tuple, sig: tuple, frame: pl.DataFrame) -> None:
     """按字节预算缓存时序/快照扩展帧，防止低内存实例累积多份宽表触发 OOM。"""
+    from app.services.memory_budget import is_low_memory_budget
+
+    max_bytes = (
+        min(_FRAME_CACHE_MAX_BYTES, 16 * 1024 * 1024)
+        if is_low_memory_budget()
+        else _FRAME_CACHE_MAX_BYTES
+    )
     est = int(frame.estimated_size()) if not frame.is_empty() else 0
-    if est > _FRAME_CACHE_MAX_BYTES:
+    if est > max_bytes:
         _frame_cache.pop(key, None)
         return
     _frame_cache.pop(key, None)
     total = sum(int(v[1].estimated_size()) for v in _frame_cache.values() if not v[1].is_empty())
-    while _frame_cache and total + est > _FRAME_CACHE_MAX_BYTES:
+    while _frame_cache and total + est > max_bytes:
         oldest_key = next(iter(_frame_cache))
         evicted = _frame_cache.pop(oldest_key)[1]
         if not evicted.is_empty():
@@ -348,6 +355,7 @@ def _timeseries_frame(
                     lf = lf.filter(pl.col("symbol").cast(pl.Utf8).is_in(symbols))
                 raw_all = lf.collect()
                 if raw_all.is_empty():
+                    del raw_all
                     frame = pl.DataFrame()
                 else:
                     dedup = raw_all.unique(
@@ -355,12 +363,16 @@ def _timeseries_frame(
                         keep="last",
                         maintain_order=True,
                     )
+                    del raw_all
+                    ext_dates = dedup["_ext_date"]
                     selected = _select_fields(dedup, config, fields, with_date=None)
+                    del dedup
                     frame = (
-                        selected.with_columns(dedup["_ext_date"])
+                        selected.with_columns(ext_dates)
                         if not selected.is_empty()
                         else pl.DataFrame()
                     )
+                    del ext_dates, selected
         except Exception:  # noqa: BLE001 — 异构 schema 或损坏单分区回退逐文件容错扫描
             frame = None
 
@@ -415,7 +427,7 @@ def _snapshot_frame(root: Path, config, fields: list) -> pl.DataFrame:
             frame = frame.unique(subset=["symbol"], keep="last")
         _cache_put_bounded(key, sig, frame)
         return frame
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning("扩展表 %s 快照读取失败, 跳过: %s", config.id, e)
         return pl.DataFrame()
 
@@ -444,19 +456,34 @@ def attach_ext_columns(
 
     if "_ext_date" in df.columns:  # pragma: no cover - 防御内部临时列名被占用
         return df
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    low_mem = is_low_memory_budget()
+    large_df = df.height >= 100_000
     has_date = "date" in df.columns
+    date_is_native = has_date and df["date"].dtype == pl.Date
+    symbol_is_utf8 = df["symbol"].dtype == pl.Utf8
     date_bounds: tuple[str, str] | None = None
     if has_date:
         with contextlib.suppress(Exception):
-            d_str = df["date"].cast(pl.Utf8).drop_nulls()
-            if not d_str.is_empty():
-                date_bounds = (str(d_str.min()), str(d_str.max()))
+            s_date = df["date"]
+            if s_date.dtype == pl.Date or isinstance(s_date.dtype, pl.Datetime):
+                d_min, d_max = s_date.min(), s_date.max()
+                if d_min is not None and d_max is not None:
+                    date_bounds = (str(d_min)[:10], str(d_max)[:10])
+            else:
+                d_str = s_date.cast(pl.Utf8).drop_nulls()
+                if not d_str.is_empty():
+                    date_bounds = (str(d_str.min())[:10], str(d_str.max())[:10])
+                del d_str
     symbol_filter: frozenset[str] | None = None
     with contextlib.suppress(Exception):
-        uniq_syms = df["symbol"].cast(pl.Utf8).drop_nulls().unique()
+        uniq_syms = (df["symbol"] if symbol_is_utf8 else df["symbol"].cast(pl.Utf8)).drop_nulls().unique()
         if 0 < uniq_syms.len() <= 1000:
             symbol_filter = frozenset(uniq_syms.to_list())
+        del uniq_syms
     tmp_date = False
+    joined_any = False
     try:
         for cfg in configs:
             if cfg.market_level:
@@ -476,6 +503,9 @@ def attach_ext_columns(
                             ext = inputs.legacy_frame(cfg, field_names=wanted_field_names)
                         except TypeError:
                             ext = inputs.legacy_frame(cfg)
+                        if not ext.is_empty():
+                            columns = {ext_column_name(cfg.id, field.name) for field in fields}
+                            ext = ext.select("symbol", "_ext_date", *sorted(columns & set(ext.columns)))
                     else:
                         ext = _timeseries_frame(
                             root,
@@ -484,30 +514,76 @@ def attach_ext_columns(
                             date_bounds=date_bounds,
                             symbols=symbol_filter,
                         )
-                    if inputs is not None and not ext.is_empty():
-                        columns = {ext_column_name(cfg.id, field.name) for field in fields}
-                        ext = ext.select("symbol", "_ext_date", *sorted(columns & set(ext.columns)))
                     if ext.is_empty():
+                        del ext
                         continue
-                    if not tmp_date:
-                        df = df.with_columns(pl.col("date").cast(pl.Utf8).alias("_ext_date"))
-                        tmp_date = True
-                    new_cols = [c for c in ext.columns if c not in df.columns and c != "_ext_date"]
+                    new_cols = [
+                        c for c in ext.columns
+                        if c not in df.columns and c not in {"symbol", "_ext_date"}
+                    ]
                     if not new_cols:
+                        del ext
                         continue
-                    df = df.join(
-                        ext.select(["symbol", "_ext_date", *new_cols]),
-                        on=["symbol", "_ext_date"],
-                        how="left",
-                    )
+                    if inputs is not None and date_bounds is not None and "_ext_date" in ext.columns:
+                        ext_window = ext.filter(
+                            (pl.col("_ext_date") >= date_bounds[0])
+                            & (pl.col("_ext_date") <= date_bounds[1])
+                        )
+                        if ext_window.is_empty():
+                            df = df.with_columns(
+                                [pl.lit(None, dtype=ext[c].dtype).alias(c) for c in new_cols]
+                            )
+                            del ext, ext_window
+                            continue
+                        del ext
+                        ext = ext_window
+                    if date_is_native and symbol_is_utf8:
+                        right = ext.select(
+                            pl.col("symbol").cast(pl.Utf8),
+                            pl.col("_ext_date").str.to_date("%Y-%m-%d", strict=False).alias("_ext_date"),
+                            *new_cols,
+                        )
+                        del ext
+                        df = df.join(
+                            right,
+                            left_on=["symbol", "date"],
+                            right_on=["symbol", "_ext_date"],
+                            how="left",
+                            maintain_order="left",
+                        )
+                        del right
+                    else:
+                        if not tmp_date:
+                            df = df.with_columns(pl.col("date").cast(pl.Utf8).alias("_ext_date"))
+                            tmp_date = True
+                        right = ext.select(["symbol", "_ext_date", *new_cols])
+                        del ext
+                        df = df.join(
+                            right,
+                            on=["symbol", "_ext_date"],
+                            how="left",
+                        )
+                        del right
+                    joined_any = True
+                    if low_mem and large_df:
+                        _frame_cache.clear()
+                        trim_native_heap()
                 elif include_snapshot:
                     snap = _snapshot_frame(root, cfg, fields)
                     if snap.is_empty():
+                        del snap
                         continue
-                    new_cols = [c for c in snap.columns if c not in df.columns]
+                    new_cols = [c for c in snap.columns if c not in df.columns and c != "symbol"]
                     if not new_cols:
+                        del snap
                         continue
-                    df = df.join(snap.select(["symbol", *new_cols]), on="symbol", how="left")
+                    right = snap.select(["symbol", *new_cols])
+                    del snap
+                    df = df.join(right, on="symbol", how="left")
+                    del right
+                    joined_any = True
+                    if low_mem and large_df:
+                        trim_native_heap()
             except Exception as e:
                 if inputs is not None:
                     if isinstance(e, ValueError):
@@ -517,63 +593,221 @@ def attach_ext_columns(
     finally:
         if tmp_date:
             df = df.drop("_ext_date")
+        if low_mem and joined_any and large_df:
+            trim_native_heap()
     return df
+
+
+def _scatter_ext_indices(
+    ext: pl.DataFrame,
+    labels: list[str],
+    symbols: list[str],
+    *,
+    unique_axes: bool,
+) -> tuple[np.ndarray | None, np.ndarray, np.ndarray]:
+    """把扩展帧的 (_ext_date, symbol) 映射为矩阵 (t_idx, a_idx) 整数坐标。"""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    if unique_axes:
+        date_arrow = ext.get_column("_ext_date").cast(pl.Utf8).to_arrow()
+        sym_arrow = ext.get_column("symbol").cast(pl.Utf8).to_arrow()
+        t_raw = pc.fill_null(
+            pc.index_in(date_arrow, value_set=pa.array(labels, type=date_arrow.type)),
+            -1,
+        ).to_numpy(zero_copy_only=False)
+        a_raw = pc.fill_null(
+            pc.index_in(sym_arrow, value_set=pa.array(symbols, type=sym_arrow.type)),
+            -1,
+        ).to_numpy(zero_copy_only=False)
+        del date_arrow, sym_arrow
+        valid_mask = (t_raw >= 0) & (a_raw >= 0)
+        if bool(valid_mask.all()):
+            return None, np.asarray(t_raw, dtype=np.int32), np.asarray(a_raw, dtype=np.int32)
+        return (
+            valid_mask,
+            np.asarray(t_raw[valid_mask], dtype=np.int32),
+            np.asarray(a_raw[valid_mask], dtype=np.int32),
+        )
+
+    date_map: dict[str, list[int]] = {}
+    for idx, lbl in enumerate(labels):
+        date_map.setdefault(lbl, []).append(idx)
+    sym_map: dict[str, list[int]] = {}
+    for idx, sym in enumerate(symbols):
+        sym_map.setdefault(sym, []).append(idx)
+    src_rows: list[int] = []
+    t_rows: list[int] = []
+    a_rows: list[int] = []
+    for row_idx, (d_val, s_val) in enumerate(
+        zip(
+            ext.get_column("_ext_date").cast(pl.Utf8).to_list(),
+            ext.get_column("symbol").cast(pl.Utf8).to_list(),
+            strict=True,
+        )
+    ):
+        if d_val is None or s_val is None:
+            continue
+        ts = date_map.get(d_val)
+        as_ = sym_map.get(s_val)
+        if not ts or not as_:
+            continue
+        for ti in ts:
+            for ai in as_:
+                src_rows.append(row_idx)
+                t_rows.append(ti)
+                a_rows.append(ai)
+    return (
+        np.asarray(src_rows, dtype=np.int64),
+        np.asarray(t_rows, dtype=np.int32),
+        np.asarray(a_rows, dtype=np.int32),
+    )
 
 
 def attach_matrix_ext_fields(market: Any, data_dir: Path | None, names: Any, *, inputs=None) -> Any:
     """把时序扩展数值列作为 matrix fields 附加到 (frozen) MarketDataMatrix 副本。
 
     回测矩阵只读 enriched parquet 的 14 个存储列 (扩展列按设计不落盘, 见
-    pipeline._select_storage_cols); 扩展数据在这里按矩阵自身的 (日期×标的)
-    骨架现场 join — 与策略页帧路径同一台 attach_ext_columns (PIT 安全:
-    include_snapshot=False, 只进时序模式)。left join 保持骨架行序, 直接
-    reshape 为 (T, A); 缺失 (标的, 日期) 为 NaN, 与叠加条件掩码"NaN 不命中"
-    及帧路径 fill_null(False) 同语义。财务因子的 attach_matrix_fundamental_fields
-    是同构先例。
+    pipeline._select_storage_cols); 扩展数据在这里按矩阵自身的 (日期, 标的)
+    坐标直接散射到 (T, A) float32 数组 (PIT 安全: include_snapshot=False,
+    只进时序模式, 重复键 keep="last"), 避免全市场多年回测构造 T×A 笛卡尔骨架
+    DataFrame 与 Polars 大表左连接造成内存峰值倍增。缺失 (标的, 日期) 为 NaN,
+    与叠加条件掩码"NaN 不命中"及帧路径 fill_null(False) 同语义。
     """
     import dataclasses
     from types import MappingProxyType
 
-    import numpy as np
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
 
     wanted = sorted({str(n) for n in names})
     if not wanted:
         return market
-    labels = list(market.timestamp_labels)
-    symbols = list(market.symbols)
+    labels = [str(lbl) for lbl in market.timestamp_labels]
+    symbols = [str(sym) for sym in market.symbols]
     n_t, n_a = len(labels), len(symbols)
     if n_t == 0 or n_a == 0:
         return market
-    skeleton = pl.DataFrame({
-        "date": np.repeat(np.array(labels, dtype=object), n_a),
-        "symbol": np.tile(np.array(symbols, dtype=object), n_t),
-    })
-    enriched = attach_ext_columns(
-        skeleton, include_snapshot=False, data_dir=data_dir, inputs=inputs, names=frozenset(wanted),
-    )
-    missing = [c for c in wanted if c not in enriched.columns]
+
+    wanted_set = frozenset(wanted)
+    symbol_set = frozenset(symbols)
+    unique_axes = len(set(labels)) == n_t and len(symbol_set) == n_a
+    date_bounds: tuple[str, str] | None = None
+    day_prefixes = [lbl[:10] for lbl in labels if len(lbl) >= 10]
+    if day_prefixes:
+        d_min, d_max = min(day_prefixes), max(day_prefixes)
+        with contextlib.suppress(ValueError):
+            if _date.fromisoformat(d_min) <= _date.fromisoformat(d_max):
+                date_bounds = (d_min, d_max)
+
+    root = _resolve_dir(data_dir)
+    configs = inputs.configs() if inputs is not None else _load_configs(root)
+    low_mem = is_low_memory_budget()
+    extra: dict[str, np.ndarray] = {}
+
+    for cfg in configs or ():
+        if cfg.market_level or cfg.mode != "timeseries":
+            continue
+        fields = [
+            field
+            for field in _numeric_fields(cfg)
+            if ext_column_name(cfg.id, field.name) in wanted_set
+            and ext_column_name(cfg.id, field.name) not in extra
+        ]
+        if not fields:
+            continue
+        try:
+            if inputs is not None:
+                wanted_field_names = frozenset(f.name for f in fields)
+                try:
+                    ext = inputs.legacy_frame(cfg, field_names=wanted_field_names)
+                except TypeError:
+                    ext = inputs.legacy_frame(cfg)
+                if not ext.is_empty():
+                    columns = {ext_column_name(cfg.id, field.name) for field in fields}
+                    keep_cols = [
+                        c for c in ("symbol", "_ext_date", *sorted(columns))
+                        if c in ext.columns
+                    ]
+                    ext = ext.select(keep_cols)
+            else:
+                ext = _timeseries_frame(
+                    root,
+                    cfg,
+                    fields,
+                    date_bounds=date_bounds,
+                    symbols=symbol_set,
+                )
+            if ext.is_empty() or "symbol" not in ext.columns or "_ext_date" not in ext.columns:
+                del ext
+                continue
+            new_cols = [
+                col
+                for field in fields
+                if (col := ext_column_name(cfg.id, field.name)) in ext.columns and col not in extra
+            ]
+            if not new_cols:
+                del ext
+                continue
+            if inputs is not None:
+                from app.backtest.entry_inputs import EntryInputData
+
+                if date_bounds is not None:
+                    ext = ext.filter(
+                        (pl.col("_ext_date") >= date_bounds[0])
+                        & (pl.col("_ext_date") <= date_bounds[1])
+                    )
+                if not isinstance(inputs, EntryInputData) and ext.height > 1:
+                    ext = ext.unique(
+                        subset=["symbol", "_ext_date"],
+                        keep="last",
+                        maintain_order=True,
+                    )
+            if ext.is_empty():
+                del ext
+                for col in new_cols:
+                    arr = np.full((n_t, n_a), np.nan, dtype=np.float32)
+                    arr.flags.writeable = False
+                    extra[col] = arr
+                continue
+            row_sel, t_idx, a_idx = _scatter_ext_indices(
+                ext, labels, symbols, unique_axes=unique_axes
+            )
+            ext = ext.select(new_cols)
+            for col in new_cols:
+                arr = np.full((n_t, n_a), np.nan, dtype=np.float32)
+                if t_idx.size > 0:
+                    vals = (
+                        ext.get_column(col)
+                        .cast(pl.Float32, strict=False)
+                        .fill_null(float("nan"))
+                        .to_numpy()
+                    )
+                    if row_sel is not None:
+                        vals = vals[row_sel]
+                    arr[t_idx, a_idx] = vals
+                    del vals
+                ext = ext.drop(col)
+                arr.flags.writeable = False
+                extra[col] = arr
+            del ext, row_sel, t_idx, a_idx
+            if low_mem:
+                _frame_cache.clear()
+                trim_native_heap()
+        except Exception as e:
+            if inputs is not None:
+                if isinstance(e, ValueError):
+                    raise
+                raise ValueError(f"扩展表「{cfg.label}」无法对齐回测数据") from e
+            logger.warning("扩展表 %s 列注入失败, 跳过该表: %s", cfg.id, e)
+
+    missing = [c for c in wanted if c not in extra]
     if missing:
         raise ValueError(
             f"扩展字段数据不可用: {missing} — 检查扩展数据是否已拉取、字段是否仍存在"
         )
-    extra: dict[str, np.ndarray] = {}
-    for name in wanted:
-        arr = (
-            enriched[name]
-            .cast(pl.Float64)
-            .fill_null(float("nan"))
-            .to_numpy()
-            .astype(np.float32)
-        )
-        arr = arr.reshape(n_t, n_a)
-        arr.flags.writeable = False
-        extra[name] = arr
     merged = {**dict(market.fields), **extra}
-    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
-
-    if is_low_memory_budget():
+    if low_mem:
         _frame_cache.clear()
-        del skeleton, enriched
         trim_native_heap()
     return dataclasses.replace(market, fields=MappingProxyType(merged))
 
@@ -603,5 +837,5 @@ def invalidate_ext_caches(data_dir: Path | None = None, *, keep_strategy_cache: 
 
     try:
         strategy_cache.clear_cache(Path(data_dir) if data_dir else Path(_settings.data_dir))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning("扩展数据变更后策略缓存清理失败: %s", e)

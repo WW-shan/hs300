@@ -130,9 +130,9 @@ def test_matrix_load_attaches_ext_fields_aligned(data_dir: Path):
     assert arr.shape == (len(DATES), len(SYMS))
     labels = list(market.timestamp_labels)
     syms = list(market.symbols)
-    i0, i1 = labels.index(DATES[0].isoformat()), syms.index(SYMS[0])
+    i0, j0 = labels.index(DATES[0].isoformat()), syms.index(SYMS[0])
     j1 = syms.index(SYMS[1])
-    assert arr[i0, i0 - i0] == pytest.approx(15.0)     # 600001 首日排名 15
+    assert arr[i0, j0] == pytest.approx(15.0)          # 600001 首日排名 15
     assert arr[labels.index(DATES[-1].isoformat()), j1] != arr[labels.index(DATES[-1].isoformat()), j1]  # 600002 末日缺失 → NaN
     assert arr[labels.index(DATES[1].isoformat()), j1] == pytest.approx(150.0)
     # 基础列照常来自 parquet
@@ -444,3 +444,213 @@ def test_legacy_strategy_recovers_after_replacing_removed_scoring(data_dir, monk
     assert result.error is None, result.error
     assert result.stats["n_trades"] > 0
     assert source.read_bytes() == before
+
+
+# ---------------------------------------------------------------
+# EntryInputData: alt_hs300 -> alt_hs300_v9_live 重定向/回退 + 低内存列投影与孤儿清理
+# ---------------------------------------------------------------
+
+
+def test_entry_input_data_alt_hs300_v9_live_redirect_and_fallback(data_dir: Path):
+    from app.backtest.entry_inputs import EntryInputData
+    from app.factors.ext_factors import attach_matrix_ext_fields
+
+    _write_ext_config(data_dir, "alt_hs300", "timeseries", [
+        {"name": "alpha", "dtype": "float", "label": "因子A"},
+    ])
+    base_part = data_dir / "ext_data" / "alt_hs300" / "timeseries" / f"date={DATES[0].isoformat()}"
+    base_part.mkdir(parents=True)
+    pl.DataFrame({"symbol": [SYMS[0]], "alpha": [1.25]}).write_parquet(base_part / "part.parquet")
+
+    market = _engine(data_dir).load_market_data_matrix_for_backtest(
+        None, DATES[0], DATES[-1], _plan(frozenset()),
+    )
+    col = "ext_alt_hs300_alpha"
+    i0 = list(market.timestamp_labels).index(DATES[0].isoformat())
+    j0 = list(market.symbols).index(SYMS[0])
+
+    # 1) alt_hs300_v9_live 不存在 (生产现况): 正常回退读 alt_hs300/timeseries
+    inputs_fallback = EntryInputData(data_dir)
+    inputs_fallback.set_scope(DATES[0], DATES[-1], list(SYMS))
+    m_fallback = attach_matrix_ext_fields(market, data_dir, [col], inputs=inputs_fallback)
+    assert m_fallback.field(col)[i0, j0] == pytest.approx(1.25)
+    assert not m_fallback.field(col).flags.writeable
+
+    # 2) alt_hs300_v9_live/timeseries 空目录 (无分区文件): 仍回退读 alt_hs300/timeseries
+    v9_ts = data_dir / "ext_data" / "alt_hs300_v9_live" / "timeseries"
+    v9_ts.mkdir(parents=True)
+    inputs_empty_v9 = EntryInputData(data_dir)
+    inputs_empty_v9.set_scope(DATES[0], DATES[-1], list(SYMS))
+    m_empty_v9 = attach_matrix_ext_fields(market, data_dir, [col], inputs=inputs_empty_v9)
+    assert m_empty_v9.field(col)[i0, j0] == pytest.approx(1.25)
+
+    # 3) alt_hs300_v9_live/timeseries 含有效分区: 自动重定向读取最新 v9_live 并支持版本固化回放
+    v9_part = v9_ts / f"date={DATES[0].isoformat()}"
+    v9_part.mkdir(parents=True)
+    pl.DataFrame({"symbol": [SYMS[0]], "alpha": [9.75]}).write_parquet(v9_part / "part.parquet")
+
+    inputs_live = EntryInputData(data_dir)
+    inputs_live.set_scope(DATES[0], DATES[-1], list(SYMS))
+    m_live = attach_matrix_ext_fields(market, data_dir, [col], inputs=inputs_live)
+    assert m_live.field(col)[i0, j0] == pytest.approx(9.75)
+    assert not m_live.field(col).flags.writeable
+
+    version = inputs_live.freeze()
+    assert version is not None
+    # 修改底层分区后, 固定版本回放仍保持 9.75
+    pl.DataFrame({"symbol": [SYMS[0]], "alpha": [-5.0]}).write_parquet(v9_part / "part.parquet")
+    replay_inputs = EntryInputData(data_dir, version)
+    replay_inputs.set_scope(DATES[0], DATES[-1], list(SYMS))
+    m_replay = attach_matrix_ext_fields(market, data_dir, [col], inputs=replay_inputs)
+    assert m_replay.field(col)[i0, j0] == pytest.approx(9.75)
+
+
+def test_entry_input_data_low_memory_spill_projects_columns_and_cleans_orphans(
+    data_dir: Path, monkeypatch
+):
+    from app.backtest.entry_inputs import EntryInputData
+    from app.services import memory_budget
+
+    monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda *a, **kw: True)
+    _write_ext_config(data_dir, "wide_ext", "timeseries", [
+        {"name": "f1", "dtype": "float", "label": "F1"},
+        {"name": "f2", "dtype": "float", "label": "F2"},
+        {"name": "f3", "dtype": "float", "label": "F3"},
+        {"name": "f4", "dtype": "float", "label": "F4"},
+    ])
+    # 构造 >2 MiB 表触发 _try_spill_frame 落盘 (>70k 行 x 4 float64 列 ≈ 3+ MiB)
+    n_rows = 80_000
+    part = data_dir / "ext_data" / "wide_ext" / "timeseries" / f"date={DATES[0].isoformat()}"
+    part.mkdir(parents=True)
+    pl.DataFrame({
+        "symbol": [f"S{i:06d}.SH" for i in range(n_rows)],
+        "f1": np.linspace(1.0, 2.0, n_rows),
+        "f2": np.linspace(2.0, 3.0, n_rows),
+        "f3": np.linspace(3.0, 4.0, n_rows),
+        "f4": np.linspace(4.0, 5.0, n_rows),
+    }).write_parquet(part / "part.parquet")
+
+    # A) 未调用 freeze() 的运行 (如回测报错中止): cleanup 后不留孤儿 parquet
+    aborted = EntryInputData(data_dir)
+    aborted.set_scope(DATES[0], DATES[-1], None)
+    cfg = next(c for c in aborted.configs() if c.id == "wide_ext")
+    aborted.table("wide_ext", market=False)
+    assert "ext:wide_ext" in aborted._spilled_files
+    assert "ext:wide_ext" not in aborted._frames
+    assert list(aborted.root.glob("*.parquet")) == []
+
+    read_calls: list[list[str] | None] = []
+    orig_read_parquet = pl.read_parquet
+
+    def _spy_read_parquet(source, *args, **kwargs):
+        read_calls.append(kwargs.get("columns"))
+        return orig_read_parquet(source, *args, **kwargs)
+
+    monkeypatch.setattr(pl, "read_parquet", _spy_read_parquet)
+    narrow = aborted.legacy_frame(cfg, field_names=frozenset({"f1"}))
+    assert narrow.columns == ["symbol", "_ext_date", "ext_wide_ext_f1"]
+    assert read_calls[-1] == ["symbol", "_ext_date", "ext_wide_ext_f1"]
+
+    aborted.cleanup()
+    assert list(aborted.root.glob("*.parquet")) == []
+    assert list(aborted.root.glob(".spill-*")) == []
+
+    # B) 正常调用 freeze() 后晋升为正式版本文件, 回放读取同样只按列投影且不驻留大帧
+    committed = EntryInputData(data_dir)
+    committed.set_scope(DATES[0], DATES[-1], None)
+    committed.table("wide_ext", market=False)
+    version = committed.freeze()
+    assert version is not None
+    assert len(list(committed.root.glob("*.parquet"))) == 1
+    assert list(committed.root.glob(".spill-*")) == []
+
+    read_calls.clear()
+    replayed = EntryInputData(data_dir, version)
+    replayed.set_scope(DATES[0], DATES[-1], None)
+    narrow_replay = replayed.legacy_frame(cfg, field_names=frozenset({"f2"}))
+    assert narrow_replay.columns == ["symbol", "_ext_date", "ext_wide_ext_f2"]
+    assert read_calls[-1] == ["symbol", "_ext_date", "ext_wide_ext_f2"]
+    assert "ext:wide_ext" not in replayed._frames
+
+
+def test_registered_matrix_feature_prunes_inputs_and_bounds_low_memory_cache(
+    data_dir: Path, monkeypatch
+):
+    from datetime import timedelta
+
+    from app.backtest import matrix as matrix_module
+    from app.backtest.matrix import MatrixComputeCache, build_market_data_matrix, matrix_feature
+    from app.factors.registry import isolated_registry
+    from app.factors.store import register_definition
+    from app.services import memory_budget
+    from app.strategy.scoring import materialize_scoring_columns
+
+    # 构造 25 天面板使 ma20_bias 有有效窗口值
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(25)]
+    syms = ["600001.SH", "600002.SH", "600003.SH"]
+    rows = []
+    for t_idx, d in enumerate(days):
+        for s_idx, sym in enumerate(syms):
+            close = 10.0 + 0.2 * t_idx + s_idx * (1.0 + 0.05 * t_idx)
+            rows.append({
+                "date": d,
+                "symbol": sym,
+                "open": close * 0.99,
+                "high": close * 1.02,
+                "low": close * 0.98,
+                "close": close,
+                "volume": 1000.0 + 10.0 * t_idx + s_idx * 50.0,
+                "amount": close * 10000.0,
+                "turnover_rate": 1.5 + 0.3 * s_idx + 0.02 * t_idx,
+            })
+    panel = (
+        pl.DataFrame(rows)
+        .sort(["symbol", "date"])
+        .with_columns(pl.col("close").rolling_mean(20).over("symbol").alias("ma20"))
+    )
+    market = build_market_data_matrix(panel, field_columns={"turnover_rate", "amount"})
+    assert "ma20" not in market.fields  # 证明传递依赖 ma20 被剪枝, 直接复用虚拟特征 ma20_bias
+
+    with isolated_registry():
+        register_definition({
+            "id": "uf_bias_turn",
+            "label": "偏离换手",
+            "kind": "custom",
+            "formula": "ma20_bias * 10 + turnover_rate",
+        })
+        register_definition({
+            "id": "cf_lowmem_blend",
+            "label": "低内存复合",
+            "kind": "composite",
+            "members": {"uf_bias_turn": 0.6, "turnover_rate": 0.4},
+        })
+        ref_frame = materialize_scoring_columns(panel, ["uf_bias_turn", "cf_lowmem_blend"])
+        ref_market = build_market_data_matrix(
+            ref_frame, field_columns={"uf_bias_turn", "cf_lowmem_blend"}
+        )
+
+        # 常态缓存路径
+        normal_cache = MatrixComputeCache(max_bytes=16 * 1024 * 1024)
+        with normal_cache.activate(market):
+            uf_normal = matrix_feature(market, "uf_bias_turn")
+            cf_normal = matrix_feature(market, "cf_lowmem_blend")
+        assert not uf_normal.flags.writeable and not cf_normal.flags.writeable
+        np.testing.assert_allclose(
+            uf_normal, ref_market.field("uf_bias_turn"), rtol=1e-5, atol=1e-5, equal_nan=True
+        )
+        np.testing.assert_allclose(
+            cf_normal, ref_market.field("cf_lowmem_blend"), rtol=1e-5, atol=1e-5, equal_nan=True
+        )
+
+        # 低内存大矩阵模式: 走逐成员流式复合计算且不在 MatrixComputeCache 中累积大矩阵
+        monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda *a, **kw: True)
+        monkeypatch.setattr(matrix_module, "_LOW_MEMORY_UNCACHED_ARRAY_BYTES", 1)
+        low_cache = MatrixComputeCache(max_bytes=16 * 1024 * 1024)
+        with low_cache.activate(market):
+            uf_low = matrix_feature(market, "uf_bias_turn")
+            cf_low = matrix_feature(market, "cf_lowmem_blend")
+        assert low_cache.current_bytes == 0
+        assert uf_low.dtype == np.float32 and cf_low.dtype == np.float32
+        assert not uf_low.flags.writeable and not cf_low.flags.writeable
+        np.testing.assert_allclose(uf_low, uf_normal, rtol=1e-5, atol=1e-5, equal_nan=True)
+        np.testing.assert_allclose(cf_low, cf_normal, rtol=1e-5, atol=1e-5, equal_nan=True)

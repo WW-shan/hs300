@@ -9,11 +9,8 @@ import shutil
 import threading
 import time
 import uuid
-import weakref
-from collections import OrderedDict
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager, nullcontext
-from contextvars import ContextVar
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -25,7 +22,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as pads
-from tivelo_backtest.legacy.factor_rank import (
+from tivelo_backtest.legacy.factor_rank import (  # noqa: F401
     FactorRankResearchMatrixStrategy as BaseFactorRankResearchMatrixStrategy,
 )
 from tivelo_backtest.research.matrix import (  # noqa: F401
@@ -43,9 +40,9 @@ from tivelo_backtest.research.matrix import (  # noqa: F401
     validate_signal_matrix,
 )
 from tivelo_backtest.research.matrix_features import (  # noqa: F401
-    MatrixComputeCache,
     _ACTIVE_MATRIX_CACHE,
     _ACTIVE_VALID_BAR_INDEX,
+    MatrixComputeCache,
     _activate_valid_bar_index,
     _cached_matrix_operation,
     _freeze_cache_value,
@@ -84,7 +81,7 @@ from tivelo_backtest.research.matrix_features import matrix_feature as research_
 
 from app.backtest.dynamic_daily import REPLAY_SCALE, current_replay
 from app.backtest.minute_trigger import build_minute_exit_reference
-from app.backtest.numba_runtime import run_numba_parallel
+from app.backtest.numba_runtime import run_numba_parallel  # noqa: F401
 from app.data_quality.kline_partitions import (
     NON_TRADING_DAY_PARTITIONS,
     POST_CUTOFF_UNIVERSE_PARTITIONS,
@@ -126,9 +123,11 @@ _MATRIX_CACHE_VERSION = 1
 _DIRECT_MATRIX_LOADER_VERSION = 8
 _MATRIX_AXIS_INDEX_VERSION = 1
 _ARROW_BATCH_SIZE = 131_072
+_LOW_MEMORY_ARROW_BATCH_SIZE = 32_768
 _SCORE_ASSET_CHUNK_SIZE = 256
 _ROLLING_MATERIALIZED_WINDOW_BUDGET_BYTES = 32 * 1024 * 1024
 _MATRIX_DISK_CACHE_DEFAULT_MAX_BYTES = 512 * 1024 * 1024
+_LOW_MEMORY_UNCACHED_ARRAY_BYTES = 16 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -676,7 +675,7 @@ def _build_market_data_matrix_from_dataset(
             valid=seen,
         )
     for name in vector_fields:
-        fields[name] = np.where(seen, fields[name], np.nan).astype(np.float32, copy=False)
+        fields[name] = _mask_vector_field_to_matrix(fields[name], seen, mask_is_bool=True)
     tradable = _tradable_matrix(
         arrays["open"],
         arrays["high"],
@@ -694,6 +693,11 @@ def _build_market_data_matrix_from_dataset(
         names,
         latest_limits,
     )
+    del seen
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    if is_low_memory_budget():
+        trim_native_heap()
     timestamps, session_ids = _matrix_time_axes(actual_dates)
     _make_read_only(
         timestamps,
@@ -871,6 +875,14 @@ def _build_market_data_matrix_cache_from_dataset(
             values.flush()
         _close_matrix_memmaps(mapped)
         mapped.clear()
+        del seen
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
+                with suppress(OSError), data_path.open("rb") as built_stream:
+                    os.posix_fadvise(built_stream.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            trim_native_heap()
         timing_ms["flush_close"] = round((time.perf_counter() - stage_started) * 1000, 1)
         timing_ms["total_before_publish"] = round(
             (time.perf_counter() - build_started) * 1000,
@@ -1023,6 +1035,27 @@ def _close_matrix_memmaps(mapped: list[np.memmap]) -> None:
                 pass
 
 
+def _mask_vector_field_to_matrix(
+    values: np.ndarray,
+    mask_or_close: np.ndarray,
+    *,
+    mask_is_bool: bool,
+) -> np.ndarray:
+    """Materialize a broadcast vector field to float32 without float64 promotion."""
+    shape = mask_or_close.shape
+    out = np.full(shape, np.nan, dtype=np.float32)
+    rows_per_chunk = max(1, (32 * 1024 * 1024) // max(1, shape[1] * 4))
+    for start in range(0, shape[0], rows_per_chunk):
+        stop = min(shape[0], start + rows_per_chunk)
+        valid = (
+            mask_or_close[start:stop]
+            if mask_is_bool
+            else np.isfinite(mask_or_close[start:stop])
+        )
+        np.copyto(out[start:stop], values[start:stop], where=valid)
+    return out
+
+
 def _scan_matrix_values(
     dataset: pads.Dataset,
     filter_expr,
@@ -1036,6 +1069,10 @@ def _scan_matrix_values(
     batch_size: int,
     cancel_event: threading.Event | None = None,
 ) -> None:
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    low_mem = is_low_memory_budget()
+    eff_batch_size = min(int(batch_size), _LOW_MEMORY_ARROW_BATCH_SIZE) if low_mem else int(batch_size)
     date_to_id = {value: index for index, value in enumerate(actual_dates)}
     symbol_to_id = {value: index for index, value in enumerate(actual_symbols)}
     scan_columns = [
@@ -1051,8 +1088,8 @@ def _scan_matrix_values(
     scanner = dataset.scanner(
         columns=scan_columns,
         filter=filter_expr,
-        batch_size=int(batch_size),
-        use_threads=True,
+        batch_size=eff_batch_size,
+        use_threads=not low_mem,
     )
     flat_seen = seen.ravel()
     asset_count = len(actual_symbols)
@@ -1078,6 +1115,10 @@ def _scan_matrix_values(
                 null_fill=0.0 if name == "volume" else np.nan,
             )
             target[time_ids, asset_ids] = values
+        del batch
+    del scanner
+    if low_mem:
+        trim_native_heap()
 
 
 def _populate_matrix_derived_arrays(
@@ -1496,9 +1537,10 @@ def _slice_and_project_market_data_matrix(
     for name in sorted(requested_fields):
         values = sliced.fields[name]
         if name in sliced.vector_fields:
-            values = np.where(np.isfinite(sliced.close), values, np.nan).astype(
-                np.float32,
-                copy=False,
+            values = _mask_vector_field_to_matrix(
+                values,
+                sliced.close,
+                mask_is_bool=False,
             )
             values.flags.writeable = False
         projected_values[name] = values
@@ -1686,13 +1728,16 @@ def _load_or_build_matrix_axes(
             }
             actual_symbols = sorted({str(value) for value in previous.get("symbols", [])})
         if changed_labels:
+            from app.services.memory_budget import is_low_memory_budget
+
+            low_mem = is_low_memory_budget()
             changed_dates = [date.fromisoformat(value) for value in sorted(changed_labels)]
             changed_filter = filter_expr & pads.field("date").isin(changed_dates)
             scanner = dataset.scanner(
                 columns=["date", "symbol"],
                 filter=changed_filter,
-                batch_size=int(batch_size),
-                use_threads=True,
+                batch_size=min(int(batch_size), _LOW_MEMORY_ARROW_BATCH_SIZE) if low_mem else int(batch_size),
+                use_threads=not low_mem,
             )
             symbols_set = set(actual_symbols)
             for batch in scanner.to_batches():
@@ -1739,13 +1784,18 @@ def _collect_parquet_axes(
     batch_size: int,
     cancel_event: threading.Event | None = None,
 ) -> tuple[list[date], list[str]]:
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    low_mem = is_low_memory_budget()
+    eff_batch_size = min(int(batch_size), _LOW_MEMORY_ARROW_BATCH_SIZE) if low_mem else int(batch_size)
+    group_limit = 2 if low_mem else 8
     dates: set[date] = set()
     symbols: set[str] = set()
     scanner = dataset.scanner(
         columns=["date", "symbol"],
         filter=filter_expr,
-        batch_size=int(batch_size),
-        use_threads=True,
+        batch_size=eff_batch_size,
+        use_threads=not low_mem,
     )
     read_s = 0.0
     unique_s = 0.0
@@ -1761,13 +1811,14 @@ def _collect_parquet_axes(
         read_s += time.perf_counter() - step
         _raise_if_matrix_cancelled(cancel_event)
         group.append(batch)
-        if len(group) < 8:
+        if len(group) < group_limit:
             continue
         step = time.perf_counter()
         table = pa.Table.from_batches(group)
         dates.update(pc.unique(table["date"]).to_pylist())
         symbols.update(str(value) for value in pc.unique(table["symbol"]).to_pylist())
         unique_s += time.perf_counter() - step
+        del table
         group.clear()
     if group:
         _raise_if_matrix_cancelled(cancel_event)
@@ -1776,6 +1827,11 @@ def _collect_parquet_axes(
         dates.update(pc.unique(table["date"]).to_pylist())
         symbols.update(str(value) for value in pc.unique(table["symbol"]).to_pylist())
         unique_s += time.perf_counter() - step
+        del table
+        group.clear()
+    del batches, scanner
+    if low_mem:
+        trim_native_heap()
     logger.info("matrix axes scan read_ms=%.1f unique_ms=%.1f", read_s * 1000, unique_s * 1000)
     return sorted(dates), sorted(symbols)
 
@@ -2467,17 +2523,30 @@ def _tradable_matrix(
     close: np.ndarray,
     volume: np.ndarray,
 ) -> np.ndarray:
-    present = _present_matrix(open_, high, low, close, volume)
-    valid_ohlc = present & ((open_ > 0) | (high > 0) | (low > 0) | (close > 0))
-    max_price = np.array(open_, dtype=np.float32, copy=True)
-    min_price = np.array(open_, dtype=np.float32, copy=True)
-    for values in (high, low, close):
-        np.fmax(max_price, values, out=max_price)
-        np.fmin(min_price, values, out=min_price)
-    spread = max_price - min_price
-    tolerance = np.maximum(np.abs(close) * np.float32(1e-4), np.float32(0.01))
-    suspended_zero_volume = ((volume <= 0) | np.isnan(volume)) & (spread <= tolerance)
-    return (valid_ohlc & ~suspended_zero_volume).astype(np.uint8)
+    shape = open_.shape
+    out = np.empty(shape, dtype=np.uint8)
+    if shape[0] == 0 or shape[1] == 0:
+        return out
+    rows_per_chunk = max(1, (32 * 1024 * 1024) // max(1, shape[1] * 4))
+    for start in range(0, shape[0], rows_per_chunk):
+        stop = min(shape[0], start + rows_per_chunk)
+        o_c = open_[start:stop]
+        h_c = high[start:stop]
+        l_c = low[start:stop]
+        c_c = close[start:stop]
+        v_c = volume[start:stop]
+        present = _present_matrix(o_c, h_c, l_c, c_c, v_c)
+        valid_ohlc = present & ((o_c > 0) | (h_c > 0) | (l_c > 0) | (c_c > 0))
+        max_price = np.array(o_c, dtype=np.float32, copy=True)
+        min_price = np.array(o_c, dtype=np.float32, copy=True)
+        for values in (h_c, l_c, c_c):
+            np.fmax(max_price, values, out=max_price)
+            np.fmin(min_price, values, out=min_price)
+        spread = max_price - min_price
+        tolerance = np.maximum(np.abs(c_c) * np.float32(1e-4), np.float32(0.01))
+        suspended_zero_volume = ((v_c <= 0) | np.isnan(v_c)) & (spread <= tolerance)
+        out[start:stop] = (valid_ohlc & ~suspended_zero_volume).astype(np.uint8, copy=False)
+    return out
 
 
 def _present_matrix(
@@ -2920,6 +2989,7 @@ def _build_basic_filter_mask_uncached(market: MarketDataMatrix, config: dict) ->
             values = cap_close * shares
             mask &= np.isfinite(shares) & (shares > 0) & np.isfinite(values)
             _apply_bound(mask, values, config, prefix)
+            del values
     _apply_bound(mask, _required_field_for_bound(market, config, "amount"), config, "amount")
     _apply_bound(mask, _optional_field(market, "turnover_rate"), config, "turnover")
 
@@ -3071,6 +3141,7 @@ def build_matrix_score(
                     scratch[finite] = np.float32(1.0) - scratch[finite]
                 scratch *= normalized_weight
                 score[:, start:stop] += scratch
+            del values
         score *= np.float32(100.0)
         score[~universe | ~all_finite] = 0.0
         return score
@@ -3119,13 +3190,41 @@ _MATRIX_COMPUTED_FEATURES = frozenset({
 })
 
 
+def _matrix_cached_op(
+    operation: str,
+    inputs: tuple[np.ndarray, ...],
+    params: Any,
+    compute: Callable[[], np.ndarray],
+    *,
+    key_parts: Any = (),
+) -> np.ndarray:
+    cache = active_matrix_compute_cache()
+    if cache is None:
+        return compute()
+    from app.services.memory_budget import is_low_memory_budget
+
+    if any(np.asarray(arr).nbytes >= _LOW_MEMORY_UNCACHED_ARRAY_BYTES for arr in inputs) and is_low_memory_budget():
+        with cache.suspend():
+            result = np.asarray(compute())
+        if result.flags.writeable:
+            result.flags.writeable = False
+        return result
+    return _cached_matrix_operation(
+        operation,
+        inputs,
+        params,
+        compute,
+        key_parts=key_parts,
+    )
+
+
 def matrix_feature(market: MarketDataMatrix, name: str) -> np.ndarray:
     if name in {"open", "high", "low", "close", "volume"} or name in market.fields:
         return market.field(name)
     if name in {"vwap_bias", "log_float_mv"}:
         quote = market.fields.get("raw_close", market.close)
         flow = market.field("amount" if name == "vwap_bias" else "turnover_rate")
-        return _cached_matrix_operation(
+        return _matrix_cached_op(
             "matrix_feature", (market.close, quote, market.volume, flow), {"name": name},
             lambda: research_matrix_feature(market, name),
         )
@@ -3146,7 +3245,7 @@ def matrix_feature(market: MarketDataMatrix, name: str) -> np.ndarray:
     if not supported:
         raise ValueError(f"unsupported matrix feature: {name}")
     with _activate_valid_bar_index(market.valid_bars):
-        return _cached_matrix_operation(
+        return _matrix_cached_op(
             "matrix_feature",
             (market.close,),
             {"name": name},
@@ -3161,50 +3260,161 @@ def decision_feature(market: MarketDataMatrix, name: str) -> np.ndarray:
     return matrix_feature(market, name)
 
 
+def _compute_composite_matrix_feature(market: MarketDataMatrix, spec: Any, *, low_mem: bool) -> np.ndarray:
+    from app.services.memory_budget import trim_native_heap
+
+    if not spec.components:
+        raise ValueError(f"factor {spec.id} is missing required inputs")
+    shape = market.shape
+    total = np.zeros(shape, dtype=np.float32)
+    close_valid = np.isfinite(market.close)
+    invalid = ~close_valid
+    rows_per_chunk = max(1, (8 * 1024 * 1024) // max(1, shape[1] * 8))
+    for member_id, weight in spec.components:
+        member = matrix_feature(market, str(member_id))
+        w = float(weight)
+        for start in range(0, shape[0], rows_per_chunk):
+            stop = min(shape[0], start + rows_per_chunk)
+            chunk = member[start:stop].astype(np.float64, copy=True)
+            valid = close_valid[start:stop] & np.isfinite(chunk)
+            counts = valid.sum(axis=1)
+            safe_chunk = np.where(valid, chunk, 0.0)
+            means = np.divide(
+                safe_chunk.sum(axis=1),
+                counts,
+                out=np.full(stop - start, np.nan, dtype=np.float64),
+                where=counts >= 2,
+            )
+            centered = np.where(valid, chunk - means[:, None], 0.0)
+            variances = np.divide(
+                (centered * centered).sum(axis=1),
+                counts - 1,
+                out=np.full(stop - start, np.nan, dtype=np.float64),
+                where=counts >= 2,
+            )
+            row_min = np.min(chunk, axis=1, where=valid, initial=np.inf)
+            row_max = np.max(chunk, axis=1, where=valid, initial=-np.inf)
+            stds = np.sqrt(np.maximum(variances, 0.0))
+            usable_row = (counts >= 2) & (row_max > row_min) & np.isfinite(stds) & (stds > 0.0)
+            cell_ok = valid & usable_row[:, None]
+            invalid[start:stop] |= ~cell_ok
+            z = np.zeros_like(chunk)
+            np.divide(centered, stds[:, None], out=z, where=cell_ok)
+            total[start:stop] += (z * w).astype(np.float32, copy=False)
+        del member
+        if low_mem:
+            trim_native_heap()
+    total[invalid] = np.nan
+    total.flags.writeable = False
+    return total
+
+
 def _registered_matrix_feature(market: MarketDataMatrix, name: str) -> np.ndarray:
     from app.factors.registry import factor_calculation_order, get_factor
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
     from app.strategy.scoring import materialize_scoring_columns
 
     ordered = factor_calculation_order([name])
+    derived_specs = []
     definitions = []
-    inputs = []
     for fid in ordered:
         spec = get_factor(fid)
         if spec is not None and spec.kind in {"custom", "composite"}:
+            derived_specs.append(spec)
             definitions.append((fid, spec.version, spec.lang, spec.formula_text, spec.components))
-        elif fid not in {"symbol", "date"}:
-            inputs.append(fid)
-    arrays = tuple(matrix_feature(market, fid) for fid in inputs)
+    derived_ids = {s.id for s in derived_specs}
+    needed_external = {
+        dep
+        for s in derived_specs
+        for dep in s.inputs
+        if dep not in derived_ids and dep not in {"symbol", "date"}
+    }
+    inputs = [fid for fid in ordered if fid in needed_external]
+
+    low_mem = is_low_memory_budget()
+    cache = active_matrix_compute_cache()
+    bypass_op_cache = cache is None or (
+        low_mem and market.close.nbytes >= _LOW_MEMORY_UNCACHED_ARRAY_BYTES
+    )
+    root_spec = get_factor(name)
+    if root_spec is not None and root_spec.kind == "composite" and bypass_op_cache:
+        if cache is not None:
+            with cache.suspend():
+                return _compute_composite_matrix_feature(market, root_spec, low_mem=low_mem)
+        return _compute_composite_matrix_feature(market, root_spec, low_mem=low_mem)
+
+    precomputed: tuple[np.ndarray, ...] | None = (
+        None if bypass_op_cache else tuple(matrix_feature(market, fid) for fid in inputs)
+    )
 
     def compute() -> np.ndarray:
         # 只还原真实 K 线, 保持停牌期间时序窗口与 Polars 检验路径一致。
-        assets, times = np.nonzero(np.isfinite(market.close).T)
-        frame = pl.DataFrame({
-            "symbol": np.asarray(market.symbols)[assets],
-            "date": np.asarray(market.timestamp_labels, dtype="datetime64[D]")[times],
-            **{
-                fid: pl.Series(fid, values[times, assets], dtype=pl.Float64, nan_to_null=True)
-                for fid, values in zip(inputs, arrays, strict=True)
-            },
-        })
+        assets_i64, times_i64 = np.nonzero(np.isfinite(market.close).T)
+        idx_dtype = np.int32 if max(market.shape, default=0) < (1 << 31) else np.int64
+        assets = assets_i64.astype(idx_dtype, copy=False)
+        times = times_i64.astype(idx_dtype, copy=False)
+        del assets_i64, times_i64
+
+        sym_series = pl.Series("symbol", list(market.symbols), dtype=pl.Utf8).gather(assets)
+        date_series = pl.Series(
+            "date", np.asarray(market.timestamp_labels, dtype="datetime64[D]")
+        ).gather(times)
+        frame = pl.DataFrame({"symbol": sym_series, "date": date_series})
+        del sym_series, date_series
+
+        if precomputed is not None:
+            for fid, values in zip(inputs, precomputed, strict=True):
+                vals = values[times, assets]
+                col_s = pl.Series(fid, vals, nan_to_null=True).cast(pl.Float64)
+                del vals
+                frame = frame.hstack([col_s])
+                del col_s
+        else:
+            for fid in inputs:
+                values = matrix_feature(market, fid)
+                vals = values[times, assets]
+                del values
+                col_s = pl.Series(fid, vals, nan_to_null=True).cast(pl.Float64)
+                del vals
+                frame = frame.hstack([col_s])
+                del col_s
+
         frame = materialize_scoring_columns(frame, [name])
         if name not in frame.columns:
+            del frame
             raise ValueError(f"factor {name} is missing required inputs")
-        result = np.full(market.shape, np.nan, dtype=np.float32)
-        result[times, assets] = frame[name].cast(pl.Float32).to_numpy()
-        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
-
-        if is_low_memory_budget():
+        out_vals = (
+            frame.get_column(name)
+            .cast(pl.Float32, strict=False)
+            .fill_null(float("nan"))
+            .to_numpy()
+        )
+        del frame
+        if low_mem:
             from app.factors.materialize_cache import clear_memory_cache
 
-            del frame
             clear_memory_cache()
+            trim_native_heap()
+        result = np.full(market.shape, np.nan, dtype=np.float32)
+        result[times, assets] = out_vals
+        del out_vals, times, assets
+        if low_mem:
             trim_native_heap()
         return result
 
+    if bypass_op_cache:
+        if cache is not None:
+            with cache.suspend():
+                result = compute()
+        else:
+            result = compute()
+        result.flags.writeable = False
+        return result
+
     # 把全部依赖的定义与输入纳入键, 子因子改公式后父因子也必须重新计算。
+    assert precomputed is not None
     return _cached_matrix_operation(
-        "registered_factor", (market.close, *arrays),
+        "registered_factor", (market.close, *precomputed),
         {"definitions": definitions, "inputs": inputs}, compute,
     )
 
