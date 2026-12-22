@@ -51,15 +51,25 @@ def _env_int(name: str, default: int) -> int:
 _RSS_CHECK_INTERVAL_S = 0.5
 _DEFAULT_RSS_LIMIT_BYTES = 6 * 1024**3
 _LOW_MEMORY_BUDGET_THRESHOLD_BYTES = int(2.5 * 1024**3)
-_LOW_MEMORY_RSS_TOTAL_FRACTION = 0.4
 _LOW_MEMORY_POLARS_THREADS = 1
+_LOW_MEMORY_SINGLE_THREAD_ENVS = (
+    "RAYON_NUM_THREADS",
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "NUMBA_NUM_THREADS",
+)
 
 
 def _effective_rss_limit_bytes() -> int:
     """本次任务生效的 worker RSS 上限 (字节)。
 
     优先级: 环境变量 TICK_WORKER_RSS_LIMIT_BYTES 显式设置时最高 (部署级覆盖,
-    含 0=不限制, 非法值回退内置默认); 否则用设置页偏好 (GiB, 0=不限制)。
+    含 0=不限制, 非法值回退内置默认); 其次为设置页显式保存的偏好 (GiB, 0=不限制);
+    未显式设置时普通主机默认 6GiB, 低内存容器/主机按 cgroup/主机总内存上界对齐,
+    避免用过低比例自杀式中止本可通过页缓存回收或 swap 跑完的长周期回测。
     每任务解析一次而非模块导入时求值 —— 设置页保存后对下一个回测/优化任务
     即生效, 无需重启; 且运行中任务的上限保持确定, 不受中途改设置影响。
     """
@@ -69,48 +79,55 @@ def _effective_rss_limit_bytes() -> int:
     # 函数内导入: spawn 子进程会重导入本模块, 保持模块级 import 轻量
     from app.services import preferences
 
-    # The historical 6 GiB default exceeds small container limits. Base an
-    # unset preference on a stable fraction of the cgroup limit. The preference
-    # remains an upper bound on small hosts. Using available bytes here would
-    # make a prepared engine-job budget drift between preview and submit as
-    # unrelated memory usage changes.
-    from app.services.memory_budget import memory_budget
+    stored_preferences = preferences.load()
+    if "backtest_worker_rss_limit_gib" in stored_preferences:
+        return preferences.get_backtest_worker_rss_limit_gib() * 1024**3
 
-    configured_limit = preferences.get_backtest_worker_rss_limit_gib() * 1024**3
-    if configured_limit == 0:
-        return 0
+    from app.services.memory_budget import memory_budget
 
     budget = memory_budget()
     if budget.total_bytes < _LOW_MEMORY_BUDGET_THRESHOLD_BYTES:
-        adaptive_limit = max(1, int(budget.total_bytes * _LOW_MEMORY_RSS_TOTAL_FRACTION))
-        return min(configured_limit, adaptive_limit)
-    return configured_limit
+        return max(1, int(budget.total_bytes))
+    return _DEFAULT_RSS_LIMIT_BYTES
 
 
 def _configure_worker_polars_threads(*, explicit_threads: int | None = None) -> None:
-    """Keep Polars' parquet/feature working set bounded in small containers.
+    """Keep Polars/Arrow/Rayon/BLAS working sets bounded in small containers.
 
-    A streaming collect still has one in-flight batch per Polars worker thread.
-    On the 1--2 GiB deployments this can account for hundreds of MiB of transient
-    Arrow buffers before the resulting frame is materialised.  The parent process
-    sets ``POLARS_MAX_THREADS`` globally for interactive work, so changing that
-    environment value only in the spawned worker avoids slowing the API process.
+    A streaming collect still has one in-flight batch per Polars worker thread,
+    and Rayon/OpenBLAS/Numba/jemalloc spawn per-core arenas by default.
+    On 1--2 GiB deployments this can account for hundreds of MiB of transient
+    buffers before the resulting frame is materialised.  The parent process
+    keeps its interactive thread settings, so bounding these environment values
+    only in the spawned worker avoids slowing the API process.
 
     ``explicit_threads`` is used by the dynamic-price setting, whose value is an
     intentional per-task override and must remain authoritative.  This function
-    runs before any backtest module imports Polars.
+    runs before any backtest module imports Polars/NumPy/PyArrow.
     """
-    if explicit_threads is not None:
-        os.environ["POLARS_MAX_THREADS"] = str(max(1, int(explicit_threads)))
-        return
+    low_memory = False
     try:
         from app.services.memory_budget import is_low_memory_budget
 
-        if not is_low_memory_budget():
-            return
-    except Exception:
+        low_memory = is_low_memory_budget()
+    except Exception:  # noqa: BLE001
         # Memory detection is a best-effort optimisation; never make a task fail
         # merely because cgroup metadata is unavailable.
+        low_memory = False
+
+    if low_memory:
+        for env_name in _LOW_MEMORY_SINGLE_THREAD_ENVS:
+            os.environ[env_name] = "1"
+        os.environ.setdefault("MALLOC_ARENA_MAX", "2")
+        os.environ.setdefault(
+            "MALLOC_CONF",
+            "dirty_decay_ms:0,muzzy_decay_ms:0,narenas:1,background_thread:false",
+        )
+
+    if explicit_threads is not None:
+        os.environ["POLARS_MAX_THREADS"] = str(max(1, int(explicit_threads)))
+        return
+    if not low_memory:
         return
     raw = os.environ.get("POLARS_MAX_THREADS", "").strip()
     try:
@@ -119,6 +136,19 @@ def _configure_worker_polars_threads(*, explicit_threads: int | None = None) -> 
         configured = 0
     if configured != _LOW_MEMORY_POLARS_THREADS:
         os.environ["POLARS_MAX_THREADS"] = str(_LOW_MEMORY_POLARS_THREADS)
+
+
+def _configure_worker_pyarrow_threads() -> None:
+    """Bound PyArrow's C++ CPU and IO pools in low-memory workers."""
+    with suppress(Exception):
+        from app.services.memory_budget import is_low_memory_budget
+
+        if not is_low_memory_budget():
+            return
+        import pyarrow as pa
+
+        pa.set_cpu_count(1)
+        pa.set_io_thread_count(1)
 
 
 def _process_rss_bytes(pid: int | None) -> int:
@@ -339,6 +369,7 @@ def _worker_entry(task: dict[str, Any], event_queue, cancel_event) -> None:
         # Must run after the dynamic setting is read but before importing any
         # backtest module (which transitively imports Polars).
         _configure_worker_polars_threads(explicit_threads=explicit_polars_threads)
+        _configure_worker_pyarrow_threads()
 
         from app.backtest.engine import BacktestEngine
         from app.backtest.strategy import StrategyBacktestService
@@ -379,7 +410,9 @@ def _worker_entry(task: dict[str, Any], event_queue, cancel_event) -> None:
                     event_queue.put({"type": "error", "code": "SNAPSHOT_UNAVAILABLE", "message": str(exc)})
                     return
                 service = StrategyBacktestService(BacktestEngine(repo, snapshot=snapshot), strategy_engine)
-            result = asdict(service.run_with_evidence(config, _progress, cancel_event))
+            bt_result = service.run_with_evidence(config, _progress, cancel_event)
+            result = asdict(bt_result)
+            del bt_result
         elif kind == "robust_optimize":
             from app.backtest.robust_optimizer import RobustOptimizeService
 
@@ -420,6 +453,20 @@ def _worker_entry(task: dict[str, Any], event_queue, cancel_event) -> None:
             )
         else:
             raise ValueError(f"unsupported worker task kind: {kind}")
+
+        # 序列化大结果前先释放引擎、仓库与原生堆缓存, 避免 JSON/IPC 阶段叠加内存峰值。
+        service = None
+        strategy_engine = None
+        repo = None
+        if store is not None:
+            with suppress(Exception):
+                store.close()
+            store = None
+        with suppress(Exception):
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if is_low_memory_budget():
+                trim_native_heap()
 
         serialization_started = time.perf_counter()
         serialized_bytes = len(

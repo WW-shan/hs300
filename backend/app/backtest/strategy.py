@@ -1006,6 +1006,23 @@ def _panel_backend(execution_backend: str) -> bool:
     return execution_backend not in ("matrix_native", "composite", "minute_filter")
 
 
+def _strip_unused_sim_matrix_fields(
+    sim_market_data: MarketDataMatrix,
+    *,
+    minute_exit_trigger: bool,
+) -> MarketDataMatrix:
+    """Drop feature/extension arrays unused by MarketMatrix construction."""
+    if minute_exit_trigger or not sim_market_data.fields:
+        return sim_market_data
+    from types import MappingProxyType
+
+    keep = {REPLAY_SCALE, LEGACY_PRICE_SCALE, "ma5", "ma10", "ma20"}
+    retained = {k: v for k, v in sim_market_data.fields.items() if k in keep}
+    if len(retained) == len(sim_market_data.fields):
+        return sim_market_data
+    return replace(sim_market_data, fields=MappingProxyType(retained))
+
+
 @dataclass(frozen=True)
 class PreparedPanelBacktest:
     """polars_expr 参数网格的共享特征面板 (P2a) — 一次加载, 全部试算复用。
@@ -1433,23 +1450,29 @@ class StrategyBacktestService:
             raise ValueError("共享特征面板无数据，请检查日期范围或先运行盘后管道")
 
         # sim 半边的参数无关编码 (P2a-2): 行情矩阵/轴/信号码一次构建,
-        # 试算只散布 score/entry/exit。sim 窗口与列选择和 run() 完全同口径;
-        # 构建失败不阻断 (回退逐组建矩阵, 只损失性能)。
+        # 试算只散布 score/entry/exit。低内存且大面板时跳过预编码, 避免同时常驻
+        # 完整特征面板与稠密矩阵编码触发 OOM; 回退逐组建矩阵结果完全一致。
         sim_encoding = None
-        try:
-            sim_range = self._date_range_mask(panel, first.start, sim_end)
-            sim_columns = [
-                column for column in feature_plan.matrix_columns | {LEGACY_PRICE_SCALE}
-                if column in panel.columns
-            ]
-            sim_panel = panel.select(sorted(sim_columns)).filter(sim_range)
-            sim_encoding = encode_panel_matrix(
-                sim_panel,
-                entry_signal_ids=list(entry_signals),
-                exit_signal_ids=list(exit_signals),
-            )
-        except Exception as e:
-            logger.warning("共享面板矩阵编码失败, 试算回退逐组建矩阵: %s", e)
+        from app.services.memory_budget import is_low_memory_budget
+
+        skip_sim_encoding = is_low_memory_budget() and (
+            panel.height >= 500_000 or panel.estimated_size() >= 64 * 1024 * 1024
+        )
+        if not skip_sim_encoding:
+            try:
+                sim_range = self._date_range_mask(panel, first.start, sim_end)
+                sim_columns = [
+                    column for column in feature_plan.matrix_columns | {LEGACY_PRICE_SCALE}
+                    if column in panel.columns
+                ]
+                sim_panel = panel.select(sorted(sim_columns)).filter(sim_range)
+                sim_encoding = encode_panel_matrix(
+                    sim_panel,
+                    entry_signal_ids=list(entry_signals),
+                    exit_signal_ids=list(exit_signals),
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("共享面板矩阵编码失败, 试算回退逐组建矩阵: %s", e)
 
         return PreparedPanelBacktest(
             signature=signature,
@@ -1520,6 +1543,9 @@ class StrategyBacktestService:
         finally:
             self.engine._evidence = previous
             self.engine._entry_data = previous_inputs
+            cleanup = getattr(inputs, "cleanup", None)
+            if callable(cleanup):
+                cleanup()
         if result.error == "cancelled":
             return result
         effective = {
@@ -2238,7 +2264,16 @@ class StrategyBacktestService:
                 "entry_trigger_filtered": 0,
                 "entry_trigger_enabled": False,
             }
+            minute_exit_trigger = matcher_config.exit_fill == "signal_next_minute"
+            sim_market_data = _strip_unused_sim_matrix_fields(
+                sim_market_data,
+                minute_exit_trigger=minute_exit_trigger,
+            )
             del market_data, signal_matrix
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if is_low_memory_budget():
+                trim_native_heap()
 
             t_matrix = time.perf_counter()
             market_matrix = build_market_matrix_from_signals(
@@ -2247,10 +2282,12 @@ class StrategyBacktestService:
                 entry_delay_bars=1 if matcher_config.entry_fill == "open_t+1" else 0,
                 exit_delay_bars=1 if matcher_config.exit_fill == "open_t+1" else 0,
                 reference_price=reference_price,
-                minute_exit_trigger=matcher_config.exit_fill == "signal_next_minute",
+                minute_exit_trigger=minute_exit_trigger,
             )
             timing_ms["matrix_build"] = round((time.perf_counter() - t_matrix) * 1000, 1)
             del sim_market_data, sim_signal_matrix
+            if is_low_memory_budget():
+                trim_native_heap()
         elif s.execution_backend == "matrix_native":
             if s.matrix_strategy is None:
                 return _err("矩阵策略未注册")
@@ -2477,7 +2514,17 @@ class StrategyBacktestService:
                 "entry_trigger_filtered": 0,
                 "entry_trigger_enabled": False,
             }
+            minute_exit_trigger = matcher_config.exit_fill == "signal_next_minute"
+            if prepared is None:
+                sim_market_data = _strip_unused_sim_matrix_fields(
+                    sim_market_data,
+                    minute_exit_trigger=minute_exit_trigger,
+                )
             del market_data, signal_matrix
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if prepared is None and is_low_memory_budget():
+                trim_native_heap()
 
             t_matrix = time.perf_counter()
             market_matrix = build_market_matrix_from_signals(
@@ -2486,10 +2533,12 @@ class StrategyBacktestService:
                 entry_delay_bars=1 if matcher_config.entry_fill == "open_t+1" else 0,
                 exit_delay_bars=1 if matcher_config.exit_fill == "open_t+1" else 0,
                 reference_price=reference_price,
-                minute_exit_trigger=matcher_config.exit_fill == "signal_next_minute",
+                minute_exit_trigger=minute_exit_trigger,
             )
             timing_ms["matrix_build"] = round((time.perf_counter() - t_matrix) * 1000, 1)
             del sim_market_data, sim_signal_matrix
+            if prepared is None and is_low_memory_budget():
+                trim_native_heap()
         else:
             if panel is None or formal_range is None:
                 return _err("非矩阵策略不能使用共享基础矩阵")
@@ -2626,6 +2675,22 @@ class StrategyBacktestService:
                 "entry_trigger_filtered": max(strategy_matches - raw_candidates, 0),
                 "entry_trigger_enabled": bool(entry_signals),
             }
+            # 模拟矩阵构建前先释放含预热区间与特征列的大面板, 避免双份行情同时驻留。
+            del (
+                panel,
+                candidate_mask,
+                formal_candidate_mask,
+                entry_mask,
+                raw_exit_mask,
+                exit_mask,
+                formal_range,
+                sim_range,
+                hs300_mask,
+            )
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if prepared_panel is None and is_low_memory_budget():
+                trim_native_heap()
 
             t_matrix = time.perf_counter()
             shared_encoding = (
@@ -2671,7 +2736,9 @@ class StrategyBacktestService:
                     minute_exit_trigger=matcher_config.exit_fill == "signal_next_minute",
                 )
             timing_ms["matrix_build"] = round((time.perf_counter() - t_matrix) * 1000, 1)
-            del panel, sim_panel, sim_entry_mask, sim_exit_mask
+            del sim_panel, sim_entry_mask, sim_exit_mask
+            if prepared_panel is None and is_low_memory_budget():
+                trim_native_heap()
 
         if dynamic:
             try:
@@ -3506,6 +3573,10 @@ class StrategyBacktestService:
                 s.filter_history_fn(panel, history_params)
                 if s.filter_history_fn else panel
             )
+            if candidates.is_empty() and (
+                candidates.width == 0 or set(keys) <= set(candidates.columns)
+            ):
+                return pl.Series("_hit", [False] * len(panel), dtype=pl.Boolean)
             if history_keys_only:
                 candidates = candidates.select(keys)
             if basic_mask is not None:

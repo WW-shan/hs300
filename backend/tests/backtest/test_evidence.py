@@ -164,10 +164,35 @@ def test_frame_perturb_only_changes_declared_inputs():
 def test_large_audit_skip_is_explicit_on_low_memory_hosts(monkeypatch):
     monkeypatch.setattr("app.services.memory_budget.is_low_memory_budget", lambda: True)
 
-    reason = _large_audit_skip_reason(32 * 1024 * 1024, 100_000, "日线面板")
+    # HS300 9 年规模 (~67.5 万行, 64 MiB) 必须正常执行前视抽样检查以通过正式证据门禁
+    assert _large_audit_skip_reason(64 * 1024 * 1024, 675_000, "日线面板") is None
+
+    # 全市场多年规模 (>=150 万行且 >=128 MiB) 在低内存主机显式降级跳过副本重算
+    reason = _large_audit_skip_reason(128 * 1024 * 1024, 1_500_000, "日线面板")
 
     assert reason is not None
     assert "跳过日线面板未来数据抽样检查" in reason
+
+
+def test_low_memory_skipped_matrix_audit_retains_streaming_fingerprint(monkeypatch):
+    market = build_market_data_matrix(_panel())
+    signals = make_signal_matrix(market.shape, entry=np.ones(market.shape))
+
+    recorder = object.__new__(EvidenceRecorder)
+    recorder.audit_future_leak = True
+    recorder.audit_skip_reason = None
+    recorder.datasets = {}
+    recorder.reports = []
+    monkeypatch.setattr(
+        "app.backtest.evidence._large_audit_skip_reason",
+        lambda size_bytes, rows, label: f"skipped {label}",
+    )
+
+    recorder.check_matrix(market, signals, lambda data: signals)
+    assert recorder.audit_future_leak is False
+    assert recorder.audit_skip_reason == "skipped 日线矩阵"
+    assert len(recorder.datasets["daily_matrix"]["sha256"]) == 64
+    assert recorder.datasets["daily_matrix"]["sha256"] != "skipped"
 
 
 def test_skipped_panel_audit_does_not_materialize_decision_frame(monkeypatch):

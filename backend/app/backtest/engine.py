@@ -397,6 +397,9 @@ class BacktestEngine:
                 asset_type=asset_type,
                 **({"expected_generation": generation} if generation is not None else {}),
             )
+            if evidence is not None:
+                # 正式单次 worker 不跨任务复用原始面板, 立即释放缓存引用, 避免与特征面板叠加峰值内存。
+                self.clear_panel_cache()
         if df.is_empty():
             return df
         if raw_execution_quotes is not None:
@@ -533,8 +536,13 @@ class BacktestEngine:
                     how="left",
                 )
 
+        from tivelo_backtest.research.matrix import LEGACY_PRICE_SCALE
+
+        from app.backtest.dynamic_daily import PRICE_COLUMNS, REPLAY_SCALE
+
         required_columns = {"symbol", "date"}
         required_columns |= set(feature_plan.base_columns) | set(feature_plan.instrument_columns)
+        required_columns |= set(getattr(feature_plan, "intermediate_columns", frozenset()))
         required_columns |= set(feature_plan.signal_columns)
         if not matrix_native:
             required_columns |= set(feature_plan.indicator_columns)
@@ -544,20 +552,46 @@ class BacktestEngine:
         if missing_columns:
             raise ValueError(f"回测字段依赖未生成: {sorted(missing_columns)}")
 
-        # Keep the prepared panel narrow before sanitizing floats. `with_columns`
-        # materializes every expression over the full frame, so leaving unrelated
-        # enriched columns here multiplies peak memory for long historical ranges.
-        df = df.select(sorted(required_columns))
+        # Keep the prepared panel narrow before sanitizing floats, while retaining
+        # runtime adjustment/replay columns and fallback extension/limit columns.
+        preserved_columns = set(required_columns)
+        for runtime_col in (LEGACY_PRICE_SCALE, REPLAY_SCALE, *PRICE_COLUMNS):
+            if runtime_col in df.columns:
+                preserved_columns.add(runtime_col)
+        if getattr(feature_plan, "full_ext_fallback", False) or getattr(
+            feature_plan, "full_feature_fallback", False
+        ):
+            preserved_columns.update(col for col in df.columns if col.startswith("ext_"))
+        if getattr(feature_plan, "full_feature_fallback", False):
+            for limit_col in ("limit_up_price", "limit_down_price"):
+                if limit_col in df.columns:
+                    preserved_columns.add(limit_col)
+        df = df.select(sorted(preserved_columns))
 
-        float_cols = [c for c in df.columns if df[c].dtype.is_float()]
-        if float_cols:
-            df = df.with_columns([
-                pl.when(pl.col(c).is_nan() | pl.col(c).is_infinite())
-                .then(None)
-                .otherwise(pl.col(c))
-                .alias(c)
-                for c in float_cols
-            ])
+        dirty_float_cols = [
+            c
+            for c in df.columns
+            if df[c].dtype.is_float() and (df[c].is_nan().any() or df[c].is_infinite().any())
+        ]
+        if dirty_float_cols:
+            from app.services.memory_budget import is_low_memory_budget
+
+            if is_low_memory_budget():
+                for c in dirty_float_cols:
+                    df = df.with_columns(
+                        pl.when(pl.col(c).is_nan() | pl.col(c).is_infinite())
+                        .then(None)
+                        .otherwise(pl.col(c))
+                        .alias(c)
+                    )
+            else:
+                df = df.with_columns([
+                    pl.when(pl.col(c).is_nan() | pl.col(c).is_infinite())
+                    .then(None)
+                    .otherwise(pl.col(c))
+                    .alias(c)
+                    for c in dirty_float_cols
+                ])
         return df
 
     def load_market_data_matrix_for_backtest(

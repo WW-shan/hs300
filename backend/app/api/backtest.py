@@ -34,6 +34,8 @@ FACTOR_DEFAULT_DAYS = 180
 STRATEGY_DEFAULT_DAYS = 365 * 3
 BACKTEST_MAX_SERVER_DAYS = 186
 FACTOR_MAX_SYMBOLS = 1000
+_SSE_KEEPALIVE_TICKS = 30  # 30 * 0.5s = 15s 无新进度时发送 SSE 注释保活
+_LOW_MEMORY_QUEUE_TIMEOUT_S = 600.0
 BACKTEST_SERVER_GUARD_MESSAGE = (
     "当前服务器内存约 1.8GB，回测区间最多支持 6 个月；"
     "更长周期容易触发 OOM，建议在 8GB 以上内存环境或本机运行。"
@@ -55,6 +57,13 @@ def _strategy_worker_slot_kind():
     from app.services.memory_budget import is_low_memory_budget
 
     return "exclusive" if is_low_memory_budget() else "normal"
+
+
+def _strategy_worker_slot_timeout() -> float | None:
+    """Allow longer queue waits on low-memory hosts where 1-thread 9-year runs take 2--5 min."""
+    from app.services.memory_budget import is_low_memory_budget
+
+    return _LOW_MEMORY_QUEUE_TIMEOUT_S if is_low_memory_budget() else None
 
 
 def _release_low_memory_parent_caches(app_state, *, clear_panel_cache: bool) -> None:
@@ -170,7 +179,17 @@ def run(req: BacktestRequest, request: Request):
         asset_type=req.asset_type,
     )
     admit_request(request, COOKIE_NAME)
-    return _stamp_daily_data(svc.run(cfg))
+    from app.services.heavy_job_limiter import shared_heavy_job_limiter
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    if shared_heavy_job_limiter.in_use == 0:
+        _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
+    try:
+        result = svc.run(cfg)
+    finally:
+        if is_low_memory_budget():
+            trim_native_heap()
+    return _stamp_daily_data(result)
 
 
 # ================================================================
@@ -255,6 +274,11 @@ def factor_run(req: FactorBacktestRequest, request: Request):
             status_code=400,
             detail="行情数据正在更新(盘中实时刷新), 请稍后重试",
         ) from exc
+    finally:
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            trim_native_heap()
     return _stamp_daily_data(result)
 
 
@@ -320,6 +344,11 @@ def factor_batch(req: FactorBatchRequest, request: Request):
             status_code=400,
             detail="行情数据正在更新(盘中实时刷新), 请稍后重试",
         ) from exc
+    finally:
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            trim_native_heap()
     return _stamp_daily_data(result)
 
 
@@ -559,7 +588,10 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
     admit_request(request, COOKIE_NAME)
     if shared_heavy_job_limiter.in_use == 0:
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
-    with shared_heavy_job_limiter.slot(_strategy_worker_slot_kind()):
+    with shared_heavy_job_limiter.slot(
+        _strategy_worker_slot_kind(),
+        timeout=_strategy_worker_slot_timeout(),
+    ):
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
         workload.record("backtest.task", "executed")
         try:
@@ -975,6 +1007,7 @@ async def strategy_stream(
                         _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                     with shared_heavy_job_limiter.slot(
                         _strategy_worker_slot_kind(),
+                        timeout=_strategy_worker_slot_timeout(),
                         cancel_event=job.cancel_event,
                     ):
                         _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
@@ -988,15 +1021,21 @@ async def strategy_stream(
                     _finish_job(job, result=result)
                 except HeavyJobCancelledError:
                     _finish_job(job, error="回测已取消")
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     _finish_job(job, error=str(e))
 
             # 启动后台线程 (不阻塞事件循环)
             _start_job_thread(job, _run_backtest)
 
+        # 立即刷出首个 SSE 注释块, 使前端预检 fetch / EventSource 即时收到 200 响应头,
+        # 避免排队等待独占槽或单线程长区间加载期间阻塞在等待响应头阶段。
+        if not job.done:
+            yield ": connected\n\n"
+
         # 订阅进度: 用读指针读 job.progress 列表 (多连接互不干扰)
         cursor = 0
         tick = 0
+        idle_ticks = 0
 
         try:
             while True:
@@ -1023,10 +1062,20 @@ async def strategy_stream(
 
                 # 推送新进度 (从 cursor 开始读)
                 prog_list = job.progress
+                sent = False
                 while cursor < len(prog_list):
                     msg = prog_list[cursor]
                     cursor += 1
+                    sent = True
                     yield f"event: progress\ndata: {json.dumps(msg, ensure_ascii=False, default=str)}\n\n"
+
+                if sent:
+                    idle_ticks = 0
+                else:
+                    idle_ticks += 1
+                    if idle_ticks >= _SSE_KEEPALIVE_TICKS:
+                        idle_ticks = 0
+                        yield ": keepalive\n\n"
 
                 await asyncio.sleep(0.5)
 
@@ -1148,6 +1197,7 @@ def _opt_backtest_kwargs(
     matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
     max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
     stamp_tax_schedule=None,
+    hs300: bool = False,
 ) -> dict:
     kwargs = {
         "matching": matching,
@@ -1164,6 +1214,8 @@ def _opt_backtest_kwargs(
     }
     if stamp_tax_schedule:
         kwargs["stamp_tax_schedule"] = stamp_tax_schedule
+    if hs300:
+        kwargs["hs300"] = True
     return kwargs
 
 
@@ -1270,6 +1322,7 @@ async def optimize_robust_stream(
     position_sizing: str = "equal",
     mode: str = "position",
     holding_days: int = 5,
+    hs300: bool = False,
 ):
     """SSE 流式稳健优化: 每组参数在 K 个互不重叠验证段上评估, 按稳健分排名。
 
@@ -1310,10 +1363,13 @@ async def optimize_robust_stream(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
         stamp_tax_schedule=stamp_tax_schedule,
+        hs300=hs300,
     )
     bt_sig = "|".join(f"{k}={bt_kwargs[k]}" for k in _OPT_BT_FIELDS)
     if stamp_tax_schedule:
         bt_sig += f"|stamp_tax_schedule={stamp_tax_schedule}"
+    if hs300:
+        bt_sig += "|hs300=1"
     job_key = "robust:" + _make_opt_job_key(
         strategy_id, symbols, start, end, param_grid, objective, direction,
         bt_sig, params, overrides, matrix_cache_max_mb,
@@ -1378,8 +1434,11 @@ async def optimize_robust_stream(
                     )
 
                     try:
+                        if shared_heavy_job_limiter.in_use == 0:
+                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                         with shared_heavy_job_limiter.slot(
                             _strategy_worker_slot_kind(),
+                            timeout=_strategy_worker_slot_timeout(),
                             cancel_event=job.cancel_event,
                         ):
                             _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
@@ -1393,13 +1452,14 @@ async def optimize_robust_stream(
                         _finish_job(job, result=result)
                     except HeavyJobCancelledError:
                         _finish_job(job, error="优化已取消")
-                    except Exception as e:
+                    except Exception as e:  # noqa: BLE001
                         _finish_job(job, error=str(e))
 
                 _start_job_thread(job, _run_robust)
 
         cursor = 0
         tick = 0
+        idle_ticks = 0
         try:
             while True:
                 if job.done:
@@ -1413,10 +1473,19 @@ async def optimize_robust_stream(
                 tick += 1
                 if tick % 4 == 0 and await request.is_disconnected():
                     break
+                sent = False
                 while cursor < len(job.progress):
                     msg = job.progress[cursor]
                     cursor += 1
+                    sent = True
                     yield f"event: progress\ndata: {json.dumps(msg, ensure_ascii=False, default=str)}\n\n"
+                if sent:
+                    idle_ticks = 0
+                else:
+                    idle_ticks += 1
+                    if idle_ticks >= _SSE_KEEPALIVE_TICKS:
+                        idle_ticks = 0
+                        yield ": keepalive\n\n"
                 await asyncio.sleep(0.5)
         except asyncio.CancelledError:
             raise
@@ -1474,6 +1543,7 @@ async def walkforward_stream(
     position_sizing: str = "equal",
     mode: str = "position",
     holding_days: int = 5,
+    hs300: bool = False,
 ):
     """SSE 流式 walk-forward: 每折训练区间网格优化 -> 测试区间 OOS 回测。
 
@@ -1505,10 +1575,13 @@ async def walkforward_stream(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
         stamp_tax_schedule=stamp_tax_schedule,
+        hs300=hs300,
     )
     bt_sig = "|".join(f"{k}={bt_kwargs[k]}" for k in _OPT_BT_FIELDS)
     if stamp_tax_schedule:
         bt_sig += f"|stamp_tax_schedule={stamp_tax_schedule}"
+    if hs300:
+        bt_sig += "|hs300=1"
     windows = f"{train_days}/{test_days}/{step_days}"
     job_key = _make_wf_job_key(
         strategy_id,
@@ -1551,9 +1624,7 @@ async def walkforward_stream(
             except (json.JSONDecodeError, TypeError):
                 grid = None
             if not isinstance(grid, dict) or not grid:
-                job.error = "param_grid 必须是非空的参数网格对象"
-                job.done = True
-                job.finish_ts = time.time()
+                _finish_job(job, error="param_grid 必须是非空的参数网格对象")
                 grid = None
 
             if grid is not None:
@@ -1595,8 +1666,11 @@ async def walkforward_stream(
                     )
 
                     try:
+                        if shared_heavy_job_limiter.in_use == 0:
+                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
                         with shared_heavy_job_limiter.slot(
                             _strategy_worker_slot_kind(),
+                            timeout=_strategy_worker_slot_timeout(),
                             cancel_event=job.cancel_event,
                         ):
                             _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
@@ -1610,13 +1684,14 @@ async def walkforward_stream(
                         _finish_job(job, result=result)
                     except HeavyJobCancelledError:
                         _finish_job(job, error="walk-forward 已取消")
-                    except Exception as e:
+                    except Exception as e:  # noqa: BLE001
                         _finish_job(job, error=str(e))
 
                 _start_job_thread(job, _run_wf)
 
         cursor = 0
         tick = 0
+        idle_ticks = 0
         try:
             while True:
                 if job.done:
@@ -1630,10 +1705,19 @@ async def walkforward_stream(
                 tick += 1
                 if tick % 4 == 0 and await request.is_disconnected():
                     break
+                sent = False
                 while cursor < len(job.progress):
                     msg = job.progress[cursor]
                     cursor += 1
+                    sent = True
                     yield f"event: progress\ndata: {json.dumps(msg, ensure_ascii=False, default=str)}\n\n"
+                if sent:
+                    idle_ticks = 0
+                else:
+                    idle_ticks += 1
+                    if idle_ticks >= _SSE_KEEPALIVE_TICKS:
+                        idle_ticks = 0
+                        yield ": keepalive\n\n"
                 await asyncio.sleep(0.5)
         except asyncio.CancelledError:
             raise
@@ -1646,7 +1730,8 @@ async def optimize_robust_cancel(request: Request):
     """取消稳健优化任务 — 与 /optimize/cancel 同机制 (回吐 job_key 查表)。"""
     body = await request.json()
     job_key = body.get("job_key", "")
-    job = _running_jobs.get(job_key)
+    with _jobs_lock:
+        job = _running_jobs.get(job_key)
     if job and not job.done:
         job.cancel_event.set()
         return {"ok": True}
@@ -1658,7 +1743,8 @@ async def walkforward_cancel(request: Request):
     """取消 walk-forward 任务 — 传 stream 首事件回吐的 job_key。"""
     body = await request.json()
     job_key = body.get("job_key", "")
-    job = _running_jobs.get(job_key)
+    with _jobs_lock:
+        job = _running_jobs.get(job_key)
     if job and not job.done:
         job.cancel_event.set()
         return {"ok": True}

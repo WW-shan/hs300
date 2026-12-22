@@ -888,6 +888,105 @@ def test_history_keys_only_opt_in_uses_private_params_without_mutating_request()
     assert request_params == {"user_value": 7}
 
 
+def test_history_filter_empty_dataframe_returns_false_mask_cleanly():
+    panel = pl.DataFrame({
+        "symbol": ["A", "B"],
+        "date": [date(2026, 11, 26)] * 2,
+    })
+    strategy = _strategy(
+        filter_history_fn=lambda _frame, _params: pl.DataFrame(),
+        filter_fn=None,
+    )
+    service = StrategyBacktestService(_EngineStub(panel), _StrategyEngineStub(strategy))
+    assert service._build_candidate_filter_mask(panel, strategy, {}).to_list() == [False, False]
+
+
+def test_strip_unused_sim_matrix_fields_drops_extra_arrays_and_keeps_scales():
+    from types import MappingProxyType
+
+    from tivelo_backtest.research.matrix import LEGACY_PRICE_SCALE
+
+    from app.backtest.dynamic_daily import REPLAY_SCALE
+    from app.backtest.strategy import _strip_unused_sim_matrix_fields
+
+    market = build_market_data_matrix(
+        pl.DataFrame({
+            "symbol": ["A", "A"],
+            "date": [date(2024, 1, 1), date(2024, 1, 2)],
+            "open": [10.0, 11.0],
+            "high": [10.0, 11.0],
+            "low": [10.0, 11.0],
+            "close": [10.0, 11.0],
+            "volume": [100.0, 100.0],
+            "amount": [1000.0, 1100.0],
+            "ma5": [10.0, 10.5],
+        }),
+        field_columns={"amount", "ma5"},
+    )
+    scale = np.ones(market.shape, dtype=np.float32)
+    scale.flags.writeable = False
+    enriched = market.__class__(
+        **{
+            **market.__dict__,
+            "fields": MappingProxyType({
+                **market.fields,
+                LEGACY_PRICE_SCALE: scale,
+                REPLAY_SCALE: scale,
+                "ext_heavy_unused": scale,
+            }),
+        }
+    )
+    stripped = _strip_unused_sim_matrix_fields(enriched, minute_exit_trigger=False)
+    assert set(stripped.fields.keys()) == {"ma5", LEGACY_PRICE_SCALE, REPLAY_SCALE}
+    kept = _strip_unused_sim_matrix_fields(enriched, minute_exit_trigger=True)
+    assert "ext_heavy_unused" in kept.fields
+
+
+def test_low_memory_panel_optimization_skips_dense_sim_encoding(monkeypatch):
+    from app.services import memory_budget as mb
+
+    start = date(2024, 1, 1)
+    panel = pl.DataFrame([
+        {
+            "symbol": "A", "name": "A", "date": start + timedelta(days=i),
+            "open": 10.0 + i, "high": 10.0 + i, "low": 10.0 + i, "close": 10.0 + i,
+            "raw_close": 10.0 + i, "raw_high": 10.0 + i, "raw_low": 10.0 + i,
+            "volume": 1000.0, "amount": 10_000.0,
+            "signal_limit_up": False, "signal_limit_down": False,
+        }
+        for i in range(4)
+    ])
+    engine = _EngineStub(panel)
+    strategy = _strategy(
+        meta={
+            "id": "expr_opt", "name": "expr_opt", "scoring": {},
+            "params": [{"id": "k", "type": "int", "default": 1, "min": 1, "max": 2}],
+        },
+        basic_filter={"enabled": False},
+    )
+    service = StrategyBacktestService(engine, _StrategyEngineStub(strategy))
+    configs = [
+        StrategyBacktestConfig(
+            strategy_id="expr_opt", symbols=None, start=start, end=start + timedelta(days=3),
+            params={"k": k}, matching="close_t",
+        )
+        for k in (1, 2)
+    ]
+
+    monkeypatch.setattr(mb, "is_low_memory_budget", lambda threshold_gib=2.5: True)
+    monkeypatch.setattr("app.backtest.strategy.encode_panel_matrix", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("should skip")))
+    orig_est = pl.DataFrame.estimated_size
+    monkeypatch.setattr(pl.DataFrame, "estimated_size", lambda self, *a, **k: 80 * 1024 * 1024)
+    try:
+        prepared = service.prepare_panel_optimization(configs)
+    finally:
+        monkeypatch.setattr(pl.DataFrame, "estimated_size", orig_est)
+    assert prepared.sim_encoding is None
+    for cfg in configs:
+        res = service.run(cfg, prepared_panel=prepared)
+        assert res.error is None
+
+
 @pytest.mark.parametrize("eager", [True, False])
 def test_row_filter_uses_each_days_candidates_after_basic_filter(eager):
     start = date(2024, 1, 2)

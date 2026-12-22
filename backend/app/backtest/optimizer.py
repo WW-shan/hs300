@@ -31,6 +31,18 @@ logger = logging.getLogger(__name__)
 
 
 _RESERVED_BT_KEYS = {"strategy_id", "symbols", "start", "end", "params", "overrides"}
+_LOW_MEMORY_MATRIX_CACHE_CAP_MB = 32
+
+
+def _effective_matrix_cache_bytes(configured_mb: int) -> int:
+    """Cap in-memory MatrixComputeCache on <2.5 GiB hosts so trials never hoard 512 MiB."""
+    from app.config import settings
+    from app.services.memory_budget import is_low_memory_budget
+
+    mb = int(configured_mb)
+    if is_low_memory_budget():
+        mb = max(8, min(mb, int(settings.backtest_matrix_cache_max_mb), _LOW_MEMORY_MATRIX_CACHE_CAP_MB))
+    return mb * 1024 * 1024
 
 
 def _validate_backtest_kwargs(backtest_kwargs: dict) -> None:
@@ -180,7 +192,7 @@ class StrategyOptimizer:
             ):
                 prepare_started = time.perf_counter()
                 prepare_kwargs = {
-                    "matrix_cache_max_bytes": int(cfg.matrix_cache_max_mb) * 1024 * 1024,
+                    "matrix_cache_max_bytes": _effective_matrix_cache_bytes(cfg.matrix_cache_max_mb),
                 }
                 if prepared_market_data is not None:
                     prepare_kwargs["market_data_override"] = prepared_market_data
@@ -217,6 +229,9 @@ class StrategyOptimizer:
                         "elapsed_ms": prepare_ms,
                     })
 
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            low_memory = is_low_memory_budget()
             trials_started = time.perf_counter()
             if rss_sampler is not None:
                 rss_sampler.reset_phase()
@@ -227,6 +242,8 @@ class StrategyOptimizer:
                 r = _run_one(combo, bt_cfg)
                 if r is not None:
                     results.append(r)
+                if low_memory and done % 4 == 0:
+                    trim_native_heap()
                 if progress_cb is not None:
                     br = _best_raw()
                     progress_cb({
@@ -237,6 +254,8 @@ class StrategyOptimizer:
                     })
                 if cancel_event is not None and cancel_event.is_set():
                     break
+            if low_memory:
+                trim_native_heap()
             trials_ms = round((time.perf_counter() - trials_started) * 1000, 1)
             if rss_sampler is not None:
                 trial_peak_rss_bytes = rss_sampler.phase_peak_rss_bytes()
@@ -323,6 +342,11 @@ class StrategyOptimizer:
                     cache_summary = prepared.compute_cache.snapshot()
                 finally:
                     prepared.compute_cache.close()
+            prepared_panel = None
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if is_low_memory_budget():
+                trim_native_heap()
 
         if cache_summary is not None:
             cache_summary["released"] = True

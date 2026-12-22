@@ -151,12 +151,24 @@ class WalkForwardService:
         self.service = service
         self.strategy_engine = strategy_engine
 
+    @staticmethod
+    def _effective_cache_mb(configured_mb: int) -> int:
+        from app.config import settings
+        from app.services.memory_budget import is_low_memory_budget
+
+        mb = max(1, int(configured_mb))
+        if is_low_memory_budget():
+            return max(8, min(mb, int(settings.backtest_matrix_cache_max_mb), 32))
+        return mb
+
     def _prepare_shared_matrix(self, cfg: WalkForwardConfig, folds: list[Fold]):
         """Build one immutable superset matrix for every matrix-native fold.
 
         返回 None 时 run() 走通用路径: 每折独立优化 + OOS 回测, 正确但无共享矩阵加速。
         python_history_legacy (filter_history) 与 polars_expr (内置) 策略无法装入
         共享矩阵, 走通用路径; composite / minute_filter 仍不支持, 保持 fail-closed。
+        低内存主机上若全市场跨度超过 2 年且未限定 HS300/小股票池, 退回逐折按需加载,
+        避免整段超集矩阵长期挤占内存导致折内优化 OOM。
         """
         if self.strategy_engine is None or not folds:
             return None
@@ -171,10 +183,21 @@ class WalkForwardService:
 
         from app.backtest.optimizer import expand_param_grid
         from app.backtest.strategy import StrategyBacktestConfig
+        from app.services.memory_budget import is_low_memory_budget
 
-        combos = expand_param_grid(strategy.meta.get("params", []), cfg.param_grid)
         shared_start = min(fold.train_start for fold in folds)
         shared_end = max(fold.test_end for fold in folds)
+        bounded_universe = bool(cfg.backtest_kwargs.get("hs300")) or (
+            cfg.symbols is not None and len(cfg.symbols) <= 500
+        )
+        if (
+            is_low_memory_budget()
+            and not bounded_universe
+            and (shared_end - shared_start).days > 730
+        ):
+            return None
+
+        combos = expand_param_grid(strategy.meta.get("params", []), cfg.param_grid)
         configs = [
             StrategyBacktestConfig(
                 strategy_id=cfg.strategy_id,
@@ -187,10 +210,14 @@ class WalkForwardService:
             )
             for combo in combos
         ]
-        return self.service.prepare_matrix_optimization(
+        effective_cache_mb = self._effective_cache_mb(cfg.matrix_cache_max_mb)
+        prepared = self.service.prepare_matrix_optimization(
             configs,
-            matrix_cache_max_bytes=int(cfg.matrix_cache_max_mb) * 1024 * 1024,
+            matrix_cache_max_bytes=effective_cache_mb * 1024 * 1024,
         )
+        # 超集矩阵只需保留只读行情数组; 各折会按自身窗口创建有界计算缓存。
+        prepared.compute_cache.close()
+        return prepared
 
     def run(
         self,
@@ -206,10 +233,21 @@ class WalkForwardService:
         folds = generate_folds(cfg.start, cfg.end, cfg.train_days, cfg.test_days, cfg.step_days)
         n_total = len(folds)
 
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        low_memory = is_low_memory_budget()
+        effective_cache_mb = self._effective_cache_mb(cfg.matrix_cache_max_mb)
         shared_prepared = self._prepare_shared_matrix(cfg, folds)
         shared_market_data = (
             shared_prepared.market_data if shared_prepared is not None else None
         )
+        shared_matrix_bytes = (
+            shared_market_data.nbytes if shared_market_data is not None else 0
+        )
+        shared_matrix_status = (
+            shared_market_data.cache_status if shared_market_data is not None else "none"
+        )
+        has_shared_matrix = shared_prepared is not None
         shared_date_labels = (
             tuple(label[:10] for label in shared_market_data.timestamp_labels)
             if shared_market_data is not None
@@ -219,6 +257,14 @@ class WalkForwardService:
         def _shared_window_has_data(window_start: date, window_end: date) -> bool:
             index = bisect_left(shared_date_labels, window_start.isoformat())
             return index < len(shared_date_labels) and shared_date_labels[index] <= window_end.isoformat()
+
+        def _release_between_folds() -> None:
+            if not low_memory:
+                return
+            clear_cache = getattr(getattr(self.service, "engine", None), "clear_panel_cache", None)
+            if callable(clear_cache):
+                clear_cache()
+            trim_native_heap()
 
         # 遥测: 首尾快照 PanelCache, 量化跨折重叠区间重复扫盘的 IO 占比 (是否值得进一步优化)。
         cache_before = self.service.engine.cache_stats()
@@ -232,143 +278,149 @@ class WalkForwardService:
         # 被掩盖。OOS 回测保留用户所选 mode。参数扫描优化只看正式区间内的表现即可。
         is_backtest_kwargs = {**cfg.backtest_kwargs, "mode": "position"}
 
-        for f in folds:
-            if cancel_event is not None and cancel_event.is_set():
-                break
+        try:
+            for f in folds:
+                if cancel_event is not None and cancel_event.is_set():
+                    break
 
-            base = {
-                "index": f.index,
-                "train_start": str(f.train_start),
-                "train_end": str(f.train_end),
-                "test_start": str(f.test_start),
-                "test_end": str(f.test_end),
-            }
-            missing_window = None
-            if shared_market_data is not None:
-                if not _shared_window_has_data(f.train_start, f.train_end):
-                    missing_window = "训练区间无可用行情数据"
-                elif not _shared_window_has_data(f.test_start, f.test_end):
-                    missing_window = "测试区间无可用行情数据"
-            if missing_window is not None:
-                skipped.append({**base, "reason": missing_window})
-                done += 1
-                if progress_cb is not None:
-                    progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
-                continue
-
-            # 训练区间: 网格优化选最优参数
-            opt_cfg = OptimizeConfig(
-                strategy_id=cfg.strategy_id,
-                symbols=cfg.symbols,
-                start=f.train_start,
-                end=f.train_end,
-                param_grid=cfg.param_grid,
-                objective=cfg.objective,
-                direction=cfg.direction,
-                max_workers=cfg.max_workers,
-                base_params=cfg.base_params,
-                overrides=cfg.overrides,
-                backtest_kwargs=is_backtest_kwargs,  # IS 强制 position, 堵前视泄漏
-            )
-            if shared_market_data is None:
-                opt_res = self.optimizer.optimize(opt_cfg, cancel_event=cancel_event)
-            else:
-                opt_res = self.optimizer.optimize(
-                    opt_cfg,
-                    cancel_event=cancel_event,
-                    prepared_market_data=shared_market_data,
-                )
-            best_params = opt_res.get("best_params")
-            is_score = opt_res.get("best_score")
-            done += 1
-
-            # 训练区间没优化出参数 (全组失败/取消) -> 跳过, 不用默认参数硬跑 OOS 伪装成有效折
-            if best_params is None:
-                skipped.append({**base, "reason": "训练区间未优化出参数"})
-                if progress_cb is not None:
-                    progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
-                continue
-
-            # 测试区间: 用最优参数做样本外回测
-            merged = {**cfg.base_params, **best_params}
-            oos_cfg = StrategyBacktestConfig(
-                strategy_id=cfg.strategy_id,
-                symbols=cfg.symbols,
-                start=f.test_start,
-                end=f.test_end,
-                params=merged,
-                overrides=cfg.overrides,
-                **cfg.backtest_kwargs,
-            )
-            oos_prepared = None
-            try:
+                base = {
+                    "index": f.index,
+                    "train_start": str(f.train_start),
+                    "train_end": str(f.train_end),
+                    "test_start": str(f.test_start),
+                    "test_end": str(f.test_end),
+                }
+                missing_window = None
                 if shared_market_data is not None:
-                    oos_prepared = self.service.prepare_matrix_optimization(
-                        [oos_cfg],
-                        matrix_cache_max_bytes=int(cfg.matrix_cache_max_mb) * 1024 * 1024,
-                        market_data_override=shared_market_data,
-                    )
-                if oos_prepared is None:
-                    oos_res = self.service.run(
-                        oos_cfg,
-                        cancel_event=cancel_event,
-                    )
+                    if not _shared_window_has_data(f.train_start, f.train_end):
+                        missing_window = "训练区间无可用行情数据"
+                    elif not _shared_window_has_data(f.test_start, f.test_end):
+                        missing_window = "测试区间无可用行情数据"
+                if missing_window is not None:
+                    skipped.append({**base, "reason": missing_window})
+                    done += 1
+                    if progress_cb is not None:
+                        progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
+                    continue
+
+                # 训练区间: 网格优化选最优参数
+                opt_cfg = OptimizeConfig(
+                    strategy_id=cfg.strategy_id,
+                    symbols=cfg.symbols,
+                    start=f.train_start,
+                    end=f.train_end,
+                    param_grid=cfg.param_grid,
+                    objective=cfg.objective,
+                    direction=cfg.direction,
+                    max_workers=1 if low_memory else cfg.max_workers,
+                    base_params=cfg.base_params,
+                    overrides=cfg.overrides,
+                    backtest_kwargs=is_backtest_kwargs,  # IS 强制 position, 堵前视泄漏
+                    matrix_cache_max_mb=effective_cache_mb,
+                )
+                if shared_market_data is None:
+                    opt_res = self.optimizer.optimize(opt_cfg, cancel_event=cancel_event)
                 else:
-                    oos_res = self.service.run(
-                        oos_cfg,
+                    opt_res = self.optimizer.optimize(
+                        opt_cfg,
                         cancel_event=cancel_event,
-                        prepared=oos_prepared,
+                        prepared_market_data=shared_market_data,
                     )
-            finally:
-                if oos_prepared is not None:
-                    oos_prepared.compute_cache.close()
+                best_params = opt_res.get("best_params")
+                is_score = opt_res.get("best_score")
+                del opt_res
+                done += 1
 
-            # OOS 失败 (含 cancelled) -> 跳过, 不把空/0 收益混入复利曲线
-            if oos_res.error:
-                skipped.append({**base, "best_params": best_params, "reason": f"OOS 回测失败: {oos_res.error}"})
-                if progress_cb is not None:
-                    progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
-                continue
+                # 训练区间没优化出参数 (全组失败/取消) -> 跳过, 不用默认参数硬跑 OOS 伪装成有效折
+                if best_params is None:
+                    skipped.append({**base, "reason": "训练区间未优化出参数"})
+                    _release_between_folds()
+                    if progress_cb is not None:
+                        progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
+                    continue
 
-            # 交易数门槛 (共享护栏): 少数几笔的 OOS 段统计意义不足, 混入复利曲线
-            # 会被运气主导 —— 标记无效折跳过, 与数据缺口折同一透明处理。
-            if not trades_ok(oos_res.stats, cfg.min_trades_oos):
-                skipped.append({
-                    **base, "best_params": best_params,
-                    "reason": f"OOS 交易数不足 ({oos_res.stats.get('n_trades') or 0} < {cfg.min_trades_oos})",
+                # 测试区间: 用最优参数做样本外回测
+                merged = {**cfg.base_params, **best_params}
+                oos_cfg = StrategyBacktestConfig(
+                    strategy_id=cfg.strategy_id,
+                    symbols=cfg.symbols,
+                    start=f.test_start,
+                    end=f.test_end,
+                    params=merged,
+                    overrides=cfg.overrides,
+                    **cfg.backtest_kwargs,
+                )
+                oos_prepared = None
+                try:
+                    if shared_market_data is not None:
+                        oos_prepared = self.service.prepare_matrix_optimization(
+                            [oos_cfg],
+                            matrix_cache_max_bytes=effective_cache_mb * 1024 * 1024,
+                            market_data_override=shared_market_data,
+                        )
+                    if oos_prepared is None:
+                        oos_res = self.service.run(
+                            oos_cfg,
+                            cancel_event=cancel_event,
+                        )
+                    else:
+                        oos_res = self.service.run(
+                            oos_cfg,
+                            cancel_event=cancel_event,
+                            prepared=oos_prepared,
+                        )
+                finally:
+                    if oos_prepared is not None:
+                        oos_prepared.compute_cache.close()
+                    oos_prepared = None
+
+                # OOS 失败 (含 cancelled) -> 跳过, 不把空/0 收益混入复利曲线
+                if oos_res.error:
+                    skipped.append({**base, "best_params": best_params, "reason": f"OOS 回测失败: {oos_res.error}"})
+                    _release_between_folds()
+                    if progress_cb is not None:
+                        progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
+                    continue
+
+                # 交易数门槛 (共享护栏): 少数几笔的 OOS 段统计意义不足, 混入复利曲线
+                # 会被运气主导 —— 标记无效折跳过, 与数据缺口折同一透明处理。
+                if not trades_ok(oos_res.stats, cfg.min_trades_oos):
+                    skipped.append({
+                        **base, "best_params": best_params,
+                        "reason": f"OOS 交易数不足 ({oos_res.stats.get('n_trades') or 0} < {cfg.min_trades_oos})",
+                    })
+                    _release_between_folds()
+                    if progress_cb is not None:
+                        progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
+                    continue
+
+                oos_objective = oos_res.stats.get(cfg.objective)
+                # 该折 OOS 是否较 IS 退化 (方向感知: min 类目标数值更大才是退化)
+                oos_degraded = (
+                    _norm(oos_objective, direction) < _norm(is_score, direction)
+                    if (oos_objective is not None and is_score is not None) else None
+                )
+                valid_records.append({
+                    **base,
+                    "best_params": best_params,
+                    "is_score": is_score,
+                    "oos_objective": oos_objective,
+                    "oos_degraded": oos_degraded,
+                    "oos_stats": oos_res.stats,
                 })
+                del oos_res
+                _release_between_folds()
+
                 if progress_cb is not None:
                     progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
-                continue
-
-            oos_objective = oos_res.stats.get(cfg.objective)
-            # 该折 OOS 是否较 IS 退化 (方向感知: min 类目标数值更大才是退化)
-            oos_degraded = (
-                _norm(oos_objective, direction) < _norm(is_score, direction)
-                if (oos_objective is not None and is_score is not None) else None
-            )
-            valid_records.append({
-                **base,
-                "best_params": best_params,
-                "is_score": is_score,
-                "oos_objective": oos_objective,
-                "oos_degraded": oos_degraded,
-                "oos_stats": oos_res.stats,
-            })
-
-            if progress_cb is not None:
-                progress_cb({"type": "walkforward_progress", "done": done, "total": n_total, "fold": f.index})
+        finally:
+            if shared_prepared is not None:
+                shared_prepared.compute_cache.close()
+            shared_prepared = None
+            shared_market_data = None
+            _release_between_folds()
 
         summary = aggregate_oos(valid_records, cfg.objective, direction)
-
-        shared_matrix_bytes = (
-            shared_prepared.market_data.nbytes if shared_prepared is not None else 0
-        )
-        shared_matrix_status = (
-            shared_prepared.market_data.cache_status if shared_prepared is not None else "none"
-        )
-        if shared_prepared is not None:
-            shared_prepared.compute_cache.close()
 
         # 遥测收尾: 本次 WF 累计扫盘耗时 / 命中 / 复用, 与总耗时对比得出 load_panel 占比。
         cache_after = self.service.engine.cache_stats()
@@ -398,7 +450,7 @@ class WalkForwardService:
             "skipped": skipped,
             "summary": summary,
             "cache_telemetry": cache_telemetry,
-            "shared_market_data": shared_prepared is not None,
+            "shared_market_data": has_shared_matrix,
             "shared_market_data_bytes": shared_matrix_bytes,
             "shared_market_data_status": shared_matrix_status,
             "elapsed_ms": elapsed_ms,

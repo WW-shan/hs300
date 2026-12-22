@@ -139,13 +139,34 @@ def test_effective_rss_limit_env_beats_preference(monkeypatch, _isolated_prefs):
 
 
 def test_worker_polars_threads_are_capped_in_low_memory_container(monkeypatch):
+    import pyarrow as pa
+
     from app.backtest import worker
     from app.services import memory_budget as memory_budget_service
 
-    monkeypatch.setenv("POLARS_MAX_THREADS", "4")
+    for name in ("POLARS_MAX_THREADS", *worker._LOW_MEMORY_SINGLE_THREAD_ENVS):
+        monkeypatch.setenv(name, "4")
+    monkeypatch.delenv("MALLOC_ARENA_MAX", raising=False)
+    monkeypatch.delenv("MALLOC_CONF", raising=False)
     monkeypatch.setattr(memory_budget_service, "is_low_memory_budget", lambda: True)
     worker._configure_worker_polars_threads()
     assert worker.os.environ["POLARS_MAX_THREADS"] == "1"
+    for name in worker._LOW_MEMORY_SINGLE_THREAD_ENVS:
+        assert worker.os.environ[name] == "1"
+    assert worker.os.environ["MALLOC_ARENA_MAX"] == "2"
+    assert "background_thread:false" in worker.os.environ["MALLOC_CONF"]
+
+    prev_cpu = pa.cpu_count()
+    prev_io = pa.io_thread_count()
+    try:
+        pa.set_cpu_count(4)
+        pa.set_io_thread_count(4)
+        worker._configure_worker_pyarrow_threads()
+        assert pa.cpu_count() == 1
+        assert pa.io_thread_count() == 1
+    finally:
+        pa.set_cpu_count(prev_cpu)
+        pa.set_io_thread_count(prev_io)
 
 
 def test_worker_polars_threads_preserve_explicit_dynamic_setting(monkeypatch):
@@ -186,12 +207,15 @@ def test_effective_rss_limit_unlimited_and_default(monkeypatch, _isolated_prefs)
         "memory_budget",
         lambda: MemoryBudget(total_bytes=1200 * 1024**2, available_bytes=512 * 1024**2),
     )
-    assert worker._effective_rss_limit_bytes() == 480 * 1024**2
+    # 未显式设置偏好时: 低内存主机按 cgroup/主机总上限收口, 绝不用 0.4x 比例误杀正常长周期回测
+    assert worker._effective_rss_limit_bytes() == 1200 * 1024**2
+    # 用户显式设置偏好时: 尊重界面配置 (如开启 swap 后主动调高或置 0 不限制)
     preferences.set_backtest_worker_rss_limit_gib(8)
-    assert worker._effective_rss_limit_bytes() == 480 * 1024**2
+    assert worker._effective_rss_limit_bytes() == 8 * 1024**3
     preferences.set_backtest_worker_rss_limit_gib(0)
     assert worker._effective_rss_limit_bytes() == 0
-    preferences.set_backtest_worker_rss_limit_gib(6)
+    _isolated_prefs.unlink(missing_ok=True)
+    preferences._invalidate_cache()
 
     monkeypatch.setattr(
         memory_budget_service,
@@ -254,3 +278,103 @@ def test_worker_checks_memory_configuration_before_spawning(monkeypatch, tmp_pat
     with pytest.raises(PermissionError, match="preferences unavailable"):
         worker.run_worker_task({"kind": "backtest", "data_dir": str(tmp_path), "config": {}})
     assert started == []
+
+
+def test_low_memory_optimizer_walkforward_and_sse_keepalive_guards(monkeypatch):
+    from datetime import date
+
+    from app.api import backtest as bt_api
+    from app.backtest.optimizer import _effective_matrix_cache_bytes
+    from app.backtest.walkforward import Fold, WalkForwardConfig, WalkForwardService
+    from app.config import settings
+    from app.services import memory_budget as mb
+
+    monkeypatch.setattr(settings, "backtest_matrix_cache_max_mb", 512)
+    monkeypatch.setattr(mb, "is_low_memory_budget", lambda threshold_gib=2.5: False)
+    assert _effective_matrix_cache_bytes(512) == 512 * 1024 * 1024
+    assert bt_api._strategy_worker_slot_timeout() is None
+
+    monkeypatch.setattr(mb, "is_low_memory_budget", lambda threshold_gib=2.5: True)
+    assert _effective_matrix_cache_bytes(512) == 32 * 1024 * 1024
+    assert bt_api._strategy_worker_slot_timeout() == 600.0
+
+    prepared_calls = []
+
+    class _FakeService:
+        def prepare_matrix_optimization(self, configs, *, matrix_cache_max_bytes):
+            prepared_calls.append((len(configs), matrix_cache_max_bytes))
+            return SimpleNamespace(
+                market_data=SimpleNamespace(nbytes=1024, cache_status="none", timestamp_labels=()),
+                compute_cache=SimpleNamespace(close=lambda: None),
+            )
+
+    class _FakeEngine:
+        def get(self, _sid):
+            return SimpleNamespace(
+                execution_backend="matrix_native",
+                meta={"params": [{"id": "p", "type": "int", "default": 1, "min": 1, "max": 2}]},
+            )
+
+    wf = WalkForwardService(None, _FakeService(), _FakeEngine())
+    long_folds = [
+        Fold(0, date(2018, 1, 2), date(2019, 1, 2), date(2019, 1, 3), date(2026, 12, 21))
+    ]
+    # 低内存下超 2 年全市场步进优化退回逐折按需加载, 不常驻整段超集矩阵
+    full_market_cfg = WalkForwardConfig(
+        strategy_id="s", symbols=None, start=date(2018, 1, 2), end=date(2026, 12, 21),
+        param_grid={"p": [1]},
+    )
+    assert wf._prepare_shared_matrix(full_market_cfg, long_folds) is None
+    assert prepared_calls == []
+
+    # HS300 限定宇宙体积小, 仍复用共享矩阵且计算缓存收口到 <=32MiB
+    hs300_cfg = WalkForwardConfig(
+        strategy_id="s", symbols=None, start=date(2018, 1, 2), end=date(2026, 12, 21),
+        param_grid={"p": [1]}, backtest_kwargs={"hs300": True},
+    )
+    assert wf._prepare_shared_matrix(hs300_cfg, long_folds) is not None
+    assert prepared_calls == [(1, 32 * 1024 * 1024)]
+
+
+def test_strategy_stream_emits_connected_and_keepalive_comments_for_slow_jobs(monkeypatch, tmp_path):
+    from app.api import backtest as bt_api
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setattr(settings, "backtest_range_guard", False)
+    monkeypatch.setattr(bt_api, "_SSE_KEEPALIVE_TICKS", 1)
+    monkeypatch.setattr(bt_api, "admit_request", lambda *_a, **_k: None)
+    monkeypatch.setattr(bt_api, "_daily_data_revisions", lambda: {})
+
+    sleeps = 0
+
+    async def _fast_sleep(_seconds: float) -> None:
+        nonlocal sleeps
+        sleeps += 1
+        if sleeps >= 2:
+            bt_api._finish_job(job, result={"run_id": "012345abcd", "stats": {}, "error": None})
+
+    monkeypatch.setattr(bt_api.asyncio, "sleep", _fast_sleep)
+
+    key = bt_api._make_job_key(
+        "slow_strat", "600000.SH", "2024-01-01", "2024-01-10",
+        "open_t+1", None, None, 0.0002, 5.0, 10, 1.0, 1_000_000.0, "equal", None, None,
+    )
+    job = bt_api._BacktestJob(key)
+    job.started = True
+    monkeypatch.setitem(bt_api._running_jobs, key, job)
+
+    app = FastAPI()
+    app.state.repo = SimpleNamespace(earliest_daily_date=lambda: None)
+    app.state.strategy_engine = None
+    app.include_router(bt_api.router)
+
+    resp = TestClient(app).get(
+        "/api/backtest/strategy/stream",
+        params={"strategy_id": "slow_strat", "symbols": "600000.SH", "start": "2024-01-01", "end": "2024-01-10"},
+    )
+    assert resp.status_code == 200
+    assert resp.text.startswith(": connected\n\n")
+    assert ": keepalive\n\n" in resp.text
+    last_block = resp.text.strip().split("\n\n")[-1].splitlines()
+    assert last_block[0] == "event: done"

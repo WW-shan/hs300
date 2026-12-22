@@ -29,13 +29,12 @@ _SAMPLES = 3
 _EXAMPLES = 5
 _RUN_ID = re.compile(r"[0-9a-f]{10,32}\Z")
 _MAX_MANIFEST_BYTES = 4 * 1024 * 1024
-# A 300-symbol, multi-year panel can be only ~35 MiB after narrow-column
-# loading, but the causal audit still materialises a second working frame and
-# feature intermediates.  Keep the threshold below that common footprint on
-# 1--2 GiB deployments so the production backtest is not killed by the audit
-# copy itself.  The evidence record remains explicit about the skipped audit.
-_LOW_MEMORY_AUDIT_FRAME_BYTES = 32 * 1024 * 1024
-_LOW_MEMORY_AUDIT_ROWS = 100_000
+# A 300-symbol, 9-year HS300 run is ~675k rows/cells (<100 MiB) and must keep
+# formal look-ahead verification enabled. Multi-year full-market runs (5,500+
+# symbols, 1.5M--12.5M rows/cells, >=128 MiB) exceed safe perturbation copy
+# budgets on <2.5 GiB hosts, so they degrade transparently instead of OOMing.
+_LOW_MEMORY_AUDIT_FRAME_BYTES = 128 * 1024 * 1024
+_LOW_MEMORY_AUDIT_ROWS = 1_500_000
 
 
 def _large_audit_skip_reason(size_bytes: int, rows: int, label: str) -> str | None:
@@ -327,7 +326,9 @@ else:
             del data, actual
             return {"differences": count, "compared_values": compared, "examples": examples}
 
-        large_matrix = market.shape[0] * market.shape[1] >= 1_000_000
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        should_trim = is_low_memory_budget() or (market.shape[0] * market.shape[1] >= 200_000)
         for cutoff in _cutoffs(candidates):
             label = market.timestamp_labels[cutoff]
             for kind in ("truncate", "perturb"):
@@ -335,9 +336,7 @@ else:
                     return {**_report(checks), "status": "cancelled"}
 
                 checks.append(_check(kind, label, lambda kind=kind, cutoff=cutoff: compare(kind, cutoff)))
-                if large_matrix:
-                    from app.services.memory_budget import trim_native_heap
-
+                if should_trim:
                     trim_native_heap()
         if any(check["differences"] for check in checks):
             # 先排除非确定性/带状态策略，避免把随机变化直接解释为未来数据依赖。
@@ -475,18 +474,23 @@ else:
                 variant = raw.filter(pl.col(time_col) <= cutoff)
             else:
                 variant = _perturb_frame(raw, time_col, cutoff, perturb_columns=perturb_columns)
-            return _compare_frames(baseline, evaluate(variant), time_col, start, cutoff)
+            actual = evaluate(variant)
+            if variant is not raw:
+                del variant
+            compared = _compare_frames(baseline, actual, time_col, start, cutoff)
+            del actual
+            return compared
 
-        large_panel = raw.height >= 100_000
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        should_trim = is_low_memory_budget() or (raw.height >= 50_000)
         for cutoff in _cutoffs(candidates):
             for kind in ("truncate", "perturb"):
                 if cancel_event is not None and cancel_event.is_set():
                     return {**_report(checks), "status": "cancelled"}
 
                 checks.append(_check(kind, cutoff, lambda kind=kind, cutoff=cutoff: compare(kind, cutoff)))
-                if large_panel:
-                    from app.services.memory_budget import trim_native_heap
-
+                if should_trim:
                     trim_native_heap()
         if any(check["differences"] for check in checks):
             kind, cutoff = "repeat", end
@@ -809,7 +813,12 @@ class EvidenceRecorder:
                 self.audit_future_leak = False
                 self.audit_skip_reason = reason
         if not self.audit_future_leak:
-            self.datasets["daily_matrix"] = _matrix_summary(market)
+            # 用户主动关闭检查 (快速模式) 用轻量摘要; 低内存自动跳过重算时仍保留分块流式指纹。
+            self.datasets["daily_matrix"] = (
+                fingerprint_matrix(market)
+                if self.audit_skip_reason is not None
+                else _matrix_summary(market)
+            )
             return
         self.datasets["daily_matrix"] = fingerprint_matrix(market)
         audit_kwargs = {
@@ -882,15 +891,22 @@ class EvidenceRecorder:
                 audit_kwargs["perturb_columns"] = perturb_columns
         except (TypeError, ValueError):
             pass
-        self.reports.append({
-            "scope": "daily_features_and_signals",
-            **audit_frame(
-                self.raw_panel, baseline, lambda raw: evaluate(self.prepare_panel(raw)),
-                **audit_kwargs,
-            ),
-        })
-        # 检查完成后释放对大面板及准备上下文的引用。
-        self.raw_panel, self.prepare_panel = None, None
+        try:
+            self.reports.append({
+                "scope": "daily_features_and_signals",
+                **audit_frame(
+                    self.raw_panel, baseline, lambda raw: evaluate(self.prepare_panel(raw)),
+                    **audit_kwargs,
+                ),
+            })
+        finally:
+            # 检查完成后立即释放对大面板及准备上下文的引用。
+            self.raw_panel, self.prepare_panel = None, None
+            del baseline
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if is_low_memory_budget():
+                trim_native_heap()
 
     def check_minute(self, history, result, evaluate) -> None:
         if not self.audit_future_leak:
