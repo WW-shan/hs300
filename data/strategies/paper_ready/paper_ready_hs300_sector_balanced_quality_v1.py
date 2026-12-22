@@ -346,6 +346,7 @@ META = {
     "research_only": False,
     "active_version": None,
     "hs300_paper_ready": True,
+    "backtest_chunk_keys_only": True,
     "accepts_current_members_snapshot": True,
     "tags": ["模拟盘", "paper-shadow", "HS300", "行业均衡", "低波", "路径效率"],
     "asset_types": ["stock"],
@@ -376,6 +377,11 @@ REQUIRED_FEATURES = frozenset(_REQUIRED_COLUMNS)
 AMOUNT_FLOOR = 5_000_000.0
 MARKET_CAP_MIN = 1_000_000_000.0
 MAX_INDUSTRY_POSITIONS = 2
+# Bound the number of eligible output dates scored/ranked together. Rolling
+# features are computed once over the complete ordered panel before this split.
+# Kept module-local so focused tests can force small blocks without adding a
+# user-facing strategy parameter.
+_FILTER_HISTORY_CHUNK_DAYS = 64
 
 
 def _members_from_params(params: dict) -> tuple[date, date, tuple[str, ...]]:
@@ -452,8 +458,149 @@ def _industry_expr(df: pl.DataFrame, params: dict) -> pl.Expr:
     )
 
 
+def _prepare_history_features(df: pl.DataFrame) -> pl.DataFrame:
+    """Compute the complete per-symbol rolling history in the original order."""
+    return (
+        df.with_columns(
+            [
+                pl.col("date").cast(pl.Date),
+                pl.col("symbol").cast(pl.Utf8, strict=False).alias("symbol"),
+                *[
+                    pl.col(name).cast(pl.Float64, strict=False).alias(name)
+                    for name in _REQUIRED_COLUMNS
+                    if name not in {"date", "symbol", "name"}
+                ],
+            ]
+        )
+        .sort(["symbol", "date"])
+        .with_columns(
+            [
+                (
+                    pl.col("close") / pl.col("close").shift(1).over("symbol") - 1.0
+                ).alias("_return"),
+                ((pl.col("high") - pl.col("low")) / pl.col("close")).alias("_range"),
+            ]
+        )
+        .with_columns(pl.col("_return").abs().alias("_abs_return"))
+        .with_columns(
+            [
+                pl.col("_return")
+                .rolling_std(20, min_samples=20)
+                .over("symbol")
+                .alias("idio_vol_20"),
+                pl.col("_return")
+                .rolling_std(60, min_samples=60)
+                .over("symbol")
+                .alias("idio_vol_60"),
+                pl.col("_range")
+                .rolling_mean(20, min_samples=20)
+                .over("symbol")
+                .alias("range_friction"),
+                pl.col("turnover_rate")
+                .rolling_std(20, min_samples=20)
+                .over("symbol")
+                .alias("turnover_stability"),
+                pl.col("amount")
+                .rolling_mean(20, min_samples=20)
+                .over("symbol")
+                .alias("amount_20"),
+                (
+                    (
+                        pl.col("close") / pl.col("close").shift(60).over("symbol")
+                        - 1.0
+                    )
+                    / (
+                        pl.col("_abs_return")
+                        .rolling_sum(60, min_samples=60)
+                        .over("symbol")
+                        + 1e-12
+                    )
+                )
+                .clip(-1.0, 1.0)
+                .alias("path_efficiency_60"),
+                (pl.col("raw_close") * pl.col("total_shares")).alias("market_cap"),
+            ]
+        )
+        .with_columns(
+            pl.col("idio_vol_20")
+            .rolling_std(20, min_samples=20)
+            .over("symbol")
+            .alias("volatility_of_volatility")
+        )
+    )
+
+
+def _score_history_block(
+    eligible_rows: pl.DataFrame, max_industry_positions: int
+) -> pl.DataFrame:
+    """Apply the cross-sectional scores and per-industry cap for whole dates."""
+    if eligible_rows.is_empty():
+        return eligible_rows
+    scored = eligible_rows.with_columns(
+        [
+            _low_rank_score("idio_vol_20").alias("_score_vol20"),
+            _low_rank_score("idio_vol_60").alias("_score_vol60"),
+            _low_rank_score("volatility_of_volatility").alias("_score_volvol"),
+            _low_rank_score("turnover_stability").alias("_score_turnover"),
+            _low_rank_score("range_friction").alias("_score_range"),
+            _high_rank_score("path_efficiency_60").alias("_score_efficiency"),
+        ]
+    )
+    scored = scored.with_columns(
+        pl.mean_horizontal(
+            [
+                pl.col("_score_vol20"),
+                pl.col("_score_vol60"),
+                pl.col("_score_volvol"),
+                pl.col("_score_turnover"),
+                pl.col("_score_range"),
+                pl.col("_score_efficiency"),
+            ]
+        )
+        .mul(100.0)
+        .clip(0.0, 100.0)
+        .alias("raw_composite")
+    ).with_columns(
+        (_high_rank_score("raw_composite") * 100.0)
+        .clip(0.0, 100.0)
+        .alias("global_pct")
+    )
+    industry_count = pl.len().over(["date", "_industry"])
+    industry_pct = (
+        _high_rank_score("raw_composite", "date", "_industry") * 100.0
+    ).clip(0.0, 100.0)
+    scored = scored.with_columns(
+        pl.when(pl.col("_industry").is_not_null() & (industry_count >= 3))
+        .then(industry_pct)
+        .otherwise(pl.col("global_pct"))
+        .alias("industry_pct")
+    ).with_columns(
+        (0.5 * pl.col("global_pct") + 0.5 * pl.col("industry_pct"))
+        .clip(0.0, 100.0)
+        .alias("score")
+    )
+    ranked = scored.sort(
+        ["date", "_industry", "score", "symbol"],
+        descending=[False, False, True, False],
+        nulls_last=True,
+    ).with_columns(
+        pl.col("symbol").cum_count().over(["date", "_industry"]).alias("_industry_position")
+    )
+    return ranked.filter(
+        pl.col("_industry").is_null()
+        | (pl.col("_industry_position") <= max_industry_positions)
+    )
+
+
 def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
-    """Return eligible current-member rows with backward-looking quality scores."""
+    """Return eligible current-member rows with backward-looking quality scores.
+
+    Rolling values are always computed over the complete panel first. Only the
+    independent per-date cross-sectional ranking is chunked, so block boundaries
+    cannot reset rolling state or change near-tie scores. Direct callers retain
+    the full result columns; the backtest worker may request candidate keys with
+    its private _backtest_candidate_keys_only runtime flag.
+    """
     params = params or {}
     if not isinstance(df, pl.DataFrame):
         raise ValueError("paper-ready history must be a polars DataFrame")
@@ -473,85 +620,23 @@ def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
         raise ValueError(f"paper-ready history missing columns: {missing}")
     if df.is_empty():
         return df
+    keys_only = bool(params.get("_backtest_candidate_keys_only"))
+    if keys_only:
+        # The backtest only needs membership keys after this filter. Keep the
+        # rolling stage narrow without changing the public full-column result.
+        history_columns = list(_REQUIRED_COLUMNS)
+        if "industry" in df.columns:
+            history_columns.append("industry")
+        df = df.select(history_columns)
     try:
-        ordered = (
-            df.with_columns(
-                [
-                    pl.col("date").cast(pl.Date),
-                    pl.col("symbol").cast(pl.Utf8, strict=False).alias("symbol"),
-                    *[
-                        pl.col(name).cast(pl.Float64, strict=False).alias(name)
-                        for name in _REQUIRED_COLUMNS
-                        if name not in {"date", "symbol", "name"}
-                    ],
-                ]
-            )
-            .sort(["symbol", "date"])
-            .with_columns(
-                [
-                    (
-                        pl.col("close")
-                        / pl.col("close").shift(1).over("symbol")
-                        - 1.0
-                    ).alias("_return"),
-                    ((pl.col("high") - pl.col("low")) / pl.col("close")).alias("_range"),
-                ]
-            )
-            .with_columns(pl.col("_return").abs().alias("_abs_return"))
-            .with_columns(
-                [
-                    pl.col("_return")
-                    .rolling_std(20, min_samples=20)
-                    .over("symbol")
-                    .alias("idio_vol_20"),
-                    pl.col("_return")
-                    .rolling_std(60, min_samples=60)
-                    .over("symbol")
-                    .alias("idio_vol_60"),
-                    pl.col("_range")
-                    .rolling_mean(20, min_samples=20)
-                    .over("symbol")
-                    .alias("range_friction"),
-                    pl.col("turnover_rate")
-                    .rolling_std(20, min_samples=20)
-                    .over("symbol")
-                    .alias("turnover_stability"),
-                    pl.col("amount")
-                    .rolling_mean(20, min_samples=20)
-                    .over("symbol")
-                    .alias("amount_20"),
-                    (
-                        (
-                            (
-                                pl.col("close")
-                                / pl.col("close").shift(60).over("symbol")
-                                - 1.0
-                            )
-                            / (
-                                pl.col("_abs_return")
-                                .rolling_sum(60, min_samples=60)
-                                .over("symbol")
-                                + 1e-12
-                            )
-                        )
-                        .clip(-1.0, 1.0)
-                        .alias("path_efficiency_60")
-                    ),
-                    (pl.col("raw_close") * pl.col("total_shares")).alias("market_cap"),
-                ]
-            )
-            .with_columns(
-                pl.col("idio_vol_20")
-                .rolling_std(20, min_samples=20)
-                .over("symbol")
-                .alias("volatility_of_volatility")
-            )
-        )
-        has_live_snapshot = "current_members_snapshot" in params
-        member_as_of, valid_until, member_symbols = _members_from_params(params)
+        # Keep temporal computation identical to a single full-panel evaluation;
+        # only the smaller, eligible cross-section frames below are chunked.
+        ordered = _prepare_history_features(df)
         latest = ordered.get_column("date").max()
         if latest is None:
             raise ValueError("paper-ready history has no valid visible date")
+        has_live_snapshot = "current_members_snapshot" in params
+        member_as_of, valid_until, member_symbols = _members_from_params(params)
         if has_live_snapshot:
             if latest < member_as_of:
                 raise ValueError(
@@ -564,6 +649,7 @@ def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
                     f"limit ({MAX_MEMBERSHIP_AGE_DAYS}d) for visible market history "
                     f"({latest.isoformat()})"
                 )
+        if has_live_snapshot:
             universe_guard = (
                 (pl.col("date") >= member_as_of)
                 & (pl.col("date") <= valid_until)
@@ -606,62 +692,32 @@ def filter_history(df: pl.DataFrame, params: dict) -> pl.DataFrame:
             & _finite("path_efficiency_60")
         )
         eligible_rows = ordered.filter(eligible).with_columns(_industry_expr(ordered, params))
+        del ordered
+
         if eligible_rows.is_empty():
-            return eligible_rows
-        scored = eligible_rows.with_columns(
-            [
-                _low_rank_score("idio_vol_20").alias("_score_vol20"),
-                _low_rank_score("idio_vol_60").alias("_score_vol60"),
-                _low_rank_score("volatility_of_volatility").alias("_score_volvol"),
-                _low_rank_score("turnover_stability").alias("_score_turnover"),
-                _low_rank_score("range_friction").alias("_score_range"),
-                _high_rank_score("path_efficiency_60").alias("_score_efficiency"),
-            ]
+            return eligible_rows.select(["symbol", "date"]) if keys_only else eligible_rows
+
+        chunk_days = max(1, int(_FILTER_HISTORY_CHUNK_DAYS))
+        visible_dates = (
+            eligible_rows.get_column("date").drop_nulls().unique().sort().to_list()
         )
-        scored = scored.with_columns(
-            pl.mean_horizontal(
-                [
-                    pl.col("_score_vol20"),
-                    pl.col("_score_vol60"),
-                    pl.col("_score_volvol"),
-                    pl.col("_score_turnover"),
-                    pl.col("_score_range"),
-                    pl.col("_score_efficiency"),
-                ]
+        results: list[pl.DataFrame] = []
+        for offset in range(0, len(visible_dates), chunk_days):
+            core_dates = visible_dates[offset : offset + chunk_days]
+            core_rows = eligible_rows.filter(pl.col("date").is_in(core_dates))
+            scored = _score_history_block(core_rows, max_industry_positions)
+            results.append(scored.select(["symbol", "date"]) if keys_only else scored)
+        null_rows = eligible_rows.filter(pl.col("date").is_null())
+        if not null_rows.is_empty():
+            scored_nulls = _score_history_block(null_rows, max_industry_positions)
+            results.append(
+                scored_nulls.select(["symbol", "date"]) if keys_only else scored_nulls
             )
-            .mul(100.0)
-            .clip(0.0, 100.0)
-            .alias("raw_composite")
-        ).with_columns(
-            (
-                _high_rank_score("raw_composite") * 100.0
-            ).clip(0.0, 100.0).alias("global_pct")
-        )
-        industry_count = pl.len().over(["date", "_industry"])
-        industry_pct = (
-            _high_rank_score("raw_composite", "date", "_industry") * 100.0
-        ).clip(0.0, 100.0)
-        scored = scored.with_columns(
-            pl.when(pl.col("_industry").is_not_null() & (industry_count >= 3))
-            .then(industry_pct)
-            .otherwise(pl.col("global_pct"))
-            .alias("industry_pct")
-        ).with_columns(
-            (0.5 * pl.col("global_pct") + 0.5 * pl.col("industry_pct"))
-            .clip(0.0, 100.0)
-            .alias("score")
-        )
-        ranked = scored.sort(
-            ["date", "_industry", "score", "symbol"],
-            descending=[False, False, True, False],
-            nulls_last=True,
-        ).with_columns(
-            pl.col("symbol").cum_count().over(["date", "_industry"]).alias("_industry_position")
-        )
-        return ranked.filter(
-            pl.col("_industry").is_null()
-            | (pl.col("_industry_position") <= max_industry_positions)
-        )
+        if not results:
+            # A non-empty eligible frame can contain only null dates.
+            empty_scores = _score_history_block(eligible_rows, max_industry_positions)
+            return empty_scores.select(["symbol", "date"]) if keys_only else empty_scores
+        return pl.concat(results, how="vertical")
     except ValueError:
         raise
     except Exception as exc:

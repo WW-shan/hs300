@@ -838,15 +838,32 @@ class EvidenceRecorder:
 
     def check_panel(
         self,
-        baseline,
+        baseline: pl.DataFrame | Callable[[], pl.DataFrame],
         evaluate,
         *,
         perturb_columns: set[str] | frozenset[str] | None = None,
+        summary_frame: pl.DataFrame | None = None,
     ) -> None:
+        # The caller can defer materializing the decision frame until after the
+        # size gate. On small workers, constructing that frame only to mark its
+        # audit as skipped would add another full-panel copy to the production
+        # backtest's peak RSS.
+        if self.audit_future_leak and summary_frame is not None:
+            reason = _large_audit_skip_reason(
+                summary_frame.estimated_size(), summary_frame.height, "日线特征面板"
+            )
+            if reason is not None:
+                self.audit_future_leak = False
+                self.audit_skip_reason = reason
         if not self.audit_future_leak:
-            self.outputs["daily_features_and_signals"] = _frame_summary(baseline)
+            summary = summary_frame if summary_frame is not None else baseline
+            if callable(summary):
+                summary = summary()
+            self.outputs["daily_features_and_signals"] = _frame_summary(summary)
             self.raw_panel, self.prepare_panel = None, None
             return
+        if callable(baseline):
+            baseline = baseline()
         self.outputs["daily_features_and_signals"] = fingerprint_frame(baseline)
         if self.raw_panel is None or self.prepare_panel is None:
             self.reports.append({"scope": "daily_signals", "status": "error", "checks": [], "differences": 0})

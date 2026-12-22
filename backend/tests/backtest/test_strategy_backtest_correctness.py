@@ -829,6 +829,65 @@ def test_history_and_row_filters_both_apply_and_errors_stop_selection():
         service._build_candidate_filter_mask(panel, strategy, {})
 
 
+def test_history_filter_discards_wide_intermediate_columns_after_filtering():
+    panel = pl.DataFrame({
+        "symbol": ["A", "B", "C"],
+        "date": [date(2026, 11, 26)] * 3,
+        "value": [1.0, 2.0, 3.0],
+    })
+
+    def history_filter(frame, params):
+        # Real history filters often append a large number of rolling / ranking
+        # columns. The backtest consumes only the matching identities.
+        return (
+            frame.with_columns(
+                (pl.col("value") * 2).alias("rolling_score"),
+                pl.lit("unused").alias("intermediate_text"),
+            )
+            .filter(pl.col("rolling_score") >= 4)
+        )
+
+    strategy = _strategy(
+        filter_history_fn=history_filter,
+        filter_fn=None,
+        required_features=frozenset({"value"}),
+    )
+    service = StrategyBacktestService(_EngineStub(panel), _StrategyEngineStub(strategy))
+
+    mask = service._build_candidate_filter_mask(panel, strategy, {})
+
+    assert panel.filter(mask)["symbol"].to_list() == ["B", "C"]
+
+
+def test_history_keys_only_opt_in_uses_private_params_without_mutating_request():
+    panel = pl.DataFrame({
+        "symbol": ["A", "B"],
+        "date": [date(2026, 11, 26)] * 2,
+    })
+    seen: dict = {}
+
+    def history_filter(frame, params):
+        seen.update(params)
+        return frame
+
+    strategy = _strategy(
+        meta={
+            "id": "test", "name": "test", "scoring": {},
+            "params": [], "backtest_chunk_keys_only": True,
+        },
+        filter_history_fn=history_filter,
+        filter_fn=None,
+    )
+    service = StrategyBacktestService(_EngineStub(panel), _StrategyEngineStub(strategy))
+    request_params = {"user_value": 7}
+
+    mask = service._build_candidate_filter_mask(panel, strategy, request_params)
+
+    assert mask.to_list() == [True, True]
+    assert seen == {"user_value": 7, "_backtest_candidate_keys_only": True}
+    assert request_params == {"user_value": 7}
+
+
 @pytest.mark.parametrize("eager", [True, False])
 def test_row_filter_uses_each_days_candidates_after_basic_filter(eager):
     start = date(2024, 1, 2)

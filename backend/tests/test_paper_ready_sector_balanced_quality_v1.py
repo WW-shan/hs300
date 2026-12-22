@@ -12,6 +12,7 @@ import numba
 import numba.core.caching as numba_caching
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from app.strategy import paper
 from app.strategy.engine import StrategyEngine
@@ -115,6 +116,7 @@ def test_strategy_has_online_paper_ready_contract():
     assert module.META["active_version"] is None
     assert module.META["research_only"] is False
     assert module.META["hs300_paper_ready"] is True
+    assert module.META["backtest_chunk_keys_only"] is True
     assert module.META["accepts_current_members_snapshot"] is True
     assert module.META["order_by"] == "score"
     assert module.META["descending"] is True
@@ -169,6 +171,158 @@ def test_filter_history_uses_strict_backward_windows_and_no_lookahead():
     assert expected["score"].max() <= 100.0
     assert expected["path_efficiency_60"].min() >= -1.0
     assert expected["path_efficiency_60"].max() <= 1.0
+
+
+def test_chunked_filter_history_matches_full_panel_columns_values_and_order(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    module = _module()
+    frame = _industry_frame()
+    # One symbol misses a bar near a chunk boundary: full-panel rolling features
+    # must remain continuous and scoring blocks must retain each whole date cross-section.
+    missing_symbol = sorted(module.MEMBERS)[0]
+    missing_day = date(2026, 11, 8)
+    frame = frame.filter(
+        ~((pl.col("symbol") == missing_symbol) & (pl.col("date") == missing_day))
+    )
+    params = {"max_industry_positions": 4}
+
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 500)
+    full = module.filter_history(frame, params)
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 7)
+    chunked = module.filter_history(frame, params)
+    assert_frame_equal(chunked, full)
+
+    # Exercise a multi-block input with no eligible rows too; the empty return
+    # must retain the same derived schema as the historical full pass.
+    short = _frame(end=date(2026, 9, 30))
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 100)
+    empty_full = module.filter_history(short, {})
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 3)
+    empty_chunked = module.filter_history(short, {})
+    assert_frame_equal(empty_chunked, empty_full)
+
+    with_null_dates = pl.concat(
+        [
+            frame,
+            frame.filter(pl.col("date") == date(2026, 12, 20)).with_columns(
+                pl.lit(None, dtype=pl.Date).alias("date")
+            ),
+        ],
+        how="vertical",
+    )
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 500)
+    null_full = module.filter_history(with_null_dates, params)
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 7)
+    null_chunked = module.filter_history(with_null_dates, params)
+    assert_frame_equal(null_chunked, null_full)
+
+
+def test_chunked_filter_history_uses_full_panel_membership_guards(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    module = _module()
+    members = sorted(module.MEMBERS)[:2]
+    non_member = "999999.SZ"
+    start = date(2026, 1, 1)
+    rows = []
+    for offset in range(80):
+        day = start + timedelta(days=offset)
+        for index, symbol in enumerate([*members, non_member]):
+            close = 10.0 + index + offset * (0.01 + index * 0.001)
+            rows.append(
+                {
+                    "date": day,
+                    "symbol": symbol,
+                    "name": "正常",
+                    "open": close,
+                    "high": close * 1.01,
+                    "low": close * 0.99,
+                    "close": close,
+                    "raw_close": close,
+                    "volume": 10_000_000.0,
+                    "amount": 100_000_000.0,
+                    "turnover_rate": 0.02 + index * 0.001,
+                    "total_shares": 1_000_000_000.0,
+                }
+            )
+    # These symbols occur only in the first observed date. They make the full
+    # panel cross the legacy >350-symbol threshold but are absent from later
+    # cores and their per-symbol warmups.
+    transient = []
+    number = 900_000
+    while len(transient) < 348:
+        symbol = f"{number:06d}.SZ"
+        number += 1
+        if symbol in module.MEMBERS or symbol in {*members, non_member}:
+            continue
+        transient.append(
+            {
+                "date": start,
+                "symbol": symbol,
+                "name": "正常",
+                "open": 10.0,
+                "high": 10.1,
+                "low": 9.9,
+                "close": 10.0,
+                "raw_close": 10.0,
+                "volume": 10_000_000.0,
+                "amount": 100_000_000.0,
+                "turnover_rate": 0.02,
+                "total_shares": 1_000_000_000.0,
+            }
+        )
+    frame = pl.DataFrame([*rows, *transient])
+    assert frame["symbol"].n_unique() == 351
+
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 100)
+    full = module.filter_history(frame, {})
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 10)
+    chunked = module.filter_history(frame, {})
+    assert_frame_equal(chunked, full)
+    assert non_member not in chunked["symbol"].unique().to_list()
+    assert set(chunked["symbol"].unique().to_list()).issubset(set(members))
+
+
+def test_chunked_filter_history_snapshot_gate_uses_full_panel_latest_and_private_keys(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    module = _module()
+    frame = _frame(end=date(2026, 12, 25))
+    snapshot = {
+        "as_of": "2026-12-18",
+        "source": "csindex",
+        "count": 300,
+        "members": [{"symbol": symbol} for symbol in sorted(module.MEMBERS)],
+    }
+    params = {"current_members_snapshot": snapshot}
+
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 500)
+    full = module.filter_history(frame, params)
+    monkeypatch.setattr(module, "_FILTER_HISTORY_CHUNK_DAYS", 2)
+    chunked = module.filter_history(frame, params)
+    assert_frame_equal(chunked, full)
+    assert full["date"].min() >= date(2026, 12, 18)
+    assert {"score", "raw_composite", "_industry_position"}.issubset(
+        set(full.columns)
+    )
+
+    # The internal worker hint may narrow the return payload, while direct calls
+    # above continue to receive all score and strategy columns.
+    keys_only = module.filter_history(
+        frame, {**params, "_backtest_candidate_keys_only": True}
+    )
+    assert_frame_equal(keys_only, full.select(["symbol", "date"]))
+
+    # These failures are checked against the complete visible panel before any
+    # score block is evaluated, even when a tiny chunk size is forced.
+    stale = _frame(end=date(2026, 12, 15))
+    with pytest.raises(ValueError, match="refusing future membership"):
+        module.filter_history(stale, params)
+    expired = _frame(end=date(2027, 1, 3))
+    old_snapshot = {**snapshot, "as_of": "2026-12-01"}
+    with pytest.raises(ValueError, match="freshness limit"):
+        module.filter_history(expired, {"current_members_snapshot": old_snapshot})
 
 
 def test_split_invariance_and_market_cap_fail_closed():

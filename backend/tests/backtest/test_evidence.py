@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from app.backtest.evidence import (
+    EvidenceRecorder,
     _large_audit_skip_reason,
     _perturb_frame,
     _perturb_matrix,
@@ -167,6 +168,37 @@ def test_large_audit_skip_is_explicit_on_low_memory_hosts(monkeypatch):
 
     assert reason is not None
     assert "跳过日线面板未来数据抽样检查" in reason
+
+
+def test_skipped_panel_audit_does_not_materialize_decision_frame(monkeypatch):
+    frame = _panel()
+    recorder = object.__new__(EvidenceRecorder)
+    recorder.audit_future_leak = True
+    recorder.audit_skip_reason = None
+    recorder.outputs = {}
+    recorder.raw_panel = frame
+    recorder.prepare_panel = lambda value: value
+    monkeypatch.setattr(
+        "app.backtest.evidence._large_audit_skip_reason",
+        lambda size_bytes, rows, label: f"skipped {label}",
+    )
+    materialized = False
+
+    def make_baseline():
+        nonlocal materialized
+        materialized = True
+        return frame
+
+    recorder.check_panel(
+        make_baseline, lambda value: value, summary_frame=frame,
+    )
+
+    assert not materialized
+    assert recorder.audit_future_leak is False
+    assert recorder.audit_skip_reason == "skipped 日线特征面板"
+    assert recorder.outputs["daily_features_and_signals"]["rows"] == frame.height
+    assert recorder.raw_panel is None
+    assert recorder.prepare_panel is None
 
 
 def test_matrix_neutralization_changes_within_industry_ranking() -> None:

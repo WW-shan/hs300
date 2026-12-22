@@ -2548,8 +2548,11 @@ class StrategyBacktestService:
 
             if evidence is not None:
                 evidence.check_panel(
-                    self._decision_frame(panel, candidate_mask, entry_mask, raw_exit_mask),
+                    lambda: self._decision_frame(
+                        panel, candidate_mask, entry_mask, raw_exit_mask,
+                    ),
                     audit_decisions,
+                    summary_frame=panel,
                     perturb_columns=(
                         set(feature_plan.base_columns)
                         | set(feature_plan.ext_columns)
@@ -3479,7 +3482,32 @@ class StrategyBacktestService:
 
         keys = ["symbol", "date"]
         try:
-            candidates = s.filter_history_fn(panel, params) if s.filter_history_fn else panel
+            # A history callback may return the full enriched panel plus many
+            # rolling/ranking intermediates. In the backtest path those values
+            # are never consumed after the callback (history strategies cannot
+            # declare the Polars-only filter_backtest hook); only the identity
+            # keys are needed to build the aligned mask. Project immediately so
+            # the callback's wide result is not kept alive alongside later joins.
+            history_keys_only = bool(
+                s.filter_history_fn
+                and s.filter_backtest_fn is None
+                and s.filter_fn is None
+            )
+            history_params = params
+            if history_keys_only and s.meta.get("backtest_chunk_keys_only"):
+                # This explicit strategy opt-in lets its chunk implementation
+                # discard wide scored rows inside each block. Other legacy
+                # Python filters receive their original parameter mapping.
+                history_params = {
+                    **(params or {}),
+                    "_backtest_candidate_keys_only": True,
+                }
+            candidates = (
+                s.filter_history_fn(panel, history_params)
+                if s.filter_history_fn else panel
+            )
+            if history_keys_only:
+                candidates = candidates.select(keys)
             if basic_mask is not None:
                 if candidates is panel:
                     candidates = panel.filter(basic_mask)
