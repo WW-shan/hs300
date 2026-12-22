@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -39,7 +40,9 @@ class _CapturingService:
 
 
 class _Req:
-    """占位 request; _get_engine 已被 patch, 不会真正访问其属性。"""
+    """占位 request; _get_engine 已被 patch, state 仅满足低内存释放钩子读取。"""
+
+    app = SimpleNamespace(state=SimpleNamespace())
 
 
 @pytest.fixture

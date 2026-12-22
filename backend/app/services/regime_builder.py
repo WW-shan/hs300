@@ -413,6 +413,10 @@ def _scan_enriched_fallback(
     except Exception:  # noqa: BLE001
         batch_days = _REGIME_BATCH_DAYS_DEFAULT
         warmup_days = _REGIME_WARMUP_DAYS_DEFAULT
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    if is_low_memory_budget():
+        batch_days = min(batch_days, 30)
 
     try:
         enriched_dir = repo.store.data_dir / "kline_daily_enriched"
@@ -452,6 +456,9 @@ def _scan_enriched_fallback(
                 continue
             df = _filter_excluded_symbols(df, excluded_symbols)
             daily = _aggregate_daily(df, index_pct_map)
+            del df
+            if is_low_memory_budget():
+                trim_native_heap()
             if not daily.is_empty():
                 daily_parts.append(daily)
         if not daily_parts:

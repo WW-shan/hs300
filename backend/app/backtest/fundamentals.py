@@ -516,21 +516,33 @@ def _load_metrics_snapshot(data_dir: Path) -> pl.DataFrame | None:
         metrics = metrics.with_columns(pl.lit(None, dtype=pl.Float64).alias("net_income"))
     metrics = metrics.drop("_raw_announce", "_raw_first_announce").unique(maintain_order=True)
     if has_period_end:
+        is_initial_filing = (
+            pl.col("period_end").is_not_null()
+            & pl.col("_announce_metrics").is_not_null()
+            & (
+                pl.col("_announce_metrics")
+                == pl.col("_announce_metrics").min().over("symbol", "period_end")
+            )
+        )
         metrics = (
             metrics.filter(
                 pl.col("period_end").is_null()
                 | pl.col("_announce_metrics").is_null()
                 | (pl.col("period_end") <= pl.col("_announce_metrics"))
             )
+            .with_columns(is_initial_filing.alias("_is_initial_filing"))
             .sort(["symbol", "_announce_metrics", "period_end"])
             .filter(
                 pl.col("period_end").is_null()
+                | pl.col("_is_initial_filing")
                 | (pl.col("period_end") == pl.col("period_end").max().over("symbol", "_announce_metrics"))
             )
             .filter(
                 pl.col("period_end").is_null()
+                | pl.col("_is_initial_filing")
                 | (pl.col("period_end") == pl.col("period_end").cum_max().over("symbol"))
             )
+            .drop("_is_initial_filing")
         )
         conflicts = metrics.filter(
             pl.col("period_end").is_not_null()
@@ -994,6 +1006,7 @@ def load_fundamental_snapshot(
             snapshot.join(balance, on=["symbol", "period_end"], how="full", suffix="_bs"),
             "_bs",
         )
+    del balance
     if cash is None:
         snapshot = snapshot.with_columns([
             pl.lit(None, dtype=pl.Date).alias("_announce_cash"),
@@ -1004,6 +1017,7 @@ def load_fundamental_snapshot(
             snapshot.join(cash, on=["symbol", "period_end"], how="full", suffix="_cf"),
             "_cf",
         )
+    del cash
     if income is None:
         snapshot = snapshot.with_columns([
             pl.lit(None, dtype=pl.Date).alias("_announce_income"),
@@ -1017,6 +1031,7 @@ def load_fundamental_snapshot(
             snapshot.join(income, on=["symbol", "period_end"], how="full", suffix="_inc"),
             "_inc",
         )
+    del income
 
     snapshot = (
         snapshot.with_columns([
@@ -1128,20 +1143,29 @@ def attach_fundamental_factors(
     if not missing_columns:
         return panel
 
-    if snapshot is None:
+    if snapshot is None or panel.is_empty():
         return panel.with_columns([
             pl.lit(None, dtype=pl.Float64).alias(name)
             for name in missing_columns
         ])
 
     groups, unavailable = _fundamental_groups(snapshot, missing_columns)
+    quote_col = "raw_close" if "raw_close" in panel.columns else "close"
     for announce_column, group_names in groups.items():
         columns = sorted({FUNDAMENTAL_FACTORS[name]["column"] for name in group_names})
         right = (
             _latest_effective_snapshot(snapshot, announce_column, columns)
             .select(["symbol", announce_column, *columns, "_effective"])
         )
-        joined = panel.join_asof(
+        need_quote = any(
+            FUNDAMENTAL_FACTORS[name]["price_ratio"]
+            or FUNDAMENTAL_FACTORS[name].get("inverse_price_ratio")
+            for name in group_names
+        )
+        left_cols = ["symbol", "date"]
+        if need_quote and quote_col in panel.columns:
+            left_cols.append(quote_col)
+        joined = panel.select(left_cols).join_asof(
             right,
             left_on="date",
             right_on="_effective",
@@ -1149,8 +1173,9 @@ def attach_fundamental_factors(
             strategy="backward",
             check_sortedness=False,
         )
+        del right
         announced = pl.col(announce_column).is_not_null() & (pl.col("date") > pl.col(announce_column))
-        quote = pl.col("raw_close" if "raw_close" in panel.columns else "close")
+        quote = pl.col(quote_col)
         expressions = []
         for name in group_names:
             spec = FUNDAMENTAL_FACTORS[name]
@@ -1170,7 +1195,10 @@ def attach_fundamental_factors(
             else:
                 value = source
             expressions.append(pl.when(announced).then(value).otherwise(None).alias(name))
-        panel = joined.with_columns(expressions).drop("_effective", announce_column)
+        side = joined.select(expressions)
+        del joined
+        panel = panel.hstack(side)
+        del side
 
     if unavailable:
         panel = panel.with_columns([

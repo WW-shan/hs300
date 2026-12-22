@@ -107,9 +107,42 @@ def memory_budget(vm=None) -> MemoryBudget:
     return MemoryBudget(total, min(total, max(0, available)))
 
 
+LOW_MEMORY_DUCKDB_LIMIT = "128MB"
+LOW_MEMORY_DUCKDB_THREADS = 2
+
+
 def is_low_memory_budget(threshold_gib: float = 2.5) -> bool:
     """Return True when the effective host/cgroup memory ceiling is below threshold_gib."""
     return memory_budget().total_bytes < int(threshold_gib * (1024**3))
+
+
+def configure_duckdb_connection(
+    con,
+    *,
+    data_dir: Path | str | None = None,
+    disable_external_access: bool = False,
+) -> None:
+    """Bound DuckDB buffer pool, threads, and spill directory on low-memory hosts.
+
+    When ``disable_external_access`` is True (e.g. untrusted SQL in Screener),
+    ``temp_directory`` must be set before ``enable_external_access=false`` because
+    DuckDB 1.5+ forbids modifying ``temp_directory`` once external access is locked.
+    """
+    import contextlib
+    import os
+
+    if is_low_memory_budget():
+        with contextlib.suppress(Exception):
+            con.execute(f"SET memory_limit='{LOW_MEMORY_DUCKDB_LIMIT}'")
+        with contextlib.suppress(Exception):
+            con.execute(f"SET threads={int(LOW_MEMORY_DUCKDB_THREADS)}")
+        if isinstance(data_dir, (str, os.PathLike)):
+            with contextlib.suppress(Exception):
+                tmp_dir = Path(data_dir) / ".duckdb_tmp"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                con.execute("SET temp_directory=?", [str(tmp_dir)])
+    if disable_external_access:
+        con.execute("SET enable_external_access=false")
 
 
 def trim_native_heap() -> None:

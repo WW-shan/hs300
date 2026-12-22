@@ -10,7 +10,6 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
@@ -47,6 +46,9 @@ FACTOR_COLUMNS: list[dict] = _factor_columns_view()
 FACTOR_WARMUP_DAYS = 120
 FACTOR_METHODOLOGY_VERSION = "factor_v2"
 _DAILY_FORWARD_HORIZONS = (1, 3, 5)
+_LOW_MEMORY_DATE_CHUNK_DAYS = 90
+_LOW_MEMORY_DATE_CHUNK_MIN_ROWS = 200_000
+_LOW_MEMORY_SYMBOL_CHUNK_SIZE = 400
 
 
 @dataclass
@@ -183,6 +185,30 @@ def _current_hs300_symbols() -> list[str]:
         raise ValueError(f"HS300 当前成分不可用: {exc}") from exc
 
 
+def _unresolved_factor_order(factor_cols, existing_columns) -> list[str]:
+    """Post-order dependency list pruning subtrees already present in ``existing_columns``."""
+    present = set(existing_columns)
+    visited: set[str] = set()
+    ordered: list[str] = []
+
+    def _visit(fid: str) -> None:
+        if fid in visited or fid in present:
+            return
+        visited.add(fid)
+        spec = get_factor(fid)
+        if spec is not None and spec.inputs:
+            for dep in sorted(spec.inputs):
+                _visit(str(dep))
+        elif fid in DERIVED_FACTOR_DEPENDENCIES:
+            for dep in sorted(DERIVED_FACTOR_DEPENDENCIES[fid]):
+                _visit(str(dep))
+        ordered.append(fid)
+
+    for raw in factor_cols:
+        _visit(str(raw))
+    return ordered
+
+
 def _fundamental_dependency_closure(factor_names) -> set[str]:
     """请求因子 (含 custom/composite 依赖闭包) 中属于 PIT 财务因子的集合。
 
@@ -275,6 +301,8 @@ class FactorBacktestService:
         *,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorResult:
+        from app.services.memory_budget import is_low_memory_budget
+
         t0 = time.perf_counter()
         run_id = uuid.uuid4().hex[:10]
         if config.hs300 and config.symbols is None:
@@ -283,6 +311,14 @@ class FactorBacktestService:
             except ValueError as exc:
                 return self._error_result(config, run_id, t0, str(exc))
         generation = self._data_generation(config.asset_type)
+        if is_low_memory_budget():
+            return self._run_low_memory(
+                config,
+                run_id=run_id,
+                t0=t0,
+                generation=generation,
+                regime_by_date=regime_by_date,
+            )
         panel = self._load_factor_panel(
             config,
             [config.factor_name],
@@ -369,6 +405,18 @@ class FactorBacktestService:
                     elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
                 )
         generation = self._data_generation(config.asset_type)
+        from app.services.memory_budget import is_low_memory_budget
+
+        if is_low_memory_budget():
+            return self._run_batch_low_memory(
+                config,
+                factor_names=factor_names,
+                result_config=result_config,
+                run_id=run_id,
+                t0=t0,
+                generation=generation,
+                regime_by_date=regime_by_date,
+            )
         panel = self._load_factor_panel(
             config,
             factor_names,
@@ -535,6 +583,662 @@ class FactorBacktestService:
         if callable(verifier):
             verifier(asset_type, expected)
 
+    @staticmethod
+    def _required_base_panel_columns(factor_names: list[str]) -> list[str]:
+        from app.factors.registry import factor_dependencies
+        from app.indicators.pipeline import ENRICHED_STORAGE_COLS
+
+        ordered = factor_calculation_order(factor_names)
+        fund_closure = _fundamental_dependency_closure(factor_names)
+        deps = set(factor_dependencies(factor_names))
+        cols: set[str] = {"symbol", "date", "close"}
+        if (set(ordered) | fund_closure | deps) & RAW_CLOSE_FACTORS:
+            cols.add("raw_close")
+        registry_names = {
+            name for name in ordered
+            if (spec := get_factor(name)) is not None and spec.kind in ("custom", "composite")
+        }
+        ext_names = {name for name in ordered if name.startswith("ext_")}
+        missing_base = (
+            set(ordered)
+            - registry_names
+            - ext_names
+            - set(FUNDAMENTAL_FACTOR_NAMES)
+            - set(ENRICHED_STORAGE_COLS)
+        )
+        derived = missing_base & set(DERIVED_FACTOR_DEPENDENCIES)
+        indicator_columns = set(missing_base - derived)
+        for fname in derived:
+            indicator_columns.update(
+                DERIVED_FACTOR_DEPENDENCIES[fname] - set(ENRICHED_STORAGE_COLS)
+            )
+        if indicator_columns:
+            cols.update(("open", "high", "low", "close", "volume"))
+        cols.update(deps & set(ENRICHED_STORAGE_COLS))
+        canonical = [
+            "symbol", "date", "open", "high", "low", "close", "volume", "amount",
+            "turnover_rate", *ENRICHED_STORAGE_COLS,
+        ]
+        seen: set[str] = set()
+        out: list[str] = []
+        for col in canonical:
+            if col in cols and col not in seen:
+                seen.add(col)
+                out.append(col)
+        for col in sorted(cols - seen):
+            out.append(col)
+        return out
+
+    @staticmethod
+    def _narrow_fundamental_snapshot(
+        snap: pl.DataFrame | None,
+        fundamental_names: list[str],
+    ) -> pl.DataFrame | None:
+        if not isinstance(snap, pl.DataFrame) or snap.is_empty():
+            return snap
+        from app.backtest.fundamentals import FUNDAMENTAL_FACTORS
+
+        keep: set[str] = {"symbol", "period_end", "_announce"}
+        for name in fundamental_names:
+            spec = FUNDAMENTAL_FACTORS.get(name)
+            if spec is not None:
+                keep.add(str(spec["column"]))
+                keep.add(str(spec.get("announce_column", "_announce")))
+        selected = [col for col in snap.columns if col in keep]
+        return snap.select(selected).rechunk() if selected else snap
+
+    def _load_fundamental_snapshot_for_factors(
+        self,
+        config: FactorConfig | FactorBatchConfig,
+        fundamental_names: list[str],
+    ) -> Any:
+        if not fundamental_names:
+            return None
+        data_dir = self._fundamentals_data_dir()
+        try:
+            snap = (
+                load_fundamental_snapshot(data_dir, symbols=config.symbols)
+                if config.symbols
+                else load_fundamental_snapshot(data_dir)
+            )
+        except TypeError:
+            snap = load_fundamental_snapshot(data_dir)
+        return self._narrow_fundamental_snapshot(snap, fundamental_names)
+
+    @staticmethod
+    def _clear_factor_transient_memory() -> None:
+        from app.factors import ext_factors
+        from app.factors.materialize_cache import clear_memory_cache
+        from app.services.memory_budget import trim_native_heap
+
+        ext_factors._frame_cache.clear()
+        clear_memory_cache()
+        trim_native_heap()
+
+    def _load_low_memory_backbone(
+        self,
+        config: FactorConfig | FactorBatchConfig,
+        factor_names: list[str],
+        *,
+        expected_generation: str | None = None,
+    ) -> tuple[pl.DataFrame, list[date] | None]:
+        panel_columns = self._required_base_panel_columns(factor_names)
+        load_start = self._factor_load_start(config, factor_names)
+        load_kwargs: dict[str, Any] = {
+            "columns": panel_columns,
+            "asset_type": config.asset_type,
+        }
+        if expected_generation is not None:
+            load_kwargs["expected_generation"] = expected_generation
+        panel = self.engine.load_panel(
+            config.symbols,
+            load_start,
+            config.end,
+            **load_kwargs,
+        )
+        if hasattr(self.engine, "clear_panel_cache"):
+            self.engine.clear_panel_cache()
+        if panel.is_empty():
+            return panel, None
+        trading_dates = self._global_trading_dates(config)
+        self._assert_data_generation(config.asset_type, expected_generation)
+        panel = panel.sort(["symbol", "date"]).rechunk()
+        panel = self._attach_shared_next_return(
+            panel,
+            config,
+            trading_dates=trading_dates,
+        )
+        return panel, trading_dates
+
+    def _compute_date_chunked_series(
+        self,
+        frame: pl.DataFrame,
+        factor_name: str,
+        *,
+        needed_cols: list[str],
+        fundamental_names: list[str],
+        snap: Any,
+        data_dir: Path | None,
+        extra_series: Mapping[str, pl.Series] | None = None,
+    ) -> pl.Series | None:
+        indexed = frame.select(needed_cols).with_row_index("_lm_row_idx")
+        if extra_series:
+            indexed = indexed.with_columns(
+                [series.alias(col) for col, series in extra_series.items() if col not in indexed.columns]
+            )
+        unique_dates = indexed["date"].unique().sort().to_list()
+        if not unique_dates:
+            return None
+        parts: list[pl.DataFrame] = []
+        for idx in range(0, len(unique_dates), _LOW_MEMORY_DATE_CHUNK_DAYS):
+            d_lo = unique_dates[idx]
+            d_hi = unique_dates[min(idx + _LOW_MEMORY_DATE_CHUNK_DAYS, len(unique_dates)) - 1]
+            chunk = indexed.filter((pl.col("date") >= d_lo) & (pl.col("date") <= d_hi))
+            row_idx = chunk.get_column("_lm_row_idx")
+            work = chunk.drop("_lm_row_idx")
+            del chunk
+            if fundamental_names:
+                work = attach_fundamental_factors(work, snap, fundamental_names)
+            if factor_name not in work.columns:
+                work = self._compute_missing_factors(
+                    work,
+                    {factor_name},
+                    assume_sorted=True,
+                    data_dir=data_dir,
+                )
+            if factor_name not in work.columns:
+                return None
+            parts.append(pl.DataFrame({"_lm_row_idx": row_idx, factor_name: work.get_column(factor_name)}))
+            del work, row_idx
+            self._clear_factor_transient_memory()
+        del indexed
+        combined = pl.concat(parts, how="vertical").sort("_lm_row_idx")
+        del parts
+        return combined.get_column(factor_name)
+
+    def _prepare_single_factor_eval_panel(
+        self,
+        base_panel: pl.DataFrame,
+        factor_name: str,
+        config: FactorConfig | FactorBatchConfig,
+        *,
+        snap: Any,
+        data_dir: Path | None,
+    ) -> pl.DataFrame:
+        from app.factors import ext_factors
+
+        return_cols = [
+            col
+            for col in (
+                "_next_return",
+                *(f"_forward_return_{h}d" for h in _DAILY_FORWARD_HORIZONS),
+            )
+            if col in base_panel.columns
+        ]
+        eval_keep = [c for c in ["symbol", "date", "close", *return_cols] if c in base_panel.columns]
+
+        if factor_name in base_panel.columns:
+            cols = list(dict.fromkeys([*eval_keep, factor_name]))
+            out = base_panel.select(cols).filter(
+                (pl.col("date") >= config.start) & (pl.col("date") <= config.end)
+            )
+            return self._apply_hs300_membership(out, config) if config.hs300 else out
+
+        f_warmup = factor_warmup_bars([factor_name])
+        f_ordered = factor_calculation_order([factor_name])
+        f_funds = sorted(_fundamental_dependency_closure([factor_name]))
+        f_registry = [
+            name for name in f_ordered
+            if (spec := get_factor(name)) is not None and spec.kind in ("custom", "composite")
+        ]
+        f_ext = {name for name in f_ordered if name.startswith("ext_")}
+        f_missing_base = (
+            set(f_ordered)
+            - set(f_registry)
+            - f_ext
+            - set(FUNDAMENTAL_FACTOR_NAMES)
+            - set(base_panel.columns)
+        )
+        f_derived = f_missing_base & set(DERIVED_FACTOR_DEPENDENCIES)
+        f_indicators = set(f_missing_base - f_derived)
+        for dname in f_derived:
+            f_indicators.update(DERIVED_FACTOR_DEPENDENCIES[dname] - set(base_panel.columns))
+
+        needed_base = [
+            col for col in self._required_base_panel_columns([factor_name])
+            if col in base_panel.columns
+        ]
+
+        # Mode 1: Pure cross-sectional / row-wise factor (warmup_bars <= 1, no indicator EWM)
+        if f_warmup <= 1 and not f_indicators:
+            formal = base_panel.filter(
+                (pl.col("date") >= config.start) & (pl.col("date") <= config.end)
+            )
+            if formal.is_empty():
+                return formal.select(eval_keep)
+            if formal.height <= _LOW_MEMORY_DATE_CHUNK_MIN_ROWS:
+                work = formal.select(needed_base)
+                if f_funds:
+                    work = attach_fundamental_factors(work, snap, f_funds)
+                if factor_name not in work.columns:
+                    work = self._compute_missing_factors(
+                        work, {factor_name}, assume_sorted=True, data_dir=data_dir
+                    )
+                if factor_name not in work.columns:
+                    return formal.select(eval_keep)
+                series = work.get_column(factor_name)
+                del work
+            else:
+                series = self._compute_date_chunked_series(
+                    formal,
+                    factor_name,
+                    needed_cols=needed_base,
+                    fundamental_names=f_funds,
+                    snap=snap,
+                    data_dir=data_dir,
+                )
+                if series is None:
+                    return formal.select(eval_keep)
+            out = formal.select(eval_keep).with_columns(series.alias(factor_name))
+            del formal, series
+            return self._apply_hs300_membership(out, config) if config.hs300 else out
+
+        f_start = self._factor_load_start(config, [factor_name])
+        work_all = base_panel.filter(
+            (pl.col("date") >= f_start) & (pl.col("date") <= config.end)
+        )
+        if work_all.is_empty():
+            return work_all.select(eval_keep)
+
+        # Mode 2: Pure per-symbol indicator / virtual factor (no cross-sectional custom/composite)
+        if not f_registry:
+            if work_all.height <= _LOW_MEMORY_DATE_CHUNK_MIN_ROWS:
+                work = work_all.select(needed_base)
+                if f_funds:
+                    work = attach_fundamental_factors(work, snap, f_funds)
+                if factor_name not in work.columns:
+                    work = self._compute_missing_factors(
+                        work, {factor_name}, assume_sorted=True, data_dir=data_dir
+                    )
+                if factor_name not in work.columns:
+                    return work_all.filter(pl.col("date") >= config.start).select(eval_keep)
+                out = (
+                    work_all.select(eval_keep)
+                    .with_columns(work.get_column(factor_name).alias(factor_name))
+                    .filter(pl.col("date") >= config.start)
+                )
+                del work, work_all
+                return self._apply_hs300_membership(out, config) if config.hs300 else out
+
+            all_syms = work_all["symbol"].unique(maintain_order=True).to_list()
+            parts: list[pl.DataFrame] = []
+            for s_idx in range(0, len(all_syms), _LOW_MEMORY_SYMBOL_CHUNK_SIZE):
+                sym_batch = all_syms[s_idx : s_idx + _LOW_MEMORY_SYMBOL_CHUNK_SIZE]
+                sub = work_all.filter(pl.col("symbol").is_in(sym_batch))
+                sub_work = sub.select(needed_base)
+                if f_funds:
+                    sub_work = attach_fundamental_factors(sub_work, snap, f_funds)
+                if factor_name not in sub_work.columns:
+                    sub_work = self._compute_missing_factors(
+                        sub_work, {factor_name}, assume_sorted=True, data_dir=data_dir
+                    )
+                if factor_name not in sub_work.columns:
+                    return work_all.filter(pl.col("date") >= config.start).select(eval_keep)
+                part = (
+                    sub.select(eval_keep)
+                    .with_columns(sub_work.get_column(factor_name).alias(factor_name))
+                    .filter(pl.col("date") >= config.start)
+                )
+                if not part.is_empty():
+                    parts.append(part)
+                del sub, sub_work
+            del work_all
+            out = (
+                pl.concat(parts, how="vertical")
+                if parts
+                else base_panel.head(0).select(eval_keep).with_columns(
+                    pl.lit(None, dtype=pl.Float64).alias(factor_name)
+                )
+            )
+            del parts
+            return self._apply_hs300_membership(out, config) if config.hs300 else out
+
+        # Mode 3: Custom/composite factor with lookback (e.g. uf_r814a_strict_past_r775)
+        # Stage topological dependencies one by one and drop dead intermediate columns promptly.
+        materialized: dict[str, pl.Series] = {}
+        direct_registry_inputs: dict[str, set[str]] = {
+            reg_id: set(spec.inputs) if (spec := get_factor(reg_id)) is not None else set()
+            for reg_id in f_registry
+        }
+        all_reg_inputs = set().union(*direct_registry_inputs.values()) if direct_registry_inputs else set()
+        needed_ts_features = (f_indicators | f_derived) & all_reg_inputs
+        if needed_ts_features:
+            if work_all.height <= _LOW_MEMORY_DATE_CHUNK_MIN_ROWS:
+                ts_work = self._compute_missing_factors(
+                    work_all.select(needed_base),
+                    needed_ts_features,
+                    assume_sorted=True,
+                    data_dir=data_dir,
+                )
+                for col in needed_ts_features:
+                    if col in ts_work.columns:
+                        materialized[col] = ts_work.get_column(col)
+                del ts_work
+            else:
+                all_syms = work_all["symbol"].unique(maintain_order=True).to_list()
+                ts_parts: dict[str, list[pl.Series]] = {col: [] for col in needed_ts_features}
+                for s_idx in range(0, len(all_syms), _LOW_MEMORY_SYMBOL_CHUNK_SIZE):
+                    sym_batch = all_syms[s_idx : s_idx + _LOW_MEMORY_SYMBOL_CHUNK_SIZE]
+                    sub_work = self._compute_missing_factors(
+                        work_all.filter(pl.col("symbol").is_in(sym_batch)).select(needed_base),
+                        needed_ts_features,
+                        assume_sorted=True,
+                        data_dir=data_dir,
+                    )
+                    for col in needed_ts_features:
+                        if col in sub_work.columns:
+                            ts_parts[col].append(sub_work.get_column(col))
+                    del sub_work
+                for col, s_list in ts_parts.items():
+                    if s_list:
+                        materialized[col] = pl.concat(s_list)
+                del ts_parts
+
+        for pos, reg_id in enumerate(f_registry):
+            spec = get_factor(reg_id)
+            if spec is None:
+                continue
+            direct_in = direct_registry_inputs[reg_id]
+            can_date_chunk = (
+                work_all.height > _LOW_MEMORY_DATE_CHUNK_MIN_ROWS
+                and (
+                    spec.kind == "composite"
+                    or (
+                        spec.warmup_bars <= 1
+                        and max(dict(spec.input_windows).values(), default=0) == 0
+                    )
+                )
+            )
+            stage_base_cols = list(
+                dict.fromkeys(["symbol", "date", *[c for c in direct_in if c in work_all.columns]])
+            )
+            stage_funds = sorted(
+                (direct_in & set(FUNDAMENTAL_FACTOR_NAMES)) - set(stage_base_cols)
+            )
+            if stage_funds:
+                quote_col = "raw_close" if "raw_close" in work_all.columns else "close"
+                if quote_col in work_all.columns and quote_col not in stage_base_cols:
+                    stage_base_cols.append(quote_col)
+            stage_extra = {
+                col: materialized[col]
+                for col in direct_in
+                if col in materialized and col not in stage_base_cols
+            }
+            if can_date_chunk:
+                reg_series = self._compute_date_chunked_series(
+                    work_all,
+                    reg_id,
+                    needed_cols=stage_base_cols,
+                    fundamental_names=stage_funds,
+                    snap=snap,
+                    data_dir=data_dir,
+                    extra_series=stage_extra,
+                )
+                if reg_series is None:
+                    return work_all.filter(pl.col("date") >= config.start).select(eval_keep)
+                materialized[reg_id] = reg_series
+                del reg_series
+            else:
+                slim = work_all.select(stage_base_cols)
+                if stage_extra:
+                    slim = slim.with_columns(
+                        [series.alias(col) for col, series in stage_extra.items()]
+                    )
+                if stage_funds:
+                    slim = attach_fundamental_factors(slim, snap, stage_funds)
+                stage_ext = frozenset(
+                    col for col in direct_in if col.startswith("ext_") and col not in slim.columns
+                )
+                if stage_ext:
+                    slim = ext_factors.attach_ext_columns(
+                        slim, include_snapshot=False, data_dir=data_dir, names=stage_ext
+                    )
+                slim = self._compute_missing_factors(
+                    slim, {reg_id}, assume_sorted=True, data_dir=data_dir
+                )
+                if reg_id not in slim.columns:
+                    return work_all.filter(pl.col("date") >= config.start).select(eval_keep)
+                materialized[reg_id] = slim.get_column(reg_id)
+                del slim
+                self._clear_factor_transient_memory()
+
+            still_needed = {factor_name}
+            for future_id in f_registry[pos + 1 :]:
+                still_needed.update(direct_registry_inputs[future_id])
+            for dead_col in [col for col in list(materialized) if col not in still_needed]:
+                del materialized[dead_col]
+
+        if factor_name not in materialized:
+            return work_all.filter(pl.col("date") >= config.start).select(eval_keep)
+        final_series = materialized.pop(factor_name)
+        del materialized
+        out = (
+            work_all.select(eval_keep)
+            .with_columns(final_series.alias(factor_name))
+            .filter(pl.col("date") >= config.start)
+        )
+        del final_series, work_all
+        return self._apply_hs300_membership(out, config) if config.hs300 else out
+
+    def _run_low_memory(
+        self,
+        config: FactorConfig,
+        *,
+        run_id: str,
+        t0: float,
+        generation: str | None,
+        regime_by_date: Mapping[object, Any] | None,
+    ) -> FactorResult:
+        base_panel, trading_dates = self._load_low_memory_backbone(
+            config,
+            [config.factor_name],
+            expected_generation=generation,
+        )
+        if base_panel.is_empty():
+            return self._error_result(config, run_id, t0, "无数据, 请检查日期范围或先运行盘后管道")
+
+        needed_funds = sorted(_fundamental_dependency_closure([config.factor_name]))
+        if needed_funds and self._fundamentals_missing():
+            return self._error_result(
+                config, run_id, t0,
+                "本地没有财务数据: 请先在数据页同步财务数据后再使用财务因子",
+            )
+        snap = self._load_fundamental_snapshot_for_factors(config, needed_funds)
+        try:
+            eval_panel = self._prepare_single_factor_eval_panel(
+                base_panel,
+                config.factor_name,
+                config,
+                snap=snap,
+                data_dir=self._fundamentals_data_dir(),
+            )
+        except ValueError as exc:
+            return self._error_result(config, run_id, t0, str(exc))
+        finally:
+            del base_panel, snap
+            self._clear_factor_transient_memory()
+
+        evaluate_kwargs = (
+            {"regime_by_date": regime_by_date}
+            if regime_by_date is not None
+            else {}
+        )
+        return self._evaluate_panel(
+            eval_panel,
+            config,
+            run_id,
+            t0,
+            market_trading_dates=trading_dates,
+            **evaluate_kwargs,
+        )
+
+    def _run_batch_low_memory(
+        self,
+        config: FactorBatchConfig,
+        *,
+        factor_names: list[str],
+        result_config: dict[str, Any],
+        run_id: str,
+        t0: float,
+        generation: str | None,
+        regime_by_date: Mapping[object, Any] | None,
+    ) -> FactorBatchResult:
+        base_panel, trading_dates = self._load_low_memory_backbone(
+            config,
+            factor_names,
+            expected_generation=generation,
+        )
+        if base_panel.is_empty():
+            return FactorBatchResult(
+                run_id=run_id,
+                config=result_config,
+                error="无数据, 请检查日期范围或先运行盘后管道",
+                elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
+            )
+        if config.hs300:
+            try:
+                from app.backtest.strategy import _hs300_membership_frame
+
+                _hs300_membership_frame(config.start, config.end)
+            except ValueError as exc:
+                return FactorBatchResult(
+                    run_id=run_id,
+                    config=result_config,
+                    error=str(exc),
+                    elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
+                )
+
+        metadata = {item["id"]: item for item in _factor_columns_view()}
+        needed_funds = sorted(_fundamental_dependency_closure(factor_names))
+        fundamentals_missing = bool(needed_funds) and self._fundamentals_missing()
+        snap = (
+            self._load_fundamental_snapshot_for_factors(config, needed_funds)
+            if needed_funds and not fundamentals_missing
+            else None
+        )
+        data_dir = self._fundamentals_data_dir()
+        items: list[FactorBatchItem] = []
+        for factor_name in factor_names:
+            item_t0 = time.perf_counter()
+            factor_config = FactorConfig(
+                factor_name=factor_name,
+                symbols=config.symbols,
+                start=config.start,
+                end=config.end,
+                n_groups=config.n_groups,
+                rebalance=config.rebalance,
+                weight=config.weight,
+                fees_pct=config.fees_pct,
+                commission_pct=config.commission_pct,
+                stamp_tax_pct=config.stamp_tax_pct,
+                slippage_bps=config.slippage_bps,
+                asset_type=config.asset_type,
+                hs300=config.hs300,
+            )
+            meta = metadata.get(factor_name, {})
+            if factor_name in FUNDAMENTAL_FACTOR_NAMES and fundamentals_missing:
+                items.append(FactorBatchItem(
+                    factor_name=factor_name,
+                    label=str(meta.get("label", factor_name)),
+                    group=str(meta.get("group", "")),
+                    elapsed_ms=round((time.perf_counter() - item_t0) * 1000, 1),
+                    error="本地没有财务数据: 请先在数据页同步财务数据后再使用财务因子",
+                ))
+                continue
+            eval_panel: pl.DataFrame | None = None
+            try:
+                eval_panel = self._prepare_single_factor_eval_panel(
+                    base_panel,
+                    factor_name,
+                    factor_config,
+                    snap=snap,
+                    data_dir=data_dir,
+                )
+                evaluate_kwargs = (
+                    {"regime_by_date": regime_by_date}
+                    if regime_by_date is not None
+                    else {}
+                )
+                result = self._evaluate_panel(
+                    eval_panel,
+                    factor_config,
+                    f"{run_id}-{len(items) + 1}",
+                    item_t0,
+                    market_trading_dates=trading_dates,
+                    **evaluate_kwargs,
+                )
+                long_short = result.long_short_stats
+                ic_values = [row.get("ic") for row in result.ic_series]
+                t_naive = stats_v2.naive_t(ic_values)
+                nw = stats_v2.newey_west_t(ic_values, lag=1)
+                items.append(FactorBatchItem(
+                    factor_name=factor_name,
+                    label=str(meta.get("label", factor_name)),
+                    group=str(meta.get("group", "")),
+                    ic_mean=result.ic_mean,
+                    ir=result.ir,
+                    ic_win_rate=result.ic_win_rate,
+                    long_short_return=long_short.get("total_return"),
+                    long_short_max_drawdown=long_short.get("max_drawdown"),
+                    methodology_version=result.methodology_version,
+                    coverage=result.coverage,
+                    turnover=result.turnover,
+                    long_short_sharpe=result.long_short_sharpe,
+                    yearly_ic=result.yearly_ic,
+                    ic_decay=result.ic_decay,
+                    regime_stats=result.regime_stats,
+                    n_symbols=result.n_symbols,
+                    n_dates=result.n_dates,
+                    elapsed_ms=result.elapsed_ms,
+                    error=result.error,
+                    t_naive=t_naive,
+                    t_newey_west=nw[0] if nw else None,
+                    nw_lag=1 if nw else None,
+                    p_value=(
+                        stats_v2.normal_two_sided_p(nw[0]) if nw
+                        else stats_v2.normal_two_sided_p(t_naive) if t_naive is not None
+                        else None
+                    ),
+                ))
+            except Exception as exc:
+                logger.exception("factor batch item failed: %s", factor_name)
+                items.append(FactorBatchItem(
+                    factor_name=factor_name,
+                    label=str(meta.get("label", factor_name)),
+                    group=str(meta.get("group", "")),
+                    elapsed_ms=round((time.perf_counter() - item_t0) * 1000, 1),
+                    error=str(exc),
+                ))
+            finally:
+                eval_panel = None
+                self._clear_factor_transient_memory()
+
+        del base_panel, snap
+        self._clear_factor_transient_memory()
+        n_symbols = max((item.n_symbols for item in items), default=0)
+        n_dates = max((item.n_dates for item in items), default=0)
+        q_values = stats_v2.bh_fdr_qvalues([item.p_value for item in items])
+        for item, q_value in zip(items, q_values, strict=True):
+            item.q_value = q_value
+        return FactorBatchResult(
+            run_id=run_id,
+            config=result_config,
+            results=items,
+            elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
+            n_symbols=n_symbols,
+            n_dates=n_dates,
+        )
+
     def _load_factor_panel(
         self,
         config: FactorConfig | FactorBatchConfig,
@@ -691,6 +1395,7 @@ class FactorBacktestService:
             if config.start <= value <= config.end
         )
         date_dtype = base.schema["date"]
+        price_base = base.select(["symbol", "date", "close"])
         for horizon, return_column in zip(
             _DAILY_FORWARD_HORIZONS,
             forward_columns,
@@ -710,7 +1415,7 @@ class FactorBacktestService:
                 pl.col("date").cast(date_dtype),
                 pl.col(target_column).cast(date_dtype),
             )
-            price_lookup = base.select(
+            price_lookup = price_base.select(
                 "symbol",
                 pl.col("date").alias(target_column),
                 pl.col("close").alias(target_close_column),
@@ -727,6 +1432,8 @@ class FactorBacktestService:
                 )
                 .drop([target_column, target_close_column])
             )
+            del date_map, price_lookup
+        del price_base
 
         if config.rebalance == "daily":
             base = base.with_columns(
@@ -735,11 +1442,15 @@ class FactorBacktestService:
         else:
             base = FactorBacktestService._calc_period_return(base, config.rebalance)
 
-        return panel.join(
-            base.select(["symbol", "date", "_next_return", *forward_columns]),
-            on=["symbol", "date"],
-            how="left",
+        returns_lookup = base.select(["symbol", "date", "_next_return", *forward_columns])
+        del base
+        aligned_returns = (
+            panel.select(["symbol", "date"])
+            .join(returns_lookup, on=["symbol", "date"], how="left", maintain_order="left")
+            .select(["_next_return", *forward_columns])
         )
+        del returns_lookup
+        return panel.hstack(aligned_returns)
 
     def _evaluate_panel(
         self,
@@ -776,9 +1487,11 @@ class FactorBacktestService:
             .filter(pl.col("close").is_not_null() & (pl.col("close") > 0))
         )
         total_price_rows = price_panel.height
+        price_dates = sorted(price_panel["date"].unique().to_list()) if regime_by_date else []
         panel = price_panel.filter(
             pl.col(factor_col).is_not_null() & pl.col(factor_col).is_finite()
         )
+        del price_panel
         if panel.is_empty():
             return _err("过滤后无有效数据")
 
@@ -804,7 +1517,7 @@ class FactorBacktestService:
         ic_decay = self._calc_ic_decay(panel, factor_col)
         regime_stats = self._calc_regime_stats(
             valid_ic_df,
-            price_panel,
+            price_dates,
             regime_by_date,
             config.start,
             config.end,
@@ -853,45 +1566,63 @@ class FactorBacktestService:
         assume_sorted: bool = False,
         data_dir: Path | None = None,
     ) -> pl.DataFrame:
-        required = {"symbol", "date", "open", "high", "low", "close", "volume"}
+        from app.factors import ext_factors
+        from app.indicators.pipeline import compute_indicators
+
+        ordered = _unresolved_factor_order(factor_cols, panel.columns)
+        ext_names = frozenset(name for name in ordered if name.startswith("ext_"))
+        registry_names = {
+            name for name in ordered
+            if (spec := get_factor(name)) is not None and spec.kind in ("custom", "composite")
+        }
+        missing_base = (
+            set(ordered)
+            - registry_names
+            - set(ext_names)
+            - set(FUNDAMENTAL_FACTOR_NAMES)
+            - set(panel.columns)
+        )
+        derived = missing_base & set(DERIVED_FACTOR_DEPENDENCIES)
+        indicator_columns = set(missing_base - derived)
+        for factor_name in derived:
+            indicator_columns.update(
+                DERIVED_FACTOR_DEPENDENCIES[factor_name] - set(panel.columns)
+            )
+
+        required = (
+            {"symbol", "date", "open", "high", "low", "close", "volume"}
+            if indicator_columns
+            else {"symbol", "date"}
+        )
         if not required.issubset(panel.columns):
             missing = sorted(required - set(panel.columns))
             logger.warning("factors %s cannot be computed, missing columns: %s", factor_cols, missing)
             return panel
 
+        needs_symbol_sort = not assume_sorted and (
+            bool(indicator_columns)
+            or (bool(derived) and factor_warmup_bars(derived) > 1)
+            or (bool(registry_names) and factor_warmup_bars(registry_names) > 1)
+        )
+        if needs_symbol_sort and not indicator_columns:
+            panel = panel.sort(["symbol", "date"])
+            assume_sorted = True
+
         # 扩展表因子 (ext_ base 条目) = 外部物化列, 指标补算管线不认识;
         # 请求的因子集合命中时在此按 (symbol, date) 时序对齐注入 (与
         # compute_signals 同一原语, 历史帧不含快照 → 无未来函数)。
-        from app.factors import ext_factors
-
-        ordered = factor_calculation_order(factor_cols)
-        ext_names = frozenset(name for name in ordered if name.startswith("ext_"))
         if ext_names:
             panel = ext_factors.attach_ext_columns(
                 panel, include_snapshot=False, data_dir=data_dir, names=ext_names
             )
 
-        from app.indicators.pipeline import compute_indicators
-
-        # custom/composite 因子走注册表→DSL/组合 的同一条物化路径 (P3, 与策略评分共用);
-        # 其底层依赖 (如 change_pct/ma20) 先经内置补算路径物化, 再做 DSL/组合物化。
-        registry_names = {
-            name for name in ordered
-            if (spec := get_factor(name)) is not None and spec.kind in ("custom", "composite")
-        }
-        missing_base = set(ordered) - registry_names - set(panel.columns)
-
-        derived = missing_base & set(DERIVED_FACTOR_DEPENDENCIES)
-        indicator_columns = missing_base - derived
-        for factor_name in derived:
-            indicator_columns.update(DERIVED_FACTOR_DEPENDENCIES[factor_name])
         if indicator_columns:
             panel = compute_indicators(
                 panel,
                 needed=indicator_columns,
                 assume_sorted=assume_sorted,
             )
-        elif not assume_sorted and registry_names and factor_warmup_bars(registry_names) > 1:
+        elif needs_symbol_sort:
             panel = panel.sort(["symbol", "date"])
         if derived:
             panel = FactorBacktestService._compute_derived_factors(panel, derived)
@@ -1014,8 +1745,13 @@ class FactorBacktestService:
             three_level_regime,
         )
 
+        raw_dates = (
+            price_panel["date"].unique().to_list()
+            if isinstance(price_panel, pl.DataFrame)
+            else list(price_panel)
+        )
         formal_labels = tuple(
-            str(value)[:10] for value in sorted(price_panel["date"].unique().to_list())
+            str(value)[:10] for value in sorted(raw_dates)
         )
         if market_trading_dates:
             labels = tuple(
@@ -1335,20 +2071,34 @@ class FactorBacktestService:
             .alias("_weight")
         )
 
-        by_date: dict[object, dict[str, float]] = {}
-        for row in weights.select(["date", "symbol", "_weight"]).iter_rows(named=True):
-            by_date.setdefault(row["date"], {})[str(row["symbol"])] = float(row["_weight"])
-        ordered_dates = sorted(by_date)
-        if len(ordered_dates) < 2:
-            return 0.0
+        weights = weights.select(["date", "symbol", "_weight"]).sort(
+            "date", maintain_order=True
+        )
+        prev_map: dict[str, float] | None = None
+        cur_map: dict[str, float] = {}
+        cur_date: object = object()
         turnovers: list[float] = []
-        for previous_date, current_date in pairwise(ordered_dates):
-            previous = by_date[previous_date]
-            current = by_date[current_date]
-            symbols = previous.keys() | current.keys()
+        n_dates = 0
+        for d, sym, w in weights.iter_rows():
+            if d != cur_date:
+                if cur_map:
+                    if prev_map is not None:
+                        symbols = prev_map.keys() | cur_map.keys()
+                        turnovers.append(
+                            0.5 * sum(abs(cur_map.get(s, 0.0) - prev_map.get(s, 0.0)) for s in symbols)
+                        )
+                    prev_map = cur_map
+                    cur_map = {}
+                cur_date = d
+                n_dates += 1
+            cur_map[str(sym)] = float(w)
+        if cur_map and prev_map is not None:
+            symbols = prev_map.keys() | cur_map.keys()
             turnovers.append(
-                0.5 * sum(abs(current.get(symbol, 0.0) - previous.get(symbol, 0.0)) for symbol in symbols)
+                0.5 * sum(abs(cur_map.get(s, 0.0) - prev_map.get(s, 0.0)) for s in symbols)
             )
+        if n_dates < 2:
+            return 0.0
         return float(np.mean(turnovers))
 
     # ── 分组统计 ──

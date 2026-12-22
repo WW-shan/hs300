@@ -563,6 +563,10 @@ def run_now(
         logger.info("compute_enriched: skip (no new daily, no adj_factor changes)")
     _refresh_single_view(repo, "kline_enriched")
     _invalidate("enriched")
+    from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+    if is_low_memory_budget():
+        trim_native_heap()
 
     # Step 2.1: 数据充足性可见化 (#303) — 空库首跑/仅当日实时覆写 1 天的库,
     # 均线/动量/量比等指标暖机不足, 管道各 stage 都"成功"但策略会静默全 0。
@@ -823,6 +827,8 @@ def run_now(
                 f"HS300 另类因子完成，新增 {alt_hs300_days} 天 (最新 {alt_summary.get('latest_date') or '-'})",
             )
             _invalidate("ext_data")
+            if is_low_memory_budget():
+                trim_native_heap()
         except Exception as e:  # noqa: BLE001
             logger.warning("sync_hs300_alt failed (soft): %s", e)
             stage_errors.append(f"sync_hs300_alt: {e}")

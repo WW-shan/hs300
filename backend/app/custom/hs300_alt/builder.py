@@ -516,6 +516,11 @@ def compute_alt_hs300_window(
             ]
             for label, fn in symbol_blocks:
                 base = _safe_join_symbol_date(base, label, fn, partial_errors)
+            prices = None
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if is_low_memory_budget():
+                trim_native_heap()
 
             try:
                 from app.services.industry_map import load_industry_l1
@@ -592,7 +597,11 @@ def compute_alt_hs300_window(
                 base.filter(pl.col("date").is_in(target_dates))
                 .select(["symbol", "date", *all_script_fields])
                 .sort(["date", "symbol"])
+                .rechunk()
             )
+            del base
+            if is_low_memory_budget():
+                trim_native_heap()
             return result, partial_errors
         finally:
             mod.DATA = prev_data
@@ -656,53 +665,62 @@ def sync_hs300_alt_incremental(
             "partial_errors": [],
         }
 
-    symbols = _resolve_alt_symbols(root)
-    online_errors: list[str] = []
-    if refresh_online:
-        online_errors = refresh_public_alt_caches(
-            root,
-            as_of=max(missing_dates),
-            enriched_dates=enriched_dates,
-            symbols=symbols,
-        )
+    from app.services.heavy_job_limiter import shared_heavy_job_limiter
+    from app.services.memory_budget import trim_native_heap
 
-    panel, calc_errors = compute_alt_hs300_window(
-        root,
-        all_dates=enriched_dates,
-        target_dates=missing_dates,
-        symbols=symbols,
-        lookback_bars=lookback_bars,
-    )
-    target_cols = ["symbol", *[f.name for f in alt_fields()]]
-    if existing_dates:
-        sample_day = max(existing_dates)
-        sample_path = primary_dir / f"date={sample_day.isoformat()}" / "part.parquet"
+    with shared_heavy_job_limiter.slot("normal"):
         try:
-            existing_cols = pl.read_parquet(sample_path, n_rows=0).columns
-            if existing_cols and "symbol" in existing_cols:
-                target_cols = [c for c in existing_cols if c != "date"]
-        except Exception:  # noqa: BLE001
-            pass
+            symbols = _resolve_alt_symbols(root)
+            online_errors: list[str] = []
+            if refresh_online:
+                online_errors = refresh_public_alt_caches(
+                    root,
+                    as_of=max(missing_dates),
+                    enriched_dates=enriched_dates,
+                    symbols=symbols,
+                )
 
-    written = 0
-    written_dates: list[str] = []
-    if not panel.is_empty():
-        for part in panel.partition_by("date", maintain_order=True):
-            day: date = part["date"][0]
-            payload = part.drop("date")
-            extra_missing = [
-                pl.lit(None, dtype=pl.Float64).alias(c)
-                for c in target_cols
-                if c not in payload.columns
-            ]
-            if extra_missing:
-                payload = payload.with_columns(extra_missing)
-            payload = payload.select(target_cols)
-            out_file = primary_dir / f"date={day.isoformat()}" / "part.parquet"
-            out_file.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_parquet(payload, out_file)
-            written += 1
-            written_dates.append(day.isoformat())
+            panel, calc_errors = compute_alt_hs300_window(
+                root,
+                all_dates=enriched_dates,
+                target_dates=missing_dates,
+                symbols=symbols,
+                lookback_bars=lookback_bars,
+            )
+            target_cols = ["symbol", *[f.name for f in alt_fields()]]
+            if existing_dates:
+                sample_day = max(existing_dates)
+                sample_path = primary_dir / f"date={sample_day.isoformat()}" / "part.parquet"
+                try:
+                    existing_cols = pl.read_parquet(sample_path, n_rows=0).columns
+                    if existing_cols and "symbol" in existing_cols:
+                        target_cols = [c for c in existing_cols if c != "date"]
+                except Exception:  # noqa: BLE001
+                    pass
+
+            written = 0
+            written_dates: list[str] = []
+            if not panel.is_empty():
+                for part in panel.partition_by("date", maintain_order=True):
+                    day: date = part["date"][0]
+                    payload = part.drop("date")
+                    extra_missing = [
+                        pl.lit(None, dtype=pl.Float64).alias(c)
+                        for c in target_cols
+                        if c not in payload.columns
+                    ]
+                    if extra_missing:
+                        payload = payload.with_columns(extra_missing)
+                    payload = payload.select(target_cols)
+                    out_file = primary_dir / f"date={day.isoformat()}" / "part.parquet"
+                    out_file.parent.mkdir(parents=True, exist_ok=True)
+                    atomic_write_parquet(payload, out_file)
+                    written += 1
+                    written_dates.append(day.isoformat())
+            del panel
+        finally:
+            ext_factors._frame_cache.clear()
+            trim_native_heap()
 
     ext_factors.invalidate_ext_caches(root, keep_strategy_cache=True)
     ext_factors.ensure_synced(root)

@@ -62,10 +62,13 @@ class DataStore:
         self._db = None if defer_database else self._open_database()
 
     def _open_database(self) -> duckdb.DuckDBPyConnection:
+        from app.services.memory_budget import configure_duckdb_connection
+
         # DuckDB 内存模式 — 不建 .db 文件(§7.1)
         with startup_phase(logger, "DuckDB connection"):
             db = duckdb.connect(database=":memory:")
         try:
+            configure_duckdb_connection(db, data_dir=self.data_dir)
             with startup_phase(logger, "DuckDB view registration"):
                 self._register_views(db)
         except BaseException:

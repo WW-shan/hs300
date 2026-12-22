@@ -752,7 +752,15 @@ class CacheMixin:
             else:
                 instruments = self.get_etf_instruments() if "raw_close" in df_hist.columns else None
                 df_full = compute_all(df_hist, instruments=instruments)
-                self._etf_enriched_cache = df_full.filter(pl.col("date") == latest).sort(["symbol"])
+                del df_hist
+                etf_today = df_full.filter(pl.col("date") == latest).sort(["symbol"])
+                del df_full
+                from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+                if is_low_memory_budget():
+                    etf_today = etf_today.rechunk().shrink_to_fit()
+                    trim_native_heap()
+                self._etf_enriched_cache = etf_today
             self._etf_enriched_cache_date = latest
         except Exception as e:  # noqa: BLE001
             logger.debug("ETF enriched 缓存刷新跳过: %s", e)
@@ -796,7 +804,15 @@ class CacheMixin:
                 self._index_enriched_cache = df_latest.sort(["symbol"])
             else:
                 df_full = self._compute_index_enriched_range(df_hist)
-                self._index_enriched_cache = df_full.filter(pl.col("date") == latest).sort(["symbol"])
+                del df_hist
+                idx_today = df_full.filter(pl.col("date") == latest).sort(["symbol"])
+                del df_full
+                from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+                if is_low_memory_budget():
+                    idx_today = idx_today.rechunk().shrink_to_fit()
+                    trim_native_heap()
+                self._index_enriched_cache = idx_today
             self._index_enriched_cache_date = latest
         except Exception as e:  # noqa: BLE001
             logger.debug("指数 enriched 缓存刷新跳过: %s", e)

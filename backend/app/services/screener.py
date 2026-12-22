@@ -84,10 +84,13 @@ def _attach_history_instruments(history: pl.DataFrame, instruments: pl.DataFrame
         instruments.select(columns), on="symbol", how="left", maintain_order="left",
     ).select(extra)
     joined = history.hstack(side)
+    from app.services.memory_budget import is_low_memory_budget
+
+    max_entries = 1 if is_low_memory_budget() else _HISTORY_JOIN_CACHE_MAX
     with _history_join_lock:
         _history_join_cache[key] = (history, instruments, joined)
         _history_join_cache.move_to_end(key)
-        while len(_history_join_cache) > _HISTORY_JOIN_CACHE_MAX:
+        while len(_history_join_cache) > max_entries:
             _history_join_cache.popitem(last=False)
     return joined
 
@@ -329,6 +332,7 @@ class ScreenerService:
 
         # 计算指标
         df_full = compute_indicators(df_hist)
+        del df_hist
         df_full = compute_signals(df_full)
 
         # 计算涨跌停信号 (需要 instruments; 涨停为股票专有, ETF 跳过)
@@ -342,6 +346,12 @@ class ScreenerService:
 
         # 只保留目标日期
         df_result = df_full.filter(pl.col("date") == target_date)
+        del df_full
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            df_result = df_result.rechunk().shrink_to_fit()
+            trim_native_heap()
 
         return _join_instruments(df_result, instruments)
 
@@ -419,6 +429,7 @@ class ScreenerService:
             return pl.DataFrame()
 
         df_full = compute_indicators(df_hist)
+        del df_hist
         df_full = compute_signals(df_full)
 
         instruments = self.repo.get_instruments_asset(self.asset_type)
@@ -453,6 +464,16 @@ class ScreenerService:
         elapsed = (time.perf_counter() - t0) * 1000
         logger.info("_load_enriched_history(%s, %d): computed in %.1fms, %d rows",
                     target_date, lookback_days, elapsed, len(df_full))
+
+        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+        if is_low_memory_budget():
+            df_full = df_full.rechunk().shrink_to_fit()
+            _history_cache.clear()
+            if df_full.estimated_size() <= 32 * 1024 * 1024:
+                _history_cache[cache_key] = (now, df_full)
+            trim_native_heap()
+            return df_full
 
         _history_cache[cache_key] = (now, df_full)
         # TTL 先清一轮; 仍超上限时按最旧无条件淘汰 — 否则两分钟内出现 >10 个
@@ -503,9 +524,19 @@ class ScreenerService:
         # 视图数据仍通过 con.register 注入, 不受该开关影响 (#224)。
         con = None
         try:
+            import os
+
             import duckdb
-            con = duckdb.connect(
-                database=":memory:", config={"enable_external_access": False}
+
+            from app.services.memory_budget import configure_duckdb_connection
+
+            con = duckdb.connect(database=":memory:")
+            raw_dir = getattr(getattr(self.repo, "store", None), "data_dir", None)
+            data_dir = raw_dir if isinstance(raw_dir, (str, os.PathLike)) else None
+            configure_duckdb_connection(
+                con,
+                data_dir=data_dir,
+                disable_external_access=True,
             )
             con.register("enriched", df.to_arrow())
             where = " AND ".join(f"({c})" for c in conditions)

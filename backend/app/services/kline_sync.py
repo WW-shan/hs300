@@ -494,6 +494,40 @@ def sync_and_persist_daily_batch(
         end_time = end_date or datetime.now()
         start_time = start_date or (end_time - timedelta(days=365))
 
+    from app.services.memory_budget import is_low_memory_budget
+
+    if is_low_memory_budget() and len(symbols) > 500:
+        total_chunks = max(1, -(-len(symbols) // max(1, limit.batch)))
+        done_chunks = 0
+
+        def _iter_low_mem_batches():
+            nonlocal done_chunks
+            for offset in range(0, len(symbols), 500):
+                sub = symbols[offset : offset + 500]
+                sub_total = max(1, -(-len(sub) // max(1, limit.batch)))
+
+                def _sub_progress(cur: int, _tot: int, base_done: int = done_chunks) -> None:
+                    if on_chunk_done:
+                        on_chunk_done(min(total_chunks, base_done + cur), total_chunks)
+
+                part_df = sync_daily_batch(
+                    sub, count=count, batch_size=limit.batch, rpm=limit.rpm,
+                    start_time=start_time, end_time=end_time,
+                    on_chunk_done=_sub_progress,
+                    failed_out=failed_syms,
+                )
+                done_chunks += sub_total
+                if not part_df.is_empty():
+                    if "symbol" in part_df.columns:
+                        seen.update(part_df["symbol"].cast(pl.Utf8).unique().to_list())
+                    yield part_df
+
+        written_rows = _persist_daily_chunks(_iter_low_mem_batches(), repo)
+        if written_rows:
+            d = repo.store.data_dir
+            repo.refresh_view("kline_daily", parquet_glob(d / "kline_daily"))
+        return _finalize(written_rows)
+
     df = sync_daily_batch(
         symbols, count=count, batch_size=limit.batch, rpm=limit.rpm,
         start_time=start_time, end_time=end_time,
@@ -570,6 +604,11 @@ def _persist_daily_chunks(
                     part.unlink(missing_ok=True)
             if on_month_done:
                 on_month_done(number, len(months))
+            del incoming_month
+            from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+
+            if is_low_memory_budget():
+                trim_native_heap()
     finally:
         shutil.rmtree(root, ignore_errors=True)
         with contextlib.suppress(OSError):

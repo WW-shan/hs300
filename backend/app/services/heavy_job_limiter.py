@@ -29,6 +29,7 @@ def _env_int(name: str, default: int) -> int:
 # 避免叠加任务把整机拖进 swap。0 = 关闭。等待者以 _MEMORY_POLL_S 周期重查
 # (内存恢复不会触发 condition notify, 必须轮询)。
 _HEAVY_MIN_AVAILABLE_BYTES = _env_int("TICK_HEAVY_MIN_AVAILABLE_BYTES", 1024**3)
+_LOW_MEMORY_QUEUE_TIMEOUT_S = float(_env_int("TICK_HEAVY_QUEUE_TIMEOUT_S", 600))
 _MEMORY_POLL_S = 5.0
 
 
@@ -57,19 +58,43 @@ class HeavyJobLimiter:
     _WEIGHTS: ClassVar[dict[HeavyJobKind, int]] = {"normal": 1, "mining": 2}
 
     def __init__(self, capacity: int = 2, *, cancel_poll_interval: float = 0.05,
-                 max_waiters: int = 32, queue_timeout_s: float = 120) -> None:
+                 max_waiters: int = 32, queue_timeout_s: float = 120,
+                 low_memory_serialize: bool = False) -> None:
         if capacity <= 0:
             raise ValueError("capacity must be positive")
         if cancel_poll_interval <= 0:
             raise ValueError("cancel_poll_interval must be positive")
         self.capacity = capacity
         self._cancel_poll_interval = cancel_poll_interval
+        self._low_memory_serialize = low_memory_serialize
         self._used = 0
         self._acquired = {"normal": 0, "mining": 0, "exclusive": 0}
+        self._acquired_weights: dict[HeavyJobKind, deque[int]] = {
+            "normal": deque(),
+            "mining": deque(),
+            "exclusive": deque(),
+        }
         self._condition = threading.Condition()
         self._waiters: deque[object] = deque()
         self._local = threading.local()
         self._max_waiters, self._queue_timeout_s = max_waiters, queue_timeout_s
+
+    def _effective_weight(self, kind: HeavyJobKind) -> int:
+        weight = self._weight(kind)
+        if self._low_memory_serialize:
+            from app.services.memory_budget import is_low_memory_budget
+
+            if is_low_memory_budget():
+                return self.capacity
+        return weight
+
+    def _effective_queue_timeout(self) -> float:
+        if self._low_memory_serialize:
+            from app.services.memory_budget import is_low_memory_budget
+
+            if is_low_memory_budget():
+                return max(self._queue_timeout_s, _LOW_MEMORY_QUEUE_TIMEOUT_S)
+        return self._queue_timeout_s
 
     def snapshot(self) -> dict:
         with self._condition:
@@ -94,13 +119,15 @@ class HeavyJobLimiter:
         cancel_event: threading.Event | None = None,
     ) -> bool:
         """Wait for capacity and return ``False`` on cancellation or timeout."""
-        weight = self._weight(kind)
+        weight = self._effective_weight(kind)
         if weight > self.capacity:
             raise ValueError(f"{kind} requires {weight} slots, capacity is {self.capacity}")
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be non-negative")
 
-        deadline = time.monotonic() + (self._queue_timeout_s if timeout is None else timeout)
+        deadline = time.monotonic() + (
+            self._effective_queue_timeout() if timeout is None else timeout
+        )
         with self._condition:
             if len(self._waiters) >= self._max_waiters:
                 raise WorkBusyError("重任务等待队列已满，请稍后重试")
@@ -117,6 +144,7 @@ class HeavyJobLimiter:
                     ):
                         self._used += weight
                         self._acquired[kind] += 1
+                        self._acquired_weights[kind].append(weight)
                         return True
 
                     remaining = None if deadline is None else deadline - time.monotonic()
@@ -137,11 +165,16 @@ class HeavyJobLimiter:
 
     def release(self, kind: HeavyJobKind = "normal") -> None:
         """Return capacity previously acquired for ``kind``."""
-        weight = self._weight(kind)
+        default_weight = self._weight(kind)
         with self._condition:
             if self._acquired[kind] == 0:
                 raise RuntimeError(f"cannot release unacquired {kind} capacity")
             self._acquired[kind] -= 1
+            weight = (
+                self._acquired_weights[kind].pop()
+                if self._acquired_weights[kind]
+                else default_weight
+            )
             self._used -= weight
             self._condition.notify_all()
 
@@ -154,7 +187,7 @@ class HeavyJobLimiter:
         cancel_event: threading.Event | None = None,
     ) -> Iterator[HeavyJobLimiter]:
         """Reserve capacity in the executing thread, reusing an outer reservation."""
-        weight = self._weight(kind)
+        weight = self._effective_weight(kind)
         held = getattr(self._local, "weight", 0)
         if held:
             if weight > held:
@@ -184,6 +217,6 @@ class HeavyJobLimiter:
             raise ValueError(f"unsupported heavy job kind: {kind!r}") from exc
 
 
-shared_heavy_job_limiter = HeavyJobLimiter(capacity=2)
+shared_heavy_job_limiter = HeavyJobLimiter(capacity=2, low_memory_serialize=True)
 # Short alias for entry points that prefer the existing module-singleton naming style.
 heavy_job_limiter = shared_heavy_job_limiter
