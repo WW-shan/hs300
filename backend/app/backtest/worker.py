@@ -45,7 +45,8 @@ def _env_int(name: str, default: int) -> int:
 
 
 # worker RSS 上限 (issue #516): 超限 terminate 并返回明确错误, 而不是把整机
-# 拖进 swap/内存节流假死。默认 6GiB; 0 = 不限制。刻意不用 RLIMIT_AS ——
+# 拖进 swap/内存节流假死。普通主机默认上限 6GiB; 低内存容器按总限额收口。
+# 0 = 不限制。刻意不用 RLIMIT_AS ——
 # polars/numpy 的虚拟内存映射远大于实际 RSS, AS 上限会大量误杀。
 _RSS_CHECK_INTERVAL_S = 0.5
 _DEFAULT_RSS_LIMIT_BYTES = 6 * 1024**3
@@ -63,24 +64,26 @@ def _effective_rss_limit_bytes() -> int:
     """
     raw = os.environ.get("TICK_WORKER_RSS_LIMIT_BYTES", "").strip()
     if raw:
-        return _env_int("TICK_WORKER_RSS_LIMIT_BYTES", 6 * 1024**3)
+        return _env_int("TICK_WORKER_RSS_LIMIT_BYTES", _DEFAULT_RSS_LIMIT_BYTES)
     # 函数内导入: spawn 子进程会重导入本模块, 保持模块级 import 轻量
     from app.services import preferences
 
-    stored_preferences = preferences.load()
-    if "backtest_worker_rss_limit_gib" in stored_preferences:
-        return preferences.get_backtest_worker_rss_limit_gib() * 1024**3
-
     # The historical 6 GiB default exceeds small container limits. Base an
-    # unset preference on a stable fraction of the cgroup limit. Using available
-    # bytes here would make a prepared engine-job budget drift between preview
-    # and submit as unrelated memory usage changes.
+    # unset preference on a stable fraction of the cgroup limit. The preference
+    # remains an upper bound on small hosts. Using available bytes here would
+    # make a prepared engine-job budget drift between preview and submit as
+    # unrelated memory usage changes.
     from app.services.memory_budget import memory_budget
+
+    configured_limit = preferences.get_backtest_worker_rss_limit_gib() * 1024**3
+    if configured_limit == 0:
+        return 0
 
     budget = memory_budget()
     if budget.total_bytes < _LOW_MEMORY_BUDGET_THRESHOLD_BYTES:
-        return max(1, int(budget.total_bytes * _LOW_MEMORY_RSS_TOTAL_FRACTION))
-    return _DEFAULT_RSS_LIMIT_BYTES
+        adaptive_limit = max(1, int(budget.total_bytes * _LOW_MEMORY_RSS_TOTAL_FRACTION))
+        return min(configured_limit, adaptive_limit)
+    return configured_limit
 
 
 def _process_rss_bytes(pid: int | None) -> int:

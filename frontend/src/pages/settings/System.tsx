@@ -579,7 +579,7 @@ export function SettingsSystemPanel() {
 
         <BatchSymbolsRow
           label="回测内存上限"
-          desc="默认 6 · 0 = 不限制"
+          desc="默认上限 6 GiB · 小于 2.5 GiB 的容器自动限制到总内存的 40% · 0 = 不限制"
           min={BACKTEST_RSS_LIMIT_GIB_MIN}
           max={BACKTEST_RSS_LIMIT_GIB_MAX}
           value={prefs?.backtest_worker_rss_limit_gib ?? 6}
