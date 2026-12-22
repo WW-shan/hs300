@@ -26,7 +26,7 @@ from app.hs300.current import CurrentMembersError, load_current_members
 logger = logging.getLogger(__name__)
 
 _DATASETS = ("daily", "adj_factor", "financial", "minute", "realtime")
-_MIN_HISTORY_PERIOD = date(2021, 3, 31)
+_MIN_HISTORY_PERIOD = date(2017, 3, 31)
 _REQUEST_TIMEOUT_SECONDS = 25.0
 _REQUEST_MIN_INTERVAL_SECONDS = 0.05
 _SINA_MIN_INTERVAL_SECONDS = 0.5

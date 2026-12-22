@@ -284,13 +284,13 @@ def test_financial_metrics_use_report_and_announcement_dates(monkeypatch):
     ]
 
 
-def test_financial_history_covers_2021_q1_through_safe_current_report(monkeypatch):
+def test_financial_history_covers_2017_q1_through_safe_current_report(monkeypatch):
     provider_mod = _module()
     periods = provider_mod._financial_report_periods(date(2026, 10, 1))
 
-    assert periods[0] == date(2021, 3, 31)
+    assert periods[0] == date(2017, 3, 31)
     assert periods[-1] == date(2026, 6, 30)
-    assert len(periods) == 22
+    assert len(periods) == 38
     assert provider_mod._latest_report_period(date(2026, 10, 1)) == date(2026, 6, 30)
 
 
@@ -696,3 +696,333 @@ def test_empty_cninfo_share_history_is_not_reported_as_a_provider_failure(monkey
     assert frame.columns == [
         "symbol", "period_end", "announce_date", "total_shares", "float_shares",
     ]
+
+
+def _load_backfill_module():
+    import importlib.util
+
+    script_path = Path(__file__).resolve().parents[2] / "scripts" / "backfill_2017_2020_pit_financials.py"
+    spec = importlib.util.spec_from_file_location("backfill_2017_2020_pit_financials", script_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_backfill_2017_2020_preserves_2021_plus_and_unlocks_pit_factors(tmp_path, monkeypatch):
+    from app.backtest.fundamentals import attach_fundamental_factors, load_fundamental_snapshot
+
+    backfill_mod = _load_backfill_module()
+    data_dir = tmp_path / "data"
+    r83_dir = data_dir / "research" / "r83_financials"
+    r83_dir.mkdir(parents=True, exist_ok=True)
+
+    # Seed existing 2021-03-31 rows with sentinel values to prove 100% bit-for-bit preservation.
+    sentinel_2021 = {
+        "metrics": pl.DataFrame(
+            [{
+                "symbol": "600519.SH",
+                "period_end": "2021-03-31",
+                "announce_date": "2021-04-28",
+                "eps_basic": 11.11,
+                "revenue": 28000.0,
+                "revenue_yoy": 11.5,
+                "revenue_qoq": 2.5,
+                "net_income": 13954.0,
+                "net_income_yoy": 6.57,
+                "net_income_qoq": 1.2,
+                "bps": 135.5,
+                "roe": 8.42,
+                "operating_cash_per_share": 3.5,
+                "gross_margin": 91.5,
+                "net_margin": 49.83571428571429,
+                "debt_to_asset_ratio": 18.25,
+            }],
+            schema=backfill_mod.CANONICAL_SCHEMAS["metrics"],
+        ),
+        "income": pl.DataFrame(
+            [{
+                "symbol": "600519.SH",
+                "period_end": "2021-03-31",
+                "announce_date": "2021-04-28",
+                "net_income": 13954.0,
+                "net_income_yoy": 6.57,
+                "revenue": 28000.0,
+                "revenue_yoy": 11.5,
+                "operating_costs": 2500.0,
+                "selling_expenses": 700.0,
+                "management_expenses": 1800.0,
+                "financial_expenses": -200.0,
+                "total_operating_costs": 9000.0,
+                "operating_profit": 19000.0,
+                "total_profit": 19100.0,
+            }],
+            schema=backfill_mod.CANONICAL_SCHEMAS["income"],
+        ),
+        "balance_sheet": pl.DataFrame(
+            [{
+                "symbol": "600519.SH",
+                "period_end": "2021-03-31",
+                "announce_date": "2021-04-28",
+                "cash_and_equivalents": 40000.0,
+                "accounts_receivable": 100.0,
+                "inventory": 30000.0,
+                "total_assets": 210000.0,
+                "accounts_payable": 1500.0,
+                "advance_receipts": 9000.0,
+                "total_liabilities": 38325.0,
+                "debt_to_asset_ratio": 18.25,
+                "total_equity": 171675.0,
+            }],
+            schema=backfill_mod.CANONICAL_SCHEMAS["balance_sheet"],
+        ),
+        "cash_flow": pl.DataFrame(
+            [{
+                "symbol": "600519.SH",
+                "period_end": "2021-03-31",
+                "announce_date": "2021-04-28",
+                "net_cash_change": 1200.0,
+                "net_cash_change_yoy": 5.0,
+                "net_operating_cash_flow": 4500.0,
+                "operating_cash_flow_ratio": 375.0,
+                "net_investing_cash_flow": -800.0,
+                "investing_cash_flow_ratio": -66.67,
+                "net_financing_cash_flow": -2500.0,
+                "financing_cash_flow_ratio": -208.33,
+            }],
+            schema=backfill_mod.CANONICAL_SCHEMAS["cash_flow"],
+        ),
+    }
+    for tbl, df in sentinel_2021.items():
+        out_dir = data_dir / "financials" / tbl
+        out_dir.mkdir(parents=True, exist_ok=True)
+        df.write_parquet(out_dir / "part.parquet")
+
+    # Populate r83_financials for balance/income/cash across all 16 quarters (2017Q1..2020Q4).
+    for period in backfill_mod.BACKFILL_PERIODS:
+        key = period.strftime("%Y%m%d")
+        q = (period.month - 1) // 3 + 1
+        ann = (
+            date(period.year + 1, 4, 20)
+            if q == 4
+            else date(period.year, {1: 4, 2: 8, 3: 10}[q], 25)
+        )
+        pl.DataFrame([{
+            "股票代码": "600519",
+            "资产-货币资金": 30000.0,
+            "资产-应收账款": 80.0,
+            "资产-存货": 20000.0,
+            "资产-总资产": 150000.0 + q * 1000.0,
+            "负债-应付账款": 1200.0,
+            "负债-预收账款": 8000.0,
+            "负债-总负债": 30000.0,
+            "资产负债率": 20.0,
+            "股东权益合计": 120000.0 + q * 1000.0,
+            "公告日期": ann,
+        }]).write_parquet(r83_dir / f"balance_{key}.parquet")
+
+        pl.DataFrame([{
+            "股票代码": "600519",
+            "净利润": 6000.0 * q,
+            "净利润同比": 15.0,
+            "营业总收入": 15000.0 * q,
+            "营业总收入同比": 18.0,
+            "营业总支出-营业支出": 1500.0 * q,
+            "营业总支出-销售费用": 500.0 * q,
+            "营业总支出-管理费用": 1000.0 * q,
+            "营业总支出-财务费用": -100.0 * q,
+            "营业总支出-营业总支出": 6000.0 * q,
+            "营业利润": 9000.0 * q,
+            "利润总额": 9100.0 * q,
+            "公告日期": ann,
+        }]).write_parquet(r83_dir / f"income_{key}.parquet")
+
+        pl.DataFrame([{
+            "股票代码": "600519",
+            "净现金流-净现金流": 1000.0 * q,
+            "净现金流-同比增长": 10.0,
+            "经营性现金流-现金流量净额": 7000.0 * q,
+            "经营性现金流-净现金流占比": 700.0,
+            "投资性现金流-现金流量净额": -500.0 * q,
+            "投资性现金流-净现金流占比": -50.0,
+            "融资性现金流-现金流量净额": -5500.0 * q,
+            "融资性现金流-净现金流占比": -550.0,
+            "公告日期": ann,
+        }]).write_parquet(r83_dir / f"cash_{key}.parquet")
+
+    yjbb_calls: list[str] = []
+
+    class FakeAkShare:
+        @staticmethod
+        def stock_yjbb_em(date):
+            yjbb_calls.append(date)
+            yr = int(date[:4])
+            mo = int(date[4:6])
+            q = (mo - 1) // 3 + 1
+            ann = f"{yr + 1}-04-20" if q == 4 else f"{yr}-{({1: 4, 2: 8, 3: 10}[q]):02d}-25"
+            return pd.DataFrame([{
+                "股票代码": "600519",
+                "每股收益": 4.5 * q,
+                "营业总收入-营业总收入": 15000.0 * q,
+                "营业总收入-同比增长": 18.0,
+                "营业总收入-季度环比增长": 5.0,
+                "净利润-净利润": 6000.0 * q,
+                "净利润-同比增长": 15.0,
+                "净利润-季度环比增长": 4.0,
+                "每股净资产": 95.0 + q,
+                "净资产收益率": 6.5 * q,
+                "每股经营现金流量": 5.5 * q,
+                "销售毛利率": 90.0,
+                "最新公告日期": ann,
+            }])
+
+    monkeypatch.setattr(backfill_mod, "_akshare", lambda: FakeAkShare)
+    monkeypatch.setattr(backfill_mod, "_call_akshare", lambda fn, **kw: fn(**kw))
+
+    cache_dir = tmp_path / "cache"
+    summary = backfill_mod.backfill_financials(data_dir, cache_dir=cache_dir)
+    assert len(yjbb_calls) == 16
+    for tbl in backfill_mod.TABLE_ORDER:
+        out = pl.read_parquet(data_dir / "financials" / tbl / "part.parquet")
+        assert dict(out.schema) == backfill_mod.CANONICAL_SCHEMAS[tbl]
+        assert out.height == 17  # 16 quarters (2017Q1..2020Q4) + 1 preserved 2021Q1
+        preserved = out.filter(pl.col("period_end") >= "2021-03-31")
+        assert preserved.equals(sentinel_2021[tbl], null_equal=True)
+        assert summary["tables"][tbl]["preserved_2021_plus_exact"] is True
+
+    # Verify metrics picked up debt_to_asset_ratio from r83 balance_sheet without extra network calls.
+    metrics_2017 = pl.read_parquet(data_dir / "financials" / "metrics" / "part.parquet").filter(
+        pl.col("period_end") == "2017-03-31"
+    )
+    assert metrics_2017["debt_to_asset_ratio"].to_list() == [20.0]
+
+    # Verify load_fundamental_snapshot & attach_fundamental_factors across 2018-05 .. 2021-04.
+    snapshot = load_fundamental_snapshot(data_dir)
+    assert snapshot is not None
+    assert snapshot.height == 17
+    panel_days = [date(2018, 4, 19), date(2018, 4, 20), date(2018, 4, 23), date(2018, 5, 10), date(2020, 6, 15)]
+    panel = pl.DataFrame({
+        "symbol": ["600519.SH"] * len(panel_days),
+        "date": panel_days,
+        "open": [600.0] * len(panel_days),
+        "high": [610.0] * len(panel_days),
+        "low": [595.0] * len(panel_days),
+        "close": [605.0] * len(panel_days),
+        "raw_close": [605.0] * len(panel_days),
+        "volume": [10000.0] * len(panel_days),
+    })
+    attached = attach_fundamental_factors(
+        panel,
+        snapshot,
+        ["roe_latest", "pb_latest", "ocf_ni", "accrual", "asset_turnover_ttm"],
+    ).sort("date")
+    # 2017Q4 was announced on 2018-04-20 -> strictly gated until 2018-04-23 (T+1)!
+    before_2017q4 = attached.filter(pl.col("date") <= date(2018, 4, 20))
+    assert before_2017q4["ocf_ni"].to_list() == [None, None]
+    after_2017q4 = attached.filter(pl.col("date") == date(2018, 4, 23))
+    assert after_2017q4["roe_latest"].item() == 26.0
+    assert after_2017q4["pb_latest"].item() is not None
+    assert after_2017q4["ocf_ni"].item() is not None
+    assert after_2017q4["accrual"].item() is not None
+    # asset_turnover_ttm requires lag_4 total_assets (2017Q1 -> 2018Q1 announced 2018-04-25 -> active 2018-05-10)
+    may_2018 = attached.filter(pl.col("date") == date(2018, 5, 10))
+    assert may_2018["asset_turnover_ttm"].item() is not None
+
+    # Re-run with cache_dir populated -> metrics hits cache with 0 AkShare calls!
+    yjbb_calls.clear()
+    summary_rerun = backfill_mod.backfill_financials(
+        data_dir,
+        r83_dir=r83_dir,
+        cache_dir=cache_dir,
+        force=True,
+    )
+    assert yjbb_calls == []
+    assert summary_rerun["tables"]["metrics"]["sources"] == {"cache": 16}
+
+
+def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, monkeypatch):
+    backfill_mod = _load_backfill_module()
+    data_dir = tmp_path / "remote_data"
+    calls: list[tuple[str, str]] = []
+    flaky_attempts = {"count": 0}
+
+    class FakeAkShare:
+        @staticmethod
+        def stock_zcfz_em(date):
+            calls.append(("balance_sheet", date))
+            return pd.DataFrame([{
+                "股票代码": "000001",
+                "资产-总资产": 10000.0,
+                "负债-总负债": 8000.0,
+                "公告日期": "2020-04-20",
+            }])
+
+        @staticmethod
+        def stock_lrb_em(date):
+            calls.append(("income", date))
+            return pd.DataFrame([{
+                "股票代码": "000001",
+                "净利润": 500.0,
+                "净利润同比": 10.0,
+                "营业总收入": 2000.0,
+                "营业利润": 600.0,
+                "利润总额": 610.0,
+                "公告日期": "2020-04-20",
+            }])
+
+        @staticmethod
+        def stock_xjll_em(date):
+            calls.append(("cash_flow", date))
+            return pd.DataFrame([{
+                "股票代码": "000001",
+                "经营性现金流-现金流量净额": 700.0,
+                "公告日期": "2020-04-20",
+            }])
+
+        @staticmethod
+        def stock_yjbb_em(date):
+            calls.append(("metrics", date))
+            if date == "20170331" and flaky_attempts["count"] == 0:
+                flaky_attempts["count"] += 1
+                raise RuntimeError("simulated transient Eastmoney timeout")
+            return pd.DataFrame([{
+                "股票代码": "000001",
+                "每股收益": 1.2,
+                "营业总收入-营业总收入": 2000.0,
+                "营业总收入-同比增长": 12.0,
+                "净利润-净利润": 500.0,
+                "净利润-同比增长": 10.0,
+                "每股净资产": 15.0,
+                "净资产收益率": 8.0,
+                "销售毛利率": 30.0,
+                "最新公告日期": "2020-04-20",
+            }])
+
+    monkeypatch.setattr(backfill_mod, "_akshare", lambda: FakeAkShare)
+    monkeypatch.setattr(backfill_mod, "_call_akshare", lambda fn, **kw: fn(**kw))
+    monkeypatch.setattr(backfill_mod.time, "sleep", lambda _: None)
+
+    cache_dir = tmp_path / "remote_cache"
+    summary = backfill_mod.backfill_financials(data_dir, cache_dir=cache_dir)
+    assert flaky_attempts["count"] == 1
+    for tbl in backfill_mod.TABLE_ORDER:
+        assert summary["tables"][tbl]["sources"] == {"akshare": 16}
+        out = pl.read_parquet(data_dir / "financials" / tbl / "part.parquet")
+        assert out.height == 16
+        assert dict(out.schema) == backfill_mod.CANONICAL_SCHEMAS[tbl]
+
+    # Computed fallback debt_to_asset_ratio = 8000 / 10000 * 100 = 80.0
+    metrics_df = pl.read_parquet(data_dir / "financials" / "metrics" / "part.parquet")
+    assert metrics_df["debt_to_asset_ratio"].to_list() == [80.0] * 16
+
+    # Verify already-backfilled fast no-op path when threshold is satisfied.
+    calls.clear()
+    noop_summary = backfill_mod.backfill_financials(
+        data_dir,
+        cache_dir=cache_dir,
+        force=False,
+        min_rows_per_period=1,
+    )
+    assert calls == []
+    for tbl in backfill_mod.TABLE_ORDER:
+        assert noop_summary["tables"][tbl]["status"] == "already_backfilled_noop"
