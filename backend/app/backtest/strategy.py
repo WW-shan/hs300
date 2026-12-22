@@ -1365,7 +1365,17 @@ class StrategyBacktestService:
             else None
         )
         timing_ms["total"] = round((time.perf_counter() - prepare_started) * 1000, 1)
-        compute_cache = MatrixComputeCache(max_bytes=matrix_cache_max_bytes)
+        effective_cache_bytes = int(matrix_cache_max_bytes)
+        from app.services.memory_budget import is_low_memory_budget
+
+        if effective_cache_bytes > 0 and is_low_memory_budget():
+            cap_mb = (
+                8
+                if market_data_override is not None
+                else max(8, min(int(settings.backtest_matrix_cache_max_mb), 32))
+            )
+            effective_cache_bytes = min(effective_cache_bytes, cap_mb * 1024 * 1024)
+        compute_cache = MatrixComputeCache(max_bytes=effective_cache_bytes)
         return PreparedMatrixBacktest(
             signature=signature,
             market_data=market_data,

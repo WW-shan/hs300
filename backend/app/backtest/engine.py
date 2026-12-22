@@ -123,8 +123,13 @@ class PanelCache:
     def __init__(self, max_size: int | None = None, ttl_seconds: int = 180):
         if max_size is None:
             from app.indicators.pipeline import _total_ram_bytes
+            from app.services.memory_budget import is_low_memory_budget
 
-            max_size = 1 if _total_ram_bytes() < int(2.5 * 1024**3) else 2
+            max_size = (
+                1
+                if (is_low_memory_budget() or _total_ram_bytes() < int(2.5 * 1024**3))
+                else 2
+            )
         self._cache: OrderedDict[str, _CacheEntry] = OrderedDict()
         self._max_size = max_size
         self._ttl = ttl_seconds

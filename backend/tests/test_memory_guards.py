@@ -292,11 +292,97 @@ def test_low_memory_optimizer_walkforward_and_sse_keepalive_guards(monkeypatch):
     monkeypatch.setattr(settings, "backtest_matrix_cache_max_mb", 512)
     monkeypatch.setattr(mb, "is_low_memory_budget", lambda threshold_gib=2.5: False)
     assert _effective_matrix_cache_bytes(512) == 512 * 1024 * 1024
+    assert bt_api._effective_opt_matrix_cache_mb(512) == 512
     assert bt_api._strategy_worker_slot_timeout() is None
 
     monkeypatch.setattr(mb, "is_low_memory_budget", lambda threshold_gib=2.5: True)
     assert _effective_matrix_cache_bytes(512) == 32 * 1024 * 1024
+    assert bt_api._effective_opt_matrix_cache_mb(512) == 32
     assert bt_api._strategy_worker_slot_timeout() == 600.0
+
+    # cgroup 受限而宿主机物理内存 8GiB 时, PanelCache 默认容量也须收口为 1
+    from app.backtest.engine import PanelCache
+    from app.indicators import pipeline as ind_pipeline
+
+    monkeypatch.setattr(ind_pipeline, "_total_ram_bytes", lambda: 8 * 1024**3)
+    assert PanelCache()._max_size == 1
+
+    # prepare_matrix_optimization: 全跨度上限 <=32MiB, 分段/单折视图 (market_data_override) 上限 <=8MiB
+    import numpy as np
+    import polars as pl
+
+    from app.backtest.matrix import build_market_data_matrix, make_signal_matrix
+    from app.backtest.strategy import StrategyBacktestConfig, StrategyBacktestService
+    from app.strategy.engine import StrategyDef
+
+    raw_panel = pl.DataFrame({
+        "symbol": ["600000.SH", "600000.SH"],
+        "name": ["A", "A"],
+        "date": [date(2024, 1, 2), date(2024, 1, 3)],
+        "open": [10.0, 11.0],
+        "high": [10.0, 11.0],
+        "low": [10.0, 11.0],
+        "close": [10.0, 11.0],
+        "volume": [100.0, 100.0],
+        "amount": [1000.0, 1100.0],
+        "raw_close": [10.0, 11.0],
+        "raw_high": [10.0, 11.0],
+        "raw_low": [10.0, 11.0],
+    })
+    base_matrix = build_market_data_matrix(raw_panel, field_columns={"amount", "raw_close", "raw_high"})
+
+    class _MiniMatrixStrategy:
+        def required_fields(self):
+            return frozenset({"close"})
+
+        def required_warmup_bars(self, _params):
+            return 1
+
+        def compute_signals(self, market, _params):
+            return make_signal_matrix(market.shape, entry=np.ones(market.shape, dtype=np.uint8))
+
+    strat_def = StrategyDef(
+        meta={"id": "m", "name": "m", "scoring": {}, "params": []},
+        basic_filter={"enabled": False},
+        entry_signals=[],
+        exit_signals=[],
+        stop_loss=None,
+        trailing_stop=None,
+        trailing_take_profit_activate=None,
+        trailing_take_profit_drawdown=None,
+        max_hold_days=None,
+        filter_fn=None,
+        filter_history_fn=None,
+        lookback_days=1,
+        source="custom",
+        file_path=None,
+        execution_backend="matrix_native",
+        matrix_strategy=_MiniMatrixStrategy(),
+    )
+    bt_svc = StrategyBacktestService(
+        SimpleNamespace(
+            repo=SimpleNamespace(store=SimpleNamespace(data_dir=None)),
+            load_market_data_matrix_for_backtest=lambda *_a, **_k: base_matrix,
+        ),
+        SimpleNamespace(get=lambda _sid: strat_def),
+    )
+    opt_bt_cfg = StrategyBacktestConfig(
+        strategy_id="m", symbols=None, start=date(2024, 1, 2), end=date(2024, 1, 3),
+    )
+    full_prep = bt_svc.prepare_matrix_optimization(
+        [opt_bt_cfg], matrix_cache_max_bytes=512 * 1024 * 1024,
+    )
+    seg_prep = bt_svc.prepare_matrix_optimization(
+        [opt_bt_cfg],
+        matrix_cache_max_bytes=512 * 1024 * 1024,
+        market_data_override=full_prep.market_data,
+    )
+    try:
+        assert full_prep.compute_cache.max_bytes == 32 * 1024 * 1024
+        assert seg_prep.compute_cache.max_bytes == 8 * 1024 * 1024
+    finally:
+        seg_prep.compute_cache.close()
+        full_prep.compute_cache.close()
 
     prepared_calls = []
 

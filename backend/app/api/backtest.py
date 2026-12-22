@@ -66,6 +66,16 @@ def _strategy_worker_slot_timeout() -> float | None:
     return _LOW_MEMORY_QUEUE_TIMEOUT_S if is_low_memory_budget() else None
 
 
+def _effective_opt_matrix_cache_mb(configured_mb: int) -> int:
+    """Clamp optimizer/walk-forward MatrixComputeCache budget on <2.5 GiB hosts."""
+    from app.services.memory_budget import is_low_memory_budget
+
+    mb = int(configured_mb)
+    if is_low_memory_budget():
+        return max(8, min(mb, int(settings.backtest_matrix_cache_max_mb), 32))
+    return mb
+
+
 def _release_low_memory_parent_caches(app_state, *, clear_panel_cache: bool) -> None:
     """Drop evictable parent-process caches before heavy backtest execution on <2.5 GiB hosts."""
     import contextlib
@@ -1418,8 +1428,8 @@ async def optimize_robust_stream(
                     k_segments=int(k_segments),
                     min_trades_total=int(min_trades_total),
                     stage2_top_n=int(stage2_top_n),
-                    max_workers=int(max_workers),
-                    matrix_cache_max_mb=int(matrix_cache_max_mb),
+                    max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
+                    matrix_cache_max_mb=_effective_opt_matrix_cache_mb(matrix_cache_max_mb),
                     base_params=base_params if isinstance(base_params, dict) else {},
                     overrides=ov if isinstance(ov, dict) else None,
                     backtest_kwargs=bt_kwargs,
@@ -1650,11 +1660,11 @@ async def walkforward_stream(
                     train_days=int(train_days),
                     test_days=int(test_days),
                     step_days=int(step_days),
-                    max_workers=int(max_workers),
+                    max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
                     base_params=base_params if isinstance(base_params, dict) else {},
                     overrides=ov if isinstance(ov, dict) else None,
                     backtest_kwargs=bt_kwargs,
-                    matrix_cache_max_mb=int(matrix_cache_max_mb),
+                    matrix_cache_max_mb=_effective_opt_matrix_cache_mb(matrix_cache_max_mb),
                 )
 
                 app_state = request.app.state
