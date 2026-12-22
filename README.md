@@ -8,7 +8,7 @@
 
 [![TSP 工作台 MIT](https://img.shields.io/badge/TSP_Workbench-MIT-7C65A8?style=flat-square)](./LICENSE) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white "当前支持标准 CPython 3.11 至 3.14")](https://www.python.org/) [![Node 20+](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/) [![Polars 1.44](https://img.shields.io/badge/Polars-1.44-6f42c1?style=flat-square)](./backend/pyproject.toml)
 
-[赞助商](#sponsors)　 [为什么做 TSP](#why-tsp)　 [核心功能](#features)　 **[快速开始](#quick-start)**　 [界面预览](#screenshots)　 [整体架构](#architecture)　 [扩展与导入](#extensions)　 [AI 接入](./docs/ai-integration.md)　 [交流群](#community-group)
+[为什么做 TSP](#why-tsp)　 [核心功能](#features)　 **[快速开始](#quick-start)**　 [界面预览](#screenshots)　 [整体架构](#architecture)　 [扩展与导入](#extensions)　 [AI 接入](./docs/ai-integration.md)
 
 </div>
 
@@ -30,29 +30,6 @@
 - **幸存者偏差（已知限制）**：官方只提供当前成分，历史回测按当前名单整段过滤，历史上被调出的股票不会出现；已调样的历史成分无法自动回填。
 - **AkShare provider 与行情同步**：`backend/app/plugins/akshare/` 提供 A 股/指数/ETF 原始价日 K、除权因子、财报与股本变动（成交量由股转手，百分数涨跌幅转小数；复权在本地 `adj_factor` + enriched 管道）。行情由系统日 K 管线按全市场统一同步，HS300 筛选器只决定「筛谁」,不提供单独的名单同步入口。
 - 上游来源、许可证和本地修改记录见 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
-
-## 赞助支持
-
-<p align="center">
-  <a href="https://modelgo.ai/?utm_source=tick-stock-panel&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=tick-stock-panel&amp;ad_group_id=readme" target="_blank" rel="noopener noreferrer">
-    <img src="docs/sponsors/modelgo-banner-zh.png" alt="ModelGo — 一个 API Key，畅用全球好模型。DeepSeek V4.1 Flash 1214 注册享 5 折，首充最高奖励 25 美元" width="100%">
-  </a><br>
-  <strong>感谢 <a href="https://modelgo.ai/?utm_source=tick-stock-panel&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=tick-stock-panel&amp;ad_group_id=readme">ModelGo</a> 赞助本项目！</strong> ModelGo 是一站式 AI 模型聚合平台，一个 API Key 即可调用 Claude、GPT、Gemini、DeepSeek 等热门模型和最新的图片、语音、视频多模态模型。兼容 OpenAI 和 Anthropic 协议，无缝接入 Claude Code、Codex、Cursor 等工具。服务可用性 99.99%，提供 7×24 小时技术支持。调用费用逐笔可查，提供可视化看板，支持预算与消费上限管理。🎁 <strong><a href="https://modelgo.ai/?utm_source=tick-stock-panel&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=tick-stock-panel&amp;ad_group_id=readme">注册即享 DeepSeek V4.1 Flash 1214 最新版 5 折，首次充值最高还可享 25 美元奖励&nbsp;→</a></strong>
-</p>
-
-<p align="center">
-  <a href="https://modelflare.dev/sign-up?partner=CFYSN0AM2APC" target="_blank" rel="noopener noreferrer">
-    <img src="docs/sponsors/modelflare_banner_zh.png?v=1" alt="Modelflare — 低成本接入 GPT、Claude、Gemini、Grok 及 40+ 图片/视频模型" width="100%">
-  </a><br>
-  <strong>感谢 <a href="https://modelflare.dev/sign-up?partner=CFYSN0AM2APC">Modelflare</a> 赞助本项目！</strong> 由美国 Havenbyte LLC 运营，满血稳定不掺水，低成本接入 GPT、Claude、Gemini、Grok 及 40+ 图片/视频模型。指定 OpenAI 分组提供 65% / 75% / 85% 每日缓存命中率保障。单笔充值 US$20 解锁 GPT 0.015x，US$50 解锁 Claude 0.1x。支持大陆正规商务合作。<strong><a href="https://modelflare.dev/sign-up?partner=CFYSN0AM2APC">专属链接注册&nbsp;→</a></strong>
-</p>
-
-<p align="center">
-  <a href="https://www.runninghub.ai/zh-cn/call-api?source=github&inviteCode=edt5wh7c" target="_blank" rel="noopener noreferrer">
-    <img src="docs/sponsors/runninghub-banner-v8.svg?v=2" alt="RunningHub API — 一个 API Key 直连 400+ 主流大模型" width="100%">
-  </a><br>
-  <strong>本项目由赞助商 <a href="https://www.runninghub.ai/zh-cn/call-api?source=github&amp;inviteCode=edt5wh7c">RunningHub</a> 提供支持</strong> · 一个 API Key 直连 400+ 主流大模型 · <strong><a href="https://www.runninghub.ai/zh-cn/call-api?source=github&amp;inviteCode=edt5wh7c">立即免费测试&nbsp;→</a></strong>
-</p>
 
 #### HS300 名单查询
 
@@ -87,24 +64,6 @@ cp .env.example .env
 docker compose up --build
 # 打开 http://localhost:3018
 ```
-
-<p id="x6-ai" align="center">
-  <a href="https://console.x6.ai/register?code=tuSkEebA" target="_blank" rel="noopener noreferrer">
-    <img src="docs/sponsors/x6-ai-banner-zh.png" alt="x6.ai · 一个 Key 直连 100+ 模型 · ¥33 包月" width="100%">
-  </a><br>
-  <strong>合作伙伴 x6.ai</strong> · 一个 Key 直连 Claude、GPT、Gemini、Grok 及国产主流模型等 100+ 模型，缓存命中率保底 91%。<br>
-  专用客户端一键下载登录，免配置。会员 US$5/月起，支持支付宝、Visa 和万事达卡。<br>
-  <strong><a href="https://console.x6.ai/register?code=tuSkEebA">专属链接注册，领 8 折、9 折优惠券&nbsp;→</a></strong>
-</p>
-
-<p id="opendesign-go" align="center">
-  <a href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_034&amp;ref=61341905f15d4d15b32e225810ddfc7a" target="_blank" rel="sponsored noopener noreferrer">
-    <img src="docs/sponsors/opendesign-go-logo.png" alt="OpenDesign Go" width="480">
-  </a><br>
-  <strong>合作伙伴 <a href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_034&amp;ref=61341905f15d4d15b32e225810ddfc7a" rel="sponsored">OpenDesign Go</a></strong> · 用一个 API Key 调用 DeepSeek、Claude、GPT 等模型。<br>
-  在 TSP「设置 → AI 设置」中选择 OpenDesign Go，填入工作区 API Key 即可测试连接。<br>
-  <strong><a href="https://go.open-design.ai/?utm_source=affiliate&amp;utm_medium=creator&amp;utm_campaign=affiliate_evergreen&amp;utm_content=aff_034&amp;ref=61341905f15d4d15b32e225810ddfc7a" rel="sponsored">通过专属链接注册 OpenDesign Go&nbsp;→</a></strong>
-</p>
 
 ---
 
@@ -415,16 +374,6 @@ git fetch origin && git reset --hard origin/main
 <a id="支持与交流"></a>
 <a id="社区"></a>
 
-<details>
-<summary>交流群与微信赞赏</summary>
-
-<a id="community-group"><img src="./community-qr-code.jpg" alt="TSP 交流群二维码" width="163" height="180"></a>
-<img src="./assets/support/wechat-appreciation.jpg" alt="TSP 微信赞赏码" width="180" height="180">
-
-赞助用于 TSP 的日常维护，包括修复问题、审查 PR、完善测试和文档，以及支付持续集成和网站托管等基础设施费用。感谢支持让开源可持续。
-
-</details>
-
 [问题反馈](https://github.com/shy3130/tick-stock-panel/issues)　 [LINUX DO 社区](https://linux.do)
 
 <a id="license"></a>
@@ -448,4 +397,4 @@ TSP 的 MIT 许可不覆盖另行授权的组件。应用内可在「设置 → 
 
 本项目面向学习与量化研究，回测结果不代表未来收益，不构成投资建议。工作台许可不包含第三方行情或公告的采集、复制和再分发权。使用前请按用途核对来源条款，向外部 AI、Webhook 或其他用户发送数据前还需核对传输权限。详见 [ETF 联网与本地归档](./docs/configuration.md#五档与分红自动同步)。
 
-数据服务入口包括 [TickFlow（推广链接）](https://tickflow.org/auth/register?ref=V3KDKGXPEA) · [fuyao](https://fuyao.aicubes.cn/docs/api-reference/)
+数据服务入口包括 [TickFlow](https://tickflow.org) · [fuyao](https://fuyao.aicubes.cn/docs/api-reference/)

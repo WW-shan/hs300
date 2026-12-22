@@ -13,7 +13,7 @@ from app.frontend_static import FrontendStaticFiles, frontend_file_response, roo
 def _register_static_routes(target: FastAPI, static_dir: Path) -> None:
     """挂载前端构建产物: /assets 走静态服务, 根级文件直出, 其余回退 SPA。
 
-    根级静态文件 (favicon.svg / donate-wechat.jpg 等) 必须原样返回。此前所有
+    根级静态文件 (favicon.svg 等) 必须原样返回。此前所有
     未匹配路径都回退 index.html, 浏览器把 HTML 当图标解析失败, Docker 与桌面
     安装包的浏览器页签因此没有图标。
     """

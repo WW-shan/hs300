@@ -3,37 +3,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Save, Loader2, Check, Wifi, Eye, EyeOff, Shield,
   Shuffle, ExternalLink, Trash2, FileCog, RefreshCw,
-  ChevronDown, Sparkles, Copy, SlidersHorizontal,
+  ChevronDown, Sparkles, SlidersHorizontal,
 } from 'lucide-react'
 import { useSettings } from '@/lib/useSharedQueries'
-import { api, type SettingsState, type SponsorModelItem } from '@/lib/api'
+import { api, type SettingsState } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { AnchorWrap } from '@/lib/useCardFlash'
 import { copyText } from '@/lib/clipboard'
-import { bandDiscountLabel, loadSponsorModelItems } from '@/lib/sponsor-discount'
 import codexLogo from './ai-logos/codex.svg'
 import deepseekLogo from './ai-logos/deepseek.svg'
 import glmLogo from './ai-logos/glm.png'
-import modelflareLogo from './ai-logos/modelflare.png'
-import modelgoLogo from './ai-logos/modelgo.svg'
-import openDesignLogo from './ai-logos/opendesign.svg'
 import qwenLogo from './ai-logos/qwen.svg'
-import runningHubLogo from './ai-logos/runninghub.png'
-import x6Logo from './ai-logos/x6.png'
-
-// 折扣率 → 中文折数: 0.6→"6折", 0.35→"3.5折", 0.2→"2折"
-const fmtDiscount = (rate: number) => {
-  const fold = Math.round(rate * 100) / 10
-  return `${Number.isInteger(fold) ? fold : fold.toFixed(1)}折`
-}
-
-// 上下文长度 → 紧凑显示: 1050000→"1M", 262144→"256K"
-const fmtContext = (n?: number | null) => {
-  if (!n || n <= 0) return ''
-  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`
-  return String(n)
-}
 
 // 统一的输入框样式(与项目其他设置页一致)
 const INPUT_CLS =
@@ -87,7 +67,6 @@ type AiPreset = {
   label: string
   logo: string | null
   logoClassName?: string
-  keyPlaceholder?: string
   provider?: string
   url: string
   model: string
@@ -97,8 +76,6 @@ type AiPreset = {
   websiteLabel: string
   description: ReactNode
   custom?: boolean
-  sponsorBadge?: '优惠' | '合作伙伴'
-  modelCatalog?: 'runninghub'
 }
 
 // 预设卡副行: 服务端点一眼可辨 (自定义/本机 CLI 无域名时给语义文案)
@@ -112,34 +89,6 @@ const presetMeta = (p: AiPreset) => {
   }
 }
 
-/** Modelflare 优惠码: 点击一键复制, 保持 code 节点纯文本便于选中与测试。 */
-function ModelflareCoupon({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false)
-  const handleCopy = async () => {
-    if (await copyText(code)) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    }
-  }
-  return (
-    <span className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-medium text-foreground/80">优惠码</span>
-      <button
-        type="button"
-        onClick={handleCopy}
-        title="点击复制优惠码"
-        className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 transition-colors hover:border-amber-500/45 hover:bg-amber-500/15"
-      >
-        <code className="max-w-full select-all break-all font-mono text-[11px] text-amber-600 dark:text-amber-400">{code}</code>
-        {copied
-          ? <Check className="h-3 w-3 shrink-0 text-bear" />
-          : <Copy className="h-3 w-3 shrink-0 text-amber-600/70 dark:text-amber-400/70" />}
-      </button>
-      <span className="text-[11px] text-muted">{copied ? '已复制' : '使用条件以服务商页面为准'}</span>
-    </span>
-  )
-}
-
 // 未配置、清空和未匹配的服务都归入自定义，不依赖服务商的展示顺序。
 const CUSTOM_PRESET: AiPreset = {
   label: '自定义', logo: null, url: '', model: '', website: '', websiteLabel: '',
@@ -148,71 +97,9 @@ const CUSTOM_PRESET: AiPreset = {
 
 const PRESETS: AiPreset[] = [
   CUSTOM_PRESET,
-  {
-    label: 'ModelGo',
-    logo: modelgoLogo,
-    keyPlaceholder: 'mgk_...',
-    url: 'https://api.modelgo.ai/v1',
-    model: 'deepseek-flash',
-    protocol: 'chat_completions',
-    website: 'https://modelgo.ai/?utm_source=tick-stock-panel&utm_medium=sponsorship&utm_content=app&campaign_id=tick-stock-panel&ad_group_id=app',
-    websiteLabel: '前往 ModelGo 注册',
-    sponsorBadge: '优惠',
-    description: (
-      <>
-        本项目赞助商 · 一个 ModelGo API Key 可调用 Claude、GPT、Gemini、DeepSeek 等模型，支持逐笔查账、预算和消费上限管理。
-        <span className="mt-1 block">
-          注册优惠、适用模型和有效期以服务商活动页面为准。
-        </span>
-      </>
-    ),
-  },
-  {
-    label: 'Modelflare',
-    logo: modelflareLogo,
-    url: 'https://modelflare.dev/v1',
-    model: 'gpt-5.6-sol',
-    protocol: 'chat_completions',
-    website: 'https://modelflare.dev/sign-up?partner=CFYSN0AM2APC',
-    websiteLabel: 'modelflare.dev · 赞助',
-    sponsorBadge: '优惠',
-    description: (
-      <>
-        本项目赞助商 · OpenAI 兼容接口，支持 GPT、Claude、Gemini、Grok 等模型。请在支持目标模型的分组下创建 API Key。
-        <span className="mt-1 block">
-          充值条件、可用分组、缓存计价与优惠码有效期以服务商说明为准。
-        </span>
-        <ModelflareCoupon code="f1cc942c2f674f568106bb244f0f1ac0" />
-      </>
-    ),
-  },
-  { label: 'RunningHub', logo: runningHubLogo, url: 'https://llm.runninghub.ai/v1', model: 'openai/gpt-6-astra-saver', website: 'https://www.runninghub.ai/zh-cn/call-api/llm/models?source=github&inviteCode=edt5wh7c', websiteLabel: 'www.runninghub.ai · 赞助', sponsorBadge: '优惠', modelCatalog: 'runninghub', description: '赞助商的模型中转服务。点击获取模型列表后才查询服务商目录，模型权限、折扣与实际费用以服务商结算为准。' },
-  {
-    label: 'x6.ai',
-    logo: x6Logo,
-    url: 'https://api.x6.ai/v1',
-    model: 'openai/gpt-6.2-sol-discount',
-    protocol: 'chat_completions',
-    website: 'https://console.x6.ai/register?code=tuSkEebA',
-    websiteLabel: '推广链接 · 查看注册优惠及条件',
-    sponsorBadge: '优惠',
-    description: '合作伙伴 · 一个 API Key 通过 OpenAI 兼容接口接入 Claude、GPT、Gemini、Grok 等模型。请填写 x6.ai API Key，并按 Key 的可用范围选择模型。',
-  },
   { label: 'DeepSeek', logo: deepseekLogo, url: 'https://api.deepseek.com', model: 'deepseek-v4-pro', website: 'https://www.deepseek.com/', websiteLabel: 'deepseek.com', description: 'DeepSeek 官方 OpenAI 兼容接口。' },
   { label: '通义千问', logo: qwenLogo, url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-3.6plus', website: 'https://tongyi.aliyun.com/', websiteLabel: 'tongyi.aliyun.com', description: '阿里云 DashScope 兼容模式接口。' },
   { label: '智谱 GLM', logo: glmLogo, url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-5.2', website: 'https://open.bigmodel.cn/', websiteLabel: 'open.bigmodel.cn', description: '智谱 AI 官方 OpenAI 兼容接口。' },
-  {
-    label: 'OpenDesign Go',
-    logo: openDesignLogo,
-    logoClassName: 'dark:invert',
-    url: 'https://amr-link.open-design.ai/v1',
-    model: 'deepseek-v4.1-flash',
-    protocol: 'chat_completions',
-    website: 'https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_034&ref=61341905f15d4d15b32e225810ddfc7a',
-    websiteLabel: '前往 OpenDesign Go 注册',
-    sponsorBadge: '合作伙伴',
-    description: 'OpenDesign Go 支持 DeepSeek 等模型，兼容 OpenAI Chat Completions。填写工作区 API Key 即可测试连接。',
-  },
   { label: 'Codex CLI', logo: codexLogo, provider: CODEX_PROVIDER, url: '', model: DEFAULT_CODEX_MODEL, codexCommand: CODEX_COMMAND, website: 'https://developers.openai.com/codex/noninteractive', websiteLabel: 'codex exec', description: '调用本机 Codex CLI 的 codex exec, 适合已登录 ChatGPT/Codex 的本地环境。' },
 ]
 
@@ -255,21 +142,13 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [pathCopied, setPathCopied] = useState(false)
   const [reloaded, setReloaded] = useState(false)
-  // RunningHub 预设的模型列表下拉（/models 接口 + 关键词过滤）
-  const [modelsOpen, setModelsOpen] = useState(false)
-  const [modelsLoading, setModelsLoading] = useState(false)
-  const [modelsError, setModelsError] = useState('')
-  const [modelItems, setModelItems] = useState<SponsorModelItem[]>([])
-  const [modelFilter, setModelFilter] = useState('')
-  const modelBoxRef = useRef<HTMLDivElement | null>(null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null)
   const [selectedPresetLabel, setSelectedPresetLabel] = useState(CUSTOM_PRESET.label)
   const customDraft = useRef({ ...EMPTY_CUSTOM_DRAFT })
   const draftsInitialized = useRef(false)
-  // 用户一旦手动交互过(选预设/改字段), settings 快照到达或刷新时不再整段重置表单 —
-  // 否则晚到的 s 会把选中的赞助商预设冲回保存态, 正在显示的模型下拉被直接卸载
-  // (表现为「刷新后要点两次模型按钮才出列表」)。
+  // 用户一旦手动交互过(选预设/改字段), settings 快照到达或刷新时不再整段重置表单,
+  // 避免晚到的查询快照把当前草稿冲回保存态。
   const userEditedRef = useRef(false)
 
   const isCodexProvider = provider === CODEX_PROVIDER
@@ -277,7 +156,6 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
   const savedCodexProvider = s?.ai_provider === CODEX_PROVIDER
   const configured = s?.ai_configured ?? (savedCodexProvider ? !!(s?.ai_codex_command ?? CODEX_COMMAND) : s?.has_ai_key)
   const selectedPreset = PRESETS.find(p => p.label === selectedPresetLabel) ?? CUSTOM_PRESET
-  const showModelPicker = selectedPreset.modelCatalog === 'runninghub'
   const savedCodexModel = s?.ai_codex_model ?? (savedCodexProvider ? (s?.ai_model ?? '') : '')
   const savedCodexEffort = s?.ai_codex_reasoning_effort ?? ''
   const savedCodexOptionKnown = CODEX_MODEL_OPTIONS.some(option =>
@@ -516,44 +394,6 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
     if (selectedPreset.custom) customDraft.current.protocol = value
   }
 
-  // 用户主动请求时，仅展示服务商为此次请求返回的模型。
-  const fetchModelOptions = async () => {
-    setModelsError('')
-    setModelFilter('')
-    setModelsOpen(true)
-    setModelsLoading(true)
-    try {
-      // 60 秒缓存及并发合并，避免重复请求。
-      const items = await loadSponsorModelItems()
-      setModelItems(items)
-    } catch (error) {
-      setModelItems([])
-      setModelsError(error instanceof Error ? error.message : '获取模型列表失败')
-    } finally {
-      setModelsLoading(false)
-    }
-  }
-
-  const filteredModelItems = modelFilter.trim()
-    ? modelItems.filter(m => m.id.toLowerCase().includes(modelFilter.trim().toLowerCase()))
-    : modelItems
-  // 有折扣的排前面(同组按名称), 优惠一目了然; 无定价数据时退化为纯 id 列表
-  const sortedModelItems = [...filteredModelItems].sort((a, b) => {
-    const da = a.discount_rate != null && a.discount_rate < 1 ? 0 : 1
-    const db = b.discount_rate != null && b.discount_rate < 1 ? 0 : 1
-    return da - db || a.id.localeCompare(b.id)
-  })
-
-  // 下拉打开时点击外部关闭
-  useEffect(() => {
-    if (!modelsOpen) return
-    const onDocMouseDown = (e: MouseEvent) => {
-      if (modelBoxRef.current && !modelBoxRef.current.contains(e.target as Node)) setModelsOpen(false)
-    }
-    document.addEventListener('mousedown', onDocMouseDown)
-    return () => document.removeEventListener('mousedown', onDocMouseDown)
-  }, [modelsOpen])
-
   const handleTest = async () => {
     setTesting(true)
     setTestResult(null)
@@ -661,22 +501,13 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
                     ? <img src={p.logo} alt="" className={`h-[18px] w-5 shrink-0 object-contain ${p.logoClassName ?? ''}`} />
                     : <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />}
                   <span className="whitespace-nowrap">{p.label}</span>
-                  {p.sponsorBadge && (
-                    <span className={`whitespace-nowrap rounded-full px-1 py-0.5 text-[10px] font-medium leading-none sm:px-1.5 ${
-                      active
-                        ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
-                        : 'bg-amber-500/12 text-amber-600/90 dark:text-amber-400/90'
-                    }`}>
-                      {p.sponsorBadge}
-                    </span>
-                  )}
                 </button>
               )
             })}
           </div>
         </div>
 
-        {/* 选中服务商说明条: 统一左侧上下结构与琥珀色官网按钮 */}
+        {/* 选中服务商说明条 */}
         {selectedPreset && (
           <div className="border-y border-border/40 bg-elevated/35 px-5 py-3 dark:bg-base/45">
             <p className="text-xs leading-relaxed text-secondary">{selectedPreset.description}</p>
@@ -685,7 +516,7 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
                 href={selectedPreset.website}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-600 transition-colors hover:border-amber-500/45 hover:bg-amber-500/15 dark:text-amber-400"
+                className="mt-2 inline-flex items-center gap-1 rounded-md border border-border/60 bg-elevated/60 px-2.5 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-accent/40 hover:text-accent"
               >
                 {selectedPreset.websiteLabel}
                 <ExternalLink className="h-3 w-3" />
@@ -751,76 +582,10 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="API 地址">
-                  <input type="text" value={baseUrl} onChange={e => handleBaseUrlChange(e.target.value)} placeholder="https://llm.runninghub.ai/v1" className={INPUT_CLS} />
+                  <input type="text" value={baseUrl} onChange={e => handleBaseUrlChange(e.target.value)} placeholder="https://api.openai.com/v1" className={INPUT_CLS} />
                 </Field>
                 <Field label="模型">
-                  <div ref={modelBoxRef} className="relative">
-                    <input type="text" value={model} onChange={e => handleModelChange(e.target.value)} placeholder="gpt-5.6-sol" className={`${INPUT_CLS} ${showModelPicker ? 'pr-9' : ''}`} />
-                    {showModelPicker && (
-                      <button type="button" onClick={fetchModelOptions} aria-label="获取模型列表"
-                        className="absolute right-1.5 top-1/2 flex h-6 w-7 -translate-y-1/2 items-center justify-center rounded-md border border-border/40 bg-base text-muted transition-colors hover:border-accent/40 hover:text-accent">
-                        {modelsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                      </button>
-                    )}
-                    {showModelPicker && modelsOpen && (
-                      <div className="absolute z-20 mt-1 w-full rounded-lg border border-border/40 bg-base shadow-lg">
-                        <div className="border-b border-border/30 p-2">
-                          <input type="text" value={modelFilter} onChange={e => setModelFilter(e.target.value)}
-                            placeholder="搜索模型..." autoFocus
-                            className="h-7 w-full rounded-md bg-base px-2 text-xs ring-1 ring-border/30 focus:outline-none focus:ring-accent/40" />
-                        </div>
-                        <div className="max-h-56 overflow-y-auto py-1">
-                          {modelsLoading ? (
-                            <div className="flex items-center justify-center gap-1.5 py-6 text-xs text-muted">
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />加载中...
-                            </div>
-                          ) : modelsError ? (
-                            <div className="px-3 py-4 text-center text-xs text-muted">获取失败: {modelsError}</div>
-                          ) : sortedModelItems.length === 0 ? (
-                            <div className="px-3 py-4 text-center text-xs text-muted">{modelItems.length ? '无匹配模型' : '未获取到模型'}</div>
-                          ) : sortedModelItems.map(m => {
-                            const discounted = m.discount_rate != null && m.discount_rate < 1
-                            const bands = bandDiscountLabel(m)
-                            const priceHint = [
-                              bands ?? undefined,
-                              m.offpeak_label ? `闲时时段: ${m.offpeak_label}` : undefined,
-                              [m.input_price, m.output_price].some(v => v != null)
-                                ? `输入 $${m.input_price ?? '-'}/1K tokens · 输出 $${m.output_price ?? '-'}/1K tokens`
-                                : undefined,
-                            ].filter(Boolean).join('\n') || undefined
-                            const isOffPeak = m.current_band === 'OFF_PEAK'
-                            return (
-                              <button key={m.id} type="button" onClick={() => { handleModelChange(m.id); setModelsOpen(false) }} title={priceHint}
-                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-accent/10 ${model === m.id ? 'text-accent' : 'text-secondary'}`}>
-                                <span className="truncate font-mono text-xs">{m.id}</span>
-                                <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                                  {fmtContext(m.context_length) && (
-                                    <span className="text-[10px] text-muted">{fmtContext(m.context_length)}</span>
-                                  )}
-                                  {bands ? (
-                                    <span
-                                      className={`rounded-full px-1.5 py-px text-[10px] font-medium ${
-                                        isOffPeak
-                                          ? 'bg-emerald-400/15 text-emerald-600 dark:text-emerald-400'
-                                          : 'bg-amber-400/15 text-amber-600 dark:text-amber-400'
-                                      }`}
-                                      title={m.offpeak_label ? `闲时时段: ${m.offpeak_label}` : undefined}
-                                    >
-                                      {bands}{isOffPeak ? ' · 当前闲时' : ' · 当前忙时'}
-                                    </span>
-                                  ) : discounted && (
-                                    <span className="rounded-full bg-amber-400/15 px-1.5 py-px text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                                      {fmtDiscount(m.discount_rate!)}
-                                    </span>
-                                  )}
-                                </span>
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <input type="text" value={model} onChange={e => handleModelChange(e.target.value)} placeholder="gpt-5.6-sol" className={INPUT_CLS} />
                 </Field>
               </div>
 
@@ -834,7 +599,7 @@ export function SettingsAIPanel({ highlight }: { highlight?: string } = {}) {
 
               <Field label="API Key" hint={needsNewKey ? '切换 API 主机后，请填写该服务商的 API Key。' : undefined}>
                 <div className="relative">
-                  <input type={showKey ? 'text' : 'password'} value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder={canReuseSavedKey ? `${s?.ai_api_key_masked} · 留空不修改` : selectedPreset.keyPlaceholder ?? 'sk-...'} className={`${INPUT_CLS} pr-9`} />
+                  <input type={showKey ? 'text' : 'password'} value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder={canReuseSavedKey ? `${s?.ai_api_key_masked} · 留空不修改` : 'sk-...'} className={`${INPUT_CLS} pr-9`} />
                   <button onClick={() => setShowKey(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted/40 hover:text-muted" tabIndex={-1} aria-label={showKey ? '隐藏' : '显示'}>
                     {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>

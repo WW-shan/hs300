@@ -61,12 +61,6 @@ TickFlow 是内置默认数据源;同时支持插件化接入第三方数据源(
 
 「自定义」固定在服务商列表首位。打开页面时默认选中已配置的服务商。未配置、已清空或使用列表外的服务商时，默认选中「自定义」。
 
-**ModelGo** 紧跟「自定义」。选中后自动填入 `https://api.modelgo.ai/v1` 和模型名 `deepseek-flash`，使用 Chat Completions。填写自己的 ModelGo API Key，测试连接后保存。可按账号权限更换模型。[ModelGo 接入指南](https://modelgo.ai/zh/docs/quickstart/quickstart)
-
-**Modelflare** 预设会填入 `https://modelflare.dev/v1`，采用 Chat Completions，并以 `gpt-5.6-sol` 为示例模型。填入支持该模型的 Modelflare API Key，测试连接后保存。模型可按 Key 所在分组修改。[Modelflare 快速开始](https://docs.modelflare.dev/zh/quickstart/)
-
-**OpenDesign Go** 兼容 OpenAI Chat Completions。选择该预设后，系统会填入 `https://amr-link.open-design.ai/v1` 和示例模型 `deepseek-v4.1-flash`，可按账号权限更换模型。通过 [OpenDesign Go 合作伙伴专属链接](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_034&ref=61341905f15d4d15b32e225810ddfc7a) 订阅后，参考 [OpenDesign Cloud API 文档](https://open-design.ai/help/cloud-api/) 创建工作区 API Key，填入后测试连接并保存。
-
 ```ini
 AI_PROVIDER=openai_compat              # openai_compat | ollama
 AI_BASE_URL=https://api.deepseek.com/v1

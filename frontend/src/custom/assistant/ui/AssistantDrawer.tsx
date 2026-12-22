@@ -16,7 +16,6 @@ import {
   Bot,
   Database,
   FlaskConical,
-  Gift,
   History,
   Plus,
   Puzzle,
@@ -53,17 +52,11 @@ import {
   useAssistantStore,
 } from '../store'
 import { AssistantMessageView } from './messages'
-import './AssistantDrawer.css'
 
 const EASE_SMOOTH: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
 const WIDTH_STORAGE_KEY = 'assistant.width.v2'
 const MIN_WIDTH = 480
-
-const MODELFLARE_PROMO_URL = 'https://modelflare.dev/sign-up?partner=CFYSN0AM2APC'
-// 沿用已有的关闭记录，切换赞助内容时也遵循用户选择的隐藏时长。
-const PROMO_DISMISS_KEY = 'assistant.rh_promo.dismissed_at.v1'
-const PROMO_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** 读取桌面端常驻侧栏当前占用宽度（折算 #root 缩放后的布局像素）；移动端抽屉不扣除。 */
 function getSidebarWidth(): number {
@@ -249,56 +242,6 @@ function DrawerPanel({
   )
 }
 
-/** 只滚动链接文案，广告标识和关闭按钮固定。沿用原有的一周隐藏设置。 */
-function AssistantPromoBanner() {
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      const ts = Number(localStorage.getItem(PROMO_DISMISS_KEY))
-      return Number.isFinite(ts) && Date.now() - ts < PROMO_SNOOZE_MS
-    } catch { return false }
-  })
-  if (dismissed) return null
-  const snooze = () => {
-    setDismissed(true)
-    try { localStorage.setItem(PROMO_DISMISS_KEY, String(Date.now())) } catch { /* 存储不可用时仅本次关闭 */ }
-  }
-  return (
-    <div className="assistant-promo flex min-w-0 flex-1 items-center gap-1.5 rounded-btn border border-amber-400/30 bg-amber-400/15 py-1 pl-2 pr-1 dark:border-amber-400/25 dark:bg-amber-400/10">
-      <span className="shrink-0 text-[11px] font-medium text-amber-800 dark:text-amber-300">广告</span>
-      <Gift aria-hidden="true" className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
-      <a
-        href={MODELFLARE_PROMO_URL}
-        target="_blank"
-        rel="noopener noreferrer sponsored"
-        title="前往 Modelflare 注册"
-        className="min-w-0 flex-1 overflow-hidden text-[11px] text-secondary transition-colors hover:text-foreground"
-      >
-        <span className="assistant-promo-track flex w-max min-w-[200%] whitespace-nowrap">
-          {[0, 1, 2, 3].map(index => (
-            <span key={index} aria-hidden={index > 0} className="flex flex-auto items-center gap-1 pr-10">
-              <strong className="font-medium text-amber-600 dark:text-amber-400">Modelflare</strong>
-              <span>· 单笔充值满 US$20 解锁</span>
-              <strong className="font-medium text-amber-600 dark:text-amber-400">GPT 0.015x</strong>
-              <span>，满 US$50 解锁</span>
-              <strong className="font-medium text-amber-600 dark:text-amber-400">Claude 0.1x</strong>
-              <span>· 指定 OpenAI 分组每日缓存保障 65% / 75% / 85%</span>
-              <span>· 前往注册</span>
-            </span>
-          ))}
-        </span>
-      </a>
-      <button
-        onClick={snooze}
-        title="关闭推广 (一周内不再显示)"
-        aria-label="关闭推广 (一周内不再显示)"
-        className="shrink-0 rounded-btn p-0.5 text-muted transition-colors hover:bg-elevated hover:text-foreground"
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </div>
-  )
-}
-
 function DrawerHeader({
   status,
   sessions,
@@ -314,18 +257,17 @@ function DrawerHeader({
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   return (
-    <div className="assistant-header relative flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-4 py-2">
+    <div className="relative flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
       <Sparkles className="h-4 w-4 shrink-0 text-accent" />
       <span className="shrink-0 text-sm font-semibold text-foreground">AI 助手</span>
       {status?.model && (
         <span
-          className="min-w-0 max-w-[min(30%,calc(100%_-_232px))] truncate rounded-btn bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-muted"
+          className="min-w-0 truncate rounded-btn bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-muted"
           title={`模型: ${status.model}\n供应商: ${status.provider ?? '-'}`}
         >
           {status.model}
         </span>
       )}
-      <AssistantPromoBanner />
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <div className="relative">
           <IconButton title="助手设置" onClick={() => { setSettingsOpen(v => !v); setMenuOpen(false) }} disabled={sending}>

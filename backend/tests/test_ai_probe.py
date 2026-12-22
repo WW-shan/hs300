@@ -231,3 +231,8 @@ def test_codex_custom_provider_passes_only_its_configured_environment_key(monkey
     env = ai_provider._codex_process_env(tmp_path)
     assert env["CUSTOM_TOKEN"] == "test-token"
     assert "TICKFLOW_API_KEY" not in env
+
+
+def test_sponsor_models_route_is_not_registered():
+    routes = {getattr(route, "path", None) for route in settings_api.router.routes}
+    assert "/ai/sponsor-models" not in routes
