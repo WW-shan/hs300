@@ -52,15 +52,20 @@ from app.strategy.engine import StrategyDataContext, StrategyEngine
 @pytest.fixture(autouse=True)
 def _isolate_global_factor_registry():
     """防止测试期间动态注册的 uf_/cf_/ext_ 因子跨模块污染全局注册表黄金断言。"""
-    from app.factors.registry import all_factors, unregister_factor
+    import sys
 
-    before_ids = {spec.id for spec in all_factors()}
+    from app.factors.registry import factor_columns_view, unregister_factor
+
+    before_ids = {item["id"] for item in factor_columns_view()}
     yield
-    current_ids = [spec.id for spec in all_factors() if spec.id not in before_ids]
+    current_ids = [item["id"] for item in factor_columns_view() if item["id"] not in before_ids]
     for fid in current_ids:
         unregister_factor(fid)
     ext_factors._frame_cache.clear()
     ext_factors._sync_state = None
+    factor_mod = sys.modules.get("app.backtest.factor")
+    if factor_mod is not None and hasattr(factor_mod, "FACTOR_COLUMNS"):
+        factor_mod.FACTOR_COLUMNS[:] = factor_columns_view()
 
 
 def _write_pit_financial_fixture(data_dir: Path) -> None:
@@ -497,9 +502,9 @@ def test_seed_pack_and_end_to_end_screener_paper_backtest_compat(
     assert alt_summary["latest_date"] == "2026-12-18"
 
     seed1 = seed_hs300_research_pack(tmp_path)
-    assert seed1["written_factors"] == 8
-    assert seed1["written_strategies"] == 5
-    assert seed1["created_candidates"] == 8
+    assert seed1["written_factors"] == 10
+    assert seed1["written_strategies"] == 7
+    assert seed1["created_candidates"] == 10
     assert seed1["data_as_of"] == "2026-12-18"
 
     # Idempotency check
@@ -533,7 +538,7 @@ def test_seed_pack_and_end_to_end_screener_paper_backtest_compat(
     acc = paper.get_account(tmp_path)
     cands = CandidateStore(tmp_path).list()
     strat_cands = [c for c in cands if c["kind"] == "strategy"]
-    assert len(strat_cands) == 5
+    assert len(strat_cands) == 7
     for cand in strat_cands:
         assert cand["config"]["hs300"] is True
         assert cand["config"]["stamp_tax_schedule"] == "ashare_statutory"
@@ -541,7 +546,7 @@ def test_seed_pack_and_end_to_end_screener_paper_backtest_compat(
         snap = make_snapshot(tmp_path, engine, {"config": cand["config"], "label": cand["name"]}, acc)
         assert snap["snapshot"]["strategy_id"] == cand["source_id"]
 
-    # Run StrategyEngine (/screener & /paper) on half-neutral & asset-turnover strategies
+    # Run StrategyEngine (/screener & /paper) on half-neutral, asset-turnover, and new all-weather strategies
     history_df = pl.DataFrame(all_panel_rows)
     as_of = trading_days[-1]
     ctx = StrategyDataContext(
@@ -551,7 +556,12 @@ def test_seed_pack_and_end_to_end_screener_paper_backtest_compat(
         current=history_df.filter(pl.col("date") == as_of),
         history=history_df,
     )
-    for sid in ("hs300_r813a_half_neutral_p15_c2", "hs300_r814a_static13_cq_at_p15_c2"):
+    for sid in (
+        "hs300_r813a_half_neutral_p15_c2",
+        "hs300_r814a_static13_cq_at_p15_c2",
+        "hs300_allweather_barbell_p15_c2",
+        "hs300_allweather_global_p15_c2",
+    ):
         res = engine.run(
             sid,
             ctx,
@@ -1336,5 +1346,310 @@ def filter_history(df, params):
         assert seen_names == [frozenset()]
         base_fields = res.evidence["data"]["datasets"]["daily_base"]["fields"]
         assert not any(f.startswith("ext_alt_hs300_") for f in base_fields)
+    finally:
+        store.db.close()
+
+
+def test_v1_to_v2_seed_marker_upgrade_and_allweather_evidence_causality(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify v1->v2 marker upgrade seeds new All-Weather candidates without duplicating/overwriting v1, plus causal evidence."""
+    import json
+
+    from app.config import settings
+    from app.custom.hs300_alt.seeds import SEED_MARKER_REL, SEED_MARKER_VERSION
+    from tests.signal_seeds import install_pipeline_caches
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    install_pipeline_caches(monkeypatch)
+
+    symbols = [
+        "000001.SZ",
+        "000333.SZ",
+        "000651.SZ",
+        "002415.SZ",
+        "300750.SZ",
+        "600036.SH",
+        "600276.SH",
+        "600519.SH",
+    ]
+    industries = {
+        "000001.SZ": "银行",
+        "600036.SH": "银行",
+        "000333.SZ": "家用电器",
+        "000651.SZ": "家用电器",
+        "002415.SZ": "电子",
+        "300750.SZ": "电力设备",
+        "600276.SH": "医药生物",
+        "600519.SH": "食品饮料",
+    }
+    inst_dir = tmp_path / "instruments"
+    inst_dir.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(
+        {
+            "symbol": symbols,
+            "code": [s[:6] for s in symbols],
+            "name": [f"样本{i}" for i in range(len(symbols))],
+            "total_shares": [2_000_000_000.0] * len(symbols),
+            "float_shares": [1_500_000_000.0] * len(symbols),
+            "list_date": ["2015-01-01"] * len(symbols),
+        }
+    ).write_parquet(inst_dir / "instruments.parquet")
+
+    hy_dir = tmp_path / "ext_data" / "ext_hy_ths"
+    hy_dir.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(
+        {
+            "symbol": symbols,
+            "所属同花顺行业": [industries[s] for s in symbols],
+        }
+    ).write_parquet(hy_dir / "part.parquet")
+
+    periods = [
+        ("2025-03-31", "2025-04-20", 1),
+        ("2025-06-30", "2025-08-15", 2),
+        ("2025-09-30", "2025-10-20", 3),
+        ("2025-12-31", "2026-03-20", 4),
+        ("2026-03-31", "2026-04-20", 1),
+    ]
+    m_rows, b_rows, i_rows, c_rows = [], [], [], []
+    for s_idx, sym in enumerate(symbols):
+        for p_idx, (pend, ann, q_num) in enumerate(periods):
+            rev = float((100.0 + s_idx * 18.0) * q_num)
+            ni = float((22.0 + s_idx * 4.0) * q_num)
+            ocf = float((26.0 + s_idx * 5.0) * q_num)
+            ta = 900.0 + s_idx * 90.0 + p_idx * 25.0
+            m_rows.append(
+                {
+                    "symbol": sym,
+                    "period_end": pend,
+                    "announce_date": ann,
+                    "bps": 12.0 + s_idx,
+                    "roe": 11.0 + s_idx * 1.2,
+                    "gross_margin": 34.0,
+                    "net_margin": 20.0,
+                    "revenue_yoy": 10.0 + s_idx,
+                    "net_income_yoy": 12.0 + s_idx * 1.5,
+                    "debt_to_asset_ratio": 40.0,
+                    "eps_basic": 1.4,
+                    "revenue": rev,
+                    "net_income": ni,
+                }
+            )
+            b_rows.append(
+                {
+                    "symbol": sym,
+                    "period_end": pend,
+                    "announce_date": ann,
+                    "total_assets": ta,
+                    "total_liabilities": ta * 0.4,
+                    "total_equity": ta * 0.6,
+                    "inventory": 55.0,
+                    "accounts_receivable": 45.0,
+                    "accounts_payable": 35.0,
+                    "cash_and_equivalents": 220.0,
+                }
+            )
+            i_rows.append(
+                {
+                    "symbol": sym,
+                    "period_end": pend,
+                    "announce_date": ann,
+                    "revenue": rev,
+                    "operating_costs": rev * 0.66,
+                    "operating_profit": ni * 1.2,
+                    "total_profit": ni * 1.2,
+                    "selling_expenses": 5.0,
+                    "management_expenses": 5.0,
+                }
+            )
+            c_rows.append(
+                {
+                    "symbol": sym,
+                    "period_end": pend,
+                    "announce_date": ann,
+                    "net_operating_cash_flow": ocf,
+                    "net_investing_cash_flow": -10.0,
+                }
+            )
+    for sub, rows in (
+        ("metrics", m_rows),
+        ("balance_sheet", b_rows),
+        ("income", i_rows),
+        ("cash_flow", c_rows),
+    ):
+        out = tmp_path / "financials" / sub / "part.parquet"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(rows).write_parquet(out)
+
+    trading_days: list[date] = []
+    cur = date(2026, 8, 18)
+    while cur <= date(2026, 12, 18):
+        if cur.weekday() < 5:
+            trading_days.append(cur)
+        cur += timedelta(days=1)
+
+    ensure_hs300_alt_config(tmp_path)
+    for d_idx, d in enumerate(trading_days):
+        day_rows = []
+        alt_rows = []
+        for s_idx, sym in enumerate(symbols):
+            px = (30.0 + s_idx * 6.0) * (
+                1.0 + d_idx * (0.001 + s_idx * 0.0002) + 0.005 * np.sin(d_idx * 0.35 + s_idx)
+            )
+            day_rows.append(
+                {
+                    "symbol": sym,
+                    "name": f"样本{s_idx}",
+                    "date": d,
+                    "open": px * 0.997,
+                    "high": px * 1.01,
+                    "low": px * 0.99,
+                    "close": px,
+                    "raw_close": px,
+                    "raw_high": px * 1.01,
+                    "raw_low": px * 0.99,
+                    "prev_close": px * 0.996,
+                    "volume": 6_000_000.0,
+                    "amount": 180_000_000.0,
+                    "turnover_rate": 1.4,
+                    "change_pct": 0.004,
+                    "consecutive_limit_ups": 0,
+                    "consecutive_limit_downs": 0,
+                    "signal_limit_up": False,
+                    "signal_limit_down": False,
+                }
+            )
+            alt_rows.append(
+                {
+                    "symbol": sym,
+                    **{f.name: float((s_idx + 1) * 0.5 + (d_idx % 5) * 0.1) for f in alt_fields()},
+                }
+            )
+        for tbl in ("kline_daily", "kline_daily_enriched"):
+            kp = tmp_path / tbl / f"date={d.isoformat()}" / "part.parquet"
+            kp.parent.mkdir(parents=True, exist_ok=True)
+            pl.DataFrame(day_rows).write_parquet(kp)
+        ap = tmp_path / "ext_data" / "alt_hs300" / "timeseries" / f"date={d.isoformat()}" / "part.parquet"
+        ap.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(alt_rows).write_parquet(ap)
+
+    ext_factors.invalidate_ext_caches()
+
+    # 1. Simulate a pre-existing v1 installation:
+    #    First seed full pack, then remove v2 artifacts, customize one v1 candidate, delete another v1 candidate,
+    #    and downgrade marker to version=1.
+    initial = seed_hs300_research_pack(tmp_path)
+    assert initial["created_candidates"] == 10
+
+    for v2_fid in ("uf_hs300_quality_growth_trend", "uf_hs300_allweather_core"):
+        (tmp_path / "user_data" / "custom_factors" / f"{v2_fid}.json").unlink()
+    for v2_sid in ("hs300_allweather_barbell_p15_c2", "hs300_allweather_global_p15_c2"):
+        (tmp_path / "strategies" / "paper_ready" / f"{v2_sid}.py").unlink()
+
+    cstore = CandidateStore(tmp_path)
+    for item in list(cstore.list()):
+        if item["source_id"] in {
+            "hs300_allweather_barbell_p15_c2",
+            "hs300_allweather_global_p15_c2",
+            "hs300_r814a_strict_past_r775_p10_c3",  # simulate user deleting one v1 candidate
+        }:
+            cstore.delete(item["id"])
+        elif item["source_id"] == "hs300_r813a_half_neutral_p15_c2":
+            cstore.update(item["id"], name="用户自定义备注名称_R813A", status="pending")
+
+    marker_path = tmp_path / SEED_MARKER_REL
+    marker_path.write_text(
+        json.dumps({"version": 1, "seeded_at": "2026-12-20T00:00:00", "data_as_of": "2026-12-10"}),
+        encoding="utf-8",
+    )
+
+    # 2. Run seed_hs300_research_pack on the v1 installation -> must upgrade cleanly to v2!
+    upgraded = seed_hs300_research_pack(tmp_path)
+    assert upgraded["written_factors"] == 2
+    assert upgraded["written_strategies"] == 2
+    assert upgraded["created_candidates"] == 2
+    marker_after = json.loads(marker_path.read_text(encoding="utf-8"))
+    assert marker_after["version"] == SEED_MARKER_VERSION == 2
+
+    after_cands = cstore.list()
+    by_source = {(c["kind"], c["source_id"]): c for c in after_cands}
+    assert len(after_cands) == len(by_source) == 9  # 7 remaining v1 + 2 newly seeded v2 (zero duplicates!)
+    assert ("strategy", "hs300_r814a_strict_past_r775_p10_c3") not in by_source  # deleted v1 stays deleted
+    edited_v1 = by_source[("strategy", "hs300_r813a_half_neutral_p15_c2")]
+    assert edited_v1["name"] == "用户自定义备注名称_R813A"
+    assert edited_v1["status"] == "pending"
+    assert edited_v1["config"]["end"] == "2026-12-18"
+    for v2_sid in ("hs300_allweather_barbell_p15_c2", "hs300_allweather_global_p15_c2"):
+        v2_cand = by_source[("strategy", v2_sid)]
+        assert v2_cand["config"]["start"] == "2018-01-02"
+        assert v2_cand["config"]["end"] == "2026-12-18"
+        assert v2_cand["config"]["hs300"] is True
+        assert v2_cand["config"]["stamp_tax_schedule"] == "ashare_statutory"
+
+    # Second run after v2 upgrade (even after deleting a v2 candidate) must be strictly idempotent
+    cstore.delete(by_source[("strategy", "hs300_allweather_global_p15_c2")]["id"])
+    repeat = seed_hs300_research_pack(tmp_path)
+    assert repeat["written_factors"] == 0
+    assert repeat["written_strategies"] == 0
+    assert repeat["created_candidates"] == 0
+
+    # 3. Formal run_with_evidence causal audit on both new All-Weather strategies (with local hs300 cache)
+    hs300_dir = tmp_path / "hs300"
+    hs300_dir.mkdir(parents=True, exist_ok=True)
+    padded_300 = symbols + [f"{601000 + i:06d}.SH" for i in range(300 - len(symbols))]
+    (hs300_dir / "current_members.json").write_text(
+        json.dumps(
+            {
+                "as_of": "2026-12-18",
+                "fetched_at": "2026-12-18T15:30:00+08:00",
+                "source": "csindex",
+                "index_code": "000300",
+                "count": 300,
+                "members": [{"symbol": s, "code": s[:6], "name": s} for s in padded_300],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    store = DataStore(tmp_path)
+    try:
+        repo = KlineRepository(store)
+        engine = StrategyEngine(
+            strategy_dirs=[tmp_path / "strategies" / "paper_ready"],
+            override_loader=lambda sid: strategy_config.load_override(tmp_path, sid),
+            industry_loader=industry_loader_for(tmp_path),
+        )
+        bt_svc = StrategyBacktestService(BacktestEngine(repo), engine)
+        for sid in ("hs300_allweather_barbell_p15_c2", "hs300_allweather_global_p15_c2"):
+            res = bt_svc.run_with_evidence(
+                StrategyBacktestConfig(
+                    strategy_id=sid,
+                    symbols=symbols,
+                    start=trading_days[62],
+                    end=trading_days[-1],
+                    params={
+                        "entry_score": 45.0,
+                        "exit_score": 20.0,
+                        "top_rank": 8,
+                        "max_industry_positions": 2,
+                    },
+                    matching="open_t+1",
+                    entry_fill="open_t+1",
+                    exit_fill="open_t+1",
+                    commission_pct=0.0002,
+                    stamp_tax_pct=0.0005,
+                    stamp_tax_schedule="ashare_statutory",
+                    slippage_bps=5.0,
+                    max_positions=4,
+                    hs300=True,
+                )
+            )
+            assert res.error is None, f"{sid} failed: {res.error}"
+            assert res.evidence["persistence"]["status"] == "saved"
+            assert res.evidence["lookahead"]["status"] == "passed"
+            assert res.evidence["execution_timing"]["status"] == "passed"
+            assert res.stats["n_trades"] >= 1
     finally:
         store.db.close()

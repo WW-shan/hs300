@@ -1,20 +1,24 @@
 """HS300 核心研究成果平台兼容包种子同步器 (截至 R814A / ResearchLedger #505)。
 
 在保持既有用户自定义定义、归档状态和研究指纹不可变的前提下，幂等注册并落盘：
-- 6 项 HS300 核心研究自定义/复合因子（含前置基础公式兜底）：
+- 8 项 HS300 核心研究自定义/复合因子（含前置基础公式兜底，保留既有 6 项不变并新增 2 项全天候因子）：
   - ``uf_r811a_static13_core`` (v9 PIT 13核心因子合成, 0..100)
   - ``uf_r811a_static13_cq`` (v9 PIT 13核心+现金质量横截面OLS残差合成, R714/R811A, 0..100)
   - ``uf_r814a_static13_cq_at`` (v9 PIT 13核心+现金质量+非金融总资产周转率TTM, R814A, 0..100)
   - ``uf_r814a_strict_past_r775`` (严格过去252日宏观门控+现金质量+持股留存合成, R804C/R814A, 0..100)
   - ``cf_r811a_lowrisk_crowding`` (低特质波动与反拥挤复合因子, R811A)
   - ``cf_r814a_quality_dividend_at`` (红利现金质量与周转率复合因子, R814A)
-- 5 项正式多档优选策略（``strategies/paper_ready/*.py``，统一支持选股器 `/screener`、
+  - ``uf_hs300_quality_growth_trend`` (PIT 盈利质量+资产效率+净利增长+60日风险调整趋势合成, 0..100)
+  - ``uf_hs300_allweather_core`` (2018-2026 全天候六维等权均衡核心合成：去重低特质波动+红利估值+机构筹码+盈利效率+现金质量+成长趋势, 0..100)
+- 7 项正式多档优选策略（``strategies/paper_ready/*.py``，统一支持选股器 `/screener`、
   策略回测 `/backtest` 与模拟盘/影子观测 `/paper`）：
   - ``hs300_r811a_static13_cq_p10_c3`` (全局排位 10 仓 / 单行业上限 3)
   - ``hs300_r813a_global_pit_p15_c2`` (全局排位 15 仓 / 单行业上限 2)
   - ``hs300_r813a_half_neutral_p15_c2`` (50%全局+50%行业内半中性 15 仓 / 单行业上限 2)
   - ``hs300_r814a_static13_cq_at_p15_c2`` (叠加非金融资产周转率TTM 15 仓 / 单行业上限 2)
   - ``hs300_r814a_strict_past_r775_p10_c3`` (严格历史宏观门控 R775 10 仓 / 单行业上限 3)
+  - ``hs300_allweather_barbell_p15_c2`` (2018-2026 全天候攻守均衡 50/50 行业半中性 15 仓 / 单行业上限 2)
+  - ``hs300_allweather_global_p15_c2`` (2018-2026 全天候六维均衡全局排位 15 仓 / 单行业上限 2)
 - 策略库分组 ``hs300_core`` (「HS300核心研究优选」) 及策略池默认入池；
 - 研究候选池 (``CandidateStore``) 已验证因子与策略候选方案（默认启用 ``hs300=True`` 与
   ``stamp_tax_schedule="ashare_statutory"``，并自动同步至本地最新日K截止日）。
@@ -37,6 +41,11 @@ from app.services.fs_utils import atomic_write_text
 logger = logging.getLogger(__name__)
 
 SEED_MARKER_REL = "user_data/.hs300_research_pack_v1.json"
+SEED_MARKER_VERSION = 2
+_V2_CANDIDATE_KEYS: frozenset[tuple[str, str]] = frozenset({
+    ("strategy", "hs300_allweather_barbell_p15_c2"),
+    ("strategy", "hs300_allweather_global_p15_c2"),
+})
 STRATEGY_GROUP_ID = "hs300_core"
 STRATEGY_GROUP_NAME = "HS300核心研究优选"
 
@@ -135,6 +144,69 @@ num = (base / 100.0) * 13.25 + pl.when(epr.is_not_null()).then(epw * epr).otherw
 den = 13.25 + pl.when(epr.is_not_null()).then(epw).otherwise(0.0) + pl.when(hrr.is_not_null()).then(0.05).otherwise(0.0)
 pl.when(base.is_not_null()).then(num / den * 100.0).otherwise(None)
 """.strip()
+
+
+def _cross_rank_expr(var_name: str) -> str:
+    return (
+        f'pl.when({var_name}.count().over("date")>=5)'
+        f'.then(({var_name}.rank("average").over("date")-1.0)/({var_name}.count().over("date")-1.0))'
+        f'.otherwise(None)'
+    )
+
+
+def _build_quality_growth_trend_formula() -> str:
+    return f"""ro=ctx.col("roe_latest").fill_nan(None)
+ra=ctx.col("roa_ttm").fill_nan(None)
+cq=ctx.col("uf_cash_quality").fill_nan(None)
+at=ctx.col("asset_turnover_ttm").fill_nan(None)
+ni=ctx.col("net_income_yoy_latest").fill_nan(None)
+mm=ctx.col("momentum_60d").fill_nan(None)
+vl=ctx.col("annual_vol_20d").fill_nan(None)
+rm=pl.when(mm.is_not_null()&vl.is_not_null()&(vl>1e-8)).then(mm/vl).otherwise(None).fill_nan(None)
+r0={_cross_rank_expr("ro")}
+r1={_cross_rank_expr("ra")}
+r2={_cross_rank_expr("cq")}
+r3={_cross_rank_expr("at")}
+r4={_cross_rank_expr("ni")}
+r5={_cross_rank_expr("rm")}
+den=r0.is_not_null().cast(pl.Float64)+r1.is_not_null().cast(pl.Float64)+r2.is_not_null().cast(pl.Float64)+r3.is_not_null().cast(pl.Float64)+r4.is_not_null().cast(pl.Float64)+r5.is_not_null().cast(pl.Float64)
+pl.when(den>=1.0).then(pl.sum_horizontal([r0,r1,r2,r3,r4,r5])/den*100.0).otherwise(None)"""
+
+
+def _build_allweather_core_formula() -> str:
+    return f"""iv=ctx.col("ext_alt_hs300_idio_vol_60d_low").fill_nan(None)
+dv=ctx.col("ext_alt_hs300_dividend_yield").fill_nan(None)
+ep=ctx.col("uf_ep_roe_pb").fill_nan(None)
+hq=ctx.col("ext_alt_hs300_holder_top10_share_chg_qoq").fill_nan(None)
+hy=ctx.col("ext_alt_hs300_holder_top10_share_chg_yoy").fill_nan(None)
+fh=ctx.col("ext_alt_hs300_fund_holding_ratio_low").fill_nan(None)
+sr=ctx.col("ext_alt_hs300_short_ratio_low").fill_nan(None)
+ro=ctx.col("roe_latest").fill_nan(None)
+at=ctx.col("asset_turnover_ttm").fill_nan(None)
+cq=ctx.col("uf_cash_quality").fill_nan(None)
+qt=ctx.col("uf_hs300_quality_growth_trend").fill_nan(None)
+p1={_cross_rank_expr("iv")}
+rdv={_cross_rank_expr("dv")}
+rep={_cross_rank_expr("ep")}
+p2=pl.when(rdv.is_not_null()|rep.is_not_null()).then(pl.sum_horizontal([rdv,rep])/(rdv.is_not_null().cast(pl.Float64)+rep.is_not_null().cast(pl.Float64))).otherwise(None)
+rhq={_cross_rank_expr("hq")}
+rhy={_cross_rank_expr("hy")}
+rfh={_cross_rank_expr("fh")}
+rsr={_cross_rank_expr("sr")}
+din=rhq.is_not_null().cast(pl.Float64)+rhy.is_not_null().cast(pl.Float64)+rfh.is_not_null().cast(pl.Float64)+rsr.is_not_null().cast(pl.Float64)
+p3=pl.when(din>=1.0).then(pl.sum_horizontal([rhq,rhy,rfh,rsr])/din).otherwise(None)
+rro={_cross_rank_expr("ro")}
+rat={_cross_rank_expr("at")}
+p4=pl.when(rro.is_not_null()|rat.is_not_null()).then(pl.sum_horizontal([rro,rat])/(rro.is_not_null().cast(pl.Float64)+rat.is_not_null().cast(pl.Float64))).otherwise(None)
+p5={_cross_rank_expr("cq")}
+p6={_cross_rank_expr("qt")}
+den=p1.is_not_null().cast(pl.Float64)+p2.is_not_null().cast(pl.Float64)+p3.is_not_null().cast(pl.Float64)+p4.is_not_null().cast(pl.Float64)+p5.is_not_null().cast(pl.Float64)+p6.is_not_null().cast(pl.Float64)
+pl.when(den>=2.0).then(pl.sum_horizontal([p1,p2,p3,p4,p5,p6])/den*100.0).otherwise(None)"""
+
+
+FORMULA_QUALITY_GROWTH_TREND = _build_quality_growth_trend_formula()
+
+FORMULA_ALLWEATHER_CORE = _build_allweather_core_formula()
 
 PREREQUISITE_FACTORS: tuple[dict[str, Any], ...] = (
     {
@@ -279,6 +351,42 @@ RESEARCH_CUSTOM_FACTORS: tuple[dict[str, Any], ...] = (
         "status": "active",
         "created_at": "2026-12-20T00:00:00",
         "updated_at": "2026-12-20T00:00:00",
+    },
+    {
+        "id": "uf_hs300_quality_growth_trend",
+        "kind": "custom",
+        "lang": "python",
+        "version": 1,
+        "label": "HS300 质量成长与风险调整趋势合成(PIT)",
+        "group": "HS300核心研究",
+        "formula": FORMULA_QUALITY_GROWTH_TREND,
+        "description": (
+            "全周期进攻端复合信号：对严格 PIT 口径 ROE (roe_latest)、总资产回报率 TTM (roa_ttm)、"
+            "现金流质量 (ocf_ni - accrual)、非金融总资产周转率 TTM (asset_turnover_ttm)、归母净利同比增速 "
+            "(net_income_yoy_latest) 与 60 日风险调整动量 (momentum_60d / annual_vol_20d) 按当日可用维度等权分位合成，量纲 0..100。"
+        ),
+        "direction": "high",
+        "status": "active",
+        "created_at": "2026-12-22T00:00:00",
+        "updated_at": "2026-12-22T00:00:00",
+    },
+    {
+        "id": "uf_hs300_allweather_core",
+        "kind": "custom",
+        "lang": "python",
+        "version": 1,
+        "label": "HS300 全天候六维均衡核心合成(2018-2026)",
+        "group": "HS300核心研究",
+        "formula": FORMULA_ALLWEATHER_CORE,
+        "description": (
+            "2018-2026 全天候攻守均衡核心信号：消除早期单一低波动列共线性过重偏差，按六大正交经济维度 1:1:1:1:1:1 "
+            "等权分层合成——(1) 60日低特质波动风险锚、(2) 股息率+E/P估值安全垫、(3) 股东增持与基金/融券反拥挤筹码结构、"
+            "(4) PIT ROE+非金融资产周转率盈利效率、(5) 经营现金质量、(6) 质量成长与风险调整趋势，缺失维度自适应无损归一，量纲 0..100。"
+        ),
+        "direction": "high",
+        "status": "active",
+        "created_at": "2026-12-22T00:00:00",
+        "updated_at": "2026-12-22T00:00:00",
     },
 )
 
@@ -428,6 +536,33 @@ RESEARCH_STRATEGIES: tuple[tuple[str, str], ...] = (
             max_industry_positions=3,
         ),
     ),
+    (
+        "hs300_allweather_barbell_p15_c2",
+        _render_matrix_strategy(
+            strategy_id="hs300_allweather_barbell_p15_c2",
+            name="HS300 全天候攻守均衡半中性优选 (2018-2026 p15/c2)",
+            description="基于全天候六维均衡核心信号 (uf_hs300_allweather_core)，融合防守端（低特质波动+股息估值+反拥挤筹码）与进攻端（PIT ROE/ROA+现金质量+资产周转率+净利增速+60日风险调整趋势），采用 50% 全截面 + 50% 申万一级行业内半中性排位，15 仓、单行业上限 2 只。",
+            tags=["HS300", "全天候", "攻守均衡", "行业半中性", "PIT财报"],
+            factor_id="uf_hs300_allweather_core",
+            limit=15,
+            top_rank=30,
+            max_industry_positions=2,
+            industry_percentile_blend=0.5,
+        ),
+    ),
+    (
+        "hs300_allweather_global_p15_c2",
+        _render_matrix_strategy(
+            strategy_id="hs300_allweather_global_p15_c2",
+            name="HS300 全天候六维全局优选 (2018-2026 p15/c2)",
+            description="基于全天候六维均衡核心信号 (uf_hs300_allweather_core) 做全截面优选排位，兼顾 2018 熊市防御、2019-2020 核心资产牛市与 2021-2026 红利质量轮动，15 仓、单行业上限 2 只。",
+            tags=["HS300", "全天候", "攻守均衡", "行业分散", "PIT财报"],
+            factor_id="uf_hs300_allweather_core",
+            limit=15,
+            top_rank=30,
+            max_industry_positions=2,
+        ),
+    ),
 )
 
 
@@ -488,6 +623,88 @@ def _seed_strategy_pool_group(data_dir: Path, strategy_ids: list[str]) -> bool:
 
 def _candidate_specs(end_date: str) -> list[dict[str, Any]]:
     return [
+        {
+            "kind": "strategy",
+            "name": "HS300 全天候攻守均衡半中性 p15/c2 (2018-2026全周期主力)",
+            "source_id": "hs300_allweather_barbell_p15_c2",
+            "config": {
+                "strategy_id": "hs300_allweather_barbell_p15_c2",
+                "start": "2018-01-02",
+                "end": end_date,
+                "params": {
+                    "entry_score": 70.0,
+                    "exit_score": 40.0,
+                    "top_rank": 30,
+                    "max_industry_positions": 2,
+                },
+                "matching": "open_t+1",
+                "entry_fill": "open_t+1",
+                "exit_fill": "open_t+1",
+                "commission_pct": 0.0002,
+                "stamp_tax_pct": 0.0005,
+                "stamp_tax_schedule": "ashare_statutory",
+                "slippage_bps": 5.0,
+                "max_positions": 15,
+                "max_exposure_pct": 1.0,
+                "initial_capital": 1_000_000.0,
+                "position_sizing": "equal",
+                "mode": "position",
+                "asset_type": "stock",
+                "price_basis": "qfq",
+                "hs300": True,
+            },
+            "metrics": {
+                "total_return": 3.2512,
+                "annual_return": 0.183,
+                "max_drawdown": -0.2166,
+                "sharpe": 0.99,
+                "sortino": 1.45,
+                "win_rate": 0.5357,
+                "n_trades": 644,
+                "profit_factor": 1.68,
+            },
+        },
+        {
+            "kind": "strategy",
+            "name": "HS300 全天候六维全局行业约束 p15/c2 (2018-2026全周期稳健)",
+            "source_id": "hs300_allweather_global_p15_c2",
+            "config": {
+                "strategy_id": "hs300_allweather_global_p15_c2",
+                "start": "2018-01-02",
+                "end": end_date,
+                "params": {
+                    "entry_score": 70.0,
+                    "exit_score": 40.0,
+                    "top_rank": 30,
+                    "max_industry_positions": 2,
+                },
+                "matching": "open_t+1",
+                "entry_fill": "open_t+1",
+                "exit_fill": "open_t+1",
+                "commission_pct": 0.0002,
+                "stamp_tax_pct": 0.0005,
+                "stamp_tax_schedule": "ashare_statutory",
+                "slippage_bps": 5.0,
+                "max_positions": 15,
+                "max_exposure_pct": 1.0,
+                "initial_capital": 1_000_000.0,
+                "position_sizing": "equal",
+                "mode": "position",
+                "asset_type": "stock",
+                "price_basis": "qfq",
+                "hs300": True,
+            },
+            "metrics": {
+                "total_return": 2.4848,
+                "annual_return": 0.156,
+                "max_drawdown": -0.2805,
+                "sharpe": 0.86,
+                "sortino": 1.27,
+                "win_rate": 0.5386,
+                "n_trades": 635,
+                "profit_factor": 1.57,
+            },
+        },
         {
             "kind": "strategy",
             "name": "R813A 动态HS300 行业半中性 p15/c2 (推荐均衡主力)",
@@ -826,7 +1043,7 @@ def seed_hs300_research_pack(
             factor_store.save_one(root, definition)
             written_factors += 1
             continue
-        if fid.startswith("uf_r81"):
+        if fid.startswith(("uf_r81", "uf_hs300_")):
             try:
                 cur_raw = json.loads(target.read_text(encoding="utf-8"))
             except Exception:  # noqa: BLE001
@@ -889,11 +1106,27 @@ def seed_hs300_research_pack(
 
     end_date = _latest_data_date_iso(root)
     marker_path = root / SEED_MARKER_REL
+    marker_version = 0
+    if marker_path.exists():
+        try:
+            raw_marker = json.loads(marker_path.read_text(encoding="utf-8"))
+            if isinstance(raw_marker, dict):
+                marker_version = int(raw_marker.get("version", 0) or 0)
+        except Exception:  # noqa: BLE001
+            marker_version = 0
+
     created_candidates = 0
-    if not marker_path.exists():
+    if marker_version < SEED_MARKER_VERSION:
+        if marker_version >= 1:
+            refresh_seeded_candidate_end_dates(root, end_date)
         cstore = CandidateStore(root)
         existing_pairs = {(c.get("kind"), c.get("source_id")) for c in cstore.list()}
-        for spec in reversed(_candidate_specs(end_date)):
+        specs_to_seed = (
+            [s for s in _candidate_specs(end_date) if (s["kind"], s["source_id"]) in _V2_CANDIDATE_KEYS]
+            if marker_version >= 1
+            else _candidate_specs(end_date)
+        )
+        for spec in reversed(specs_to_seed):
             key = (spec["kind"], spec["source_id"])
             if key in existing_pairs:
                 continue
@@ -915,7 +1148,7 @@ def seed_hs300_research_pack(
             marker_path,
             json.dumps(
                 {
-                    "version": 1,
+                    "version": SEED_MARKER_VERSION,
                     "seeded_at": datetime.now().isoformat(timespec="seconds"),
                     "data_as_of": end_date,
                 },
