@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { DatePicker } from '@/components/DatePicker'
 import { toast } from '@/components/Toast'
 import { QK } from '@/lib/queryKeys'
-import { useHS300Current } from '@/lib/useHS300Universe'
+import { useHS300Current, isHs300Factor } from '@/lib/useHS300Universe'
 import { HS300FilterToggle } from '@/components/hs300/HS300FilterToggle'
 import { selectableDefinitions, definitionOptionLabel } from '@/lib/definitionOptions'
 import { FactorICChart } from './charts/FactorICChart'
@@ -92,13 +92,58 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
   const [factorName, setFactorName] = useState(initialFactorName)
   const [symbols, setSymbols] = useState('')
   const [assetType, setAssetType] = useState<'stock' | 'etf'>('stock')
-  // HS300 动态筛选: 后端按官方当前名单过滤, symbols 只代表用户自选池
-  const [hs300Enabled, setHs300Enabled] = useState(false)
+  const columns = useQuery({
+    queryKey: QK.factorColumns,
+    queryFn: api.factorColumns,
+  })
+
+  // HS300 动态筛选: 后端按官方当前名单过滤, symbols 只代表用户自选池。
+  // 选中沪深300专属因子 (ext_alt_hs300_* 或 HS300核心研究 分组) 时自动开启, 同时保留手动取消与切回普通因子自动复位。
+  const initialFactorCol = columns.data?.columns.find(c => c.id === initialFactorName)
+  const initialHs300 = isHs300Factor(initialFactorName, initialFactorCol)
+  const [hs300Enabled, setHs300Enabled] = useState(initialHs300)
+  const hs300AutoEnabledRef = useRef(initialHs300)
+  const hs300ManualTouchedRef = useRef(false)
   const hs300 = useHS300Current()
   const [start, setStart] = useState(THREE_MONTHS_AGO)
   const [end, setEnd] = useState(TODAY)
   const hs300Active = hs300Enabled && assetType === 'stock'
   const hs300Blocked = hs300Active && (hs300.isLoading || !!hs300.error || hs300.count === 0)
+
+  const handleFactorChange = (nextFactor: string) => {
+    setFactorName(nextFactor)
+    hs300ManualTouchedRef.current = false
+    if (assetType !== 'stock') return
+    const nextCol = columns.data?.columns.find(c => c.id === nextFactor)
+    if (isHs300Factor(nextFactor, nextCol)) {
+      hs300AutoEnabledRef.current = true
+      setHs300Enabled(true)
+    } else if (hs300AutoEnabledRef.current) {
+      hs300AutoEnabledRef.current = false
+      setHs300Enabled(false)
+    }
+  }
+
+  const handleHs300Toggle = (next: boolean) => {
+    hs300ManualTouchedRef.current = true
+    hs300AutoEnabledRef.current = false
+    setHs300Enabled(next)
+  }
+
+  // 初始挂载或列目录异步返回后, 若当前因子属于 HS300核心研究 分组且用户尚未手动改动开关, 自动开启 HS300 过滤
+  useEffect(() => {
+    if (assetType !== 'stock' || hs300ManualTouchedRef.current || !columns.data) return
+    const col = columns.data.columns.find(c => c.id === factorName)
+    if (isHs300Factor(factorName, col)) {
+      if (!hs300Enabled) {
+        hs300AutoEnabledRef.current = true
+        setHs300Enabled(true)
+      }
+    } else if (hs300AutoEnabledRef.current && hs300Enabled) {
+      hs300AutoEnabledRef.current = false
+      setHs300Enabled(false)
+    }
+  }, [assetType, columns.data, factorName, hs300Enabled])
 
   const [nGroups, setNGroups] = useState(5)
   const [weight, setWeight] = useState<'equal' | 'factor_weight'>('equal')
@@ -106,11 +151,6 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
   const [fees, setFees] = useState('2')
   const [slippage, setSlippage] = useState('5')
   const [result, setResult] = useState<FactorBacktestResult | null>(null)
-
-  const columns = useQuery({
-    queryKey: QK.factorColumns,
-    queryFn: api.factorColumns,
-  })
 
   // 按 group 分类的因子
   const factorGroups = useMemo(() => {
@@ -156,14 +196,19 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
     },
   })
 
-  // 详情面板等嵌入场景: 挂载即自动运行一次 (默认手动, 页面行为不变)
+  // 详情面板等嵌入场景: 待因子分组与 HS300 名单就绪后自动运行一次 (默认手动, 页面行为不变)
   const autoRunRef = useRef(false)
   useEffect(() => {
     if (!autoRun || autoRunRef.current) return
+    if (columns.isLoading) return
+    const col = columns.data?.columns.find(c => c.id === factorName)
+    const needsHs300 = assetType === 'stock' && (hs300Enabled || (!hs300ManualTouchedRef.current && isHs300Factor(factorName, col)))
+    if (needsHs300 && !hs300Enabled) return
+    if (needsHs300 && hs300Blocked) return
     autoRunRef.current = true
     run.mutate()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRun])
+  }, [autoRun, columns.isLoading, columns.data, factorName, assetType, hs300Enabled, hs300Blocked])
 
   const saveCandidate = useMutation({
     mutationFn: () => {
@@ -223,7 +268,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
           <label className="text-xs font-medium text-secondary block mb-1.5">因子</label>
           <select
             value={factorName}
-            onChange={e => setFactorName(e.target.value)}
+            onChange={e => handleFactorChange(e.target.value)}
             className={INPUT_CLS}
           >
             {Object.entries(factorGroups).map(([group, cols]) => (
@@ -246,7 +291,13 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
               <button
                 key={t}
                 type="button"
-                onClick={() => { setAssetType(t); setSymbols(''); setHs300Enabled(false) }}
+                onClick={() => {
+                  setAssetType(t)
+                  setSymbols('')
+                  hs300AutoEnabledRef.current = false
+                  hs300ManualTouchedRef.current = false
+                  setHs300Enabled(false)
+                }}
                 className={`h-full px-3 text-xs font-medium transition-colors cursor-pointer
                   ${assetType === t ? 'bg-accent/10 text-accent' : 'text-muted hover:text-foreground'}`}
               >
@@ -269,7 +320,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
             <div className="mt-2">
               <HS300FilterToggle
                 enabled={hs300Enabled}
-                onChange={setHs300Enabled}
+                onChange={handleHs300Toggle}
                 memberCount={hs300.count}
                 asOf={hs300.asOf}
                 source={hs300.source}

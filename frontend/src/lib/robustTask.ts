@@ -82,6 +82,7 @@ export interface RobustTask {
   result: RobustResult | null
   progress: RobustProgress | null
   error: string | null
+  reconnecting?: boolean
 }
 
 export interface StartRobustParams {
@@ -119,7 +120,7 @@ let eventSource: EventSource | null = null
 let currentJobKey: string | null = null
 let cancelRequested = false
 let reconnectAttempts = 0
-const MAX_RECONNECT = 5
+const MAX_RECONNECT = 20
 
 const RECONNECT_KEY = 'robust_optimizer_reconnect'
 const JOB_KEY_KEY = 'robust_optimizer_job_key'
@@ -161,8 +162,20 @@ function connectSSE(url: string): void {
   const es = new EventSource(url)
   eventSource = es
 
+  es.onopen = () => {
+    reconnectAttempts = 0
+    if (current?.id === id && current.reconnecting) {
+      current = { ...current, reconnecting: false }
+      emit()
+    }
+  }
+
   es.addEventListener('job', (e: MessageEvent) => {
     reconnectAttempts = 0
+    if (current?.id === id && current.reconnecting) {
+      current = { ...current, reconnecting: false }
+      emit()
+    }
     try {
       const key = JSON.parse(e.data)?.key
       if (key) {
@@ -184,7 +197,7 @@ function connectSSE(url: string): void {
     reconnectAttempts = 0
     try {
       const prog = JSON.parse(e.data) as RobustProgress
-      current = { ...current, progress: prog }
+      current = { ...current, progress: prog, reconnecting: false }
       emit()
     } catch { /* ignore */ }
   })
@@ -193,10 +206,10 @@ function connectSSE(url: string): void {
     if (current?.id !== id) return
     try {
       const result = JSON.parse(e.data) as RobustResult
-      current = { ...current, isPending: false, result, error: null }
+      current = { ...current, isPending: false, result, error: null, reconnecting: false }
       emit()
     } catch {
-      current = { ...current, isPending: false, error: '结果解析失败' }
+      current = { ...current, isPending: false, error: '结果解析失败', reconnecting: false }
       emit()
     }
     es.close()
@@ -210,10 +223,10 @@ function connectSSE(url: string): void {
     if (e.data) {
       try {
         const msg = JSON.parse(e.data)?.message ?? '稳健优化出错'
-        current = { ...current, isPending: false, error: msg }
+        current = { ...current, isPending: false, error: msg, reconnecting: false }
         emit()
       } catch {
-        current = { ...current, isPending: false, error: '稳健优化出错' }
+        current = { ...current, isPending: false, error: '稳健优化出错', reconnecting: false }
         emit()
       }
       es.close()
@@ -228,9 +241,12 @@ function connectSSE(url: string): void {
         es.close()
         eventSource = null
         finishTaskRegistry()
-        current = { ...current, isPending: false, error: '连接中断, 重连多次失败' }
+        current = { ...current, isPending: false, error: '连接中断, 重连多次失败', reconnecting: false }
         emit()
+        return
       }
+      current = { ...current, reconnecting: true }
+      emit()
     }
   })
 }
@@ -253,7 +269,7 @@ export function startRobust(params: StartRobustParams): void {
   currentJobKey = null
   reconnectAttempts = 0
   const id = ++taskSeq
-  current = { id, isPending: true, result: null, progress: null, error: null }
+  current = { id, isPending: true, result: null, progress: null, error: null, reconnecting: false }
   emit()
 
   const qs = buildQuery({
@@ -333,7 +349,7 @@ export function tryReconnectRobust(): boolean {
     return false
   }
   const id = ++taskSeq
-  current = { id, isPending: true, result: null, progress: null, error: null }
+  current = { id, isPending: true, result: null, progress: null, error: null, reconnecting: false }
   emit()
   connectSSE(`/api/backtest/optimize-robust/stream?${qs}`)
   return true

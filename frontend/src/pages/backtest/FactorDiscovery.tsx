@@ -9,6 +9,8 @@ import { WatchlistGroupMenu } from '@/components/WatchlistAddMenu'
 import { api, type FactorBatchItem, type FactorBatchResult, type FactorColumn } from '@/lib/api'
 import { fmtPct, priceColorClass } from '@/lib/format'
 import { QK } from '@/lib/queryKeys'
+import { useHS300Current, isHs300Factor } from '@/lib/useHS300Universe'
+import { HS300FilterToggle } from '@/components/hs300/HS300FilterToggle'
 import { selectableDefinitions, definitionOptionLabel } from '@/lib/definitionOptions'
 import { FactorBacktest } from './FactorBacktest'
 import { MiningWorkbench } from './MiningWorkbench'
@@ -87,6 +89,8 @@ const RUN_CONFIG_KEY = 'factor-batch-config.v1'
 interface RunConfig {
   symbols: string
   assetType: 'stock' | 'etf'
+  hs300Enabled?: boolean
+  hs300AutoEnabled?: boolean
   start: string
   end: string
   nGroups: number
@@ -183,6 +187,20 @@ function BatchDiscovery({
   const [selected, setSelected] = useState<string[]>([])
   const [symbols, setSymbols] = useState(savedConfig.symbols ?? '')
   const [assetType, setAssetType] = useState<'stock' | 'etf'>(savedConfig.assetType ?? 'stock')
+  const [hs300Enabled, setHs300Enabled] = useState(savedConfig.hs300Enabled ?? false)
+  const [hs300AutoEnabled, setHs300AutoEnabled] = useState(
+    Boolean(savedConfig.hs300Enabled && savedConfig.hs300AutoEnabled),
+  )
+  const hs300EnabledRef = useRef(hs300Enabled)
+  hs300EnabledRef.current = hs300Enabled
+  const hs300AutoEnabledRef = useRef(hs300AutoEnabled)
+  hs300AutoEnabledRef.current = hs300AutoEnabled
+  // 用户在纯 HS300 因子集合下手动取消勾选后, 继续增减其他 HS300 因子时保留手动取消,
+  // 直至切换预设、清空、切到含非 HS300 因子或切换资产类型后才恢复自动开启。
+  const hs300ManualTouchedRef = useRef(false)
+  const hs300 = useHS300Current()
+  const hs300Active = hs300Enabled && assetType === 'stock'
+  const hs300Blocked = hs300Active && (hs300.isLoading || !!hs300.error || hs300.count === 0)
   const [start, setStart] = useState(savedConfig.start ?? monthsAgo(3))
   const [end, setEnd] = useState(savedConfig.end ?? TODAY)
   const [nGroups, setNGroups] = useState(savedConfig.nGroups ?? 5)
@@ -216,6 +234,53 @@ function BatchDiscovery({
     return counts
   }, [watchlistEntries])
   const allColumns = useMemo(() => selectableDefinitions(columns.data?.columns ?? []), [columns.data])
+  const columnById = useMemo(() => new Map((columns.data?.columns ?? []).map(item => [item.id, item])), [columns.data])
+  const syncHs300ForSelection = useCallback((
+    nextSelected: string[],
+    nextAssetType: 'stock' | 'etf' = assetType,
+    resetManual = false,
+  ): boolean => {
+    if (nextAssetType !== 'stock') {
+      hs300ManualTouchedRef.current = false
+      hs300AutoEnabledRef.current = false
+      setHs300AutoEnabled(false)
+      hs300EnabledRef.current = false
+      setHs300Enabled(false)
+      return false
+    }
+    if (resetManual) {
+      hs300ManualTouchedRef.current = false
+    }
+    const allHs300 = nextSelected.length > 0 && nextSelected.every(id => isHs300Factor(id, columnById.get(id)))
+    if (allHs300) {
+      if (hs300ManualTouchedRef.current) {
+        return hs300EnabledRef.current
+      }
+      if (!hs300EnabledRef.current) {
+        hs300AutoEnabledRef.current = true
+        setHs300AutoEnabled(true)
+        hs300EnabledRef.current = true
+        setHs300Enabled(true)
+      }
+      return true
+    }
+    hs300ManualTouchedRef.current = false
+    if (hs300AutoEnabledRef.current) {
+      hs300AutoEnabledRef.current = false
+      setHs300AutoEnabled(false)
+      hs300EnabledRef.current = false
+      setHs300Enabled(false)
+      return false
+    }
+    return hs300EnabledRef.current
+  }, [assetType, columnById])
+  const handleHs300Toggle = (next: boolean) => {
+    hs300ManualTouchedRef.current = !next
+    hs300AutoEnabledRef.current = false
+    setHs300AutoEnabled(false)
+    hs300EnabledRef.current = next
+    setHs300Enabled(next)
+  }
   const columnsByGroup = useMemo(() => {
     const groups: Record<string, FactorColumn[]> = {}
     for (const column of allColumns) (groups[column.group] ??= []).push(column)
@@ -239,14 +304,19 @@ function BatchDiscovery({
     initialized.current = true
     // 因子库「去检验」联动: focus 参数命中则只选该因子
     if (focusFactor && columns.data.columns.some(column => column.id === focusFactor)) {
-      setSelected([focusFactor])
+      const nextSelected = [focusFactor]
+      setSelected(nextSelected)
       setActivePreset(null)
+      syncHs300ForSelection(nextSelected, assetType, true)
       return
     }
-    // 默认快速体检 (每组 1 个代表因子): 全市场×全因子×3 个月对首次用户太重
-    setSelected(presetIds(QUICK_PRESET))
+    // 默认快速体检 (每组 1 个代表因子): 全市场×全因子×3 个月对首次用户太重;
+    // 若上一轮因 HS300 专属因子自动开启了 hs300Enabled, 挂载回到默认预设时同步复位。
+    const picks = presetIds(QUICK_PRESET)
+    setSelected(picks)
     setActivePreset('quick')
-  }, [columns.data, focusFactor])
+    syncHs300ForSelection(picks, assetType, true)
+  }, [columns.data, focusFactor, assetType, syncHs300ForSelection])
 
   const factorGroups = useMemo(() => {
     // 搜索只影响展示, 不改变已选集合; 匹配 id/中文label/公式描述
@@ -264,10 +334,11 @@ function BatchDiscovery({
   // 因子清单由调用方传入 (空态「立即快速体检」在 setState 生效前就要发起)
   const runAbortRef = useRef<AbortController | null>(null)
   const run = useMutation({
-    mutationFn: ({ signal, factorNames }: { signal: AbortSignal; factorNames: string[] }) => api.factorBatch({
+    mutationFn: ({ signal, factorNames, hs300Override }: { signal: AbortSignal; factorNames: string[]; hs300Override?: boolean }) => api.factorBatch({
       factor_names: factorNames,
       symbols: symbols ? parseSymbolList(symbols) : null,
       asset_type: assetType,
+      hs300: hs300Override ?? hs300Active,
       start: start || null,
       end: end || null,
       n_groups: nGroups,
@@ -275,19 +346,21 @@ function BatchDiscovery({
       fees_pct: Number(fees) / 10000,
     }, signal),
   })
-  const startRun = (factorNames: string[] = selected) => {
-    if (!factorNames.length) return
+  const startRun = (factorNames: string[] = selected, hs300Override?: boolean) => {
+    const effectiveHs300 = (hs300Override ?? hs300Enabled) && assetType === 'stock'
+    const effectiveBlocked = effectiveHs300 && (hs300.isLoading || !!hs300.error || hs300.count === 0)
+    if (!factorNames.length || effectiveBlocked) return
     const ctl = new AbortController()
     runAbortRef.current = ctl
-    run.mutate({ signal: ctl.signal, factorNames })
+    run.mutate({ signal: ctl.signal, factorNames, hs300Override: effectiveHs300 })
   }
   const cancelRun = () => runAbortRef.current?.abort()
   const runCancelled = run.isError && run.error instanceof DOMException && run.error.name === 'AbortError'
 
   // 运行配置持久化: 任意参数变化即存, 重进页面恢复
   useEffect(() => {
-    saveRunConfig({ symbols, assetType, start, end, nGroups, rebalance, fees })
-  }, [symbols, assetType, start, end, nGroups, rebalance, fees])
+    saveRunConfig({ symbols, assetType, hs300Enabled, hs300AutoEnabled, start, end, nGroups, rebalance, fees })
+  }, [symbols, assetType, hs300Enabled, hs300AutoEnabled, start, end, nGroups, rebalance, fees])
 
   // 会话内结果记忆: 新结果落 sessionStorage; 无新结果时用上次结果渲染 (标注时间)
   const [restored] = useState(loadRestoredResults)
@@ -360,18 +433,21 @@ function BatchDiscovery({
 
   const toggleFactor = (factorName: string) => {
     setActivePreset(null)
-    setSelected(current => current.includes(factorName)
-      ? current.filter(name => name !== factorName)
-      : [...current, factorName])
+    const next = selected.includes(factorName)
+      ? selected.filter(name => name !== factorName)
+      : [...selected, factorName]
+    setSelected(next)
+    syncHs300ForSelection(next)
   }
   const toggleGroup = (items: FactorColumn[]) => {
     setActivePreset(null)
     const ids = items.map(item => item.id)
-    const allSelected = ids.every(id => selected.includes(id))
-    setSelected(current => allSelected
-      ? current.filter(id => !ids.includes(id))
-      : [...current, ...ids.filter(id => !current.includes(id))]
-    )
+    const allGroupSelected = ids.every(id => selected.includes(id))
+    const next = allGroupSelected
+      ? selected.filter(id => !ids.includes(id))
+      : [...selected, ...ids.filter(id => !selected.includes(id))]
+    setSelected(next)
+    syncHs300ForSelection(next)
   }
   const importFromWatchlist = (groupId: string | null) => {
     // 'all'=全部自选; null=未分组; 其他=指定分组 (多组归属时该股计入每个所属分组)
@@ -384,8 +460,10 @@ function BatchDiscovery({
   }
   const allSelected = allColumns.length > 0 && allColumns.every(item => selected.includes(item.id))
   const applyPreset = (preset: PresetDef) => {
-    setSelected(presetIds(preset))
+    const next = presetIds(preset)
+    setSelected(next)
     setActivePreset(preset.id)
+    syncHs300ForSelection(next, assetType, true)
   }
 
   return (
@@ -399,7 +477,12 @@ function BatchDiscovery({
               <span className="font-mono text-[10px] text-muted">{selected.length}/{allColumns.length}</span>
               <button
                 type="button"
-                onClick={() => { setActivePreset(null); setSelected(allSelected ? [] : allColumns.map(item => item.id)) }}
+                onClick={() => {
+                  setActivePreset(null)
+                  const next = allSelected ? [] : allColumns.map(item => item.id)
+                  setSelected(next)
+                  syncHs300ForSelection(next, assetType, allSelected)
+                }}
                 className="rounded-btn px-1.5 py-0.5 text-[10px] text-accent transition-colors hover:bg-accent/10"
               >
                 {allSelected ? '清空' : '全选'}
@@ -500,7 +583,15 @@ function BatchDiscovery({
                   <button
                     key={value}
                     type="button"
-                    onClick={() => { setAssetType(value); setSymbols('') }}
+                    onClick={() => {
+                      setAssetType(value)
+                      setSymbols('')
+                      hs300ManualTouchedRef.current = false
+                      hs300AutoEnabledRef.current = false
+                      setHs300AutoEnabled(false)
+                      hs300EnabledRef.current = false
+                      setHs300Enabled(false)
+                    }}
                     className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${assetType === value
                       ? 'bg-accent/10 text-accent'
                       : 'text-muted hover:text-foreground'
@@ -516,7 +607,7 @@ function BatchDiscovery({
                 type="text"
                 value={symbols}
                 onChange={event => setSymbols(event.target.value)}
-                placeholder="留空使用全市场"
+                placeholder={hs300Active ? '留空则仅保留沪深300当前成分' : '留空使用全市场'}
                 className={`${INPUT_CLS} min-w-0 flex-1 font-mono`}
               />
               <WatchlistGroupMenu
@@ -539,6 +630,21 @@ function BatchDiscovery({
             {symbols.trim() && (
               <div className="mt-1 text-[10px] text-muted" title="按逗号/分号/空格分隔, 自动去重; 留空使用全市场">
                 已识别 {parseSymbolList(symbols).length} 只标的 · 留空使用全市场
+              </div>
+            )}
+            {assetType === 'stock' && (
+              <div className="mt-2">
+                <HS300FilterToggle
+                  enabled={hs300Enabled}
+                  onChange={handleHs300Toggle}
+                  memberCount={hs300.count}
+                  asOf={hs300.asOf}
+                  source={hs300.source}
+                  isLoading={hs300.isLoading}
+                  error={hs300.error?.message ?? null}
+                  onRefresh={hs300.refresh}
+                  isRefreshing={hs300.isRefreshing}
+                />
               </div>
             )}
           </div>
@@ -600,7 +706,7 @@ function BatchDiscovery({
           <button
             type="button"
             onClick={() => startRun()}
-            disabled={run.isPending || selected.length === 0}
+            disabled={run.isPending || selected.length === 0 || hs300Blocked}
             title={selected.length >= 16 ? '因子较多, 全市场运行可能需要较长时间; 可先用「快速体检」' : undefined}
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-btn bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -662,7 +768,8 @@ function BatchDiscovery({
                 const ids = presetIds(QUICK_PRESET)
                 setSelected(ids)
                 setActivePreset('quick')
-                startRun(ids)
+                const nextHs300 = syncHs300ForSelection(ids, assetType, true)
+                startRun(ids, nextHs300)
               }}
               disabled={allColumns.length === 0}
               className="mt-3 inline-flex items-center gap-1.5 rounded-btn bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"

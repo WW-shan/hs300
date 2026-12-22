@@ -788,3 +788,261 @@ it('股票回测恢复 hs300Enabled 与法定印花税时刻表并传递至回�
     stamp_tax_schedule: 'ashare_statutory',
   }))
 })
+
+it('选择 HS300 策略时自动启用沪深300过滤，支持手动关闭，切回普通策略自动复位', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    indicators_ready: true,
+    stats_pending: false,
+    daily: { earliest_date: '2018-01-02', latest_date: '2026-12-21', trading_days: 2177 },
+    enriched: { earliest_date: '2018-01-02', latest_date: '2026-12-21', trading_days: 2177 },
+    etf_enriched: null,
+  } as unknown as DataStatus)
+
+  const normalStrategy = {
+    id: 'ungrouped',
+    name: '普通全市场策略',
+    source: 'custom',
+    tags: ['动量'],
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    params: [],
+    params_defaults: {},
+    basic_filter: {},
+    scoring: {},
+    scoring_directions: {},
+    entry_signals: [],
+    exit_signals: [],
+  } as unknown as StrategyDetail
+  const hs300IdStrategy = {
+    ...normalStrategy,
+    id: 'hs300_r814a_static13_cq_at_p15_c2',
+    name: 'HS300 R814A 优选',
+    library: { group: 'hs300_core', group_name: 'HS300核心研究优选', archived: false },
+    tags: ['HS300', 'R814A'],
+  } as unknown as StrategyDetail
+  const hs300TagStrategy = {
+    ...normalStrategy,
+    id: 'custom_cn_tag_strat',
+    name: '自定义沪深300标签策略',
+    tags: ['质量', '沪深300'],
+  } as unknown as StrategyDetail
+
+  const byId: Record<string, StrategyDetail> = {
+    [normalStrategy.id]: normalStrategy,
+    [hs300IdStrategy.id]: hs300IdStrategy,
+    [hs300TagStrategy.id]: hs300TagStrategy,
+  }
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    presets: [normalStrategy, hs300IdStrategy, hs300TagStrategy],
+    load_errors: [],
+    legacy_migration: undefined,
+  })
+  vi.mocked(api.strategyGet).mockImplementation(async id => byId[id])
+  vi.mocked(startBacktest).mockClear()
+
+  await renderPage()
+  const hs300Checkbox = () => host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!
+  const pickStrategy = async (id: string) => {
+    const pickerBtn = host.querySelector<HTMLButtonElement>('button[aria-label="选择策略"]')!
+    await act(async () => pickerBtn.click())
+    const modal = document.body.querySelector('[role="dialog"]')!
+    await act(async () => modal.querySelector<HTMLButtonElement>(`[data-strategy-option="${id}"]`)!.click())
+    await act(async () => { await new Promise(r => setTimeout(r, 40)) })
+  }
+
+  // 1. 普通策略保持 hs300=false
+  await pickStrategy('ungrouped')
+  expect(hs300Checkbox().checked).toBe(false)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'ungrouped',
+    hs300: false,
+  }))
+
+  // 2. 选择 HS300 策略自动开启 hs300Enabled
+  await pickStrategy('hs300_r814a_static13_cq_at_p15_c2')
+  expect(hs300Checkbox().checked).toBe(true)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'hs300_r814a_static13_cq_at_p15_c2',
+    hs300: true,
+  }))
+
+  // 3. 自动开启后切回普通策略，自动复位为 false，不污染全市场策略
+  await pickStrategy('ungrouped')
+  expect(hs300Checkbox().checked).toBe(false)
+
+  // 4. 选择带「沪深300」标签的策略同样自动开启，且支持用户手动取消勾选后以 hs300=false 运行
+  await pickStrategy('custom_cn_tag_strat')
+  expect(hs300Checkbox().checked).toBe(true)
+  await act(async () => hs300Checkbox().click())
+  expect(hs300Checkbox().checked).toBe(false)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'custom_cn_tag_strat',
+    hs300: false,
+  }))
+})
+
+it('持久化恢复显式 hs300Enabled=false 的 HS300 策略时保留用户选择，不被自动开启覆盖', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    indicators_ready: true,
+    stats_pending: false,
+    daily: { earliest_date: '2022-01-04', latest_date: '2026-12-21', trading_days: 1200 },
+    enriched: { earliest_date: '2022-01-04', latest_date: '2026-12-21', trading_days: 1200 },
+    etf_enriched: null,
+  } as unknown as DataStatus)
+  const strategy = {
+    ...libraryStrategies[0],
+    id: 'paper_ready_hs300_sector_balanced_quality_v1',
+    tags: ['HS300'],
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    params: [],
+    params_defaults: {},
+    basic_filter: {},
+    scoring: {},
+    entry_signals: [],
+    exit_signals: [],
+  } as StrategyDetail
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: [strategy], load_errors: [], legacy_migration: undefined })
+  vi.mocked(api.strategyGet).mockResolvedValue(strategy)
+  vi.mocked(startBacktest).mockClear()
+  storage.strategyBacktestLast.set({
+    assetType: 'stock',
+    selectedStrategy: 'paper_ready_hs300_sector_balanced_quality_v1',
+    hs300Enabled: false,
+  } as unknown as Parameters<typeof storage.strategyBacktestLast.set>[0])
+
+  await renderPage()
+  const checkbox = host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!
+  expect(checkbox.checked).toBe(false)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'paper_ready_hs300_sector_balanced_quality_v1',
+    hs300: false,
+  }))
+})
+
+it('自动开启 HS300 的策略完成回测并重新挂载后，切到普通策略仍会自动复位 hs300=false', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    indicators_ready: true,
+    stats_pending: false,
+    daily: { earliest_date: '2018-01-02', latest_date: '2026-12-21', trading_days: 2177 },
+    enriched: { earliest_date: '2018-01-02', latest_date: '2026-12-21', trading_days: 2177 },
+    etf_enriched: null,
+  } as unknown as DataStatus)
+  const normalStrategy = {
+    id: 'ungrouped',
+    name: '普通全市场策略',
+    source: 'custom',
+    tags: ['动量'],
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    params: [],
+    params_defaults: {},
+    basic_filter: {},
+    scoring: {},
+    scoring_directions: {},
+    entry_signals: [],
+    exit_signals: [],
+  } as unknown as StrategyDetail
+  const hs300Strategy = {
+    ...normalStrategy,
+    id: 'hs300_r814a_static13_cq_at_p15_c2',
+    name: 'HS300 R814A 优选',
+    tags: ['HS300'],
+  } as unknown as StrategyDetail
+  const byId: Record<string, StrategyDetail> = {
+    [normalStrategy.id]: normalStrategy,
+    [hs300Strategy.id]: hs300Strategy,
+  }
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    presets: [normalStrategy, hs300Strategy],
+    load_errors: [],
+    legacy_migration: undefined,
+  })
+  vi.mocked(api.strategyGet).mockImplementation(async id => byId[id])
+  vi.mocked(startBacktest).mockClear()
+
+  await renderPage()
+  const pickStrategy = async (id: string) => {
+    const pickerBtn = host.querySelector<HTMLButtonElement>('button[aria-label="选择策略"]')!
+    await act(async () => pickerBtn.click())
+    const modal = document.body.querySelector('[role="dialog"]')!
+    await act(async () => modal.querySelector<HTMLButtonElement>(`[data-strategy-option="${id}"]`)!.click())
+    await act(async () => { await new Promise(r => setTimeout(r, 40)) })
+  }
+
+  await pickStrategy('hs300_r814a_static13_cq_at_p15_c2')
+  expect(host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!.checked).toBe(true)
+
+  // 模拟回测完成写入 strategyBacktestLast (持久化 hs300Enabled=true 与 hs300AutoEnabled=true)
+  vi.mocked(useBacktestTask).mockReturnValue({
+    id: 9,
+    isPending: false,
+    progress: null,
+    error: null,
+    reconnecting: false,
+    result: {
+      run_id: 'hs300-done',
+      config: { strategy_id: 'hs300_r814a_static13_cq_at_p15_c2', hs300: true, price_basis: 'qfq' },
+      strategy_info: { id: 'hs300_r814a_static13_cq_at_p15_c2', name: 'HS300 R814A 优选' } as StrategyBacktestResult['strategy_info'],
+      stats: {},
+      equity_curve: [],
+      drawdown_curve: [],
+      trades: [],
+      per_symbol_stats: [],
+      elapsed_ms: 10,
+      error: null,
+    },
+  })
+  await act(async () => root.render(
+    <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest /></QueryClientProvider></MemoryRouter>,
+  ))
+  expect(storage.strategyBacktestLast.get(null)?.hs300AutoEnabled).toBe(true)
+
+  // 卸载并重新挂载页面 (模拟切页离开再回到策略回测)
+  vi.mocked(useBacktestTask).mockReturnValue(null)
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await renderPage()
+  expect(host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!.checked).toBe(true)
+
+  // 切换到普通策略后应自动复位为 false，不再残留沪深300筛选
+  await pickStrategy('ungrouped')
+  expect(host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!.checked).toBe(false)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'ungrouped',
+    hs300: false,
+  }))
+})
+
+it('长区间慢任务展示排队加载与收尾校验提示，不出现 undefined 文案', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  vi.mocked(useBacktestTask).mockReturnValue({
+    id: 2, isPending: true, progress: null, error: null, reconnecting: false, result: null,
+  })
+  await renderPage()
+  expect(host.textContent).toContain('正在等待计算槽位或加载历史矩阵')
+  expect(host.textContent).not.toContain('undefined')
+
+  vi.mocked(useBacktestTask).mockReturnValue({
+    id: 2,
+    isPending: true,
+    progress: { day: 2177, total: 2177, date: '2026-12-21', equity: 1_200_000 },
+    error: null,
+    reconnecting: false,
+    result: null,
+  })
+  await act(async () => root.render(
+    <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest /></QueryClientProvider></MemoryRouter>,
+  ))
+  expect(host.textContent).toContain('模拟撮合已完成，正在汇总统计与回测校验')
+  expect(host.textContent).not.toContain('undefined')
+})

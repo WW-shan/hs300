@@ -34,7 +34,7 @@ import { useCustomSignalNames } from '@/lib/useCustomSignalNames'
 import { SignalPicker } from '@/components/screener/SignalPicker'
 import { startBacktest, stopBacktest, tryReconnect, useBacktestTask } from '@/lib/backtestTask'
 import { useDataStatus, useCapabilities } from '@/lib/useSharedQueries'
-import { useHS300Current } from '@/lib/useHS300Universe'
+import { useHS300Current, isHs300Strategy } from '@/lib/useHS300Universe'
 import { HS300FilterToggle } from '@/components/hs300/HS300FilterToggle'
 import { EmptyState } from '@/components/EmptyState'
 import { WarmupBadge } from '@/components/WarmupBadge'
@@ -1042,6 +1042,43 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const [assetType, setAssetType] = useState<'stock' | 'etf'>(snapshotInput ? 'stock' : saved?.assetType ?? 'stock')
   // HS300 动态筛选: 后端按官方当前成分过滤, symbols 只代表用户自选池
   const [hs300Enabled, setHs300Enabled] = useState(!snapshotInput && (saved?.hs300Enabled ?? false))
+  const hs300EnabledRef = useRef(hs300Enabled)
+  hs300EnabledRef.current = hs300Enabled
+  // 区分「随沪深300策略自动开启」与「用户手动勾选 / 持久化恢复」, 既避免选中 HS300 策略时误扫全市场 5500+ 股,
+  // 又保留用户随时手动取消勾选及上次显式保存的 hs300Enabled 状态。
+  const preservedSavedHs300Ref = useRef<string | null>(
+    !snapshotInput && typeof saved?.hs300Enabled === 'boolean' && saved?.selectedStrategy
+      ? `${saved.assetType ?? 'stock'}:${saved.selectedStrategy}`
+      : null,
+  )
+  const hs300AutoEnabledRef = useRef(!snapshotInput && Boolean(saved?.hs300Enabled && saved?.hs300AutoEnabled))
+  const hs300ManualForStrategyRef = useRef<string | null>(null)
+  const handleHs300Toggle = useCallback((next: boolean) => {
+    hs300AutoEnabledRef.current = false
+    hs300ManualForStrategyRef.current = selectedStrategy ?? '__global__'
+    hs300EnabledRef.current = next
+    setHs300Enabled(next)
+  }, [selectedStrategy])
+  const applyStrategyHs300Default = useCallback((
+    target: Pick<StrategyDetail, 'id' | 'tags' | 'library'> | null | undefined,
+    forceReset = false,
+    nextAssetType: 'stock' | 'etf' = assetType,
+  ) => {
+    if (snapshotInput || nextAssetType !== 'stock' || !target) return
+    if (isHs300Strategy(target)) {
+      if (!hs300EnabledRef.current || forceReset) {
+        hs300AutoEnabledRef.current = true
+      }
+      hs300EnabledRef.current = true
+      setHs300Enabled(true)
+      return
+    }
+    if (forceReset || hs300AutoEnabledRef.current) {
+      hs300AutoEnabledRef.current = false
+      hs300EnabledRef.current = false
+      setHs300Enabled(false)
+    }
+  }, [assetType, snapshotInput])
   const [priceBasis, setPriceBasis] = useState<BacktestPriceBasis>(snapshotInput ? 'qfq' : readPriceBasis(saved?.priceBasis))
   const dynamicMode = priceBasis === 'dynamic'
   const enginePriceViews = useQuery({
@@ -1151,7 +1188,13 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     if (cfg.commission_pct != null) setFees(String(Math.round(Number(cfg.commission_pct) * 10000)))
     if (cfg.asset_type !== 'etf' && cfg.stamp_tax_pct != null) setStampTax(String(Number(cfg.stamp_tax_pct) * 1000))
     setStampTaxSchedule(cfg.stamp_tax_schedule === 'ashare_statutory' ? 'ashare_statutory' : '')
-    if ('hs300' in cfg) setHs300Enabled(Boolean(cfg.hs300))
+    if ('hs300' in cfg) {
+      const nextHs300 = Boolean(cfg.hs300)
+      hs300AutoEnabledRef.current = false
+      preservedSavedHs300Ref.current = null
+      hs300ManualForStrategyRef.current = typeof cfg.strategy_id === 'string' ? cfg.strategy_id : selectedStrategy
+      setHs300Enabled(nextHs300)
+    }
     if (cfg.slippage_bps != null) setSlippage(String(cfg.slippage_bps))
     if (cfg.max_positions != null) setMaxPositions(String(cfg.max_positions))
     if (cfg.max_exposure_pct != null) setMaxExposure(String(Math.round(Number(cfg.max_exposure_pct) * 100)))
@@ -1175,8 +1218,12 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     setEntryFilters(filters)
     setCandidateFilterVersion(typeof cfg.filter_data_version === 'string' ? cfg.filter_data_version : null)
-    candidateParameters.current = cfg.strategy_id !== selectedStrategy && typeof cfg.strategy_id === 'string'
-      ? cfg.strategy_id : null
+    const targetStrategyId = typeof cfg.strategy_id === 'string' ? cfg.strategy_id : selectedStrategy
+    const alreadyLoadedSameStrategy = targetStrategyId === selectedStrategy
+      && !!strategyDetail.data
+      && strategyDetail.data.id === targetStrategyId
+    candidateParameters.current = !alreadyLoadedSameStrategy && targetStrategyId
+      ? targetStrategyId : null
     const rf = cfg.regime_filter
     if (rf && typeof rf === 'object' && !Array.isArray(rf)) {
       setRegimeStates(Array.isArray(rf.states) ? rf.states.map(String) : [])
@@ -1256,6 +1303,8 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             setSettingsOpen(false)
             setSelectedStrategy(null)
             setSymbols('')
+            hs300AutoEnabledRef.current = false
+            hs300ManualForStrategyRef.current = null
             setHs300Enabled(false)
             setCandidateFilterVersion(undefined)
             if (t === 'etf' && priceBasis === 'dynamic') setPriceBasis('qfq')
@@ -1333,6 +1382,12 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     if (loadedStrategyRef.current === configKey) return
     loadedStrategyRef.current = configKey
+    const savedKey = `${assetType}:${detail.id}`
+    if (preservedSavedHs300Ref.current === savedKey) {
+      preservedSavedHs300Ref.current = null
+    } else if (hs300ManualForStrategyRef.current !== detail.id) {
+      applyStrategyHs300Default(detail, false, assetType)
+    }
     if (
       saved?.assetType === assetType
       && saved.selectedStrategy === detail.id
@@ -1370,6 +1425,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         stampTax,
         stampTaxSchedule,
         hs300Enabled,
+        hs300AutoEnabled: hs300AutoEnabledRef.current,
         slippage,
         maxPositions,
         maxExposure,
@@ -1993,9 +2049,24 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   )
   const progress = backtestTask?.progress
   const progressPercent = progress && progress.total > 0 ? Math.min(100, progress.day / progress.total * 100) : null
-  const progressLabel = progress?.phase === 'dynamic_prepare' ? '正在读取原始日 K 和除权因子…'
-    : progress?.phase === 'dynamic_signals' ? '正在计算动态复权信号…'
-      : progress ? `回测中 · 第 ${progress.day}/${progress.total} 天 (${progress.date})` : '正在计算回测…'
+  const progressLabel = progress?.label
+    ? progress.label
+    : progress?.phase === 'dynamic_prepare'
+      ? '正在读取原始日 K 和除权因子…'
+      : progress?.phase === 'dynamic_signals'
+        ? '正在计算动态复权信号…'
+        : progress && progress.total > 0
+          ? `回测中 · 第 ${progress.day}/${progress.total} 天${progress.date ? ` (${progress.date})` : ''}`
+          : '正在计算回测…'
+  const progressSubtext = backtestTask?.reconnecting
+    ? '正在尝试恢复连接，若持续失败可停止后重试'
+    : result
+      ? '当前展示上次结果，完成后自动替换'
+      : progress && progress.total > 0 && progress.day >= progress.total
+        ? '模拟撮合已完成，正在汇总统计与回测校验…'
+        : progress
+          ? '正在按交易日推进模拟撮合…'
+          : '正在等待计算槽位或加载历史矩阵，长区间低内存环境可能耗时 1~3 分钟…'
 
   return (
     <div className="min-h-0 overflow-hidden rounded-card border border-border bg-surface/80 grid grid-cols-1 xl:grid-cols-[19.5rem_minmax(0,1fr)]">
@@ -2055,7 +2126,12 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             error={strategies.isError}
             onRetry={() => void strategies.refetch()}
             onChange={id => {
-              if (id !== selectedStrategy) setCandidateFilterVersion(undefined)
+              if (id !== selectedStrategy) {
+                setCandidateFilterVersion(undefined)
+                hs300ManualForStrategyRef.current = null
+                const preset = strategyList.find(item => item.id === id)
+                if (preset) applyStrategyHs300Default(preset, false, assetType)
+              }
               setSelectedStrategy(id)
             }}
           />
@@ -2178,7 +2254,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         {assetType === 'stock' && (
           <HS300FilterToggle
             enabled={hs300Enabled}
-            onChange={setHs300Enabled}
+            onChange={handleHs300Toggle}
             memberCount={hs300.count}
             asOf={hs300.asOf}
             source={hs300.source}
@@ -2910,9 +2986,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                     : progressLabel}
                 </div>
                 <div className="mt-0.5 text-[11px] text-secondary">
-                  {backtestTask?.reconnecting
-                    ? '正在尝试恢复连接，若持续失败可停止后重试'
-                    : result ? '当前展示上次结果，完成后自动替换' : '正在加载回测数据…'}
+                  {progressSubtext}
                 </div>
               </div>
               {progressPercent !== null && (
@@ -3991,7 +4065,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                     <div className="flex flex-wrap items-center gap-2">
                       <HS300FilterToggle
                         enabled={hs300Enabled}
-                        onChange={setHs300Enabled}
+                        onChange={handleHs300Toggle}
                         memberCount={hs300.count}
                         asOf={hs300.asOf}
                         source={hs300.source}
@@ -4011,7 +4085,11 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
               <button
                 type="button"
-                onClick={() => resetConfigFromDetail(detail)}
+                onClick={() => {
+                  hs300ManualForStrategyRef.current = null
+                  resetConfigFromDetail(detail)
+                  applyStrategyHs300Default(detail, true, assetType)
+                }}
                 className="rounded-btn border border-border bg-surface px-3 py-1.5 text-xs text-secondary transition-colors hover:border-accent/40 hover:text-accent"
               >
                 恢复默认

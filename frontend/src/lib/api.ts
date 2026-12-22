@@ -55,12 +55,11 @@ export function friendlyStreamError(message: string | undefined | null): string 
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
-/** 同步计算型接口 (回测/筛选等) 的放宽超时: 合法耗时可能远超轮询类接口。 */
-const COMPUTE_REQUEST_TIMEOUT_MS = 300_000
-/** 扩展数据拉取类长请求: 跟随后端配置的单次超时 (timeoutSeconds, 默认 30s) + 10s 解析/写盘缓冲。
- *  浏览器端 fetch 默认 30s abort 会先于后端超时触发, 大响应接口 (如全量集合竞价
- *  /day, 后端超时 120s) 必须把这层同步放宽。 */
-const extPullTimeoutMs = (timeoutSeconds?: number) => (timeoutSeconds ?? 30) * 1000 + 10_000
+/** 同步计算型接口 (回测/筛选/挖掘预筛等) 的放宽超时: 低内存服务器单线程串行排队 + 9 年区间合法耗时可达数分钟至十余分钟。 */
+const COMPUTE_REQUEST_TIMEOUT_MS = 900_000
+/** 扩展数据拉取类长请求: 跟随后端配置的单次超时 (timeoutSeconds) + 排队/写盘缓冲。
+ *  浏览器端 fetch 默认 30s abort 会先于后端超时触发, 大响应/多级扇出或低内存重任务槽排队必须把这层同步放宽。 */
+const extPullTimeoutMs = (timeoutSeconds?: number) => Math.max((timeoutSeconds ?? 60) * 1000 + 60_000, 120_000)
 
 async function request<T>(path: string, init?: RequestOptions): Promise<T> {
   const { quiet, responseType = 'json', timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchInit } = init ?? {}
@@ -4172,8 +4171,8 @@ export const api = {
     if (start) params.set('start', start)
     if (end) params.set('end', end)
     const qs = params.toString()
-    // 补算需扫 enriched 全市场数据, 大区间耗时超过默认超时, 放宽到 5 分钟
-    return request<{ ok: boolean; computed: number; phase_days?: number; mainline_rows?: number }>(`/api/regime/recompute${qs ? `?${qs}` : ''}`, { method: 'POST', timeoutMs: 300_000 })
+    // 补算需扫 enriched 全市场数据, 大区间低内存环境耗时超过默认超时, 放宽到计算型超时
+    return request<{ ok: boolean; computed: number; phase_days?: number; mainline_rows?: number }>(`/api/regime/recompute${qs ? `?${qs}` : ''}`, { method: 'POST', timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS })
   },
   regimePhases: (start?: string, end?: string) => {
     const params = new URLSearchParams()
@@ -4189,7 +4188,7 @@ export const api = {
     return request<MainlineResult>(`/api/regime/mainline?${params.toString()}`)
   },
   regimeMainlineRecompute: () =>
-    request<{ ok: boolean; rows: number }>('/api/regime/mainline/recompute', { method: 'POST' }),
+    request<{ ok: boolean; rows: number }>('/api/regime/mainline/recompute', { method: 'POST', timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS }),
   mainlineFilterUpdate: (payload: { min_members?: number; max_members?: number; blacklist?: string[]; exclude_st?: boolean }) =>
     request<MainlineFilter>('/api/settings/preferences/mainline-filter', {
       method: 'PUT',
@@ -4258,6 +4257,7 @@ export const api = {
   factorTrial: (payload: { formula: string; asset_type?: 'stock' | 'etf'; days?: number }) =>
     request<FactorTrialResponse>('/api/factors/trial', {
       method: 'POST',
+      timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
       body: JSON.stringify(payload),
     }),
 
@@ -4358,9 +4358,9 @@ export const api = {
   }, signal?: AbortSignal) =>
     request<FactorBatchResult>('/api/backtest/factor/batch', {
       method: 'POST',
-      timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
-      body: JSON.stringify(payload),
       // 调用方持有 signal (界面「取消」按钮) 时由其自行中止, 跳过默认超时
+      timeoutMs: signal ? null : COMPUTE_REQUEST_TIMEOUT_MS,
+      body: JSON.stringify(payload),
       ...(signal ? { signal } : {}),
     }),
 
@@ -4404,6 +4404,7 @@ export const api = {
   miningAutoStart: (payload: MiningAutoStartPayload) =>
     request<MiningAutoStartResponse>('/api/backtest/mining/auto', {
       method: 'POST',
+      timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
       body: JSON.stringify(payload),
     }),
 
@@ -4496,6 +4497,7 @@ export const api = {
   }) =>
     request<StrategyBacktestResult>('/api/backtest/strategy/run', {
       method: 'POST',
+      timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
       body: JSON.stringify(payload),
     }),
 
@@ -4778,6 +4780,7 @@ export const api = {
   definitionsSmoke: (kind: 'signal' | 'factor', id: string) =>
     request<DefinitionSmokeResult & { file?: string }>('/api/definitions/smoke', {
       method: 'POST',
+      timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
       body: JSON.stringify({ kind, id }),
     }),
 
@@ -5273,13 +5276,14 @@ export const api = {
   strategyRun: (strategyId: string, params?: Record<string, any>, asOf?: string, pool?: string[]) =>
     request<ScreenerResult>('/api/strategies/run', {
       method: 'POST',
+      timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
       body: JSON.stringify({ strategy_id: strategyId, params, as_of: asOf ?? null, pool }),
     }),
 
   strategyRunAll: (asOf?: string) =>
     request<{ as_of: string | null; results: Record<string, { total: number; as_of: string }> }>(
       '/api/strategies/run-all',
-      { method: 'POST', body: JSON.stringify({ as_of: asOf ?? null }) },
+      { method: 'POST', timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS, body: JSON.stringify({ as_of: asOf ?? null }) },
     ),
 
   /** 稳健优化折预览: 运行前查看 K 段验证窗切分与告警 (不回测)。 */

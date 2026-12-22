@@ -16,7 +16,8 @@ import { fetchRunningTask, reportTaskFinished, reportTaskRunning } from './taskR
  */
 
 export interface BacktestProgress {
-  phase?: 'dynamic_prepare' | 'dynamic_signals'
+  phase?: 'dynamic_prepare' | 'dynamic_signals' | string
+  label?: string
   day: number
   total: number
   date: string
@@ -34,13 +35,14 @@ export interface BacktestTask {
   reconnecting: boolean
 }
 
-// 连接断开后最多自动重连次数, 超过则放弃并进入可重试的错误态
-const MAX_RECONNECT_ATTEMPTS = 5
+// 连接断开后最多自动重连次数 (~3s/次 → 约 60s+ 连续断网容忍), 超过则放弃并进入可重试的错误态
+const MAX_RECONNECT_ATTEMPTS = 20
 
 let current: BacktestTask | null = null
 const listeners = new Set<() => void>()
 let taskSeq = 0
 let eventSource: EventSource | null = null
+let probeAbort: AbortController | null = null
 
 const RECONNECT_KEY = 'backtest_reconnect'
 
@@ -85,7 +87,11 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 async function connectSSE(url: string): Promise<void> {
   const id = current?.id ?? ++taskSeq
 
-  // 关闭旧连接
+  // 关闭旧连接与未完成的预检请求
+  if (probeAbort) {
+    probeAbort.abort()
+    probeAbort = null
+  }
   if (eventSource) {
     eventSource.close()
     eventSource = null
@@ -93,15 +99,21 @@ async function connectSSE(url: string): Promise<void> {
 
   // 预检: 4xx 拒绝 (如分钟策略回测的分钟K覆盖守卫 400) 时 EventSource 只会无 data 地
   // onerror, 会被当成"连接中断"有界重试 — 先 fetch 一次把后端 detail 直接展示给用户。
+  const probeCtl = new AbortController()
+  probeAbort = probeCtl
   try {
-    const probe = await fetch(url, { headers: { Accept: 'text/event-stream' } })
+    const probe = await fetch(url, {
+      headers: { Accept: 'text/event-stream' },
+      signal: probeCtl.signal,
+    })
     if (!probe.ok) {
       let message = `回测请求失败 (${probe.status})`
       try {
         message = (await probe.json())?.detail ?? message
       } catch { /* ignore */ }
       await probe.body?.cancel().catch(() => {})
-      if (current?.id === id) {
+      if (probeAbort === probeCtl) probeAbort = null
+      if (current?.id === id && current.isPending) {
         current = { ...current, isPending: false, error: message, reconnecting: false }
         emit()
         finishTaskRegistry()
@@ -109,7 +121,14 @@ async function connectSSE(url: string): Promise<void> {
       return
     }
     await probe.body?.cancel().catch(() => {})
-  } catch { /* 网络层异常: 交给下方 EventSource 的重连逻辑 */ }
+  } catch {
+    /* 网络层异常或主动取消: 取消时下方守卫直接退出, 网络异常交给下方 EventSource 重连 */
+  } finally {
+    if (probeAbort === probeCtl) probeAbort = null
+  }
+
+  // 预检等待期间若用户已点「停止回测」或切换到新任务, 不得再打开幽灵 EventSource 重启任务
+  if ( probeCtl.signal.aborted || current?.id !== id || !current.isPending ) return
 
   const es = new EventSource(url)
   eventSource = es
@@ -176,9 +195,10 @@ async function connectSSE(url: string): Promise<void> {
     // 避免进度条永久冻结、isPending 永远 true。
     reconnectAttempts += 1
     if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
-      // 放弃: 停止自动重连, 进入可重试的错误态 (用户可重新发起回测)
+      // 放弃: 停止自动重连, 清理本地重连键并进入可重试的错误态 (用户可重新发起回测)
       es.close()
       eventSource = null
+      finishTaskRegistry()
       current = {
         ...current,
         isPending: false,
@@ -229,7 +249,11 @@ export function startBacktest(params: {
   /** 重跑标记。每次主动提交生成请求编号，预检、重连和取消共用同一编号。 */
   force?: boolean
 }): void {
-  // 关闭旧 SSE 连接 (断开不取消, 后端任务继续跑)
+  // 关闭旧 SSE 连接与预检请求 (断开不取消, 后端任务继续跑; 不同参数由下方 prevQs 取消)
+  if (probeAbort) {
+    probeAbort.abort()
+    probeAbort = null
+  }
   if (eventSource) {
     eventSource.close()
     eventSource = null
@@ -296,23 +320,12 @@ export function startBacktest(params: {
 
 /** 停止当前回测任务 (调后端 cancel, 后端 cancel_event → 停止计算) */
 export async function stopBacktest(): Promise<void> {
-  // 从 reconnect key 提取 job_key (后端按参数 hash 算 job_key)
-  const qs = localStorage.getItem(RECONNECT_KEY)
-  if (qs) {
-    // 解析出参数, 用 fetch 调 cancel
-    try {
-      // job_key 是后端算的 md5, 前端不知道。用 reconnect URL 里的参数重新请求 stream,
-      // 后端会找到同一个 job 并返回它的 job_key? 不行。
-      // 替代: 前端直接关闭 SSE 连接 + 调一个带参数的 cancel 接口。
-      // 简化: 关闭连接即可, 后端检测断开后 (不取消)。需要 cancel 用 POST。
-      // 这里用 cancel 接口: POST /strategy/cancel, body 带 qs 的参数。
-      await fetch('/api/backtest/strategy/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qs }),
-      }).catch(() => {})
-    } catch { /* ignore */ }
+  if (probeAbort) {
+    probeAbort.abort()
+    probeAbort = null
   }
+  // 从 reconnect key 提取参数请求取消; 先关闭本地连接与 pending 态再 await 网络请求
+  const qs = localStorage.getItem(RECONNECT_KEY)
   if (eventSource) {
     eventSource.close()
     eventSource = null
@@ -322,10 +335,23 @@ export async function stopBacktest(): Promise<void> {
     emit()
   }
   finishTaskRegistry()
+  if (qs) {
+    try {
+      await fetch('/api/backtest/strategy/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qs }),
+      }).catch(() => {})
+    } catch { /* ignore */ }
+  }
 }
 
 /** 清除任务状态 (隐藏提示) */
 export function clearBacktest(): void {
+  if (probeAbort) {
+    probeAbort.abort()
+    probeAbort = null
+  }
   current = null
   emit()
 }

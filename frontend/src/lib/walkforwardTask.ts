@@ -51,6 +51,7 @@ export interface WalkForwardTask {
   result: WalkForwardResult | null
   progress: WFProgress | null
   error: string | null
+  reconnecting?: boolean
 }
 
 export interface StartWalkForwardParams {
@@ -75,7 +76,7 @@ let eventSource: EventSource | null = null
 let currentJobKey: string | null = null
 let cancelRequested = false
 let reconnectAttempts = 0
-const MAX_RECONNECT = 5
+const MAX_RECONNECT = 20
 
 const RECONNECT_KEY = 'walkforward_reconnect'
 const JOB_KEY_KEY = 'walkforward_job_key'
@@ -119,8 +120,20 @@ function connectSSE(url: string): void {
   const es = new EventSource(url)
   eventSource = es
 
+  es.onopen = () => {
+    reconnectAttempts = 0
+    if (current?.id === id && current.reconnecting) {
+      current = { ...current, reconnecting: false }
+      emit()
+    }
+  }
+
   es.addEventListener('job', (e: MessageEvent) => {
     reconnectAttempts = 0
+    if (current?.id === id && current.reconnecting) {
+      current = { ...current, reconnecting: false }
+      emit()
+    }
     try {
       const key = JSON.parse(e.data)?.key
       if (key) {
@@ -143,7 +156,7 @@ function connectSSE(url: string): void {
     reconnectAttempts = 0
     try {
       const prog = JSON.parse(e.data) as WFProgress
-      current = { ...current, progress: prog }
+      current = { ...current, progress: prog, reconnecting: false }
       emit()
     } catch { /* ignore */ }
   })
@@ -152,10 +165,10 @@ function connectSSE(url: string): void {
     if (current?.id !== id) return
     try {
       const result = JSON.parse(e.data) as WalkForwardResult
-      current = { ...current, isPending: false, result, error: null }
+      current = { ...current, isPending: false, result, error: null, reconnecting: false }
       emit()
     } catch {
-      current = { ...current, isPending: false, error: '结果解析失败' }
+      current = { ...current, isPending: false, error: '结果解析失败', reconnecting: false }
       emit()
     }
     es.close()
@@ -169,10 +182,10 @@ function connectSSE(url: string): void {
     if (e.data) {
       try {
         const msg = JSON.parse(e.data)?.message ?? 'walk-forward 出错'
-        current = { ...current, isPending: false, error: msg }
+        current = { ...current, isPending: false, error: msg, reconnecting: false }
         emit()
       } catch {
-        current = { ...current, isPending: false, error: 'walk-forward 出错' }
+        current = { ...current, isPending: false, error: 'walk-forward 出错', reconnecting: false }
         emit()
       }
       es.close()
@@ -189,9 +202,12 @@ function connectSSE(url: string): void {
         eventSource = null
         // 清 localStorage: 否则刷新页面 tryReconnect 会重连到这个已放弃的任务。
         finishTaskRegistry()
-        current = { ...current, isPending: false, error: '连接中断, 重连多次失败' }
+        current = { ...current, isPending: false, error: '连接中断, 重连多次失败', reconnecting: false }
         emit()
+        return
       }
+      current = { ...current, reconnecting: true }
+      emit()
     }
   })
 }
@@ -215,7 +231,7 @@ export function startWalkForward(params: StartWalkForwardParams): void {
   currentJobKey = null
   reconnectAttempts = 0
   const id = ++taskSeq
-  current = { id, isPending: true, result: null, progress: null, error: null }
+  current = { id, isPending: true, result: null, progress: null, error: null, reconnecting: false }
   emit()
 
   const qs = buildQuery({
@@ -286,7 +302,7 @@ export function tryReconnectWalkForward(): boolean {
     return false
   }
   const id = ++taskSeq
-  current = { id, isPending: true, result: null, progress: null, error: null }
+  current = { id, isPending: true, result: null, progress: null, error: null, reconnecting: false }
   emit()
   connectSSE(`/api/backtest/walkforward/stream?${qs}`)
   return true

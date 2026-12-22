@@ -187,6 +187,7 @@ export const storage = {
     stampTax?: string
     stampTaxSchedule?: 'ashare_statutory' | ''
     hs300Enabled?: boolean
+    hs300AutoEnabled?: boolean
     slippage: string
     maxPositions: string
     maxExposure: string

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DailyResultStaleNotice } from '@/components/data/DailyDataHealthNotice'
-import { Play, Square, TrendingDown, GitBranch, CheckCircle2 } from 'lucide-react'
+import { Play, Square, TrendingDown, GitBranch, CheckCircle2, Loader2 } from 'lucide-react'
 import { api, type StrategyDetail } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { fmtPct } from '@/lib/format'
@@ -246,14 +246,33 @@ export function StrategyWalkForward() {
           <div className="mb-3 rounded-input border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">{task.error}</div>
         )}
 
-        {task?.isPending && progress && (
-          <div className="mb-4">
-            <div className="mb-1 flex justify-between text-xs text-secondary">
-              <span>第 {progress.done}/{progress.total} 折</span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
-              <div className="h-full bg-accent transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
-            </div>
+        {task?.isPending && (
+          <div className="mb-4 rounded-card border border-accent/30 bg-accent/5 px-3.5 py-2.5">
+            {progress ? (
+              <>
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-secondary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
+                    <span>{task.reconnecting ? '连接中断，正在重连…' : `第 ${progress.done}/${progress.total} 折`}</span>
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
+                  <div className="h-full bg-accent transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-secondary">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" />
+                <div>
+                  <div className={task.reconnecting ? 'font-medium text-warning' : 'font-medium text-accent'}>
+                    {task.reconnecting ? '连接中断，正在重连…' : '正在准备滚动样本外检验…'}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted">
+                    正在等待计算槽位并执行首折网格优化，长区间或低内存环境可能耗时 1~3 分钟
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
