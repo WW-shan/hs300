@@ -533,13 +533,21 @@ class BacktestEngine:
                     how="left",
                 )
 
-        required_columns = set(feature_plan.base_columns) | set(feature_plan.instrument_columns)
+        required_columns = {"symbol", "date"}
+        required_columns |= set(feature_plan.base_columns) | set(feature_plan.instrument_columns)
         required_columns |= set(feature_plan.signal_columns)
         if not matrix_native:
             required_columns |= set(feature_plan.indicator_columns)
+        required_columns |= set(feature_plan.fundamental_columns)
+        required_columns |= set(feature_plan.ext_columns)
         missing_columns = required_columns - set(df.columns)
         if missing_columns:
             raise ValueError(f"回测字段依赖未生成: {sorted(missing_columns)}")
+
+        # Keep the prepared panel narrow before sanitizing floats. `with_columns`
+        # materializes every expression over the full frame, so leaving unrelated
+        # enriched columns here multiplies peak memory for long historical ranges.
+        df = df.select(sorted(required_columns))
 
         float_cols = [c for c in df.columns if df[c].dtype.is_float()]
         if float_cols:

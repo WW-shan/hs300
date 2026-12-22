@@ -125,6 +125,42 @@ def _cfg(params: dict | None = None, **kw) -> StrategyBacktestConfig:
     return StrategyBacktestConfig(**base)
 
 
+def test_prepare_panel_drops_unneeded_columns_before_returning() -> None:
+    from app.backtest.engine import BacktestEngine
+
+    panel = pl.DataFrame(
+        {
+            "symbol": ["A"],
+            "date": [date(2024, 1, 2)],
+            "close": [float("nan")],
+            "signal_entry": [True],
+            "ext_quality": [0.8],
+            "fundamental_roe": [0.12],
+            "unused_float": [float("inf")],
+            "unused_text": ["wide-column"],
+        }
+    )
+    plan = SimpleNamespace(
+        base_columns=frozenset({"close"}),
+        instrument_columns=frozenset(),
+        signal_columns=frozenset({"signal_entry"}),
+        indicator_columns=frozenset(),
+        fundamental_columns=frozenset({"fundamental_roe"}),
+        ext_columns=frozenset({"ext_quality"}),
+        execution_backend="matrix_native",
+    )
+
+    prepared = BacktestEngine._prepare_panel_features(
+        panel, plan, pl.DataFrame(), None, None
+    )
+
+    assert set(prepared.columns) == {
+        "symbol", "date", "close", "signal_entry",
+        "fundamental_roe", "ext_quality",
+    }
+    assert prepared["close"].null_count() == 1
+
+
 @pytest.fixture(autouse=True)
 def _migrated_signal_definitions(monkeypatch):
     from tests.signal_seeds import install_pipeline_caches
