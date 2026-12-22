@@ -341,15 +341,17 @@ def normalize_snapshot_universe(
     present = {day for day in df["date"].unique().to_list() if day in snaps}
     if not present:
         return df
-    kept: list[pl.DataFrame] = [
-        df.filter(~pl.col("date").is_in(sorted(present)))
-    ]
+    # Build one predicate instead of materializing a non-snapshot frame plus
+    # one filtered frame per snapshot day and concatenating them.  Apart from
+    # lowering the peak RSS for long backtest panels, a single filter preserves
+    # the caller's established symbol/date ordering.
+    keep = ~pl.col("date").is_in(sorted(present))
     for day in sorted(present):
         universe = normal_universe_symbols(table, data_dir, anchor=day)
-        kept.append(
-            df.filter((pl.col("date") == day) & pl.col("symbol").is_in(list(universe)))
+        keep = keep | (
+            (pl.col("date") == day) & pl.col("symbol").is_in(list(universe))
         )
-    return pl.concat(kept, how="vertical")
+    return df.filter(keep)
 
 
 def scan_kline_safe(

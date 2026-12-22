@@ -2203,6 +2203,12 @@ class StrategyBacktestService:
                         composite_children_resolved, data, merge_mode, min_confirm,
                         composite_max_hold, {},
                     ),
+                    perturb_fields=(
+                        set(feature_plan.base_columns)
+                        | set(feature_plan.matrix_columns)
+                        | set(feature_plan.instrument_columns)
+                        | set(feature_plan.ext_columns)
+                    ),
                 )
 
             sim_market_data = slice_market_data_matrix(market_data, start_id, stop_id)
@@ -2416,6 +2422,12 @@ class StrategyBacktestService:
                     market_data, signal_matrix,
                     _evaluate_matrix,
                     evaluate_truncated=_evaluate_truncated_matrix,
+                    perturb_fields=(
+                        set(feature_plan.base_columns)
+                        | set(feature_plan.matrix_columns)
+                        | set(feature_plan.instrument_columns)
+                        | set(feature_plan.ext_columns)
+                    ),
                 )
 
             sim_market_data = slice_market_data_matrix(market_data, start_id, stop_id)
@@ -2538,6 +2550,10 @@ class StrategyBacktestService:
                 evidence.check_panel(
                     self._decision_frame(panel, candidate_mask, entry_mask, raw_exit_mask),
                     audit_decisions,
+                    perturb_columns=(
+                        set(feature_plan.base_columns)
+                        | set(feature_plan.ext_columns)
+                    ),
                 )
             formal_candidate_mask = candidate_mask & formal_range
             entry_mask = entry_mask & formal_range

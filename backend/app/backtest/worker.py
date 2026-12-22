@@ -498,8 +498,9 @@ def run_worker_task(
                     _terminate_task(process, native_data=native_data)
                     process.join(timeout=5.0)
                     raise BacktestWorkerError(
-                        f"回测任务内存超过上限 {rss_limit_bytes / 1024**3:.1f}GiB"
-                        f" (当前 {rss / 1024**3:.1f}GiB), 已中止。"
+                        f"回测任务内存超过上限 {rss_limit_bytes / 1024**3:.2f}GiB"
+                        f" ({rss_limit_bytes / 1024**2:.0f}MiB; 当前 {rss / 1024**3:.2f}GiB"
+                        f"/{rss / 1024**2:.0f}MiB), 已中止。"
                         "可在 设置 → 系统设置 → 性能与内存 调高「回测内存上限」"
                         "(0 = 不限制), 或缩小回测时间范围/标的数量。"
                         "(环境变量 TICK_WORKER_RSS_LIMIT_BYTES 优先于界面设置)",

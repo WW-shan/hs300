@@ -5,8 +5,8 @@
 """
 from __future__ import annotations
 
-import gc
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -29,6 +29,32 @@ _SAMPLES = 3
 _EXAMPLES = 5
 _RUN_ID = re.compile(r"[0-9a-f]{10,32}\Z")
 _MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+_LOW_MEMORY_AUDIT_FRAME_BYTES = 64 * 1024 * 1024
+_LOW_MEMORY_AUDIT_ROWS = 100_000
+
+
+def _large_audit_skip_reason(size_bytes: int, rows: int, label: str) -> str | None:
+    """Return a transparent degradation reason when evidence would OOM a small host.
+
+    A causal audit deliberately keeps the baseline, the immutable input, and a
+    perturbed copy alive at once.  On a cgroup below 2.5 GiB that peak can exceed
+    the worker's safe budget even though the production backtest itself fits.
+    We retain fingerprints and mark look-ahead sampling as skipped rather than
+    terminating the user's actual backtest.
+    """
+    from app.services.memory_budget import is_low_memory_budget
+
+    if (
+        is_low_memory_budget()
+        and rows >= _LOW_MEMORY_AUDIT_ROWS
+        and size_bytes >= _LOW_MEMORY_AUDIT_FRAME_BYTES
+    ):
+        return (
+            f"低内存环境下跳过{label}未来数据抽样检查："
+            f"输入约 {size_bytes / 1024**2:.0f}MiB/{rows} 行，"
+            "以避免审计副本耗尽回测 worker 内存。"
+        )
+    return None
 
 
 def json_digest(value: Any) -> str:
@@ -183,30 +209,69 @@ else:
             }
 
 
-    def _perturb_matrix(market: MarketDataMatrix, cutoff: int) -> MarketDataMatrix:
-        def change(array):
+    def _perturb_matrix(
+        market: MarketDataMatrix,
+        cutoff: int,
+        perturb_fields: set[str] | frozenset[str] | None = None,
+    ) -> MarketDataMatrix:
+        """Return a future-perturbed view while copying only declared inputs.
+
+        Matrix-native strategies declare their dependencies in ResolvedFeaturePlan.
+        Copying every optional field here doubled the resident footprint of long
+        audits even when the strategy only consumed one or two columns. The
+        default remains the historical all-fields behavior for standalone callers
+        and older integrations that do not provide a dependency set.
+        """
+
+        selected = None if perturb_fields is None else frozenset(perturb_fields)
+
+        def should_change(name: str) -> bool:
+            return selected is None or name in selected
+
+        def change(name: str, array):
+            if not should_change(name):
+                return array
             if array.ndim != 2 or array.dtype.kind not in "fiu":
                 return array
             values = array.copy()
-            future_rows = len(values) - cutoff - 1
-            future = values[cutoff + 1:]
-            if array.dtype.kind == "f":
-                # 浮点矩阵原地按原精度缩放，避免临时升级成 float64 再转回造成双倍峰值内存。
-                scale_dtype = array.dtype.type
-                scale = scale_dtype(1.5) + np.arange(future_rows, dtype=array.dtype)[:, None] * scale_dtype(0.03)
-                zero_mask = future == 0
-                future *= scale
-                future[zero_mask] = scale_dtype(1.0)
-            else:
-                scale = 1.5 + np.arange(future_rows)[:, None] * 0.03
-                values[cutoff + 1:] = (future * scale + (future == 0)).astype(array.dtype)
+            # Keep the temporary scale/zero-mask bounded to a small row chunk.
+            # The previous full future_rows x symbols temporaries could add
+            # another matrix-sized RSS spike on top of the copied values.
+            chunk_rows = 32
+            for start in range(cutoff + 1, len(values), chunk_rows):
+                stop = min(len(values), start + chunk_rows)
+                future = values[start:stop]
+                if array.dtype.kind == "f":
+                    # Keep floating-point perturbations in the source
+                    # precision.  The row-sized temporary is bounded by the
+                    # chunk above rather than the complete future matrix.
+                    scale_dtype = array.dtype.type
+                    rows = np.arange(
+                        start - cutoff - 1, stop - cutoff - 1, dtype=array.dtype
+                    )
+                    scale = scale_dtype(1.5) + rows[:, None] * scale_dtype(0.03)
+                    zero_mask = future == 0
+                    future *= scale
+                    future[zero_mask] = scale_dtype(1.0)
+                else:
+                    # Integer fields need a floating scale before casting
+                    # back; constructing it in the integer dtype silently
+                    # truncated 1.5/0.03 and left all nonzero values unchanged.
+                    rows = np.arange(
+                        start - cutoff - 1, stop - cutoff - 1, dtype=np.float64
+                    )
+                    scale = 1.5 + rows[:, None] * 0.03
+                    future[...] = (future * scale + (future == 0)).astype(array.dtype)
             values.flags.writeable = False
             return values
 
         return replace(
             market,
-            **{name: change(getattr(market, name)) for name in ("open", "high", "low", "close", "volume")},
-            fields={name: change(value) for name, value in market.fields.items()},
+            **{
+                name: change(name, getattr(market, name))
+                for name in ("open", "high", "low", "close", "volume")
+            },
+            fields={name: change(name, value) for name, value in market.fields.items()},
             _valid_bars=None,
         )
 
@@ -217,6 +282,7 @@ else:
         evaluate: Callable[[MarketDataMatrix], SignalMatrix],
         *, start: str, end: str, cancel_event=None,
         evaluate_truncated: Callable[[MarketDataMatrix, int], SignalMatrix] | None = None,
+        perturb_fields: set[str] | frozenset[str] | None = None,
     ) -> dict:
         candidates = [
             i for i, label in enumerate(market.timestamp_labels[:-1])
@@ -231,7 +297,7 @@ else:
             elif kind == "truncate":
                 data = slice_market_data_matrix(market, 0, cutoff + 1)
             else:
-                data = _perturb_matrix(market, cutoff)
+                data = _perturb_matrix(market, cutoff, perturb_fields=perturb_fields)
             actual = (
                 evaluate_truncated(data, cutoff)
                 if kind == "truncate" and evaluate_truncated is not None
@@ -265,7 +331,9 @@ else:
 
                 checks.append(_check(kind, label, lambda kind=kind, cutoff=cutoff: compare(kind, cutoff)))
                 if large_matrix:
-                    gc.collect()
+                    from app.services.memory_budget import trim_native_heap
+
+                    trim_native_heap()
         if any(check["differences"] for check in checks):
             # 先排除非确定性/带状态策略，避免把随机变化直接解释为未来数据依赖。
             kind = "repeat"
@@ -278,17 +346,71 @@ else:
         return _report(checks)
 
 
-    def _perturb_frame(frame: pl.DataFrame, time_col: str, cutoff) -> pl.DataFrame:
+    def _perturb_frame(
+        frame: pl.DataFrame,
+        time_col: str,
+        cutoff,
+        perturb_columns: set[str] | frozenset[str] | None = None,
+    ) -> pl.DataFrame:
+        """Perturb only declared inputs and share unchanged prefix chunks.
+
+        Backtest panels are ordered by symbol/date.  Building each symbol's
+        future suffix separately lets Polars retain the historical prefix as a
+        zero-copy chunk instead of materializing every numeric column for every
+        audit cutoff.  The fallback keeps the old expression for callers that
+        provide an unsorted frame.
+        """
+        selected = None if perturb_columns is None else frozenset(perturb_columns)
+        names = [
+            name for name, dtype in frame.schema.items()
+            if dtype.is_numeric() and name != time_col
+            and (selected is None or name in selected)
+        ]
+        if not names:
+            return frame
         future, scale = frame.select(
             (pl.col(time_col) > cutoff).alias("future"),
             (1.5 + pl.col(time_col).rank("dense") * 0.03).alias("scale"),
         ).get_columns()
-        return frame.with_columns([
-            pl.when(future).then(pl.col(name) * scale + (pl.col(name) == 0))
-            .otherwise(pl.col(name)).cast(dtype).alias(name)
-            for name, dtype in frame.schema.items()
-            if dtype.is_numeric() and name != time_col
-        ])
+
+        symbol = frame.get_column("symbol") if "symbol" in frame.columns else None
+        if symbol is None or not symbol.is_sorted():
+            return frame.with_columns([
+                pl.when(future).then(pl.col(name) * scale + (pl.col(name) == 0))
+                .otherwise(pl.col(name)).cast(frame.schema[name]).alias(name)
+                for name in names
+            ])
+
+        lengths = frame.get_column("symbol").rle().struct.field("len").to_list()
+        parts: list[pl.DataFrame] = []
+        offset = 0
+        for length in lengths:
+            group = frame.slice(offset, length)
+            offset += length
+            dates = group.get_column(time_col)
+            if not dates.is_sorted():
+                return frame.with_columns([
+                    pl.when(future).then(pl.col(name) * scale + (pl.col(name) == 0))
+                    .otherwise(pl.col(name)).cast(frame.schema[name]).alias(name)
+                    for name in names
+                ])
+            prefix_len = int(dates.search_sorted(cutoff, side="right"))
+            if prefix_len >= length:
+                parts.append(group)
+                continue
+            suffix = group.slice(prefix_len)
+            suffix = suffix.with_columns(
+                pl.Series("_audit_scale", scale.slice(offset - length + prefix_len, length - prefix_len))
+            ).with_columns([
+                (pl.col(name) * pl.col("_audit_scale") + (pl.col(name) == 0))
+                .cast(frame.schema[name]).alias(name)
+                for name in names
+            ]).drop("_audit_scale")
+            if prefix_len:
+                parts.append(pl.concat([group.slice(0, prefix_len), suffix], how="vertical", rechunk=False))
+            else:
+                parts.append(suffix)
+        return pl.concat(parts, how="vertical", rechunk=False)
 
 
     def _compare_frames(baseline, actual, time_col, start, cutoff):
@@ -332,6 +454,7 @@ else:
     def audit_frame(
         raw: pl.DataFrame, baseline: pl.DataFrame, evaluate: Callable[[pl.DataFrame], pl.DataFrame],
         *, start, end, time_col: str = "date", cancel_event=None,
+        perturb_columns: set[str] | frozenset[str] | None = None,
     ) -> dict:
         times = raw[time_col].unique().sort().to_list()
         if times and isinstance(start, str) and not isinstance(times[0], str):
@@ -346,7 +469,7 @@ else:
             elif kind == "truncate":
                 variant = raw.filter(pl.col(time_col) <= cutoff)
             else:
-                variant = _perturb_frame(raw, time_col, cutoff)
+                variant = _perturb_frame(raw, time_col, cutoff, perturb_columns=perturb_columns)
             return _compare_frames(baseline, evaluate(variant), time_col, start, cutoff)
 
         large_panel = raw.height >= 100_000
@@ -357,7 +480,9 @@ else:
 
                 checks.append(_check(kind, cutoff, lambda kind=kind, cutoff=cutoff: compare(kind, cutoff)))
                 if large_panel:
-                    gc.collect()
+                    from app.services.memory_budget import trim_native_heap
+
+                    trim_native_heap()
         if any(check["differences"] for check in checks):
             kind, cutoff = "repeat", end
             control = _check(kind, cutoff, lambda: compare("repeat", cutoff))
@@ -622,6 +747,7 @@ class EvidenceRecorder:
         self.strategy = strategy
         self.cancel_event = cancel_event
         self.audit_future_leak = bool(audit_future_leak)
+        self.audit_skip_reason: str | None = None
         self.datasets: dict[str, dict] = {}
         self.outputs: dict[str, dict] = {}
         self.reports: list[dict] = []
@@ -646,6 +772,13 @@ class EvidenceRecorder:
 
     def capture_panel(self, raw, prepare, auxiliaries) -> None:
         if self.audit_future_leak:
+            reason = _large_audit_skip_reason(
+                raw.estimated_size(), raw.height, "日线面板"
+            )
+            if reason is not None:
+                self.audit_future_leak = False
+                self.audit_skip_reason = reason
+        if self.audit_future_leak:
             self.raw_panel, self.prepare_panel = raw, prepare
         else:
             self.raw_panel, self.prepare_panel = None, None
@@ -654,21 +787,57 @@ class EvidenceRecorder:
             if frame is not None:
                 self.record_frame(name, frame)
 
-    def check_matrix(self, market, signals, evaluate, evaluate_truncated=None) -> None:
+    def check_matrix(
+        self,
+        market,
+        signals,
+        evaluate,
+        evaluate_truncated=None,
+        *,
+        perturb_fields: set[str] | frozenset[str] | None = None,
+    ) -> None:
+        if self.audit_future_leak:
+            reason = _large_audit_skip_reason(
+                market.nbytes, market.shape[0] * market.shape[1], "日线矩阵"
+            )
+            if reason is not None:
+                self.audit_future_leak = False
+                self.audit_skip_reason = reason
         if not self.audit_future_leak:
             self.datasets["daily_matrix"] = _matrix_summary(market)
             return
         self.datasets["daily_matrix"] = fingerprint_matrix(market)
+        audit_kwargs = {
+            "start": str(self.config.start),
+            "end": str(self.config.end),
+            "cancel_event": self.cancel_event,
+            "evaluate_truncated": evaluate_truncated,
+        }
+        try:
+            params = inspect.signature(audit_matrix).parameters
+            if "perturb_fields" in params or any(
+                parameter.kind is inspect.Parameter.VAR_KEYWORD
+                for parameter in params.values()
+            ):
+                audit_kwargs["perturb_fields"] = perturb_fields
+        except (TypeError, ValueError):
+            # A compiled/shared implementation may not expose a signature;
+            # preserve its historical call contract in that case.
+            pass
         self.reports.append({
             "scope": "daily_signals",
             **audit_matrix(
-                market, signals, evaluate, start=str(self.config.start), end=str(self.config.end),
-                cancel_event=self.cancel_event,
-                evaluate_truncated=evaluate_truncated,
+                market, signals, evaluate, **audit_kwargs,
             ),
         })
 
-    def check_panel(self, baseline, evaluate) -> None:
+    def check_panel(
+        self,
+        baseline,
+        evaluate,
+        *,
+        perturb_columns: set[str] | frozenset[str] | None = None,
+    ) -> None:
         if not self.audit_future_leak:
             self.outputs["daily_features_and_signals"] = _frame_summary(baseline)
             self.raw_panel, self.prepare_panel = None, None
@@ -677,11 +846,25 @@ class EvidenceRecorder:
         if self.raw_panel is None or self.prepare_panel is None:
             self.reports.append({"scope": "daily_signals", "status": "error", "checks": [], "differences": 0})
             return
+        audit_kwargs = {
+            "start": self.config.start,
+            "end": self.config.end,
+            "cancel_event": self.cancel_event,
+        }
+        try:
+            params = inspect.signature(audit_frame).parameters
+            if "perturb_columns" in params or any(
+                parameter.kind is inspect.Parameter.VAR_KEYWORD
+                for parameter in params.values()
+            ):
+                audit_kwargs["perturb_columns"] = perturb_columns
+        except (TypeError, ValueError):
+            pass
         self.reports.append({
             "scope": "daily_features_and_signals",
             **audit_frame(
                 self.raw_panel, baseline, lambda raw: evaluate(self.prepare_panel(raw)),
-                start=self.config.start, end=self.config.end, cancel_event=self.cancel_event,
+                **audit_kwargs,
             ),
         })
         # 检查完成后释放对大面板及准备上下文的引用。
@@ -749,7 +932,10 @@ class EvidenceRecorder:
             summary = {"status": "skipped", "checks": [], "differences": 0}
             sampled = False
             limitations = [
-                "本次回测已关闭未来数据抽样检查，未执行截断与扰动重算。",
+                (
+                    self.audit_skip_reason
+                    or "本次回测已关闭未来数据抽样检查，未执行截断与扰动重算。"
+                ),
                 "供应商历史修订、历史股票池及静态维表的时点正确性需另行核实。",
                 "记录内容指纹和有效参数，不归档全量行情；原始数据被覆盖后不能仅凭指纹还原。",
             ]

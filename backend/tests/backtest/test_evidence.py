@@ -7,6 +7,9 @@ import polars as pl
 import pytest
 
 from app.backtest.evidence import (
+    _large_audit_skip_reason,
+    _perturb_frame,
+    _perturb_matrix,
     audit_frame,
     audit_matrix,
     audit_trade_timing,
@@ -128,6 +131,42 @@ def test_matrix_causal_rolling_passes_without_modifying_inputs():
     assert len(report["checks"]) == 6
     assert all(c["compared_values"] > 0 for c in report["checks"])
     np.testing.assert_equal(market.close, original)
+
+
+def test_matrix_perturb_only_copies_declared_inputs():
+    market = build_market_data_matrix(_panel())
+    original_open = market.open
+    original_close = market.close
+    variant = _perturb_matrix(market, 2, perturb_fields={"close"})
+
+    assert variant.close is not original_close
+    assert not np.shares_memory(variant.close, original_close)
+    assert variant.open is original_open
+    assert np.shares_memory(variant.open, original_open)
+    np.testing.assert_array_equal(variant.open, market.open)
+    assert np.any(variant.close[3:] != market.close[3:])
+    np.testing.assert_array_equal(variant.close[:3], market.close[:3])
+
+
+def test_frame_perturb_only_changes_declared_inputs():
+    raw = _panel().with_columns(pl.col("volume").alias("unused"))
+    variant = _perturb_frame(raw, "date", date(2024, 1, 4), perturb_columns={"close"})
+
+    np.testing.assert_array_equal(
+        variant.filter(pl.col("date") <= date(2024, 1, 4))["close"].to_numpy(),
+        raw.filter(pl.col("date") <= date(2024, 1, 4))["close"].to_numpy(),
+    )
+    assert variant["unused"].equals(raw["unused"])
+    assert variant["close"].to_list() != raw["close"].to_list()
+
+
+def test_large_audit_skip_is_explicit_on_low_memory_hosts(monkeypatch):
+    monkeypatch.setattr("app.services.memory_budget.is_low_memory_budget", lambda: True)
+
+    reason = _large_audit_skip_reason(64 * 1024 * 1024, 100_000, "日线面板")
+
+    assert reason is not None
+    assert "跳过日线面板未来数据抽样检查" in reason
 
 
 def test_matrix_neutralization_changes_within_industry_ranking() -> None:

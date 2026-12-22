@@ -23,8 +23,8 @@ import pytest
 
 from app.data_quality.kline_partitions import (
     non_trading_day_filter,
-    normalize_snapshot_universe,
     normal_universe_symbols,
+    normalize_snapshot_universe,
     snapshot_dates,
 )
 
@@ -116,6 +116,23 @@ def test_normalize_leaves_non_snapshot_days_untouched(tmp_path: Path) -> None:
     out = normalize_snapshot_universe(raw, "kline_daily_enriched", tmp_path)
 
     assert out.equals(raw)
+
+
+def test_normalize_preserves_input_order_across_snapshot_days(tmp_path: Path) -> None:
+    enriched = tmp_path / "kline_daily_enriched"
+    _write_partition(enriched, "2026-10-14", ["000001.SZ", "000002.SZ"])
+    _write_partition(enriched, "2026-10-23", ["000001.SZ", "000002.SZ"])
+    raw = pl.DataFrame(
+        {
+            "date": [date(2026, 10, 14), date(2026, 10, 19), date(2026, 10, 23)],
+            "symbol": ["000001.SZ", "000001.SZ", "000001.SZ"],
+        },
+        schema_overrides={"date": pl.Date},
+    )
+
+    out = normalize_snapshot_universe(raw, "kline_daily_enriched", tmp_path)
+
+    assert out.select("date").to_series().to_list() == raw["date"].to_list()
 
 
 def test_normal_universe_falls_back_when_no_partition_in_bounds(tmp_path: Path) -> None:
