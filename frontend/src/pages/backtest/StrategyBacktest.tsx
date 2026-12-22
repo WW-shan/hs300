@@ -350,6 +350,19 @@ const buildDefaultOverrides = (detail: StrategyDetail) => normalizeStrategyOverr
   score_max: null,
   max_hold_days: detail.max_hold_days,
 })
+const resolveCandidateOverrides = (detail: StrategyDetail, rawOverrides?: Record<string, any>) => {
+  if (!rawOverrides) return buildDefaultOverrides(detail)
+  const definedEntries = Object.entries(rawOverrides).filter(([, value]) => value !== undefined)
+  if (definedEntries.length === 0) return buildDefaultOverrides(detail)
+  const definedOverrides = Object.fromEntries(definedEntries)
+  const defaults = buildDefaultOverrides(detail)
+  return normalizeStrategyOverrides(detail, {
+    ...defaults,
+    ...definedOverrides,
+    scoring_replace: definedOverrides.scoring_replace ?? (definedOverrides.scoring === undefined ? true : false),
+    scoring: definedOverrides.scoring === undefined ? defaults.scoring : definedOverrides.scoring,
+  })
+}
 
 const strategyBacktestConfigSignature = (detail: StrategyDetail) => JSON.stringify({
   execution_backend: detail.execution_backend,
@@ -1133,7 +1146,12 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const entryFilterTrigger = useRef<HTMLButtonElement>(null)
   // undefined 沿用上次运行。null 表示载入旧方案或主动改用最新数据。
   const [candidateFilterVersion, setCandidateFilterVersion] = useState<string | null>()
-  const candidateParameters = useRef<string | null>(null)
+  const candidatePendingRef = useRef<{
+    strategyId: string
+    params?: Record<string, any>
+    overrides?: Record<string, any>
+    hasMaxPositions?: boolean
+  } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [feeSettingsOpen, setFeeSettingsOpen] = useState(false)
   // 分钟K成交价细化: 不改变信号日或成交日, 依赖分钟K批量数据
@@ -1171,29 +1189,39 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   useEffect(() => {
     if (!loadCandidate) return
     const cfg = (loadCandidate.config ?? {}) as Record<string, any>
-    if (cfg.strategy_id) setSelectedStrategy(String(cfg.strategy_id))
+    const nextAssetType: 'stock' | 'etf' = cfg.asset_type === 'stock' || cfg.asset_type === 'etf'
+      ? cfg.asset_type
+      : assetType
+    const targetStrategyId = typeof cfg.strategy_id === 'string' && cfg.strategy_id
+      ? cfg.strategy_id
+      : selectedStrategy
+    if (targetStrategyId) setSelectedStrategy(targetStrategyId)
     if (cfg.asset_type === 'stock' || cfg.asset_type === 'etf') setAssetType(cfg.asset_type)
     setPriceBasis(readPriceBasis(cfg.price_basis))
-    if ('symbols' in cfg) {
+    if (!snapshotInput) {
       setSymbols(Array.isArray(cfg.symbols) ? cfg.symbols.join(',') : String(cfg.symbols ?? ''))
     }
     if (cfg.start) setStart(String(cfg.start).slice(0, 10))
     if (cfg.end) setEnd(String(cfg.end).slice(0, 10))
     const entry = cfg.entry_fill ?? cfg.matching
     const exit = cfg.exit_fill ?? cfg.matching
-    if (entry === 'close_t' || entry === 'open_t+1') setEntryFill(entry)
+    if (entry === 'close_t' || entry === 'open_t' || entry === 'open_t+1') setEntryFill(entry)
     if (exit === 'close_t' || exit === 'open_t+1' || exit === 'signal_next_minute') {
       setExitFill(exit)
     }
     if (cfg.commission_pct != null) setFees(String(Math.round(Number(cfg.commission_pct) * 10000)))
-    if (cfg.asset_type !== 'etf' && cfg.stamp_tax_pct != null) setStampTax(String(Number(cfg.stamp_tax_pct) * 1000))
+    if (nextAssetType !== 'etf' && cfg.stamp_tax_pct != null) setStampTax(String(Number(cfg.stamp_tax_pct) * 1000))
     setStampTaxSchedule(cfg.stamp_tax_schedule === 'ashare_statutory' ? 'ashare_statutory' : '')
     if ('hs300' in cfg) {
       const nextHs300 = Boolean(cfg.hs300)
       hs300AutoEnabledRef.current = false
       preservedSavedHs300Ref.current = null
-      hs300ManualForStrategyRef.current = typeof cfg.strategy_id === 'string' ? cfg.strategy_id : selectedStrategy
+      hs300ManualForStrategyRef.current = targetStrategyId
+      hs300EnabledRef.current = nextHs300
       setHs300Enabled(nextHs300)
+    } else {
+      preservedSavedHs300Ref.current = null
+      hs300ManualForStrategyRef.current = null
     }
     if (cfg.slippage_bps != null) setSlippage(String(cfg.slippage_bps))
     if (cfg.max_positions != null) setMaxPositions(String(cfg.max_positions))
@@ -1202,28 +1230,57 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     if (cfg.position_sizing === 'equal' || cfg.position_sizing === 'score_weight' || cfg.position_sizing === 'policy') {
       setPositionSizing(cfg.position_sizing)
       setPositionPolicyId(typeof cfg.position_policy === 'string' ? cfg.position_policy : '')
-      if (cfg.position_policy_params && typeof cfg.position_policy_params === 'object') {
-        setPositionPolicyParams(cfg.position_policy_params as Record<string, number | boolean | string>)
-      }
+      setPositionPolicyParams(
+        cfg.position_policy_params && typeof cfg.position_policy_params === 'object' && !Array.isArray(cfg.position_policy_params)
+          ? (cfg.position_policy_params as Record<string, number | boolean | string>)
+          : {},
+      )
     }
     if (cfg.mode === 'position' || cfg.mode === 'full') setSimMode(cfg.mode)
     if (cfg.holding_days != null) setHoldingDays(String(cfg.holding_days))
-    if (cfg.minute_fill != null) setHighGranularity(Boolean(cfg.minute_fill))
+    if (!snapshotInput) setHighGranularity(Boolean(cfg.minute_fill))
     setAuditFutureLeak(cfg.audit_future_leak !== false)
-    if (cfg.params && typeof cfg.params === 'object') setStrategyParams(cfg.params)
-    if (cfg.overrides && typeof cfg.overrides === 'object') setOverrides(cfg.overrides)
+    const rawParams = cfg.params && typeof cfg.params === 'object' && !Array.isArray(cfg.params)
+      ? (cfg.params as Record<string, any>)
+      : undefined
+    const rawOverrides = cfg.overrides && typeof cfg.overrides === 'object' && !Array.isArray(cfg.overrides)
+      ? (cfg.overrides as Record<string, any>)
+      : undefined
     const filters: EntryFilters = {
       market: Array.isArray(cfg.entry_filters?.market) ? cfg.entry_filters.market : [],
       stocks: Array.isArray(cfg.entry_filters?.stocks) ? cfg.entry_filters.stocks : [],
     }
     setEntryFilters(filters)
     setCandidateFilterVersion(typeof cfg.filter_data_version === 'string' ? cfg.filter_data_version : null)
-    const targetStrategyId = typeof cfg.strategy_id === 'string' ? cfg.strategy_id : selectedStrategy
-    const alreadyLoadedSameStrategy = targetStrategyId === selectedStrategy
+    const alreadyLoadedSameStrategy = nextAssetType === assetType
+      && targetStrategyId === selectedStrategy
       && !!strategyDetail.data
       && strategyDetail.data.id === targetStrategyId
-    candidateParameters.current = !alreadyLoadedSameStrategy && targetStrategyId
-      ? targetStrategyId : null
+    if (alreadyLoadedSameStrategy && strategyDetail.data) {
+      const loadedDetail = strategyDetail.data
+      if (!('hs300' in cfg)) {
+        applyStrategyHs300Default(loadedDetail, false, nextAssetType)
+      }
+      if (cfg.max_positions == null && !snapshotInput && isHs300Strategy(loadedDetail) && typeof loadedDetail.limit === 'number' && loadedDetail.limit > 0) {
+        setMaxPositions(String(loadedDetail.limit))
+      }
+      setStrategyParams(rawParams ? mergeStrategyParams(loadedDetail, rawParams) : strategyDefaultParams(loadedDetail))
+      setOverrides(resolveCandidateOverrides(loadedDetail, rawOverrides))
+      loadedStrategyRef.current = `${nextAssetType}:${loadedDetail.id}:${strategyBacktestConfigSignature(loadedDetail)}`
+      candidatePendingRef.current = null
+    } else {
+      // 跨策略切换或目标策略详情尚在拉取时，立即清除旧策略残留的 params/overrides
+      setStrategyParams(rawParams ?? {})
+      setOverrides(rawOverrides ?? {})
+      candidatePendingRef.current = targetStrategyId
+        ? {
+            strategyId: targetStrategyId,
+            params: rawParams,
+            overrides: rawOverrides,
+            hasMaxPositions: cfg.max_positions != null,
+          }
+        : null
+    }
     const rf = cfg.regime_filter
     if (rf && typeof rf === 'object' && !Array.isArray(rf)) {
       setRegimeStates(Array.isArray(rf.states) ? rf.states.map(String) : [])
@@ -1276,6 +1333,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   useEffect(() => {
     if (strategies.isLoading || (!snapshotInput && strategyList.length === 0)) return
     if (selectedStrategy && !strategyList.some(st => st.id === selectedStrategy)) {
+      candidatePendingRef.current = null
       setSelectedStrategy(null)
       setCandidateFilterVersion(undefined)
       setStrategyParams({})
@@ -1299,6 +1357,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
           disabled={!!backtestTask?.isPending}
           onClick={() => {
             if (assetType === t) return
+            candidatePendingRef.current = null
             setAssetType(t)
             setSettingsOpen(false)
             setSelectedStrategy(null)
@@ -1342,6 +1401,9 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const resetConfigFromDetail = (detail: StrategyDetail) => {
     setStrategyParams(strategyDefaultParams(detail))
     setOverrides(buildDefaultOverrides(detail))
+    if (!snapshotInput && isHs300Strategy(detail) && typeof detail.limit === 'number' && detail.limit > 0) {
+      setMaxPositions(String(detail.limit))
+    }
   }
 
   // 「应用到策略」: 把弹窗里当前编辑的 overrides + params 持久化为策略定义,
@@ -1373,11 +1435,23 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   useEffect(() => {
     const detail = strategyDetail.data
     if (!detail) return
+    const pending = candidatePendingRef.current
+    if (pending && pending.strategyId !== detail.id) {
+      return
+    }
     const configSignature = strategyBacktestConfigSignature(detail)
     const configKey = `${assetType}:${detail.id}:${configSignature}`
-    if (candidateParameters.current === detail.id) {
+    if (pending?.strategyId === detail.id) {
+      candidatePendingRef.current = null
       loadedStrategyRef.current = configKey
-      candidateParameters.current = null
+      if (hs300ManualForStrategyRef.current !== detail.id) {
+        applyStrategyHs300Default(detail, false, assetType)
+      }
+      if (!pending.hasMaxPositions && !snapshotInput && isHs300Strategy(detail) && typeof detail.limit === 'number' && detail.limit > 0) {
+        setMaxPositions(String(detail.limit))
+      }
+      setStrategyParams(pending.params ? mergeStrategyParams(detail, pending.params) : strategyDefaultParams(detail))
+      setOverrides(resolveCandidateOverrides(detail, pending.overrides))
       return
     }
     if (loadedStrategyRef.current === configKey) return
@@ -2126,6 +2200,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             error={strategies.isError}
             onRetry={() => void strategies.refetch()}
             onChange={id => {
+              candidatePendingRef.current = null
               if (id !== selectedStrategy) {
                 setCandidateFilterVersion(undefined)
                 hs300ManualForStrategyRef.current = null

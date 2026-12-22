@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { StrategyBacktest } from './StrategyBacktest'
-import type { DataStatus, StrategyBacktestResult, StrategyDetail } from '@/lib/api'
+import type { DataStatus, ResearchCandidate, StrategyBacktestResult, StrategyDetail } from '@/lib/api'
 import { startBacktest, useBacktestTask } from '@/lib/backtestTask'
 import { storage } from '@/lib/storage'
 import { QK } from '@/lib/queryKeys'
@@ -1045,4 +1045,424 @@ it('长区间慢任务展示排队加载与收尾校验提示，不出现 undefi
   ))
   expect(host.textContent).toContain('模拟撮合已完成，正在汇总统计与回测校验')
   expect(host.textContent).not.toContain('undefined')
+})
+
+it('载入无 overrides 的候选方案时彻底清除上一策略及同策略残留的脏 overrides/params', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    indicators_ready: true,
+    stats_pending: false,
+    daily: { earliest_date: '2018-01-02', latest_date: '2026-12-22', trading_days: 2178 },
+    enriched: { earliest_date: '2018-01-02', latest_date: '2026-12-22', trading_days: 2178 },
+    etf_enriched: null,
+  } as unknown as DataStatus)
+
+  const momentumStrategy: StrategyDetail = {
+    id: 'momentum_builtin',
+    name: '动量策略',
+    description: '',
+    tags: ['动量'],
+    source: 'custom',
+    execution_backend: 'polars_expr',
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    version: '1',
+    basic_filter: {},
+    params: [{ id: 'lookback', label: '回看天数', type: 'int', default: 10 }],
+    params_defaults: { lookback: 10 },
+    scoring: {},
+    scoring_directions: {},
+    entry_signals: ['limit_up'],
+    exit_signals: [],
+    minute_exit_trigger_supported_signals: [],
+    stop_loss: -0.05,
+    take_profit: null,
+    trailing_stop: null,
+    trailing_take_profit_activate: null,
+    trailing_take_profit_drawdown: null,
+    max_hold_days: 10,
+    order_by: 'score',
+    descending: true,
+    limit: 10,
+  }
+
+  const hs300CandidateStrategy: StrategyDetail = {
+    id: 'hs300_r813a_half_neutral_p15_c2',
+    name: 'HS300 行业半中性优选 (R813A p15/c2)',
+    description: '',
+    tags: ['HS300', 'R813A'],
+    source: 'custom',
+    execution_backend: 'matrix_native',
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    version: '1',
+    basic_filter: { exclude_st: true },
+    params: [
+      { id: 'entry_score', label: '入场分', type: 'float', default: 65 },
+      { id: 'exit_score', label: '出场分', type: 'float', default: 35 },
+      { id: 'top_rank', label: '候选排名', type: 'int', default: 25 },
+      { id: 'max_industry_positions', label: '行业上限', type: 'int', default: 3 },
+    ],
+    params_defaults: {
+      entry_score: 65,
+      exit_score: 35,
+      top_rank: 25,
+      max_industry_positions: 3,
+    },
+    scoring: {},
+    scoring_directions: {},
+    entry_signals: [],
+    exit_signals: [],
+    minute_exit_trigger_supported_signals: [],
+    stop_loss: -0.12,
+    take_profit: null,
+    trailing_stop: null,
+    trailing_take_profit_activate: null,
+    trailing_take_profit_drawdown: null,
+    max_hold_days: 60,
+    order_by: 'score',
+    descending: true,
+    limit: 15,
+  }
+
+  const byId: Record<string, StrategyDetail> = {
+    [momentumStrategy.id]: momentumStrategy,
+    [hs300CandidateStrategy.id]: hs300CandidateStrategy,
+  }
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    presets: [momentumStrategy, hs300CandidateStrategy],
+    load_errors: [],
+    legacy_migration: undefined,
+  })
+  vi.mocked(api.strategyGet).mockImplementation(async id => byId[id])
+  vi.mocked(startBacktest).mockClear()
+
+  const momentumSignature = JSON.stringify({
+    execution_backend: momentumStrategy.execution_backend,
+    basic_filter: momentumStrategy.basic_filter,
+    params: momentumStrategy.params,
+    params_defaults: momentumStrategy.params_defaults,
+    scoring: momentumStrategy.scoring,
+    scoring_directions: momentumStrategy.scoring_directions,
+    entry_signals: momentumStrategy.entry_signals,
+    exit_signals: momentumStrategy.exit_signals,
+    overlay_filter: [],
+    stop_loss: momentumStrategy.stop_loss,
+    take_profit: momentumStrategy.take_profit,
+    hold_limit_up: false,
+    take_profit_mode: 'intraday',
+    trailing_stop: momentumStrategy.trailing_stop,
+    trailing_take_profit_activate: momentumStrategy.trailing_take_profit_activate,
+    trailing_take_profit_drawdown: momentumStrategy.trailing_take_profit_drawdown,
+    max_hold_days: momentumStrategy.max_hold_days,
+  })
+
+  storage.strategyBacktestLast.set({
+    assetType: 'stock',
+    selectedStrategy: 'momentum_builtin',
+    symbols: '600000.SH',
+    hs300Enabled: false,
+    maxPositions: '10',
+    params: { lookback: 20 },
+    overrides: {
+      stop_loss: -0.08,
+      max_hold_days: 20,
+      basic_filter: { float_cap_max: 150e9, price_max: 200, price_min: 5, turnover_min: 1 },
+      scoring: { change_pct: 0.3, momentum_60d: 0.4, vol_ratio_5d: 0.3 },
+      scoring_replace: true,
+    },
+    strategyConfigSignature: momentumSignature,
+  } as unknown as Parameters<typeof storage.strategyBacktestLast.set>[0])
+
+  await renderPage()
+  // 先确认旧策略的自定义 saved.overrides (-0.08 / 20天 / 1500亿 / momentum_60d) 已处于激活态
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'momentum_builtin',
+    overrides: expect.objectContaining({
+      stop_loss: -0.08,
+      max_hold_days: 20,
+      basic_filter: expect.objectContaining({ float_cap_max: 150e9 }),
+      scoring: expect.objectContaining({ momentum_60d: 0.4 }),
+    }),
+  }))
+
+  const makeCandidate = (): ResearchCandidate => ({
+    id: 'cand-hs300-r813a',
+    kind: 'strategy',
+    name: 'R813A 动态HS300 行业半中性 p15/c2',
+    source_id: 'hs300_r813a_half_neutral_p15_c2',
+    status: 'validated',
+    created_at: '2026-12-22T00:00:00',
+    updated_at: '2026-12-22T00:00:00',
+    data_as_of: '2026-12-22',
+    metrics: {},
+    config: {
+      strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+      start: '2022-05-05',
+      end: '2026-12-22',
+      params: {
+        entry_score: 70,
+        exit_score: 40,
+        top_rank: 30,
+        max_industry_positions: 2,
+      },
+      matching: 'open_t+1',
+      entry_fill: 'open_t+1',
+      exit_fill: 'open_t+1',
+      commission_pct: 0.0002,
+      stamp_tax_pct: 0.0005,
+      stamp_tax_schedule: 'ashare_statutory',
+      slippage_bps: 5,
+      max_positions: 15,
+      max_exposure_pct: 1,
+      initial_capital: 1000000,
+      position_sizing: 'equal',
+      mode: 'position',
+      asset_type: 'stock',
+      price_basis: 'qfq',
+      hs300: true,
+    },
+  })
+
+  // 场景 A: 跨策略载入无 overrides 的候选方案 -> 必须回落到目标策略默认 overrides，绝不残留 -0.08 / 20 / 1500亿 / momentum_60d
+  const onConsumed = vi.fn()
+  await act(async () => root.render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <StrategyBacktest loadCandidate={makeCandidate()} onLoadConsumed={onConsumed} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  ))
+  await act(async () => { await new Promise(r => setTimeout(r, 80)) })
+  expect(onConsumed).toHaveBeenCalledTimes(1)
+  await act(async () => root.render(
+    <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest /></QueryClientProvider></MemoryRouter>,
+  ))
+
+  vi.mocked(startBacktest).mockClear()
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+    start: '2022-05-05',
+    end: '2026-12-22',
+    hs300: true,
+    symbols: null,
+    max_positions: 15,
+    stamp_tax_schedule: 'ashare_statutory',
+    params: {
+      entry_score: 70,
+      exit_score: 40,
+      top_rank: 30,
+      max_industry_positions: 2,
+    },
+    overrides: expect.objectContaining({
+      stop_loss: -0.12,
+      max_hold_days: 60,
+      scoring: {},
+      basic_filter: { exclude_st: true },
+    }),
+  }))
+  const crossCall = vi.mocked(startBacktest).mock.calls[0][0]
+  expect(crossCall.overrides?.basic_filter).not.toHaveProperty('float_cap_max')
+  expect(crossCall.params).not.toHaveProperty('lookback')
+
+  // 场景 B: 同一策略已选中且当前带有脏 overrides (-0.08 / 20天) 时再次载入无 overrides 的候选方案 -> 同样重置为干净默认 overrides
+  const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('button')]
+  await act(async () => buttons().find(b => b.textContent?.startsWith('回测配置'))!.click())
+  await act(async () => buttons().find(b => b.textContent === '风控触发')!.click())
+  const stopLossInput = [...host.querySelectorAll<HTMLInputElement>('input')]
+    .find(el => el.labels?.[0]?.textContent?.includes('止损(%)'))!
+  const holdDaysInput = [...host.querySelectorAll<HTMLInputElement>('input')]
+    .find(el => el.labels?.[0]?.textContent?.includes('最长持仓(天)'))!
+  const setInput = (input: HTMLInputElement, val: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, val)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('focusout', { bubbles: true }))
+  })
+  await setInput(stopLossInput, '8')
+  await setInput(holdDaysInput, '20')
+  await act(async () => buttons().find(b => b.textContent === '完成')!.click())
+
+  await act(async () => root.render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <StrategyBacktest loadCandidate={makeCandidate()} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  ))
+  await act(async () => { await new Promise(r => setTimeout(r, 40)) })
+
+  vi.mocked(startBacktest).mockClear()
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+    hs300: true,
+    max_positions: 15,
+    stamp_tax_schedule: 'ashare_statutory',
+    overrides: expect.objectContaining({
+      stop_loss: -0.12,
+      max_hold_days: 60,
+      scoring: {},
+      basic_filter: { exclude_st: true },
+    }),
+  }))
+
+  // 场景 C: 候选方案显式包含 overrides 时，保留候选自身的 overrides 并补全策略默认项
+  const candidateWithOverrides: ResearchCandidate = {
+    ...makeCandidate(),
+    id: 'cand-hs300-r813a-custom-ov',
+    config: {
+      ...makeCandidate().config,
+      overrides: { stop_loss: -0.10, max_hold_days: 45 },
+    },
+  }
+  await act(async () => root.render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <StrategyBacktest loadCandidate={candidateWithOverrides} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  ))
+  await act(async () => { await new Promise(r => setTimeout(r, 40)) })
+  vi.mocked(startBacktest).mockClear()
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+    overrides: expect.objectContaining({
+      stop_loss: -0.10,
+      max_hold_days: 45,
+      scoring: {},
+      basic_filter: { exclude_st: true },
+    }),
+  }))
+
+  // 场景 D: 跨页首次挂载直接传入 loadCandidate，且旧策略已在 QueryClient 缓存并含脏 saved.overrides 时不回流污染
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  client.setQueryData(QK.strategyDetail('momentum_builtin'), momentumStrategy)
+  await act(async () => root.render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <StrategyBacktest loadCandidate={makeCandidate()} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  ))
+  await act(async () => { await new Promise(r => setTimeout(r, 80)) })
+  vi.mocked(startBacktest).mockClear()
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+    hs300: true,
+    max_positions: 15,
+    stamp_tax_schedule: 'ashare_statutory',
+    overrides: expect.objectContaining({
+      stop_loss: -0.12,
+      max_hold_days: 60,
+      scoring: {},
+      basic_filter: { exclude_st: true },
+    }),
+  }))
+})
+
+it('手动切换 HS300 策略时按策略 limit 同步最大持仓数 (p15 vs p10)，普通策略不受影响', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    indicators_ready: true,
+    stats_pending: false,
+    daily: { earliest_date: '2018-01-02', latest_date: '2026-12-22', trading_days: 2178 },
+    enriched: { earliest_date: '2018-01-02', latest_date: '2026-12-22', trading_days: 2178 },
+    etf_enriched: null,
+  } as unknown as DataStatus)
+
+  const baseStrategy: StrategyDetail = {
+    id: 'normal_limit_20',
+    name: '普通全市场策略',
+    description: '',
+    tags: ['动量'],
+    source: 'custom',
+    execution_backend: 'polars_expr',
+    asset_types: ['stock'],
+    timeframes: ['1d'],
+    version: '1',
+    basic_filter: {},
+    params: [],
+    params_defaults: {},
+    scoring: {},
+    scoring_directions: {},
+    entry_signals: [],
+    exit_signals: [],
+    minute_exit_trigger_supported_signals: [],
+    stop_loss: null,
+    take_profit: null,
+    trailing_stop: null,
+    trailing_take_profit_activate: null,
+    trailing_take_profit_drawdown: null,
+    max_hold_days: null,
+    order_by: 'score',
+    descending: true,
+    limit: 20,
+  }
+  const hs300P15: StrategyDetail = {
+    ...baseStrategy,
+    id: 'hs300_r813a_half_neutral_p15_c2',
+    name: 'HS300 半中性 p15',
+    tags: ['HS300'],
+    limit: 15,
+  }
+  const hs300P10: StrategyDetail = {
+    ...baseStrategy,
+    id: 'hs300_r811a_static13_cq_p10_c3',
+    name: 'HS300 现金质量 p10',
+    tags: ['HS300'],
+    limit: 10,
+  }
+  const byId: Record<string, StrategyDetail> = {
+    [baseStrategy.id]: baseStrategy,
+    [hs300P15.id]: hs300P15,
+    [hs300P10.id]: hs300P10,
+  }
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    presets: [baseStrategy, hs300P15, hs300P10],
+    load_errors: [],
+    legacy_migration: undefined,
+  })
+  vi.mocked(api.strategyGet).mockImplementation(async id => byId[id])
+  vi.mocked(startBacktest).mockClear()
+
+  await renderPage()
+  const pickStrategy = async (id: string) => {
+    const pickerBtn = host.querySelector<HTMLButtonElement>('button[aria-label="选择策略"]')!
+    await act(async () => pickerBtn.click())
+    const modal = document.body.querySelector('[role="dialog"]')!
+    await act(async () => modal.querySelector<HTMLButtonElement>(`[data-strategy-option="${id}"]`)!.click())
+    await act(async () => { await new Promise(r => setTimeout(r, 40)) })
+  }
+
+  // 普通策略保持默认 max_positions=10，不因 detail.limit=20 改写
+  await pickStrategy('normal_limit_20')
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'normal_limit_20',
+    hs300: false,
+    max_positions: 10,
+  }))
+
+  // 手动切换到 HS300 p15 策略 -> 自动同步 max_positions=15
+  await pickStrategy('hs300_r813a_half_neutral_p15_c2')
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'hs300_r813a_half_neutral_p15_c2',
+    hs300: true,
+    max_positions: 15,
+  }))
+
+  // 手动切换到 HS300 p10 策略 -> 自动同步回 max_positions=10
+  await pickStrategy('hs300_r811a_static13_cq_p10_c3')
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    strategy_id: 'hs300_r811a_static13_cq_p10_c3',
+    hs300: true,
+    max_positions: 10,
+  }))
 })
