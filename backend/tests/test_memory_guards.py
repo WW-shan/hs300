@@ -138,6 +138,26 @@ def test_effective_rss_limit_env_beats_preference(monkeypatch, _isolated_prefs):
     assert worker._effective_rss_limit_bytes() == 2 * 1024**3  # 环境变量优先
 
 
+def test_worker_polars_threads_are_capped_in_low_memory_container(monkeypatch):
+    from app.backtest import worker
+    from app.services import memory_budget as memory_budget_service
+
+    monkeypatch.setenv("POLARS_MAX_THREADS", "4")
+    monkeypatch.setattr(memory_budget_service, "is_low_memory_budget", lambda: True)
+    worker._configure_worker_polars_threads()
+    assert worker.os.environ["POLARS_MAX_THREADS"] == "1"
+
+
+def test_worker_polars_threads_preserve_explicit_dynamic_setting(monkeypatch):
+    from app.backtest import worker
+    from app.services import memory_budget as memory_budget_service
+
+    monkeypatch.setenv("POLARS_MAX_THREADS", "4")
+    monkeypatch.setattr(memory_budget_service, "is_low_memory_budget", lambda: True)
+    worker._configure_worker_polars_threads(explicit_threads=3)
+    assert worker.os.environ["POLARS_MAX_THREADS"] == "3"
+
+
 def test_effective_rss_limit_uses_preference_without_env(monkeypatch, _isolated_prefs):
     from app.backtest import worker
     from app.services import memory_budget as memory_budget_service

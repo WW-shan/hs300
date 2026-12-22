@@ -52,6 +52,7 @@ _RSS_CHECK_INTERVAL_S = 0.5
 _DEFAULT_RSS_LIMIT_BYTES = 6 * 1024**3
 _LOW_MEMORY_BUDGET_THRESHOLD_BYTES = int(2.5 * 1024**3)
 _LOW_MEMORY_RSS_TOTAL_FRACTION = 0.4
+_LOW_MEMORY_POLARS_THREADS = 1
 
 
 def _effective_rss_limit_bytes() -> int:
@@ -84,6 +85,40 @@ def _effective_rss_limit_bytes() -> int:
         adaptive_limit = max(1, int(budget.total_bytes * _LOW_MEMORY_RSS_TOTAL_FRACTION))
         return min(configured_limit, adaptive_limit)
     return configured_limit
+
+
+def _configure_worker_polars_threads(*, explicit_threads: int | None = None) -> None:
+    """Keep Polars' parquet/feature working set bounded in small containers.
+
+    A streaming collect still has one in-flight batch per Polars worker thread.
+    On the 1--2 GiB deployments this can account for hundreds of MiB of transient
+    Arrow buffers before the resulting frame is materialised.  The parent process
+    sets ``POLARS_MAX_THREADS`` globally for interactive work, so changing that
+    environment value only in the spawned worker avoids slowing the API process.
+
+    ``explicit_threads`` is used by the dynamic-price setting, whose value is an
+    intentional per-task override and must remain authoritative.  This function
+    runs before any backtest module imports Polars.
+    """
+    if explicit_threads is not None:
+        os.environ["POLARS_MAX_THREADS"] = str(max(1, int(explicit_threads)))
+        return
+    try:
+        from app.services.memory_budget import is_low_memory_budget
+
+        if not is_low_memory_budget():
+            return
+    except Exception:
+        # Memory detection is a best-effort optimisation; never make a task fail
+        # merely because cgroup metadata is unavailable.
+        return
+    raw = os.environ.get("POLARS_MAX_THREADS", "").strip()
+    try:
+        configured = int(raw)
+    except (TypeError, ValueError):
+        configured = 0
+    if configured != _LOW_MEMORY_POLARS_THREADS:
+        os.environ["POLARS_MAX_THREADS"] = str(_LOW_MEMORY_POLARS_THREADS)
 
 
 def _process_rss_bytes(pid: int | None) -> int:
@@ -295,11 +330,15 @@ def _worker_entry(task: dict[str, Any], event_queue, cancel_event) -> None:
     store = None
     try:
         kind = task["kind"]
+        explicit_polars_threads = None
         if kind == "backtest" and task["config"].get("price_basis") == "dynamic":
             from app.config import settings
 
             if settings.backtest_dynamic_polars_threads:
-                os.environ["POLARS_MAX_THREADS"] = str(settings.backtest_dynamic_polars_threads)
+                explicit_polars_threads = settings.backtest_dynamic_polars_threads
+        # Must run after the dynamic setting is read but before importing any
+        # backtest module (which transitively imports Polars).
+        _configure_worker_polars_threads(explicit_threads=explicit_polars_threads)
 
         from app.backtest.engine import BacktestEngine
         from app.backtest.strategy import StrategyBacktestService
