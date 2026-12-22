@@ -47,7 +47,10 @@ def _env_int(name: str, default: int) -> int:
 # worker RSS 上限 (issue #516): 超限 terminate 并返回明确错误, 而不是把整机
 # 拖进 swap/内存节流假死。默认 6GiB; 0 = 不限制。刻意不用 RLIMIT_AS ——
 # polars/numpy 的虚拟内存映射远大于实际 RSS, AS 上限会大量误杀。
-_RSS_CHECK_INTERVAL_S = 2.0
+_RSS_CHECK_INTERVAL_S = 0.5
+_DEFAULT_RSS_LIMIT_BYTES = 6 * 1024**3
+_LOW_MEMORY_BUDGET_THRESHOLD_BYTES = int(2.5 * 1024**3)
+_LOW_MEMORY_RSS_TOTAL_FRACTION = 0.4
 
 
 def _effective_rss_limit_bytes() -> int:
@@ -64,7 +67,20 @@ def _effective_rss_limit_bytes() -> int:
     # 函数内导入: spawn 子进程会重导入本模块, 保持模块级 import 轻量
     from app.services import preferences
 
-    return preferences.get_backtest_worker_rss_limit_gib() * 1024**3
+    stored_preferences = preferences.load()
+    if "backtest_worker_rss_limit_gib" in stored_preferences:
+        return preferences.get_backtest_worker_rss_limit_gib() * 1024**3
+
+    # The historical 6 GiB default exceeds small container limits. Base an
+    # unset preference on a stable fraction of the cgroup limit. Using available
+    # bytes here would make a prepared engine-job budget drift between preview
+    # and submit as unrelated memory usage changes.
+    from app.services.memory_budget import memory_budget
+
+    budget = memory_budget()
+    if budget.total_bytes < _LOW_MEMORY_BUDGET_THRESHOLD_BYTES:
+        return max(1, int(budget.total_bytes * _LOW_MEMORY_RSS_TOTAL_FRACTION))
+    return _DEFAULT_RSS_LIMIT_BYTES
 
 
 def _process_rss_bytes(pid: int | None) -> int:

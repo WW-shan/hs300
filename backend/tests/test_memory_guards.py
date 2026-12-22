@@ -149,10 +149,24 @@ def test_effective_rss_limit_uses_preference_without_env(monkeypatch, _isolated_
 
 def test_effective_rss_limit_unlimited_and_default(monkeypatch, _isolated_prefs):
     from app.backtest import worker
+    from app.services import memory_budget as memory_budget_service
     from app.services import preferences
+    from app.services.memory_budget import MemoryBudget
 
     monkeypatch.delenv("TICK_WORKER_RSS_LIMIT_BYTES", raising=False)
-    assert worker._effective_rss_limit_bytes() == 6 * 1024**3  # 均未设置 → 默认
+    monkeypatch.setattr(
+        memory_budget_service,
+        "memory_budget",
+        lambda: MemoryBudget(total_bytes=1200 * 1024**2, available_bytes=512 * 1024**2),
+    )
+    assert worker._effective_rss_limit_bytes() == 480 * 1024**2
+
+    monkeypatch.setattr(
+        memory_budget_service,
+        "memory_budget",
+        lambda: MemoryBudget(total_bytes=16 * 1024**3, available_bytes=10 * 1024**3),
+    )
+    assert worker._effective_rss_limit_bytes() == 6 * 1024**3
 
     # 偏好 0 = 不限制
     preferences.set_backtest_worker_rss_limit_gib(0)
