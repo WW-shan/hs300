@@ -163,7 +163,7 @@ def test_frame_perturb_only_changes_declared_inputs():
 def test_large_audit_skip_is_explicit_on_low_memory_hosts(monkeypatch):
     monkeypatch.setattr("app.services.memory_budget.is_low_memory_budget", lambda: True)
 
-    reason = _large_audit_skip_reason(64 * 1024 * 1024, 100_000, "日线面板")
+    reason = _large_audit_skip_reason(32 * 1024 * 1024, 100_000, "日线面板")
 
     assert reason is not None
     assert "跳过日线面板未来数据抽样检查" in reason

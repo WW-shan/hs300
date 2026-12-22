@@ -29,7 +29,12 @@ _SAMPLES = 3
 _EXAMPLES = 5
 _RUN_ID = re.compile(r"[0-9a-f]{10,32}\Z")
 _MAX_MANIFEST_BYTES = 4 * 1024 * 1024
-_LOW_MEMORY_AUDIT_FRAME_BYTES = 64 * 1024 * 1024
+# A 300-symbol, multi-year panel can be only ~35 MiB after narrow-column
+# loading, but the causal audit still materialises a second working frame and
+# feature intermediates.  Keep the threshold below that common footprint on
+# 1--2 GiB deployments so the production backtest is not killed by the audit
+# copy itself.  The evidence record remains explicit about the skipped audit.
+_LOW_MEMORY_AUDIT_FRAME_BYTES = 32 * 1024 * 1024
 _LOW_MEMORY_AUDIT_ROWS = 100_000
 
 
