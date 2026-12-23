@@ -7,14 +7,15 @@
 """
 from __future__ import annotations
 
-import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from datetime import date
 
+import pytest
 from app.api import backtest as backtest_api
-from app.backtest.factor import FactorBacktestService
+from app.backtest.factor import FactorBacktestService, FactorBatchConfig, FactorConfig
 from app.enriched_generation import EnrichedGenerationUnavailableError
 from app.services import preferences
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 
 class _FakeEngine:
@@ -30,14 +31,15 @@ def test_run_retries_once_on_generation_change(monkeypatch):
     svc = FactorBacktestService(_FakeEngine())
     calls = []
 
-    def _fake_run(config, *, regime_by_date=None):
+    def _fake_run(config, *, hs300_membership, regime_by_date=None):
+        assert hs300_membership is None
         calls.append(1)
         if len(calls) == 1:
             raise EnrichedGenerationUnavailableError("changed while reading")
         return "ok"
 
     monkeypatch.setattr(svc, "_run", _fake_run)
-    assert svc.run(object()) == "ok"
+    assert svc.run(FactorConfig("turnover_rate", None, date(2026, 1, 1), date(2026, 6, 30))) == "ok"
     assert len(calls) == 2
 
 
@@ -45,13 +47,14 @@ def test_run_raises_after_attempts_exhausted(monkeypatch):
     svc = FactorBacktestService(_FakeEngine())
     calls = []
 
-    def _fake_run(config, *, regime_by_date=None):
+    def _fake_run(config, *, hs300_membership, regime_by_date=None):
+        assert hs300_membership is None
         calls.append(1)
         raise EnrichedGenerationUnavailableError("still changing")
 
     monkeypatch.setattr(svc, "_run", _fake_run)
     with pytest.raises(EnrichedGenerationUnavailableError):
-        svc.run(object())
+        svc.run(FactorConfig("turnover_rate", None, date(2026, 1, 1), date(2026, 6, 30)))
     assert len(calls) == FactorBacktestService._SNAPSHOT_MAX_ATTEMPTS
 
 
@@ -59,14 +62,15 @@ def test_run_batch_retries_on_generation_change(monkeypatch):
     svc = FactorBacktestService(_FakeEngine())
     calls = []
 
-    def _fake_batch(config, *, regime_by_date=None):
+    def _fake_batch(config, *, hs300_membership, regime_by_date=None):
+        assert hs300_membership is None
         calls.append(1)
         if len(calls) < 3:
             raise EnrichedGenerationUnavailableError("changed")
         return "ok"
 
     monkeypatch.setattr(svc, "_run_batch", _fake_batch)
-    assert svc.run_batch(object()) == "ok"
+    assert svc.run_batch(FactorBatchConfig(["turnover_rate"], None, date(2026, 1, 1), date(2026, 6, 30))) == "ok"
     assert len(calls) == 3
 
 
