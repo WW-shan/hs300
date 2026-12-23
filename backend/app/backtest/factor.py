@@ -8,7 +8,7 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -175,14 +175,13 @@ class FactorBatchResult:
     error: str | None = None
 
 
-def _current_hs300_symbols() -> list[str]:
-    """官方当前沪深300名单; 用于限定因子面板的数据加载边界。"""
-    from app.hs300.current import CurrentMembersError, current_symbols
+def _factor_membership(config: FactorConfig | FactorBatchConfig) -> pl.DataFrame | None:
+    """Resolve once outside market-data retries. Never store a snapshot on the service."""
+    if not config.hs300:
+        return None
+    from app.backtest.strategy import _hs300_membership_frame
 
-    try:
-        return current_symbols()
-    except CurrentMembersError as exc:
-        raise ValueError(f"HS300 当前成分不可用: {exc}") from exc
+    return _hs300_membership_frame(config.start, config.end)
 
 
 def _unresolved_factor_order(factor_cols, existing_columns) -> list[str]:
@@ -289,8 +288,15 @@ class FactorBacktestService:
         with shared_heavy_job_limiter.slot("exclusive"):
             self._release_low_memory_transient_caches(post_run=False)
             try:
+                t0 = time.perf_counter()
+                try:
+                    membership = _factor_membership(config)
+                except ValueError as exc:
+                    return self._error_result(config, uuid.uuid4().hex[:10], t0, str(exc))
                 return self._with_snapshot_retry(
-                    lambda: self._run(config, regime_by_date=regime_by_date)
+                    lambda: self._run(
+                        config, hs300_membership=membership, regime_by_date=regime_by_date
+                    )
                 )
             finally:
                 self._release_low_memory_transient_caches(post_run=True)
@@ -299,17 +305,15 @@ class FactorBacktestService:
         self,
         config: FactorConfig,
         *,
+        hs300_membership: pl.DataFrame | None,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorResult:
         from app.services.memory_budget import is_low_memory_budget
 
         t0 = time.perf_counter()
         run_id = uuid.uuid4().hex[:10]
-        if config.hs300 and config.symbols is None:
-            try:
-                config.symbols = _current_hs300_symbols()
-            except ValueError as exc:
-                return self._error_result(config, run_id, t0, str(exc))
+        if hs300_membership is not None and config.symbols is None:
+            config = replace(config, symbols=hs300_membership.get_column("symbol").to_list())
         generation = self._data_generation(config.asset_type)
         if is_low_memory_budget():
             return self._run_low_memory(
@@ -317,6 +321,7 @@ class FactorBacktestService:
                 run_id=run_id,
                 t0=t0,
                 generation=generation,
+                hs300_membership=hs300_membership,
                 regime_by_date=regime_by_date,
             )
         panel = self._load_factor_panel(
@@ -342,7 +347,9 @@ class FactorBacktestService:
         )
         if config.hs300:
             try:
-                panel = self._apply_hs300_membership(panel, config)
+                panel = self._apply_hs300_membership(
+                    panel, config, membership=hs300_membership
+                )
             except ValueError as exc:
                 return self._error_result(config, run_id, t0, str(exc))
         evaluate_kwargs = (
@@ -370,8 +377,20 @@ class FactorBacktestService:
         with shared_heavy_job_limiter.slot("exclusive"):
             self._release_low_memory_transient_caches(post_run=False)
             try:
+                t0 = time.perf_counter()
+                try:
+                    membership = _factor_membership(config) if config.factor_names else None
+                except ValueError as exc:
+                    return FactorBatchResult(
+                        run_id=uuid.uuid4().hex[:10],
+                        config=self._batch_config_to_dict(config, list(dict.fromkeys(config.factor_names))),
+                        error=str(exc),
+                        elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
+                    )
                 return self._with_snapshot_retry(
-                    lambda: self._run_batch(config, regime_by_date=regime_by_date)
+                    lambda: self._run_batch(
+                        config, hs300_membership=membership, regime_by_date=regime_by_date
+                    )
                 )
             finally:
                 self._release_low_memory_transient_caches(post_run=True)
@@ -380,6 +399,7 @@ class FactorBacktestService:
         self,
         config: FactorBatchConfig,
         *,
+        hs300_membership: pl.DataFrame | None,
         regime_by_date: Mapping[object, Any] | None = None,
     ) -> FactorBatchResult:
         """在同一份 Panel 上依次评估多个因子, 避免重复读取和计算指标。"""
@@ -394,16 +414,8 @@ class FactorBacktestService:
                 error="至少选择一个因子",
             )
 
-        if config.hs300 and config.symbols is None:
-            try:
-                config.symbols = _current_hs300_symbols()
-            except ValueError as exc:
-                return FactorBatchResult(
-                    run_id=run_id,
-                    config=result_config,
-                    error=str(exc),
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
-                )
+        if hs300_membership is not None and config.symbols is None:
+            config = replace(config, symbols=hs300_membership.get_column("symbol").to_list())
         generation = self._data_generation(config.asset_type)
         from app.services.memory_budget import is_low_memory_budget
 
@@ -415,6 +427,7 @@ class FactorBacktestService:
                 run_id=run_id,
                 t0=t0,
                 generation=generation,
+                hs300_membership=hs300_membership,
                 regime_by_date=regime_by_date,
             )
         panel = self._load_factor_panel(
@@ -440,7 +453,9 @@ class FactorBacktestService:
         )
         if config.hs300:
             try:
-                panel = self._apply_hs300_membership(panel, config)
+                panel = self._apply_hs300_membership(
+                    panel, config, membership=hs300_membership
+                )
             except ValueError as exc:
                 return FactorBatchResult(
                     run_id=run_id,
@@ -764,6 +779,7 @@ class FactorBacktestService:
         *,
         snap: Any,
         data_dir: Path | None,
+        hs300_membership: pl.DataFrame | None = None,
     ) -> pl.DataFrame:
         from app.factors import ext_factors
 
@@ -782,7 +798,7 @@ class FactorBacktestService:
             out = base_panel.select(cols).filter(
                 (pl.col("date") >= config.start) & (pl.col("date") <= config.end)
             )
-            return self._apply_hs300_membership(out, config) if config.hs300 else out
+            return self._apply_hs300_membership(out, config, membership=hs300_membership) if config.hs300 else out
 
         f_warmup = factor_warmup_bars([factor_name])
         f_ordered = factor_calculation_order([factor_name])
@@ -841,7 +857,7 @@ class FactorBacktestService:
                     return formal.select(eval_keep)
             out = formal.select(eval_keep).with_columns(series.alias(factor_name))
             del formal, series
-            return self._apply_hs300_membership(out, config) if config.hs300 else out
+            return self._apply_hs300_membership(out, config, membership=hs300_membership) if config.hs300 else out
 
         f_start = self._factor_load_start(config, [factor_name])
         work_all = base_panel.filter(
@@ -868,7 +884,7 @@ class FactorBacktestService:
                     .filter(pl.col("date") >= config.start)
                 )
                 del work, work_all
-                return self._apply_hs300_membership(out, config) if config.hs300 else out
+                return self._apply_hs300_membership(out, config, membership=hs300_membership) if config.hs300 else out
 
             all_syms = work_all["symbol"].unique(maintain_order=True).to_list()
             parts: list[pl.DataFrame] = []
@@ -901,7 +917,7 @@ class FactorBacktestService:
                 )
             )
             del parts
-            return self._apply_hs300_membership(out, config) if config.hs300 else out
+            return self._apply_hs300_membership(out, config, membership=hs300_membership) if config.hs300 else out
 
         # Mode 3: Custom/composite factor with lookback (e.g. uf_r814a_strict_past_r775)
         # Stage topological dependencies one by one and drop dead intermediate columns promptly.
@@ -1028,7 +1044,7 @@ class FactorBacktestService:
             .filter(pl.col("date") >= config.start)
         )
         del final_series, work_all
-        return self._apply_hs300_membership(out, config) if config.hs300 else out
+        return self._apply_hs300_membership(out, config, membership=hs300_membership) if config.hs300 else out
 
     def _run_low_memory(
         self,
@@ -1037,6 +1053,7 @@ class FactorBacktestService:
         run_id: str,
         t0: float,
         generation: str | None,
+        hs300_membership: pl.DataFrame | None,
         regime_by_date: Mapping[object, Any] | None,
     ) -> FactorResult:
         base_panel, trading_dates = self._load_low_memory_backbone(
@@ -1061,6 +1078,7 @@ class FactorBacktestService:
                 config,
                 snap=snap,
                 data_dir=self._fundamentals_data_dir(),
+                hs300_membership=hs300_membership,
             )
         except ValueError as exc:
             return self._error_result(config, run_id, t0, str(exc))
@@ -1091,6 +1109,7 @@ class FactorBacktestService:
         run_id: str,
         t0: float,
         generation: str | None,
+        hs300_membership: pl.DataFrame | None,
         regime_by_date: Mapping[object, Any] | None,
     ) -> FactorBatchResult:
         base_panel, trading_dates = self._load_low_memory_backbone(
@@ -1105,19 +1124,6 @@ class FactorBacktestService:
                 error="无数据, 请检查日期范围或先运行盘后管道",
                 elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
             )
-        if config.hs300:
-            try:
-                from app.backtest.strategy import _hs300_membership_frame
-
-                _hs300_membership_frame(config.start, config.end)
-            except ValueError as exc:
-                return FactorBatchResult(
-                    run_id=run_id,
-                    config=result_config,
-                    error=str(exc),
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
-                )
-
         metadata = {item["id"]: item for item in _factor_columns_view()}
         needed_funds = sorted(_fundamental_dependency_closure(factor_names))
         fundamentals_missing = bool(needed_funds) and self._fundamentals_missing()
@@ -1163,6 +1169,7 @@ class FactorBacktestService:
                     factor_config,
                     snap=snap,
                     data_dir=data_dir,
+                    hs300_membership=hs300_membership,
                 )
                 evaluate_kwargs = (
                     {"regime_by_date": regime_by_date}
@@ -1316,16 +1323,22 @@ class FactorBacktestService:
     def _apply_hs300_membership(
         panel: pl.DataFrame,
         config: FactorConfig | FactorBatchConfig,
+        *,
+        membership: pl.DataFrame | None = None,
     ) -> pl.DataFrame:
         """只保留官方当前沪深300成分 (整段回测同一份名单)。
 
         必须在 _attach_shared_next_return 之后调用, 保证下期收益仍按调用方
         的完整价格轴计算。复用策略回测同一套当前成分解析与面板掩码, 禁止
-        第二套成分口径; 历史回测中的幸存者偏差由调用方提示。
+        第二套成分口径; 历史回测中的幸存者偏差由调用方提示。运行入口应传入
+        本轮已解析的快照; 缺省读取仅保留给独立直接调用。
         """
-        from app.backtest.strategy import _hs300_membership_frame, _hs300_panel_row_mask
+        from app.backtest.strategy import _hs300_panel_row_mask
 
-        membership = _hs300_membership_frame(config.start, config.end)
+        if membership is None:
+            from app.backtest.strategy import _hs300_membership_frame
+
+            membership = _hs300_membership_frame(config.start, config.end)
         return panel.filter(_hs300_panel_row_mask(panel, membership))
 
     def _global_trading_dates(

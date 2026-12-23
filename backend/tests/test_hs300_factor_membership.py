@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 import polars as pl
 import pytest
-
 from app.backtest.factor import (
     FactorBacktestService,
     FactorBatchConfig,
@@ -234,7 +233,7 @@ def test_factor_api_passes_hs300_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(factor_mod, "FactorBacktestService", _CapturingService)
 
     class _Req:
-        pass
+        app = SimpleNamespace(state=SimpleNamespace())
 
     bt.factor_run(
         bt.FactorBacktestRequest(factor_name="momentum_5d", hs300=True),
@@ -254,10 +253,9 @@ def test_factor_api_endpoint_uses_current_membership(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """因子 HTTP endpoint 使用官方当前名单, 不让名单外成分进入 IC 截面。"""
+    from app.api import backtest as backtest_api
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-
-    from app.api import backtest as backtest_api
 
     monkeypatch.setattr(backtest_api, "_get_engine", lambda request: _EngineStub(_panel()))
     app = FastAPI()
