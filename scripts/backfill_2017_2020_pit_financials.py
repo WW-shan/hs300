@@ -35,9 +35,11 @@ from app.plugins.akshare.provider import (  # noqa: E402
     _akshare,
     _call_akshare,
     _canonical_financial_row,
+    _debt_ratio_as_of,
+    _DebtRatios,
     _financial_endpoint,
     _normalize_symbol,
-    _number,
+    _record_balance_ratio,
     _records,
 )
 from app.services.fs_utils import atomic_write_parquet  # noqa: E402
@@ -304,45 +306,38 @@ def _normalize_period_frame(
     *,
     allowed_symbols: set[str] | None,
     strict_symbol_set: bool,
-    debt_ratio_lookup: dict[str, float] | None = None,
-) -> tuple[pl.DataFrame, dict[str, float]]:
+    debt_ratio_lookup: _DebtRatios | None = None,
+) -> tuple[pl.DataFrame, _DebtRatios]:
     """Normalize one period's raw DataFrame into canonical schema without bulk dict lists."""
     schema = CANONICAL_SCHEMAS[table]
     columns = list(schema.keys())
     col_lists: dict[str, list[Any]] = {col: [] for col in columns}
-    extracted_debt_ratio: dict[str, float] = {}
+    extracted_debt_ratio: _DebtRatios = {}
 
     for raw_row in raw_frame.iter_rows(named=True):
         symbol = _normalize_symbol(raw_row.get("股票代码"))
         if not _symbol_accepted(symbol, allowed_symbols, strict_symbol_set):
             continue
         assert symbol is not None
-        if table == "balance_sheet":
-            ratio_val = _number(raw_row.get("资产负债率"))
-            if ratio_val is None:
-                assets = _number(raw_row.get("资产-总资产"))
-                liabilities = _number(raw_row.get("负债-总负债"))
-                if assets and liabilities is not None:
-                    ratio_val = liabilities / assets * 100.0
-            if ratio_val is not None:
-                extracted_debt_ratio[symbol] = ratio_val
-
         canonical = _canonical_financial_row(raw_row, table, symbol, period)
         if canonical.get("announce_date") is None:
             continue
-        if table == "metrics":
-            canonical["debt_to_asset_ratio"] = (
-                debt_ratio_lookup.get(symbol) if debt_ratio_lookup is not None else None
-            )
+        if table == "balance_sheet":
+            _record_balance_ratio(extracted_debt_ratio, canonical)
+        elif table == "metrics":
+            canonical["debt_to_asset_ratio"] = _debt_ratio_as_of(debt_ratio_lookup or {}, canonical)
         for col in columns:
             col_lists[col].append(canonical.get(col))
 
     if not col_lists["symbol"]:
         return pl.DataFrame(schema=schema), extracted_debt_ratio
 
+    keys = ["symbol", "period_end"]
+    if table == "balance_sheet":
+        keys.append("announce_date")
     df = (
         pl.DataFrame(col_lists, schema=schema)
-        .unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
+        .unique(subset=keys, keep="last", maintain_order=True)
         .sort(["symbol", "period_end", "announce_date"], nulls_last=True, maintain_order=True)
     )
     del col_lists
@@ -382,7 +377,7 @@ def backfill_financials(
     has_instruments = (data_dir / "instruments" / "instruments.parquet").is_file()
     allowed_symbols = _resolve_allowed_symbols(data_dir)
 
-    debt_ratios_by_period: dict[str, dict[str, float]] = {}
+    debt_ratios_by_period: dict[str, _DebtRatios] = {}
     table_stats: dict[str, Any] = {}
 
     for table in TABLE_ORDER:
@@ -399,21 +394,41 @@ def backfill_financials(
             target_path, min_rows_per_period=min_rows_per_period
         ):
             if table == "balance_sheet":
+                # Use the same disclosure and calculation rules on a resumed import.
+                columns = [
+                    "period_end", "symbol", "announce_date", "debt_to_asset_ratio",
+                    "total_assets", "total_liabilities",
+                ]
                 hist_bs = (
+                    pl.scan_parquet(str(target_path))
+                    .filter(pl.col("period_end").is_in(BACKFILL_PERIOD_STRINGS))
+                    .select([name for name in columns if name in target_schema])
+                    .collect()
+                )
+                for row in hist_bs.iter_rows(named=True):
+                    lookup = debt_ratios_by_period.setdefault(str(row["period_end"]), {})
+                    _record_balance_ratio(lookup, row)
+                del hist_bs
+            elif table == "metrics" and "debt_to_asset_ratio" in target_schema:
+                # Older runs could cache a later ratio under an earlier announcement.
+                columns = ["period_end", "symbol", "announce_date", "debt_to_asset_ratio"]
+                prior = (
                     pl.scan_parquet(str(target_path))
                     .filter(
                         pl.col("period_end").is_in(BACKFILL_PERIOD_STRINGS)
                         & pl.col("debt_to_asset_ratio").is_not_null()
                     )
-                    .select(["period_end", "symbol", "debt_to_asset_ratio"])
+                    .select([name for name in columns if name in target_schema])
                     .collect()
                 )
-                for p_str, group in hist_bs.partition_by("period_end", as_dict=True).items():
-                    key = str(p_str[0] if isinstance(p_str, tuple) else p_str)
-                    debt_ratios_by_period[key] = dict(
-                        zip(group["symbol"].to_list(), group["debt_to_asset_ratio"].to_list(), strict=True)
-                    )
-                del hist_bs
+                for row in prior.iter_rows(named=True):
+                    lookup = debt_ratios_by_period.get(str(row["period_end"]), {})
+                    if row["debt_to_asset_ratio"] != _debt_ratio_as_of(lookup, row):
+                        raise ValueError(
+                            "Cannot verify cached metrics debt ratio against the balance "
+                            "disclosed at that time. Review sources before rebuilding with --force."
+                        )
+                del prior
             p_df = pl.read_parquet(target_path, glob=False, columns=["period_end"])
             preserved_rows = p_df.filter(pl.col("period_end") >= PRESERVE_START_PERIOD).height
             hist_rows = p_df.filter(pl.col("period_end") < PRESERVE_START_PERIOD).height
@@ -459,10 +474,8 @@ def backfill_financials(
             period_df = period_df.select(target_columns).cast(target_schema)
             period_frames.append(period_df)
 
-        backfill_df = (
-            pl.concat(period_frames, how="vertical")
-            .unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
-        )
+        # Each frame already deduplicates one distinct reporting period.
+        backfill_df = pl.concat(period_frames, how="vertical")
         del period_frames
         gc.collect()
 

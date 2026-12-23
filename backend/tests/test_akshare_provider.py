@@ -1,7 +1,7 @@
 """AkShare plugin contract tests; upstream responses are injected, never synthetic runtime data."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -946,6 +946,10 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
     calls: list[tuple[str, str]] = []
     flaky_attempts = {"count": 0}
 
+    def announced(period_key):
+        # Give each filing a valid disclosure date after its own reporting period.
+        return (datetime.strptime(period_key, "%Y%m%d").date() + timedelta(days=20)).isoformat()
+
     class FakeAkShare:
         @staticmethod
         def stock_zcfz_em(date):
@@ -954,7 +958,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
                 "股票代码": "000001",
                 "资产-总资产": 10000.0,
                 "负债-总负债": 8000.0,
-                "公告日期": "2020-04-20",
+                "公告日期": announced(date),
             }])
 
         @staticmethod
@@ -967,7 +971,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
                 "营业总收入": 2000.0,
                 "营业利润": 600.0,
                 "利润总额": 610.0,
-                "公告日期": "2020-04-20",
+                "公告日期": announced(date),
             }])
 
         @staticmethod
@@ -976,7 +980,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
             return pd.DataFrame([{
                 "股票代码": "000001",
                 "经营性现金流-现金流量净额": 700.0,
-                "公告日期": "2020-04-20",
+                "公告日期": announced(date),
             }])
 
         @staticmethod
@@ -995,7 +999,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
                 "每股净资产": 15.0,
                 "净资产收益率": 8.0,
                 "销售毛利率": 30.0,
-                "最新公告日期": "2020-04-20",
+                "最新公告日期": announced(date),
             }])
 
     monkeypatch.setattr(backfill_mod, "_akshare", lambda: FakeAkShare)

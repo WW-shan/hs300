@@ -326,15 +326,6 @@ def _rowwise_max_dates(*columns: str) -> pl.Expr:
     )
 
 
-def _rowwise_coalesce_dates(*columns: str) -> pl.Expr:
-    """按行取首个非空日期; 同样用 symbol 条件避免全 null 退化为标量。"""
-    return (
-        pl.when(pl.col("symbol").is_not_null())
-        .then(pl.coalesce([pl.col(column) for column in columns]))
-        .otherwise(None)
-    )
-
-
 def _coalesce_full_join_keys(frame: pl.DataFrame, suffix: str) -> pl.DataFrame:
     """合并 full join 两侧的 key 列 (Polars 对未匹配右行会放 *_suffix)。"""
     right_symbol = f"symbol{suffix}"
@@ -429,6 +420,13 @@ def _load_optional_table(
             pl.col("_raw_first_announce").alias("first_announce_date"),
         ])
     )
+    if table == "balance_sheet":
+        # A comparative overwrite may be dated much later than the PIT fallback.
+        # Never apply the actual ratio of this version before it was published.
+        published = pl.coalesce("_raw_announce", "_raw_first_announce")
+        loaded = loaded.with_columns(
+            pl.when(published > pl.col("period_end")).then(published).alias("_balance_published")
+        )
     drop_columns = [
         column
         for column in ("_raw_announce", "_raw_first_announce", "announce_date", "initial_announce_date")
@@ -959,6 +957,7 @@ def load_fundamental_snapshot(
             "accounts_payable",
             "cash_and_equivalents",
             "total_equity",
+            "debt_to_asset_ratio",
         ],
     )
     cash = _load_optional_table(
@@ -989,7 +988,10 @@ def load_fundamental_snapshot(
         if income is not None:
             income = income.filter(pl.col("symbol").is_in(sym_set))
 
-    snapshot = metrics
+    # Keep the debt clock separate from other metrics, including late restatements.
+    snapshot = metrics.with_columns(
+        pl.max_horizontal("_announce_metrics", report_day("announce_date")).alias("_announce_debt_ratio")
+    )
     if balance is None:
         snapshot = snapshot.with_columns([
             pl.lit(None, dtype=pl.Date).alias("_announce_balance"),
@@ -1002,10 +1004,24 @@ def load_fundamental_snapshot(
             pl.lit(None, dtype=pl.Float64).alias("total_equity"),
         ])
     else:
+        # A later balance sheet cannot populate the earlier metrics row. Recover
+        # its ratio on the balance disclosure clock when both tables are present.
+        balance = balance.rename({"debt_to_asset_ratio": "_balance_ratio"})
         snapshot = _coalesce_full_join_keys(
             snapshot.join(balance, on=["symbol", "period_end"], how="full", suffix="_bs"),
             "_bs",
         )
+        ratio = pl.coalesce(
+            "_balance_ratio",
+            pl.when(pl.col("total_assets") > 0)
+            .then(pl.col("total_liabilities") / pl.col("total_assets") * 100),
+        )
+        from_balance = pl.col("_balance_published").is_not_null() & ratio.is_not_null()
+        snapshot = snapshot.with_columns(
+            pl.when(from_balance).then(ratio).otherwise(pl.col("debt_to_asset_ratio")).alias("debt_to_asset_ratio"),
+            pl.when(from_balance).then(pl.col("_balance_published"))
+            .otherwise(pl.col("_announce_debt_ratio")).alias("_announce_debt_ratio"),
+        ).drop("_balance_ratio", "_balance_published")
     del balance
     if cash is None:
         snapshot = snapshot.with_columns([
@@ -1035,7 +1051,6 @@ def load_fundamental_snapshot(
 
     snapshot = (
         snapshot.with_columns([
-            _rowwise_coalesce_dates("_announce_balance", "_announce_metrics").alias("_announce_debt_ratio"),
             pl.col("_announce_metrics").alias("_announce"),
         ])
         .sort(["symbol", "period_end", "_announce_metrics"])

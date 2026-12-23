@@ -20,7 +20,6 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import polars as pl
-
 from app.hs300.current import CurrentMembersError, load_current_members
 
 logger = logging.getLogger(__name__)
@@ -401,6 +400,8 @@ def _iso_date(value: Any) -> str | None:
         return None
     if hasattr(value, "to_pydatetime"):
         value = value.to_pydatetime()
+        if value != value:  # pandas.NaT survives to_pydatetime() and formats as "NaT".
+            return None
     if isinstance(value, datetime):
         return value.date().isoformat()
     if isinstance(value, date):
@@ -532,6 +533,41 @@ def _canonical_financial_row(
             else None
         )
     return output
+
+
+_DebtRatios = dict[str, dict[str, float]]
+
+
+def _record_balance_ratio(lookup: _DebtRatios, row: dict[str, Any]) -> None:
+    """Record a disclosed balance-sheet ratio, keyed by its disclosure vintage."""
+    symbol = row.get("symbol")
+    period_end = _iso_date(row.get("period_end"))
+    announce_date = _iso_date(row.get("announce_date"))
+    if not symbol or not period_end or not announce_date or announce_date <= period_end:
+        return
+    ratio = _number(row.get("debt_to_asset_ratio"))
+    if ratio is None:
+        assets = _number(row.get("total_assets"))
+        liabilities = _number(row.get("total_liabilities"))
+        if assets and liabilities is not None:
+            ratio = liabilities / assets * 100.0
+    if ratio is not None:
+        versions = lookup.setdefault(str(symbol), {})
+        if announce_date in versions and versions[announce_date] != ratio:
+            raise AkShareProviderError(f"conflicting balance ratios for {symbol} on {announce_date}")
+        versions[announce_date] = ratio
+
+
+def _debt_ratio_as_of(lookup: _DebtRatios, row: dict[str, Any]) -> float | None:
+    """Return the latest balance-sheet vintage known when metrics were announced."""
+    symbol = row.get("symbol")
+    period_end = _iso_date(row.get("period_end"))
+    announce_date = _iso_date(row.get("announce_date"))
+    if not symbol or not period_end or not announce_date or announce_date <= period_end:
+        return None
+    versions = lookup.get(str(symbol), {})
+    available = [day for day in versions if day <= announce_date]
+    return versions[max(available)] if available else None
 
 
 def _validate_financial_rows(rows: list[dict[str, Any]], table: str, period: date) -> None:
@@ -994,7 +1030,7 @@ class AkShareProvider:
             raw = _call_akshare(endpoint, date=period_key)
             rows = _records(raw, context=f"{table} {period_key}")
             _validate_financial_rows(rows, table, period)
-            debt_ratio: dict[str, float | None] = {}
+            debt_ratio: _DebtRatios = {}
             if table == "metrics":
                 balance_endpoint = _financial_endpoint(ak, "balance_sheet")
                 balance_rows = _records(
@@ -1006,21 +1042,17 @@ class AkShareProvider:
                     symbol = _normalize_symbol(balance.get("股票代码"))
                     if symbol not in requested:
                         continue
-                    value = _number(balance.get("资产负债率"))
-                    if value is None:
-                        assets = _number(balance.get("资产-总资产"))
-                        liabilities = _number(balance.get("负债-总负债"))
-                        if assets and liabilities is not None:
-                            value = liabilities / assets * 100.0
-                    if value is not None:
-                        debt_ratio[symbol] = value
+                    _record_balance_ratio(
+                        debt_ratio,
+                        _canonical_financial_row(balance, "balance_sheet", symbol, period),
+                    )
             for raw_row in rows:
                 symbol = _normalize_symbol(raw_row.get("股票代码"))
                 if symbol not in requested:
                     continue
                 canonical = _canonical_financial_row(raw_row, table, symbol, period)
                 if table == "metrics":
-                    canonical["debt_to_asset_ratio"] = debt_ratio.get(symbol)
+                    canonical["debt_to_asset_ratio"] = _debt_ratio_as_of(debt_ratio, canonical)
                 rows_out.append(canonical)
 
         if not rows_out:
@@ -1029,9 +1061,11 @@ class AkShareProvider:
             for row in rows_out:
                 for column in _METRIC_COLUMNS:
                     row.setdefault(column, None)
-        return pl.DataFrame(rows_out, infer_schema_length=None).unique(
-            subset=["symbol", "period_end"], keep="last"
-        ).sort(["symbol", "period_end"])
+        frame = pl.DataFrame(rows_out, infer_schema_length=None)
+        if table == "balance_sheet":
+            # Keep the original disclosure and its revisions on separate dates.
+            return frame.unique(maintain_order=True).sort(["symbol", "period_end", "announce_date"])
+        return frame.unique(subset=["symbol", "period_end"], keep="last").sort(["symbol", "period_end"])
 
     def _get_share_history(
         self,
