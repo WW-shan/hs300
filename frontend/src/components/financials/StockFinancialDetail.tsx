@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { CalendarDays, TrendingUp, FileText, Wallet, Activity, Sparkles, AlertTriangle, Loader2, ChartPie } from 'lucide-react'
 import {
+  FINANCIAL_QK,
   useFinancialMetrics,
   useFinancialIncome,
   useFinancialBalanceSheet,
   useFinancialCashFlow,
   useFinancialShares,
 } from '@/lib/useFinancials'
-import { fmtPrice, fmtBigNum, fmtDate } from '@/lib/format'
+import { fmtPrice, fmtBigNum } from '@/lib/format'
 import { Skeleton } from '@/components/data/Skeleton'
 import { startAnalysis, findLatestHistoryReport, openHistoryReport } from '@/lib/aiReportStore'
 import { toast } from '@/components/Toast'
@@ -31,7 +33,7 @@ const TABS: { key: TabKey; label: string; icon: typeof TrendingUp }[] = [
 // 字段定义:键 → (中文名, 格式化类型)
 // pct=百分点(存的是 12.3 表示 12.3%); amount=金额(元,转亿/万亿); perShare=每股; num=普通数值(保留2位)
 type FmtType = 'pct' | 'amount' | 'perShare' | 'num'
-type FieldDef = { label: string; fmt: FmtType; group?: string }
+type FieldDef = { key: string; label: string; fmt: FmtType; group?: string }
 
 const FIELD_DEFS: Record<TabKey, FieldDef[]> = {
   metrics: [
@@ -102,8 +104,44 @@ const FIELD_DEFS: Record<TabKey, FieldDef[]> = {
   ],
 }
 
-function formatValue(v: number | null | undefined, fmt: FmtType): string {
-  if (v == null || Number.isNaN(v)) return '—'
+// 报告期和披露日是源数据中的日历日。保留时间戳原始日期，避免按浏览器时区跨日。
+function reportDay(value: unknown) {
+  const text = String(value ?? '').trim().replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')
+  if (!/^\d{4}-\d{2}-\d{2}(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.test(text)) return ''
+  const day = text.slice(0, 10)
+  const date = new Date(day)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : ''
+}
+
+function reportVersions(records: Record<string, unknown>[]) {
+  // 同一期同日也可能有多行，按原始顺序编号，不推断哪一行是修订后的版本。
+  const counts = new Map<string, number>()
+  const rows = records.map(row => {
+    const period = reportDay(row.period_end)
+    const announced = reportDay(row.announce_date)
+    const group = `${period}/${announced}`
+    const index = (counts.get(group) ?? 0) + 1
+    counts.set(group, index)
+    return { row, period, announced, group, index }
+  }).sort((a, b) => b.period.localeCompare(a.period) || b.announced.localeCompare(a.announced))
+  return { rows, counts }
+}
+
+function ReportDates({ period, announced }: { period: string; announced: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <CalendarDays className="h-3.5 w-3.5" />
+        报告期 <span className="font-mono">{period || '未知'}</span>
+      </span>
+      <span className="whitespace-nowrap text-muted">{announced ? `披露 ${announced}` : '披露日未知'}</span>
+    </div>
+  )
+}
+
+function formatValue(value: unknown, fmt: FmtType): string {
+  const v = typeof value === 'string' && value.trim() ? Number(value) : value
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—'
   switch (fmt) {
     case 'pct':
       // 存储的是百分点(12.3 表示 12.3%),直接保留2位 + %
@@ -120,34 +158,40 @@ function formatValue(v: number | null | undefined, fmt: FmtType): string {
 }
 
 export function StockFinancialDetail({ symbol, name }: Props) {
+  const client = useQueryClient()
   const [tab, setTab] = useState<TabKey>('metrics')
   // AI 分析:点击时检查历史,若已有同标的报告则二次确认
   const [checking, setChecking] = useState(false)
   const [confirmReport, setConfirmReport] = useState<{ id: string; created_at: string; focus: string } | null>(null)
 
+  const generation = useRef(0)
+  useLayoutEffect(() => {
+    setChecking(false)
+    setConfirmReport(null)
+    return () => { generation.current++ }
+  }, [symbol])
+
   const handleAiClick = async () => {
     if (checking) return
+    const request = ++generation.current
     setChecking(true)
     try {
-      const latest = await findLatestHistoryReport(symbol)
+      const latest = await findLatestHistoryReport(symbol).catch(() => null)
+      if (request !== generation.current) return
       if (latest) {
-        // 有历史报告 → 弹二次确认
         setConfirmReport({ id: latest.id, created_at: latest.created_at, focus: latest.focus })
       } else {
-        // 无历史 → 直接分析
         await doAnalysis()
       }
-    } catch {
-      // 查询失败不阻塞,直接分析
-      await doAnalysis()
     } finally {
-      setChecking(false)
+      if (request === generation.current) setChecking(false)
     }
   }
 
   const doAnalysis = async () => {
+    const request = generation.current
     const r = await startAnalysis(symbol, name)
-    if (r.error) toast(r.error, 'error')
+    if (request === generation.current && r.error) toast(r.error, 'error')
   }
 
   const metrics = useFinancialMetrics(symbol)
@@ -165,15 +209,16 @@ export function StockFinancialDetail({ symbol, name }: Props) {
   } as const
 
   const current = queryMap[tab]
-  // 按 period_end 降序(最新在前);同步默认 latest_only,通常只有1期
-  const rows = (current.data?.data ?? []).slice().sort((a, b) =>
-    (b.period_end ?? '').localeCompare(a.period_end ?? '')
-  )
+  const { rows, counts } = reportVersions(current.data?.data ?? [])
   const fieldDefs = FIELD_DEFS[tab]
+  const tabLabel = TABS.find(t => t.key === tab)?.label
 
-  // 头部报告期信息取最新一期(优先用当前 tab,兜底用 metrics)
-  const latestPeriod = rows[0]?.period_end ?? metrics.data?.data?.[0]?.period_end ?? null
-  const latestAnnounce = rows[0]?.announce_date ?? metrics.data?.data?.[0]?.announce_date ?? null
+  const retryRead = async () => {
+    const result = await current.refetch()
+    if (result.isSuccess) {
+      await client.invalidateQueries({ queryKey: FINANCIAL_QK.status, exact: true })
+    }
+  }
 
   return (
     <div className="rounded-card border border-border bg-surface overflow-hidden">
@@ -183,7 +228,7 @@ export function StockFinancialDetail({ symbol, name }: Props) {
           <span className="text-lg font-semibold text-foreground">{name}</span>
           <span className="text-xs font-mono text-muted">{symbol}</span>
         </div>
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
           <button
             onClick={handleAiClick}
             disabled={checking}
@@ -193,20 +238,12 @@ export function StockFinancialDetail({ symbol, name }: Props) {
             {checking ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
             AI 财务分析
           </button>
-          {latestPeriod && (
-            <div className="flex items-center gap-1.5 text-xs text-secondary">
-              <CalendarDays className="h-3.5 w-3.5" />
-              <span>报告期 <span className="font-mono">{latestPeriod}</span></span>
-              {latestAnnounce && (
-                <span className="text-muted">· 披露 {fmtDate(latestAnnounce)}</span>
-              )}
-            </div>
-          )}
+          {rows[0] && <ReportDates period={rows[0].period} announced={rows[0].announced} />}
         </div>
       </div>
 
       {/* 标签页 */}
-      <div className="flex items-center gap-1 px-3 pt-2 border-b border-border/60 overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1 px-3 pt-2 border-b border-border/60">
         {TABS.map(t => {
           const Icon = t.icon
           const isActive = tab === t.key
@@ -214,7 +251,7 @@ export function StockFinancialDetail({ symbol, name }: Props) {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2 sm:px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                 isActive
                   ? 'border-accent text-accent'
                   : 'border-transparent text-muted hover:text-secondary'
@@ -229,6 +266,18 @@ export function StockFinancialDetail({ symbol, name }: Props) {
 
       {/* 表格内容 */}
       <div className="p-4">
+        {current.isError && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-xs text-danger">
+            {tabLabel}读取失败{rows.length > 0 && '，以下为上次读取的数据'}
+            <button
+              onClick={retryRead}
+              disabled={current.isFetching}
+              className="text-accent underline underline-offset-2 disabled:opacity-50"
+            >
+              重新读取
+            </button>
+          </div>
+        )}
         {current.isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -238,38 +287,41 @@ export function StockFinancialDetail({ symbol, name }: Props) {
               </div>
             ))}
           </div>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 ? !current.isError && (
           <div className="py-10 text-center text-xs text-muted">
-            暂无{TABS.find(t => t.key === tab)?.label}数据 — 可点击顶部「全部同步」拉取
+            暂无{tabLabel}数据，可点击顶部「全部同步」拉取
           </div>
         ) : (
           <div className="space-y-5">
-            {/* 多期时为每期渲染一组;单期时只有一组 */}
-            {rows.map((row, ri) => (
-              <div key={row.period_end ?? ri}>
+            {rows.map(({ row, period, announced, group, index }) => (
+              <article key={`${tab}/${group}/${index}`}>
                 {rows.length > 1 && (
-                  <div className="text-[11px] text-muted mb-2 flex items-center gap-1.5">
-                    <CalendarDays className="h-3 w-3" />
-                    报告期 <span className="font-mono text-secondary">{row.period_end}</span>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <ReportDates period={period} announced={announced} />
+                    {counts.get(group)! > 1 && (
+                      <span className="text-[11px] text-warning">
+                        {announced && period ? '同日多版本' : '记录'} {index}/{counts.get(group)}
+                      </span>
+                    )}
                   </div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-0">
-                  {fieldDefs.map((def: any) => {
+                  {fieldDefs.map(def => {
                     const val = row[def.key]
                     return (
                       <div
                         key={def.key}
-                        className="flex items-baseline justify-between gap-3 py-2 border-b border-border/40"
+                        className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 border-b border-border/40"
                       >
-                        <span className="text-xs text-secondary shrink-0">{def.label}</span>
-                        <span className="text-sm font-mono tabular-nums text-foreground text-right">
+                        <span className="text-xs text-secondary">{def.label}</span>
+                        <span className="ml-auto text-sm font-mono tabular-nums text-foreground text-right [overflow-wrap:anywhere]">
                           {formatValue(val, def.fmt)}
                         </span>
                       </div>
                     )
                   })}
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}

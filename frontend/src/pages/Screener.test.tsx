@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   pool: ['minute', 'daily'],
   groups: [] as { id: string; name: string }[],
   groupById: {} as Record<string, string>,
+  addToPool: vi.fn(),
   removeFromPool: vi.fn<(id: string, successMessage?: string) => Promise<void>>(),
   prune: vi.fn(),
   builderSaved: null as null | ((id: string, researchOnly?: boolean) => Promise<void>),
@@ -25,7 +26,7 @@ vi.mock('@/lib/api', async importOriginal => {
   const original = await importOriginal<typeof import('@/lib/api')>()
   return { ...original, api: { ...original.api,
     screenerTradingDates: vi.fn(), screenerStrategies: vi.fn(), strategyList: vi.fn(), screenerCachedSummary: vi.fn(), screenerCachedResult: vi.fn(), screenerCached: vi.fn(),
-    screenerRunPreset: vi.fn(), screenerRunAll: vi.fn(), klineDailyBatch: vi.fn(),
+    screenerRunPreset: vi.fn(), screenerRunAll: vi.fn(), screenerBatchResults: vi.fn(), strategyReload: vi.fn(), klineDailyBatch: vi.fn(),
     screenerColumnProfiles: vi.fn(), screenerResultExt: vi.fn(),
     strategyGet: vi.fn(async (id: string) => ({
       id, name: id === 'daily' ? '日线策略' : '分钟策略', source: 'custom', description: '', tags: [],
@@ -37,6 +38,9 @@ vi.mock('@/lib/api', async importOriginal => {
       order_by: 'score', descending: true, limit: 50,
     })),
     strategySaveConfig: vi.fn(async () => ({ ok: true })),
+    strategySaveComposite: vi.fn(),
+    strategyPatchConfig: vi.fn(async () => ({ ok: true })),
+    strategyResetConfig: vi.fn(async () => ({ ok: true })),
     customSignalsOptions: vi.fn(async () => ({ fields: [], groups: [], stringFields: [] })),
     customSignalsList: vi.fn(async () => ({ signals: [] })),
     factorColumns: vi.fn(async () => ({ columns: [] })),
@@ -44,7 +48,8 @@ vi.mock('@/lib/api', async importOriginal => {
     watchlistList: vi.fn(async () => ({ symbols: [] })),
     monitorRulesList: vi.fn(async () => ({ rules: [] })),
     minuteRefreshStatus: vi.fn(async () => ({ enabled: false, running: false })),
-    hs300Current: vi.fn(async () => ({ as_of: '2026-11-06', source: 'cache', count: 0, members: [] })),
+    hs300Current: vi.fn(async () => ({ as_of: '2026-11-06', source: 'csindex', count: 1,
+      fetched_at: '2026-11-06T09:00:00+08:00', members: [{ symbol: '600519.SH', name: 'M' }] })),
   } }
 })
 vi.mock('@/lib/useSharedQueries', () => ({
@@ -61,7 +66,7 @@ vi.mock('@/lib/useStrategyPool', () => ({ useStrategyPool: () => ({
   archivedIds: [],
   isLoading: false,
   isError: false,
-  addToPool: vi.fn(), removeFromPool: state.removeFromPool, reorderPool: vi.fn(),
+  addToPool: state.addToPool, removeFromPool: state.removeFromPool, reorderPool: vi.fn(),
   archiveStrategy: vi.fn(), unarchiveStrategy: vi.fn(), discardRecord: vi.fn(),
   setStrategyGroup: vi.fn(), createGroup: vi.fn(), renameGroup: vi.fn(),
   reorderGroups: vi.fn(), deleteGroup: vi.fn(),
@@ -113,6 +118,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(day + 'T10:00:00+08:00'))
   vi.clearAllMocks()
+  vi.mocked(api.screenerBatchResults).mockReset().mockImplementation(async (date, ids) => batchFor(date, ids))
   state.showCandle = false
   state.pool = ['minute', 'daily']
   state.groups = []
@@ -188,6 +194,23 @@ async function clickCard(name: string) {
   await tick()
 }
 
+it('adds a new composite to the pool once and scans it after refreshing the library', async () => {
+  await render()
+  await clickCard('叠加策略')
+  const choice = [...host.querySelectorAll('button')].find(el => el.textContent?.includes('日线策略') && el.textContent.includes('daily'))!
+  await act(async () => choice.click())
+  const library = await api.screenerStrategies()
+  const id = 'composite_new'
+  vi.mocked(api.strategySaveComposite).mockResolvedValueOnce({ ok: true, strategy_id: id, path: '', source: 'composite', meta: {} })
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ ...library, presets: [...library.presets, { ...library.presets[1], id, name: '新叠加', source: 'composite' }] })
+  vi.mocked(api.screenerRunAll).mockResolvedValueOnce({ as_of: day, results: { [id]: { total: 1, as_of: day } } })
+  const create = [...host.querySelectorAll('button')].find(el => el.textContent === '创建')!
+  await act(async () => create.click())
+  await tick()
+  expect(state.addToPool).toHaveBeenCalledExactlyOnceWith(id)
+  expect(api.screenerRunAll).toHaveBeenCalledExactlyOnceWith(day, [id], 'stock', '1d', false)
+})
+
 it('requests only the selected columns on the first run and does not reload profiles per card', async () => {
   const ext = (fieldName: string) => ({
     id: 'ext:rank:' + fieldName, label: fieldName, visible: true,
@@ -204,7 +227,7 @@ it('requests only the selected columns on the first run and does not reload prof
   await clickCard('日线策略')
   expect(api.screenerCachedResult).toHaveBeenLastCalledWith('daily', 'rank.daily', false, day, undefined)
   await clickCard('分钟策略')
-  expect(api.screenerRunPreset).toHaveBeenCalledWith('minute', undefined, day, 'rank.bid', 'stock', '1m', true)
+  expect(api.screenerRunPreset).toHaveBeenCalledWith('minute', undefined, day, 'rank.bid', 'stock', '1m', true, false)
   expect(host.querySelector('[title="列表配置"]')?.textContent).toContain('竞价专用')
   await clickCard('日线策略')
   expect(host.querySelector('[title="列表配置"]')?.textContent).toContain('全局默认')
@@ -236,7 +259,7 @@ it('reuses an in-flight preference read on a quick click, and projects changed f
   await act(async () => ready(dataAt('09:20')))
   await tick()
   expect(api.screenerColumnProfiles).toHaveBeenCalledTimes(1)
-  expect(api.screenerRunPreset).toHaveBeenCalledWith('minute', undefined, day, 'rank.bid@09:20', 'stock', '1m', true)
+  expect(api.screenerRunPreset).toHaveBeenCalledWith('minute', undefined, day, 'rank.bid@09:20', 'stock', '1m', true, false)
   expect(host.querySelector('output')?.dataset.bid).toBe('10')
 
   let finish!: (value: Awaited<ReturnType<typeof api.screenerResultExt>>) => void
@@ -270,6 +293,25 @@ it('uses local defaults on read failure and retries without overwriting any prof
   expect(api.screenerRunPreset).not.toHaveBeenCalled()
 })
 
+it.each(['ETF', 'HS300', 'date', 'card'])('drops a pending minute run when %s changes before profiles load', async change => {
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerColumnProfiles>>) => void
+  vi.mocked(api.screenerColumnProfiles).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  vi.mocked(api.screenerRunPreset).mockImplementation(async (id, _pool, date) => ({
+    strategy: id, as_of: date!, total: 1, rows: [{ symbol: '600519.SH' }], elapsed_ms: 0,
+  }))
+  await render()
+  await clickCard('分钟策略')
+  expect(api.screenerRunPreset).not.toHaveBeenCalled()
+  if (change === 'ETF') await clickCard('ETF')
+  if (change === 'HS300') await selectHs300()
+  if (change === 'date') await act(async () => dateArrow('上一个交易日').click())
+  if (change === 'card') await clickCard('日线策略')
+  await tick()
+  await act(async () => finish({ revision: '1', bindings: {}, profiles: [], columns: null }))
+  await tick()
+  expect(vi.mocked(api.screenerRunPreset).mock.calls.map(call => call[2])).toEqual(change === 'date' ? ['2026-11-04'] : [])
+})
+
 it('uses a bound ETF layout even with zero hits and does not request a second time for layout changes', async () => {
   const library = await api.screenerStrategies()
   vi.mocked(api.screenerStrategies).mockResolvedValue({
@@ -288,7 +330,7 @@ it('uses a bound ETF layout even with zero hits and does not request a second ti
   await render()
   await clickCard('ETF')
   await clickCard('日线策略')
-  expect(api.screenerRunPreset).toHaveBeenCalledWith('daily', undefined, day, 'fund.a,fund.z', 'etf', '1d', true)
+  expect(api.screenerRunPreset).toHaveBeenCalledWith('daily', undefined, day, 'fund.a,fund.z', 'etf', '1d', true, false)
   expect(host.querySelector('[title="列表配置"]')?.textContent).toContain('基金')
   expect(host.textContent).toContain('无命中')
   client.setQueryData(QK.screenerColumnProfiles, {
@@ -310,6 +352,304 @@ async function openStrategySettings(name: string) {
 function settingsRemoveButton(name: string) {
   return host.querySelector<HTMLButtonElement>(`[role="dialog"] header button[aria-label="将「${name}」移出已选策略"]`)
 }
+
+it('warns when a HS300 preset runs on the full market and respects the scope toggle', async () => {
+  const strategies = await api.screenerStrategies(undefined, 'all')
+  const library = { group: 'hs300_core', group_name: '沪深300', archived: false, archived_at: null, added_at: null }
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    ...strategies, presets: strategies.presets.map(s => s.id === 'daily' ? { ...s, library } : s),
+  })
+  await render()
+  await clickCard('日线策略')
+  expect(host.textContent).toContain('沪深300策略当前按全市场筛选')
+  await selectHs300()
+  await clickCard('日线策略')
+  expect(host.textContent).not.toContain('沪深300策略当前按全市场筛选')
+  const checkbox = host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!
+  await act(async () => checkbox.click())
+  await tick()
+  await clickCard('日线策略')
+  expect(checkbox.checked).toBe(false)
+  expect(host.textContent).toContain('沪深300策略当前按全市场筛选')
+})
+
+it('clears the saved card rows and both counts while its recomputation is pending', async () => {
+  const summary = await api.screenerCachedSummary()
+  vi.mocked(api.screenerCachedSummary).mockResolvedValue({ ...summary, today_ever_counts: { daily: 8 } })
+  vi.mocked(api.screenerRunPreset).mockImplementationOnce(() => new Promise(() => {}))
+  await render()
+  await clickCard('日线策略')
+  const card = [...host.querySelectorAll('button')].find(el => el.textContent?.includes('日线策略'))!
+  expect(card.textContent).toContain('1')
+  expect(card.textContent).toContain('7')
+  expect(host.querySelector('output')?.textContent).toContain('000001.SZ')
+  await openStrategySettings('日线策略')
+  await clickCard('保存设置')
+  expect(host.querySelector('output')?.textContent ?? '').not.toContain('000001.SZ')
+  expect(card.textContent).not.toMatch(/[17]/)
+})
+
+it.each(['complete', 'pending'])('discards %s single-card rows and badges after a settings change in another window', async state => {
+  const result = { strategy: 'minute', as_of: day, total: 23, rows: [{ symbol: '600519.SH' }], elapsed_ms: 0 }
+  let finish!: () => void
+  vi.mocked(api.screenerRunPreset).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(result) }))
+  await render()
+  await selectHs300()
+  await clickCard('分钟策略')
+  const card = [...host.querySelectorAll('button')].find(el => el.textContent?.includes('分钟策略'))!
+  if (state === 'complete') {
+    await act(async () => finish())
+    await tick()
+    expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+    expect(card.textContent).toContain('23')
+  }
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'tsp-strategy-library-changed', newValue: 'next' })) })
+  if (state === 'pending') await act(async () => finish())
+  await tick()
+  expect(host.querySelector('output')?.textContent ?? '').not.toContain('600519.SH')
+  expect(card.textContent).not.toContain('23')
+})
+
+it.each([['daily', '日线策略', '1d'], ['minute', '分钟策略', '1m']] as const)(
+  'ignores a pending %s batch after settings change in another window and recalculates its count',
+  async (id, label, timeframe) => {
+    state.pool = [id]
+    state.prefs.screener_auto_run = true
+    let resultPublished = false
+    vi.mocked(api.screenerCachedSummary).mockImplementation(async (_task, date) => ({
+      as_of: date ?? day,
+      results: resultPublished ? { [id]: { as_of: date ?? day, total: 17 } } : {},
+      today_ever_counts: {}, updated_at: null,
+    }))
+    type Batch = Awaited<ReturnType<typeof api.screenerRunAll>>
+    let finishOld!: (result: Batch) => void
+    let finishNew!: (result: Batch) => void
+    vi.mocked(api.screenerRunAll).mockReset()
+      .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve }))
+    await render()
+    await tick()
+    const card = [...host.querySelectorAll('button')].find(el => el.textContent?.includes(label))!
+    expect(api.screenerRunAll).toHaveBeenCalledExactlyOnceWith(day, [id], 'stock', timeframe, true)
+
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'tsp-strategy-library-changed', newValue: 'next' }))
+      finishOld({ as_of: day, results: { [id]: { as_of: day, total: 23 } } })
+    })
+    await tick()
+    expect(card.textContent).not.toContain('23')
+    await act(async () => {
+      await vi.waitFor(() => expect(api.screenerRunAll).toHaveBeenCalledTimes(2))
+    })
+    expect(api.screenerRunAll).toHaveBeenCalledTimes(2)
+    resultPublished = true
+    await act(async () => finishNew({ as_of: day, results: { [id]: { as_of: day, total: 17 } } }))
+    await tick()
+    expect(card.textContent).toContain('17')
+  },
+)
+
+it('ignores a pending batch when a strategy is saved in the current window', async () => {
+  state.pool = ['daily']
+  state.prefs.screener_auto_run = true
+  vi.mocked(api.screenerCachedSummary).mockResolvedValue({
+    as_of: null, results: {}, today_ever_counts: {}, updated_at: null,
+  })
+  type Batch = Awaited<ReturnType<typeof api.screenerRunAll>>
+  let finishOld!: (result: Batch) => void
+  vi.mocked(api.screenerRunAll).mockReset()
+    .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve }))
+    .mockResolvedValueOnce({ as_of: day, results: { daily: { as_of: day, total: 17 } } })
+  await render()
+  await tick()
+  const card = [...host.querySelectorAll('button')].find(el => el.textContent?.includes('日线策略'))!
+  expect(api.screenerRunAll).toHaveBeenCalledOnce()
+
+  await openStrategySettings('日线策略')
+  await clickCard('保存设置')
+  await tick()
+  expect(api.strategyPatchConfig).toHaveBeenCalledOnce()
+  expect(api.screenerRunPreset).toHaveBeenCalledOnce()
+  await act(async () => finishOld({ as_of: day, results: { daily: { as_of: day, total: 23 } } }))
+  await tick()
+  expect(card.textContent).not.toContain('23')
+})
+
+it.each(['保存设置', '重置默认'])('reloads the daily strategy and its result once after %s', async action => {
+  vi.mocked(api.screenerRunPreset).mockResolvedValueOnce({
+    strategy: 'daily', as_of: day, total: 1, elapsed_ms: 0, rows: [{ symbol: '000001.SZ', score: 1 }],
+  })
+  await render()
+  await clickCard('日线策略')
+  await openStrategySettings('日线策略')
+  vi.clearAllMocks()
+  await clickCard(action)
+  expect(api.screenerStrategies).toHaveBeenCalledOnce()
+  expect(api.screenerRunPreset).toHaveBeenCalledOnce()
+  expect(api.screenerCachedSummary).toHaveBeenCalledOnce()
+  expect(api.screenerCachedResult).toHaveBeenCalledOnce()
+})
+
+it.each(['保存设置', '一键应用', '重载'])('replaces an unfinished first HS300 batch after %s', async action => {
+  let finish!: (value: ReturnType<typeof batchFor>) => void
+  vi.mocked(api.screenerBatchResults).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    .mockImplementation(async (date, ids) => ({
+      as_of: date, results: Object.fromEntries(ids.map(id => [id, { as_of: date, total: 0, rows: [] }])),
+    }))
+  await render()
+  await selectHs300()
+  await toggleAll()
+  expect(api.screenerBatchResults).toHaveBeenCalledExactlyOnceWith(day, ['daily'], 'stock', '1d', true, undefined)
+  if (action === '保存设置') await openStrategySettings('日线策略')
+  if (action === '一键应用') {
+    await act(async () => host.querySelector<HTMLButtonElement>('[title^="默认基础参数"]')!.click())
+    await tick()
+  }
+  await clickCard(action)
+  if (action === '一键应用') await clickCard('确认覆盖')
+  await tick()
+  await act(async () => finish(batchFor(day, ['daily'])))
+  await tick()
+  expect(host.querySelector('output')).toBeNull()
+  expect(host.textContent).toContain('无命中')
+  expect(vi.mocked(api.screenerBatchResults).mock.calls.map(call => call[1])).toEqual([['daily'], ['daily'], ['minute']])
+  expect(api.screenerRunPreset).not.toHaveBeenCalled()
+})
+
+it.each(['保存设置', '重载'])('keeps an unfinished daily detail from overwriting the new result after %s', async action => {
+  state.pool = ['daily']
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerCachedResult>>) => void
+  const result = { strategy: 'daily', as_of: day, total: 0, elapsed_ms: 0, rows: [] }
+  const fresh = { result, strategy_ids_by_symbol: {}, today_ever_rows: null, updated_at: null }
+  vi.mocked(api.screenerCachedResult).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    .mockResolvedValue(fresh)
+  if (action === '保存设置') vi.mocked(api.screenerRunPreset).mockResolvedValueOnce(result)
+  else vi.mocked(api.screenerRunAll).mockResolvedValueOnce({ as_of: day, results: { daily: { as_of: day, total: 0 } } })
+  await render()
+  await clickCard('日线策略')
+  expect(api.screenerCachedResult).toHaveBeenCalledOnce()
+  if (action === '保存设置') await openStrategySettings('日线策略')
+  await clickCard(action)
+  await tick()
+  await act(async () => finish({ ...fresh, result: { ...result, rows: [{ symbol: '000001.SZ' }], total: 1 } }))
+  await tick()
+  expect(host.querySelector('output')).toBeNull()
+  expect(host.textContent).toContain('无命中')
+  expect(api.screenerCachedResult).toHaveBeenCalledTimes(2)
+})
+
+it.each(['late result', 'failed settings rerun'])('preserves the open daily detail during a minute strategy %s', async action => {
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerCachedResult>>) => void
+  vi.mocked(api.screenerCachedResult).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await render()
+  if (action === 'late result') {
+    let complete!: (value: Awaited<ReturnType<typeof api.screenerRunPreset>>) => void
+    vi.mocked(api.screenerRunPreset).mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+    await clickCard('分钟策略')
+    await clickCard('日线策略')
+    await act(async () => complete({ strategy: 'minute', as_of: day, total: 0, rows: [], elapsed_ms: 0 }))
+  } else {
+    await clickCard('日线策略')
+    await openStrategySettings('分钟策略')
+    await clickCard('保存设置')
+  }
+  await tick()
+  await act(async () => finish({
+    result: { strategy: 'daily', as_of: day, total: 1, rows: [{ symbol: '000002.SZ' }], elapsed_ms: 0 },
+    strategy_ids_by_symbol: {}, today_ever_rows: null, updated_at: null,
+  }))
+  await tick()
+  expect(api.screenerRunPreset).toHaveBeenCalledOnce()
+  expect(api.screenerCachedResult).toHaveBeenCalledOnce()
+  expect(host.querySelector('output')?.textContent).toContain('000002.SZ')
+})
+
+it.each(['success', 'error'])('preserves a pending HS300 single result when saving another card ends in %s', async outcome => {
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerRunPreset>>) => void
+  const preset = vi.mocked(api.screenerRunPreset).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  if (outcome === 'success') preset.mockResolvedValueOnce({ strategy: 'daily', as_of: day, total: 0, rows: [], elapsed_ms: 0 })
+  else preset.mockRejectedValueOnce(new Error('日线策略重算失败'))
+  await render()
+  await selectHs300()
+  await clickCard('分钟策略')
+  await openStrategySettings('日线策略')
+  await clickCard('保存设置')
+  expect(preset.mock.calls.map(call => call[0])).toEqual(['minute', 'daily'])
+  await act(async () => finish({ strategy: 'minute', as_of: day, total: 1, rows: [{ symbol: '600519.SH' }], elapsed_ms: 0 }))
+  await tick()
+  expect(host.querySelector('output')?.textContent ?? '').toContain('600519.SH')
+  if (outcome === 'success') {
+    const dailyCard = [...host.querySelectorAll('button')].find(el => el.textContent?.includes('日线策略'))
+    expect(dailyCard?.textContent).toContain('0')
+  } else {
+    expect(host.querySelector('[aria-label="重试日线策略"]')).not.toBeNull()
+  }
+})
+
+it('uses only the visible HS300 batch after editing a strategy in the all-strategies view', async () => {
+  state.pool = ['daily']
+  vi.mocked(api.screenerBatchResults).mockResolvedValue({
+    as_of: day, results: { daily: { as_of: day, total: 1, rows: [{ symbol: '600519.SH', score: 1 }] } },
+  })
+  await render()
+  await selectHs300()
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="显示全部策略个股"]')!.click())
+  await tick()
+  await openStrategySettings('日线策略')
+  vi.clearAllMocks()
+  await clickCard('保存设置')
+  expect(api.screenerBatchResults).toHaveBeenCalledOnce()
+  expect(api.screenerBatchResults).toHaveBeenCalledWith(day, ['daily'], 'stock', '1d', true, undefined)
+  expect(api.screenerRunPreset).not.toHaveBeenCalled()
+  expect(api.screenerCachedSummary).not.toHaveBeenCalled()
+})
+
+it('reruns an open HS300 card once after applying defaults to all stock strategies', async () => {
+  const result = { strategy: 'daily', as_of: day, total: 1, elapsed_ms: 0, rows: [{ symbol: '600519.SH', score: 1 }] }
+  vi.mocked(api.screenerRunPreset).mockResolvedValueOnce(result).mockResolvedValueOnce({ ...result, total: 0, rows: [] })
+  await render()
+  await selectHs300()
+  await clickCard('日线策略')
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  await act(async () => host.querySelector<HTMLButtonElement>('[title^="默认基础参数"]')!.click())
+  await tick()
+  vi.clearAllMocks()
+  await clickCard('一键应用')
+  await clickCard('确认覆盖')
+  expect(api.strategyPatchConfig).toHaveBeenCalledTimes(2)
+  expect(api.screenerRunPreset).toHaveBeenCalledOnce()
+  expect(api.screenerRunPreset).toHaveBeenCalledWith('daily', undefined, day, undefined, 'stock', '1d', false, true)
+  expect(host.querySelector('output')?.textContent ?? '').not.toContain('600519.SH')
+  expect(api.screenerBatchResults).not.toHaveBeenCalled()
+})
+
+it('keeps a new settings dialog open when the previous save finishes late', async () => {
+  let finish!: () => void
+  vi.mocked(api.strategyPatchConfig).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true }) }))
+  await render()
+  await openStrategySettings('日线策略')
+  await clickCard('保存设置')
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="dialog"] header button[aria-label="关闭"]')!.click())
+  await openStrategySettings('分钟策略')
+  await act(async () => finish())
+  await tick()
+  expect(host.querySelector('[role="dialog"] header')?.textContent).toContain('分钟策略')
+})
+
+it('honors the saved display limit on first open and after a change from another window', async () => {
+  const presets = (await api.screenerStrategies(undefined, 'all')).presets
+  vi.mocked(api.screenerStrategies).mockResolvedValueOnce({ presets: presets.map(s => ({ ...s, display_limit: 1 })) } as any)
+  vi.mocked(api.screenerCachedResult).mockResolvedValueOnce({ result: {
+    as_of: day, strategy: 'daily', total: 2, rows: [{ symbol: 'FIRST', score: 2 }, { symbol: 'SECOND', score: 1 }], elapsed_ms: 0,
+  }, strategy_ids_by_symbol: {}, today_ever_rows: null } as any)
+  await render()
+  await clickCard('日线策略')
+  expect(host.querySelector('output')?.textContent).toContain('FIRST')
+  expect(host.querySelector('output')?.textContent).not.toContain('SECOND')
+  client.setQueryData([...QK.screenerStrategies('all'), 'all'], { presets })
+  await tick()
+  expect(host.querySelector('output')?.textContent).toContain('SECOND')
+})
 
 it('offers removal in the settings header and clears the results only after the saved pool changes', async () => {
   await render()
@@ -342,7 +682,8 @@ it('offers removal in the settings header and clears the results only after the 
   expect(host.textContent).toContain('分钟策略')
   expect(host.textContent).toContain('点击策略卡片查看策略结果')
   await clickCard('保存设置')
-  expect(api.strategySaveConfig).toHaveBeenCalledWith('daily', expect.objectContaining({ name: '日线策略' }))
+  expect(api.strategyPatchConfig).toHaveBeenCalledWith('daily', expect.objectContaining({ name: '日线策略' }))
+  expect(api.strategySaveConfig).not.toHaveBeenCalled()
   expect(api.screenerRunPreset).not.toHaveBeenCalled()
   expect(host.querySelector('[role="dialog"]')).toBeNull()
 })
@@ -733,6 +1074,26 @@ it('keeps a late stock result out of an ETF card on the same trading day', async
   expect(host.textContent).not.toContain('876')
 })
 
+it.each(['ETF', 'HS300', 'date', 'timeframe'])('does not recompute an evicted detail after switching %s', async change => {
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerCachedResult>>) => void
+  vi.mocked(api.screenerCachedResult).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  vi.mocked(api.screenerRunPreset).mockImplementation(async (id, _pool, date) => ({
+    strategy: id, as_of: date!, total: 1, rows: [{ symbol: '600519.SH' }], elapsed_ms: 0,
+  }))
+  await render()
+  await clickCard('日线策略')
+  if (change === 'ETF') await clickCard('ETF')
+  if (change === 'HS300') await selectHs300()
+  if (change === 'date') await act(async () => dateArrow('上一个交易日').click())
+  if (change === 'timeframe') await clickCard('分钟')
+  await tick()
+  await act(async () => finish({ result: null, strategy_ids_by_symbol: {}, today_ever_rows: null, updated_at: null }))
+  await tick()
+  expect(vi.mocked(api.screenerRunPreset).mock.calls.map(call => call[2])).toEqual(change === 'date' ? ['2026-11-04'] : [])
+  if (change === 'date') expect(host.querySelector('time')?.textContent).toBe('2026-11-04')
+  else expect(host.querySelector('output')).toBeNull()
+})
+
 it('keeps a previous trading day out of the historical view while and after its candles load', async () => {
   state.showCandle = true
   const earlier = '2026-11-04'
@@ -1081,4 +1442,353 @@ it('loads referenced ext_columns automatically and filters strategy rows via con
 
   // 仅保留人气排名 < 100 的 300750.SZ (260 与 null 均被排除)
   expect(host.querySelector('output')?.textContent).toBe('300750.SZ  ')
+})
+
+async function selectHs300() {
+  const checkbox = host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!
+  await act(async () => checkbox.click())
+  await tick()
+  expect(checkbox.checked).toBe(true)
+}
+
+function batchFor(date: string, ids: string[], symbol = '600519.SH') {
+  return { as_of: date, results: Object.fromEntries(ids.map(id => [id, {
+    as_of: date, total: 1, rows: [{ symbol, score: 1 }],
+  }])) }
+}
+
+function allButton() {
+  return host.querySelector<HTMLButtonElement>('button[title*="策略个股"]')!
+}
+
+async function toggleAll() {
+  await act(async () => allButton().click())
+  await tick()
+}
+
+it('waits for strategy metadata and never sends an empty or blank batch id', async () => {
+  const library = await api.screenerStrategies()
+  state.pool = ['', '  ', 'daily']
+  let finish!: (value: typeof library) => void
+  vi.mocked(api.screenerStrategies).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await render()
+  await selectHs300()
+  expect(allButton().disabled).toBe(true)
+  await toggleAll()
+  expect(api.screenerBatchResults).not.toHaveBeenCalled()
+  await act(async () => finish({ ...library, presets: state.pool.map(id => ({ ...library.presets[1], id })) }))
+  await tick()
+  expect(allButton().disabled).toBe(false)
+  await toggleAll()
+  expect(api.screenerBatchResults).toHaveBeenCalledExactlyOnceWith(day, ['daily'], 'stock', '1d', true, undefined)
+  await clickCard('分钟')
+  expect(allButton().disabled).toBe(true)
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(1)
+})
+
+it('stops a failed HS300 refresh from reusing rows, counts or the global pool until recovery', async () => {
+  vi.mocked(api.screenerRunPreset).mockResolvedValue({
+    strategy: 'daily', as_of: day, total: 876, elapsed_ms: 0, rows: [{ symbol: '600519.SH' }],
+  })
+  await render()
+  await selectHs300()
+  await clickCard('日线策略')
+  expect(host.textContent).toContain('876')
+  vi.mocked(api.hs300Current).mockRejectedValueOnce(new Error('名单获取失败'))
+  await clickCard('刷新名单')
+  expect(host.textContent).toContain('名单获取失败')
+  expect(host.querySelector('output')).toBeNull()
+  expect(host.textContent).not.toContain('876')
+  const daily = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('日线策略'))!
+  expect(daily.disabled).toBe(true)
+  expect(allButton().disabled).toBe(true)
+  await clickCard('日线策略')
+  await toggleAll()
+  await act(async () => dateArrow('上一个交易日').click())
+  await tick()
+  expect(api.screenerBatchResults).not.toHaveBeenCalled()
+  expect(api.screenerCached).not.toHaveBeenCalled()
+  expect(api.screenerRunPreset).toHaveBeenCalledTimes(1)
+  await clickCard('刷新名单')
+  expect(daily.disabled).toBe(false)
+  expect(allButton().disabled).toBe(false)
+})
+
+it('replaces an open batch when a refreshed membership has the same timestamp but different symbols', async () => {
+  await render()
+  await selectHs300()
+  await toggleAll()
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  vi.mocked(api.hs300Current).mockResolvedValueOnce({ as_of: day, source: 'csindex', count: 1,
+    fetched_at: '2026-11-06T09:00:00+08:00', members: [{ symbol: '300750.SZ', name: 'N' }] })
+  vi.mocked(api.screenerBatchResults).mockImplementation(async (date, ids) => batchFor(date, ids, '300750.SZ'))
+  await clickCard('刷新名单')
+  await tick()
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(4)
+  expect(host.querySelector('output')?.textContent).toContain('300750.SZ')
+  expect(host.querySelector('output')?.textContent).not.toContain('600519.SH')
+})
+
+it('does not fetch the corresponding global detail when leaving a scoped card', async () => {
+  vi.mocked(api.screenerRunPreset).mockResolvedValueOnce({
+    strategy: 'daily', as_of: day, total: 1, elapsed_ms: 0, rows: [{ symbol: '600519.SH' }],
+  })
+  await render()
+  await selectHs300()
+  await clickCard('日线策略')
+  await act(async () => host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!.click())
+  await tick()
+  expect(host.querySelector('output')).toBeNull()
+  expect(api.screenerCachedResult).not.toHaveBeenCalled()
+  expect(api.screenerRunPreset).toHaveBeenCalledTimes(1)
+})
+
+it.each(['group', 'date', 'close', 'ETF'])('does not start the previous minute batch after a %s change', async change => {
+  await groupedPool()
+  let finish!: (value: ReturnType<typeof batchFor>) => void
+  vi.mocked(api.screenerBatchResults).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await render()
+  await selectHs300()
+  await toggleAll()
+  expect(api.screenerBatchResults).toHaveBeenCalledExactlyOnceWith(day, ['daily'], 'stock', '1d', true, undefined)
+  if (change === 'group') await chooseGroup('乙组')
+  if (change === 'date') await act(async () => dateArrow('上一个交易日').click())
+  if (change === 'close') await toggleAll()
+  if (change === 'ETF') await clickCard('ETF')
+  await tick()
+  await act(async () => finish(batchFor(day, ['daily'])))
+  await tick()
+  expect(api.screenerBatchResults).not.toHaveBeenCalledWith(day, ['minute'], 'stock', '1m', true, undefined)
+  if (change === 'group' || change === 'date') {
+    expect(api.screenerBatchResults).toHaveBeenLastCalledWith(change === 'group' ? day : '2026-11-04',
+      [change === 'group' ? 'other' : 'minute'], 'stock', '1m', true, undefined)
+    expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  } else {
+    expect(host.querySelector('output')).toBeNull()
+  }
+})
+
+it('isolates a direct batch failure from previous rows and single errors, and retries only on demand', async () => {
+  await render()
+  await selectHs300()
+  await clickCard('日线策略')
+  expect(host.textContent).toContain(errorMessage)
+  await toggleAll()
+  expect(host.textContent).not.toContain(errorMessage)
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  await toggleAll()
+  vi.mocked(api.screenerBatchResults).mockRejectedValueOnce(new Error('批算失败'))
+  await toggleAll()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('批算失败')
+  expect(host.querySelector('output')).toBeNull()
+  await act(async () => { await vi.advanceTimersByTimeAsync(65_000) })
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(3)
+  await clickCard('重试')
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(5)
+})
+
+it('does not combine cached stock strategies outside the active pool or timeframe', async () => {
+  vi.mocked(api.screenerCached).mockResolvedValue({
+    as_of: day, updated_at: null, today_ever_rows: null, today_ever_matched: null,
+    results: { ...batchFor(day, ['other', 'minute'], '000001.SZ').results, ...batchFor(day, ['daily']).results },
+  })
+  await render()
+  await clickCard('日线')
+  await toggleAll()
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  expect(host.querySelector('output')?.textContent).not.toContain('000001.SZ')
+  expect(api.screenerBatchResults).not.toHaveBeenCalled()
+  expect(api.screenerRunAll).not.toHaveBeenCalled()
+  await selectHs300()
+  expect(api.screenerBatchResults).not.toHaveBeenCalled()
+})
+
+it.each(['missing', 'wrong date', 'non-member'])('rejects a %s batch result instead of presenting a partial total', async issue => {
+  const result = batchFor(day, ['daily'], issue === 'non-member' ? '000001.SZ' : '600519.SH')
+  if (issue === 'missing') delete result.results.daily
+  if (issue === 'wrong date') result.results.daily.as_of = '2026-11-04'
+  vi.mocked(api.screenerBatchResults).mockResolvedValueOnce(result)
+  await render()
+  await selectHs300()
+  await toggleAll()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('读取失败')
+  expect(host.querySelector('output')).toBeNull()
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(1)
+})
+
+it('rejects an out-of-scope single result if server membership changed before the page refreshed', async () => {
+  vi.mocked(api.screenerRunPreset).mockResolvedValueOnce({
+    strategy: 'daily', as_of: day, total: 1, elapsed_ms: 0, rows: [{ symbol: '000001.SZ' }],
+  })
+  await render()
+  await selectHs300()
+  await clickCard('日线策略')
+  expect(host.querySelector('output')).toBeNull()
+  expect(host.textContent).toContain('请刷新名单')
+})
+
+it.each(['non-member', 'wrong date', 'wrong strategy', 'offline'])(
+  'discards rows and counts from a scoped card after a failed rerun (%s) and accepts a later retry', async issue => {
+    const good = { strategy: 'daily', as_of: day, total: 876, elapsed_ms: 0, rows: [{ symbol: '600519.SH' }] }
+    const preset = vi.mocked(api.screenerRunPreset).mockReset().mockResolvedValueOnce(good)
+    if (issue === 'offline') preset.mockRejectedValueOnce(new Error('服务暂不可用'))
+    else preset.mockResolvedValueOnce({
+      ...good, strategy: issue === 'wrong strategy' ? 'minute' : 'daily',
+      as_of: issue === 'wrong date' ? '2026-11-04' : day,
+      rows: [{ symbol: issue === 'non-member' ? '000001.SZ' : '600519.SH' }],
+    })
+    preset.mockResolvedValueOnce(good)
+    await render()
+    await selectHs300()
+    await clickCard('日线策略')
+    expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+    expect(host.textContent).toContain('876')
+    await clickCard('日线策略')
+    expect(host.querySelector('output')).toBeNull()
+    expect(host.textContent).not.toContain('876')
+    if (issue === 'non-member') expect(host.textContent).toContain('请刷新名单')
+    if (issue === 'wrong strategy') expect(host.textContent).toContain('策略不一致')
+    await clickCard('日线策略')
+    expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+    expect(host.textContent).toContain('876')
+    expect(api.screenerRunPreset).toHaveBeenCalledTimes(3)
+  },
+)
+
+it('ignores a late success from before a second scoped scan of the same card failed', async () => {
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerRunPreset>>) => void
+  vi.mocked(api.screenerRunPreset).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    .mockRejectedValueOnce(new Error('分钟策略失败')).mockRejectedValueOnce(new Error('日线策略失败'))
+  await render()
+  await selectHs300()
+  await clickCard('日线策略')
+  await clickCard('分钟策略')
+  await clickCard('日线策略')
+  expect(host.textContent).toContain('日线策略失败')
+  await act(async () => finish({ strategy: 'daily', as_of: day, total: 876, elapsed_ms: 0, rows: [{ symbol: '600519.SH' }] }))
+  await tick()
+  expect(host.querySelector('output')).toBeNull()
+  expect(host.textContent).not.toContain('876')
+})
+
+it('does not restore stale HS300 card totals when closing a failed batch reload', async () => {
+  state.pool = ['daily']
+  const batch = batchFor(day, ['daily'])
+  batch.results.daily.total = 876
+  vi.mocked(api.screenerBatchResults).mockResolvedValueOnce(batch).mockRejectedValueOnce(new Error('列表已过期'))
+  await render()
+  await selectHs300()
+  await toggleAll()
+  expect(host.textContent).toContain('876')
+  await clickCard('重载')
+  await tick()
+  expect(host.textContent).toContain('列表已过期')
+  await toggleAll()
+  expect(host.textContent).not.toContain('876')
+})
+
+it('uses scoped ETF details on reload and only runs minute details in the minute view', async () => {
+  const library = await api.screenerStrategies()
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    ...library, presets: library.presets.map(s => ({ ...s, asset_types: ['stock', 'etf'] })),
+  })
+  await render()
+  await selectHs300()
+  await clickCard('ETF')
+  await toggleAll()
+  expect(api.screenerBatchResults).toHaveBeenCalledWith(day, ['daily'], 'etf', '1d', false, undefined)
+  expect(api.screenerBatchResults).toHaveBeenCalledWith(day, ['minute'], 'etf', '1m', false, undefined)
+  await clickCard('重载')
+  await tick()
+  expect(api.screenerRunAll).not.toHaveBeenCalled()
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(4)
+  await clickCard('分钟')
+  await toggleAll()
+  expect(api.screenerBatchResults).toHaveBeenCalledTimes(5)
+  expect(api.screenerBatchResults).toHaveBeenLastCalledWith(day, ['minute'], 'etf', '1m', false, undefined)
+})
+
+it('avoids a duplicate minute summary when viewing all minute details across dates', async () => {
+  await groupedPool()
+  state.prefs.screener_auto_run = true
+  await render()
+  await tick()
+  await clickCard('分钟')
+  await toggleAll()
+  vi.mocked(api.screenerRunAll).mockClear()
+  await act(async () => dateArrow('上一个交易日').click())
+  await tick()
+  await tick()
+  expect(api.screenerBatchResults).toHaveBeenLastCalledWith('2026-11-04', ['minute'], 'stock', '1m', false, undefined)
+  await toggleAll()
+  expect(api.screenerRunAll).not.toHaveBeenCalled()
+})
+
+it('drops stock membership when switching to an ETF strategy', async () => {
+  const library = await api.screenerStrategies()
+  vi.mocked(api.screenerStrategies).mockResolvedValue({
+    ...library, presets: library.presets.map(s => ({ ...s, asset_types: ['stock', 'etf'] })),
+  })
+  await render()
+  await selectHs300()
+  await clickCard('ETF')
+  await clickCard('日线策略')
+  expect(vi.mocked(api.screenerRunPreset).mock.calls.at(-1)?.slice(4)).toEqual(['etf', '1d', true, false])
+})
+
+it('clears previously displayed non-member results when switching pools', async () => {
+  await render()
+  await clickCard('日线策略')
+  expect(host.querySelector('output')?.textContent).toContain('000001.SZ')
+  await selectHs300()
+  expect(host.querySelector('output')?.textContent ?? '').not.toContain('000001.SZ')
+})
+
+it('uses a scoped batch for the HS300 all-strategies view and never the global cache', async () => {
+  vi.mocked(api.screenerCached).mockResolvedValue({
+    as_of: day, results: { daily: { as_of: day, total: 1, rows: [{ symbol: '000001.SZ', score: 1 }] } },
+    updated_at: null, today_ever_rows: null, today_ever_matched: null,
+  })
+  vi.mocked(api.screenerBatchResults).mockResolvedValueOnce({
+    as_of: day, results: { daily: { as_of: day, total: 1, rows: [{ symbol: '600519.SH', score: 1 }] } },
+  }).mockResolvedValueOnce({ as_of: day, results: { minute: { as_of: day, total: 0, rows: [] } } })
+  await render()
+  await selectHs300()
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="显示全部策略个股"]')!.click())
+  await tick()
+  expect(api.screenerCached).not.toHaveBeenCalled()
+  expect(api.screenerBatchResults).toHaveBeenCalledWith(day, ['daily'], 'stock', '1d', true, undefined)
+  expect(api.screenerBatchResults).toHaveBeenCalledWith(day, ['minute'], 'stock', '1m', true, undefined)
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  expect(host.querySelector('output')?.textContent).not.toContain('000001.SZ')
+})
+
+it('never appends global expired rows to a scoped result', async () => {
+  vi.mocked(api.screenerCachedResult).mockResolvedValue({
+    result: { strategy: 'daily', as_of: day, total: 1, elapsed_ms: 0, rows: [{ symbol: '000001.SZ', score: 1 }] },
+    strategy_ids_by_symbol: {}, today_ever_rows: { '000001.SZ': { symbol: '000001.SZ', score: 1 } }, updated_at: null,
+  })
+  vi.mocked(api.screenerRunPreset).mockResolvedValue({
+    strategy: 'daily', as_of: day, total: 1, elapsed_ms: 0, rows: [{ symbol: '600519.SH', score: 1 }],
+  })
+  await render()
+  await clickCard('日线策略')
+  await selectHs300()
+  await clickCard('日线策略')
+  await tick()
+  expect(host.querySelector('output')?.textContent).toContain('600519.SH')
+  expect(host.querySelector('output')?.textContent).not.toContain('000001.SZ')
+})
+
+it('ignores a delayed unscoped result after enabling the HS300 filter', async () => {
+  let finish!: (value: Awaited<ReturnType<typeof api.screenerRunPreset>>) => void
+  vi.mocked(api.screenerRunPreset).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await render()
+  await clickCard('分钟策略')
+  await selectHs300()
+  await act(async () => finish({ strategy: 'minute', as_of: day, total: 876, elapsed_ms: 0, rows: [{ symbol: '000001.SZ', score: 1 }] }))
+  await tick()
+  expect(host.textContent).not.toContain('876')
+  expect(host.querySelector('output')?.textContent ?? '').not.toContain('000001.SZ')
 })

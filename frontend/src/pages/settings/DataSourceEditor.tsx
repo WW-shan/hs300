@@ -255,8 +255,8 @@ export function DataSourceEditor({
     },
     onSuccess: () => {
       toast(isNew ? '数据源已创建' : '数据源已更新', 'success')
-      // 保存后强制重新拉取最新配置, 让数据集开关状态正确刷新
-      fetchCfg.refetch()
+      // 编辑后刷新原配置。新建完成后由上层刷新数据源列表。
+      if (existingName) void fetchCfg.refetch()
       onSaved()
     },
     onError: (e: Error) => {
@@ -378,24 +378,32 @@ export function DataSourceEditor({
               {DATASETS.map(key => {
                 const enabled = !!config.datasets[key]
                 return (
-                  <button
+                  <div
                     key={key}
-                    onClick={() => setActiveTab(key)}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-btn text-sm transition-colors ${
+                    className={`relative w-full flex items-center gap-2 px-2.5 py-2 rounded-btn text-sm transition-colors ${
                       activeTab === key ? 'bg-elevated text-foreground' : 'text-secondary hover:bg-elevated/50'
                     }`}
                   >
-                    <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${enabled ? 'bg-accent' : 'bg-muted/30'}`} />
-                    <span className="flex-1 text-left">{DATASET_LABEL[key]}</span>
-                    {enabled
-                      ? <span className="text-[9px] text-accent">已配置</span>
-                      : <span className="text-[9px] text-muted/50">回退 TF</span>
-                    }
+                    {/* 扩大选择按钮的点击范围至整行，后方独立的开关位于覆盖层之上。 */}
+                    <button
+                      type="button"
+                      aria-current={activeTab === key ? 'true' : undefined}
+                      onClick={() => setActiveTab(key)}
+                      className="flex flex-1 items-center gap-2 before:absolute before:inset-0"
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${enabled ? 'bg-accent' : 'bg-muted/30'}`} />
+                      <span className="flex-1 text-left">{DATASET_LABEL[key]}</span>
+                      {enabled
+                        ? <span className="text-[9px] text-accent">已配置</span>
+                        : <span className="text-[9px] text-muted/50">回退 TF</span>
+                      }
+                    </button>
                     <Toggle
+                      label={`启用${DATASET_LABEL[key]}数据集`}
                       checked={enabled}
-                      onChange={(e) => { e?.stopPropagation(); setDatasetEnabled(key, !enabled) }}
+                      onChange={() => setDatasetEnabled(key, !enabled)}
                     />
-                  </button>
+                  </div>
                 )
               })}
             </div>
@@ -482,7 +490,7 @@ function DatasetDetail({
           <h3 className="text-sm font-medium text-foreground">{DATASET_LABEL[datasetKey]}</h3>
           <span className="text-[10px] text-muted/50 font-mono">{datasetKey}</span>
         </div>
-        <Toggle checked={enabled} onChange={() => onToggle(!enabled)} />
+        <Toggle label={`启用当前数据集（${DATASET_LABEL[datasetKey]}）`} checked={enabled} onChange={() => onToggle(!enabled)} />
       </div>
 
       <AnimatePresence mode="wait">
@@ -894,12 +902,13 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (e?: React.MouseEvent) => void }) {
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
   return (
     <button
       type="button"
       onClick={onChange}
       className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-elevated'}`}
+      aria-label={label}
       aria-pressed={checked}
     >
       <span className={`inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />

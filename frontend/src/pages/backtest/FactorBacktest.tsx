@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { DailyResultStaleNotice } from '@/components/data/DailyDataHealthNotice'
 import { motion } from 'framer-motion'
 import { Play, BarChart3, BookmarkPlus, Clock } from 'lucide-react'
-import { api, type FactorColumn, type FactorBacktestResult, type GroupStat } from '@/lib/api'
+import { api, type FactorColumn, type GroupStat } from '@/lib/api'
 import { fmtPct, priceColorClass } from '@/lib/format'
 import { EmptyState } from '@/components/EmptyState'
 import { DatePicker } from '@/components/DatePicker'
@@ -14,16 +14,25 @@ import { HS300FilterToggle } from '@/components/hs300/HS300FilterToggle'
 import { selectableDefinitions, definitionOptionLabel } from '@/lib/definitionOptions'
 import { FactorICChart } from './charts/FactorICChart'
 import { FactorGroupNavChart } from './charts/FactorGroupNavChart'
+import { HS300ResultScope } from './HS300ResultScope'
 import { factorResultCandidate } from './researchCandidates'
+import { scaleRate, tradingCostProblem } from './backtestInputs'
+import { cnToday, klineDateRange } from '@/lib/kline'
 
-const formatDate = (date: Date) => date.toISOString().slice(0, 10)
-const monthsAgo = (months: number) => {
-  const date = new Date()
-  date.setMonth(date.getMonth() - months)
-  return formatDate(date)
+export type FactorRunOptions = Omit<Parameters<typeof api.factorRun>[0], 'factor_name'>
+export function rebalanceLabel(value: unknown) {
+  return value === 'daily' ? '日度调仓' : value === 'weekly' ? '周度调仓' : value === 'monthly' ? '月度调仓' : '调仓频率未记录'
 }
-const TODAY = formatDate(new Date())
-const THREE_MONTHS_AGO = monthsAgo(3)
+
+/** 只有真正留空才使用默认范围。输入分隔符或空交集时，禁止扩大成整个市场。 */
+export function factorPool(text: string | null, hs300: boolean, members: string[]) {
+  const symbols = text === null ? [] : text ? [...new Set(text.split(/[,，;；、\s]+/).filter(Boolean))] : null
+  const hint = hs300 ? '留空使用沪深300当前成分' : '留空使用全市场'
+  const error = symbols && !symbols.length ? '未识别到标的，请填写代码或清空输入框'
+    : hs300 && members.length && symbols && !symbols.some(s => members.includes(s))
+      ? '指定股票池与当前沪深300无交集' : null
+  return { symbols, hint, error }
+}
 
 const INPUT_CLS = `w-full px-2.5 py-1.5 rounded-input bg-surface border border-border text-xs
   focus:outline-none focus:border-accent transition-colors duration-150 ease-smooth`
@@ -87,11 +96,22 @@ function LoadingPanel({ symbolsText }: { symbolsText: string }) {
   )
 }
 
-export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = false }: { initialFactorName?: string; autoRun?: boolean }) {
+type FactorBacktestProps = {
+  initialFactorName?: string
+  initialConfig?: FactorRunOptions
+  autoRun?: boolean
+}
+
+export function FactorBacktest(props: FactorBacktestProps) {
+  return <FactorBacktestForm key={JSON.stringify([props.initialFactorName, props.initialConfig])} {...props} />
+}
+
+function FactorBacktestForm({ initialFactorName = 'momentum_20d', initialConfig, autoRun = false }: FactorBacktestProps) {
   const queryClient = useQueryClient()
   const [factorName, setFactorName] = useState(initialFactorName)
-  const [symbols, setSymbols] = useState('')
-  const [assetType, setAssetType] = useState<'stock' | 'etf'>('stock')
+  // null 表示历史结果显式记录了空池，只有用户主动清空输入框才允许使用默认池。
+  const [symbols, setSymbols] = useState(() => initialConfig?.symbols == null ? '' : initialConfig.symbols.join(',') || null)
+  const [assetType, setAssetType] = useState<'stock' | 'etf'>(initialConfig?.asset_type === 'etf' ? 'etf' : 'stock')
   const columns = useQuery({
     queryKey: QK.factorColumns,
     queryFn: api.factorColumns,
@@ -100,17 +120,25 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
   // HS300 动态筛选: 后端按官方当前名单过滤, symbols 只代表用户自选池。
   // 选中沪深300专属因子 (ext_alt_hs300_* 或 HS300核心研究 分组) 时自动开启, 同时保留手动取消与切回普通因子自动复位。
   const initialFactorCol = columns.data?.columns.find(c => c.id === initialFactorName)
-  const initialHs300 = isHs300Factor(initialFactorName, initialFactorCol)
+  const initialHs300 = initialConfig?.hs300 ?? isHs300Factor(initialFactorName, initialFactorCol)
   const [hs300Enabled, setHs300Enabled] = useState(initialHs300)
-  const hs300AutoEnabledRef = useRef(initialHs300)
-  const hs300ManualTouchedRef = useRef(false)
+  const hs300AutoEnabledRef = useRef(initialHs300 && !initialConfig)
+  const hs300ManualTouchedRef = useRef(initialConfig?.hs300 != null)
   const hs300 = useHS300Current()
-  const [start, setStart] = useState(THREE_MONTHS_AGO)
-  const [end, setEnd] = useState(TODAY)
+  const today = cnToday()
+  const monthsAgo = (months: number) => klineDateRange(months, today).start
+  const [start, setStart] = useState(initialConfig?.start === null ? '' : initialConfig?.start ?? monthsAgo(3))
+  const [end, setEnd] = useState(initialConfig?.end ?? today)
   const hs300Active = hs300Enabled && assetType === 'stock'
   const hs300Blocked = hs300Active && (hs300.isLoading || !!hs300.error || hs300.count === 0)
 
+  const pool = factorPool(symbols, hs300Active, hs300.symbols)
+
+  // 用户已改选因子或资产后，不再自动执行原报告的检验。
+  const autoRunRef = useRef(false)
   const handleFactorChange = (nextFactor: string) => {
+    autoRunRef.current = true
+    if (nextFactor !== factorName) resetCosts()
     setFactorName(nextFactor)
     hs300ManualTouchedRef.current = false
     if (assetType !== 'stock') return
@@ -145,12 +173,23 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
     }
   }, [assetType, columns.data, factorName, hs300Enabled])
 
-  const [nGroups, setNGroups] = useState(5)
-  const [weight, setWeight] = useState<'equal' | 'factor_weight'>('equal')
-  const [rebalance, setRebalance] = useState<'daily' | 'weekly' | 'monthly'>('daily')
-  const [fees, setFees] = useState('2')
-  const [slippage, setSlippage] = useState('5')
-  const [result, setResult] = useState<FactorBacktestResult | null>(null)
+  const [nGroups, setNGroups] = useState(initialConfig?.n_groups ?? 5)
+  const [weight, setWeight] = useState(initialConfig?.weight ?? 'equal')
+  const [rebalance, setRebalance] = useState(initialConfig?.rebalance ?? 'daily')
+  const initialRate = initialConfig?.commission_pct ?? initialConfig?.fees_pct ?? 0.0002
+  const [fees, setFees] = useState(String(scaleRate(initialRate, 4)))
+  const [slippage, setSlippage] = useState(String(initialConfig?.slippage_bps ?? 5))
+  // 旧报告可能分别记录了基础费率、佣金和印花税，重放时保留原始拆分。
+  const [costSplit, setCostSplit] = useState(() => initialConfig && ({
+    fees: initialConfig.fees_pct, commission: initialConfig.commission_pct, stamp: initialConfig.stamp_tax_pct,
+  }))
+  const resetCosts = () => {
+    setCostSplit(undefined)
+    setFees('2')
+    setSlippage('5')
+  }
+  const run = useMutation({ mutationFn: api.factorRun })
+  const result = run.data
 
   // 按 group 分类的因子
   const factorGroups = useMemo(() => {
@@ -162,53 +201,36 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
     return groups
   }, [columns.data, factorName])
 
-  // 当前因子描述
-  const factorDesc = useMemo(() => {
-    return columns.data?.columns.find(c => c.id === factorName)?.desc ?? ''
-  }, [columns.data, factorName])
+  // 仅靠分组识别的沪深300因子，目录或默认范围未就绪时不能按全市场提交。
+  const selectedFactor = columns.data?.columns.find(c => c.id === factorName)
+  const scopePending = assetType === 'stock' && !hs300ManualTouchedRef.current
+    && isHs300Factor(factorName, selectedFactor) && !hs300Enabled
+  const factorReady = columns.isSuccess && !!selectedFactor && !scopePending
 
   const resultFactorLabel = useMemo(() => {
     const resultFactorName = String(result?.config.factor_name ?? factorName)
     return columns.data?.columns.find(c => c.id === resultFactorName)?.label ?? resultFactorName
   }, [columns.data, factorName, result])
 
-  const run = useMutation({
-    mutationFn: () =>
-      api.factorRun({
-        factor_name: factorName,
-        asset_type: assetType,
-        symbols: symbols ? symbols.split(/[,，;；、\s]+/).map(s => s.trim()).filter(Boolean) : null,
-        start: start || null,
-        end: end || undefined,
-        n_groups: nGroups,
-        rebalance,
-        weight,
-        fees_pct: Number(fees) / 10000,
-        slippage_bps: Number(slippage),
-        hs300: hs300Active,
-      }),
-    onSuccess: (data) => {
-      if (data.error) {
-        setResult(data)
-      } else {
-        setResult(data)
-      }
-    },
-  })
+  const feeRate = scaleRate(fees, -4)
+  const inputProblem = start && end && start > end ? '开始日期不能晚于结束日期' : tradingCostProblem(fees, slippage)
+  const request = {
+    factor_name: factorName, asset_type: assetType, symbols: pool.symbols,
+    start: start || null, end: end || undefined, n_groups: nGroups, rebalance, weight,
+    fees_pct: costSplit?.commission == null ? feeRate : costSplit.fees,
+    commission_pct: costSplit?.commission ?? null,
+    stamp_tax_pct: assetType === 'etf' ? 0 : costSplit?.stamp ?? null,
+    slippage_bps: Number(slippage), hs300: hs300Active,
+  }
+  const changed = !!result && JSON.stringify(request) !== JSON.stringify(run.variables)
 
   // 详情面板等嵌入场景: 待因子分组与 HS300 名单就绪后自动运行一次 (默认手动, 页面行为不变)
-  const autoRunRef = useRef(false)
   useEffect(() => {
-    if (!autoRun || autoRunRef.current) return
-    if (columns.isLoading) return
-    const col = columns.data?.columns.find(c => c.id === factorName)
-    const needsHs300 = assetType === 'stock' && (hs300Enabled || (!hs300ManualTouchedRef.current && isHs300Factor(factorName, col)))
-    if (needsHs300 && !hs300Enabled) return
-    if (needsHs300 && hs300Blocked) return
+    if (!autoRun || autoRunRef.current || !factorReady || hs300Blocked) return
     autoRunRef.current = true
-    run.mutate()
+    if (!pool.error && !inputProblem) run.mutate(request)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRun, columns.isLoading, columns.data, factorName, assetType, hs300Enabled, hs300Blocked])
+  }, [autoRun, factorReady, hs300Blocked])
 
   const saveCandidate = useMutation({
     mutationFn: () => {
@@ -223,22 +245,23 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
   })
 
   const applyRange = (months: number) => {
-    setStart(monthsAgo(months))
-    setEnd(formatDate(new Date()))
+    const range = klineDateRange(months)
+    setStart(range.start)
+    setEnd(range.end)
   }
 
   const applyAllRange = () => {
     setStart('')
-    setEnd(formatDate(new Date()))
+    setEnd(cnToday())
   }
 
-  const rangeKey = end === TODAY && start === THREE_MONTHS_AGO
+  const rangeKey = end === today && start === monthsAgo(3)
     ? '3m'
-    : end === TODAY && start === monthsAgo(6)
+    : end === today && start === monthsAgo(6)
       ? '6m'
-      : end === TODAY && start === monthsAgo(12)
+      : end === today && start === monthsAgo(12)
         ? '1y'
-        : end === TODAY && start === ''
+        : end === today && start === ''
           ? 'all'
           : 'custom'
   const rangeTitle = rangeKey === '3m'
@@ -256,7 +279,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
   }`
 
   return (
-    <div className="h-full min-h-0 overflow-hidden rounded-card border border-border bg-surface/80 grid grid-cols-1 xl:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="min-h-0 xl:h-full xl:overflow-hidden rounded-card border border-border bg-surface/80 grid grid-cols-1 xl:grid-cols-[18rem_minmax(0,1fr)]">
       {/* 配置面板 */}
       <section className="space-y-3 border-b xl:border-b-0 xl:border-r border-border bg-base/25 px-3 py-3 xl:overflow-y-auto">
         <div className="border-b border-border/70 pb-2">
@@ -271,6 +294,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
             onChange={e => handleFactorChange(e.target.value)}
             className={INPUT_CLS}
           >
+            {!selectedFactor && <option value={factorName} disabled>{factorName}</option>}
             {Object.entries(factorGroups).map(([group, cols]) => (
               <optgroup key={group} label={group}>
                 {cols.map(c => (
@@ -279,8 +303,14 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
               </optgroup>
             ))}
           </select>
-          {factorDesc && (
-            <p className="mt-1 text-[11px] text-muted">{factorDesc}</p>
+          {columns.isError ? (
+            <p role="alert" className="mt-1 text-xs text-danger">
+              因子目录加载失败，<button type="button" className="underline" onClick={() => void columns.refetch()}>重试加载因子目录</button>
+            </p>
+          ) : columns.isSuccess && !selectedFactor ? (
+            <p role="alert" className="mt-1 text-xs text-danger">当前因子不可用，请重新选择</p>
+          ) : selectedFactor?.desc && (
+            <p className="mt-1 text-[11px] text-muted">{selectedFactor.desc}</p>
           )}
         </div>
 
@@ -292,6 +322,9 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
                 key={t}
                 type="button"
                 onClick={() => {
+                  if (assetType === t) return
+                  autoRunRef.current = true
+                  resetCosts()
                   setAssetType(t)
                   setSymbols('')
                   hs300AutoEnabledRef.current = false
@@ -306,16 +339,22 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
             ))}
           </div>
           <label className="text-xs font-medium text-secondary block mb-1.5">
-            标的(逗号分隔，留空=全市场{assetType === 'etf' ? ' ETF' : ''})
+            标的(逗号分隔，{pool.hint}{assetType === 'etf' ? ' ETF' : ''})
           </label>
           <input
             type="text"
-            value={symbols}
+            value={symbols ?? ''}
             onChange={e => setSymbols(e.target.value)}
-            placeholder={hs300Active ? '留空则使用全市场，仅保留沪深300当前成分' : '留空则使用全市场，建议最近3个月'}
+            placeholder={pool.hint}
             className={`w-full px-2.5 py-1.5 rounded-input bg-surface border border-border text-xs font-mono
               focus:outline-none focus:border-accent transition-colors duration-150 ease-smooth`}
           />
+          {symbols === null ? (
+            <p role="alert" className="mt-1 text-xs text-danger">
+              原结果的标的池为空，请填写代码或
+              <button type="button" className="underline" onClick={() => setSymbols('')}>使用默认范围</button>
+            </p>
+          ) : pool.error && <p role="alert" className="mt-1 text-xs text-danger">{pool.error}</p>}
           {assetType === 'stock' && (
             <div className="mt-2">
               <HS300FilterToggle
@@ -400,19 +439,20 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
           </div>
           <div>
             <label className="text-[11px] text-secondary block mb-1">佣金(万分之)</label>
-            <input type="number" min="0" value={fees} onChange={e => setFees(e.target.value)}
+            <input type="number" min="0" step="any" aria-label="佣金(万分之)" value={fees} onChange={e => { setCostSplit(undefined); setFees(e.target.value) }}
               className={INPUT_CLS} />
           </div>
           <div>
             <label className="text-[11px] text-secondary block mb-1">滑点(bp)</label>
-            <input type="number" min="0" value={slippage} onChange={e => setSlippage(e.target.value)}
+            <input type="number" min="0" step="any" aria-label="滑点(bp)" value={slippage} onChange={e => setSlippage(e.target.value)}
               className={INPUT_CLS} />
           </div>
         </div>
 
+        {inputProblem && <p role="alert" className="text-xs text-danger">{inputProblem}</p>}
         <button
-          onClick={() => run.mutate()}
-          disabled={run.isPending || hs300Blocked}
+          onClick={() => run.mutate(request)}
+          disabled={!factorReady || run.isPending || hs300Blocked || !!pool.error || !!inputProblem}
           className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-btn
             bg-accent text-sm font-medium text-white hover:bg-accent/90
             transition-colors duration-150 ease-smooth disabled:opacity-50"
@@ -436,7 +476,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
           </div>
         )}
 
-        {!result && !run.isPending && (
+        {run.isIdle && (
           <EmptyState
             icon={BarChart3}
             title="选择因子并开始分析"
@@ -444,14 +484,8 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
           />
         )}
 
-        {run.isPending && result && (
-          <div className="rounded-card border border-accent/25 bg-accent/[0.04] px-4 py-3 text-xs text-secondary">
-            正在重新计算，当前暂时展示上一次因子分析结果，完成后会自动替换。
-          </div>
-        )}
-
-        {run.isPending && !result && (
-          <LoadingPanel symbolsText={symbols ? `${symbols.split(',').length} 只标的` : '全市场 · 当前区间'} />
+        {run.isPending && (
+          <LoadingPanel symbolsText={run.variables.hs300 ? '沪深300当前成分' : run.variables.symbols ? '指定标的' : '全市场'} />
         )}
 
         <DailyResultStaleNotice result={result} assetType={result?.config.asset_type === 'etf' ? 'etf' : 'stock'} />
@@ -462,11 +496,13 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-4"
           >
+            {changed && <p role="status" className="text-xs text-warning">配置已更改，以下仍为上次运行结果，请重新分析。</p>}
+            <HS300ResultScope result={result} />
             {/* IC/IR 指标 */}
             <div className="rounded-card border border-border bg-surface p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-medium text-foreground">因子历史有效性</h3>
-                <div className="flex items-center gap-2">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-foreground">{resultFactorLabel} · 因子历史有效性</h3>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => saveCandidate.mutate()}
@@ -477,7 +513,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
                     {saveCandidate.isPending ? '保存中' : '保存候选'}
                   </button>
                   <span className="text-[11px] text-muted">
-                    Rank IC · {rebalance === 'daily' ? '日度' : rebalance === 'weekly' ? '周度' : '月度'}调仓
+                    Rank IC · {rebalanceLabel(result.config.rebalance)}
                   </span>
                   {result.elapsed_ms > 0 && (
                     <span className="flex items-center gap-1 text-[11px] text-muted">
@@ -488,7 +524,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
                 </div>
               </div>
               {result.ic_mean != null ? (
-                <div className="grid grid-cols-4 gap-4">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-3">
                   <StatCard
                     label="IC 均值"
                     value={fmtPct(result.ic_mean)}
@@ -506,7 +542,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
                 </div>
               ) : (
                 <div className="rounded-btn border border-border bg-base/40 px-3 py-3 text-xs text-muted">
-                  标的数量过少，无法计算 IC/IR（需 ≥2 只）。可清空标的使用全市场，或补充更多标的。
+                  标的数量过少，无法计算 IC/IR（需 ≥2 只）。请在当前范围内补充更多标的。
                 </div>
               )}
             </div>
@@ -537,8 +573,8 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
 
             {/* 分层统计表 */}
             {result.group_stats.length > 0 && (
-              <div className="rounded-card border border-border overflow-hidden">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-card border border-border">
+                <table className="w-full whitespace-nowrap text-sm">
                   <thead className="bg-elevated">
                     <tr className="text-left text-secondary">
                       <th className="px-4 py-2.5 font-medium">分组</th>
@@ -587,7 +623,7 @@ export function FactorBacktest({ initialFactorName = 'momentum_20d', autoRun = f
             )}
 
             {/* 数据概要 */}
-            <div className="flex items-center gap-4 text-[11px] text-muted">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
               <span>{result.n_symbols} 只标的</span>
               <span>{result.n_dates} 个交易日</span>
               <span>run_id: {result.run_id}</span>

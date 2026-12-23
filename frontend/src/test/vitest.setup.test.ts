@@ -11,3 +11,7 @@ it('uses jsdom-scoped browser storage globals', () => {
   expect(localStorage).toBe(jsdomWindow?.localStorage)
   expect(sessionStorage).toBe(jsdomWindow?.sessionStorage)
 })
+
+it('enables React act checks for jsdom tests', () => {
+  expect(Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT')).toBe(true)
+})

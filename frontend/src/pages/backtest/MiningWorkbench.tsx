@@ -40,6 +40,7 @@ import {
   useMiningTask,
 } from '@/lib/miningTask'
 import { QK } from '@/lib/queryKeys'
+import { klineDateRange } from '@/lib/kline'
 import { selectableStrategies, strategyOptionLabel } from '@/lib/strategyLibrary'
 import { selectableDefinitions, definitionOptionLabel } from '@/lib/definitionOptions'
 import { usePreferences } from '@/lib/useSharedQueries'
@@ -51,7 +52,6 @@ import { MiningOosChart } from './charts/MiningOosChart'
 import { RegimeComparisonChart } from './charts/RegimeComparisonChart'
 
 const DRAFT_KEY = 'mining_workbench_draft_v1'
-const TODAY = new Date().toISOString().slice(0, 10)
 const INPUT = 'h-8 w-full rounded-input border border-border bg-surface px-2 text-xs text-foreground outline-none transition-colors focus:border-accent'
 const LABEL = 'mb-1 block text-[10px] font-medium text-secondary'
 const SUCCESS = new Set(['succeeded', 'succeeded_with_budget_exhausted'])
@@ -96,36 +96,28 @@ interface MiningDraft {
   force: boolean
 }
 
-function yearsAgo(years: number) {
-  const value = new Date()
-  value.setFullYear(value.getFullYear() - years)
-  return value.toISOString().slice(0, 10)
-}
-
-const DEFAULT_DRAFT: MiningDraft = {
-  assetType: 'stock',
-  start: yearsAgo(4),
-  end: TODAY,
-  profile: 'exploratory',
-  factorNames: [],
-  strategyIds: [],
-  commissionBps: '2',
-  stampTaxBps: '5',
-  slippageBps: '5',
-  correlationThreshold: '0.75',
-  maxCombinationFactors: '4',
-  beamWidth: '12',
-  maxFinalists: '8',
-  force: false,
-}
-
 function loadDraft(): MiningDraft {
+  const defaults: MiningDraft = {
+    assetType: 'stock',
+    ...klineDateRange(48),
+    profile: 'exploratory',
+    factorNames: [],
+    strategyIds: [],
+    commissionBps: '2',
+    stampTaxBps: '5',
+    slippageBps: '5',
+    correlationThreshold: '0.75',
+    maxCombinationFactors: '4',
+    beamWidth: '12',
+    maxFinalists: '8',
+    force: false,
+  }
   try {
     const value = JSON.parse(localStorage.getItem(DRAFT_KEY) || '')
-    if (!value || typeof value !== 'object') return DEFAULT_DRAFT
-    return { ...DEFAULT_DRAFT, ...value }
+    if (!value || typeof value !== 'object') return defaults
+    return { ...defaults, ...value }
   } catch {
-    return DEFAULT_DRAFT
+    return defaults
   }
 }
 

@@ -12,19 +12,16 @@ import { QK } from '@/lib/queryKeys'
 import { useHS300Current, isHs300Factor } from '@/lib/useHS300Universe'
 import { HS300FilterToggle } from '@/components/hs300/HS300FilterToggle'
 import { selectableDefinitions, definitionOptionLabel } from '@/lib/definitionOptions'
-import { FactorBacktest } from './FactorBacktest'
+import { FactorBacktest, factorPool, rebalanceLabel, type FactorRunOptions } from './FactorBacktest'
+import { HS300ResultScope } from './HS300ResultScope'
+import { DailyResultStaleNotice } from '@/components/data/DailyDataHealthNotice'
 import { MiningWorkbench } from './MiningWorkbench'
 import { AutoMiningDialog } from './AutoMiningDialog'
 import { AddFactorSignalDialog } from './AddFactorSignalDialog'
 import { factorBatchCandidate } from './researchCandidates'
+import { scaleRate, tradingCostProblem } from './backtestInputs'
+import { cnToday, klineDateRange } from '@/lib/kline'
 
-const formatDate = (value: Date) => value.toISOString().slice(0, 10)
-const monthsAgo = (months: number) => {
-  const value = new Date()
-  value.setMonth(value.getMonth() - months)
-  return formatDate(value)
-}
-const TODAY = formatDate(new Date())
 const INPUT_CLS = 'w-full rounded-input border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-accent focus:outline-none'
 
 type View = 'batch' | 'single' | 'mining'
@@ -74,12 +71,7 @@ const QUICK_PRESET = PRESETS.find(preset => preset.quick) ?? PRESETS[0]
 
 const INTRO_STORAGE_KEY = 'factors-intro-collapsed'
 
-/** 解析标的列表: 兼容中英文逗号/分号/顿号/空白分隔, 去重保序 (裸 split(',') 会把
- *  中文逗号输入静默变成整段无效代码)。 */
-const parseSymbolList = (text: string): string[] =>
-  Array.from(new Set(
-    text.split(/[,，;；、\s]+/).map(value => value.trim()).filter(Boolean),
-  ))
+type Detail = { name: string; label: string; config?: FactorRunOptions; runId?: string }
 
 const EASE_SMOOTH: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
@@ -122,7 +114,12 @@ function loadRestoredResults(): { ts: number; payload: FactorBatchResult } | nul
     const raw = sessionStorage.getItem(RESULTS_SESSION_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as { ts: number; payload: FactorBatchResult }
-    return parsed?.payload?.results && !parsed.payload.error ? parsed : null
+    const payload = parsed?.payload
+    if (!Array.isArray(payload?.results) || !payload.config || payload.error) return null
+    const { symbols, asset_type } = payload.config
+    if (symbols != null && (!Array.isArray(symbols) || symbols.some(symbol => typeof symbol !== 'string'))) return null
+    if (asset_type != null && asset_type !== 'stock' && asset_type !== 'etf') return null
+    return parsed
   } catch {
     return null
   }
@@ -175,10 +172,10 @@ function BatchDiscovery({
   onOrder,
   focusFactor,
 }: {
-  onFullscreen: (factorName: string, label: string) => void
-  onDetail: (factorName: string, label: string) => void
+  onFullscreen: (factor: Detail) => void
+  onDetail: (factor: Detail | null) => void
   /** 当前排序下的结果因子序列 — 供父层实现 ↑↓ 键盘流式浏览 */
-  onOrder?: (order: { name: string; label: string }[]) => void
+  onOrder?: (order: Detail[]) => void
   focusFactor?: string
 }) {
   const queryClient = useQueryClient()
@@ -201,8 +198,10 @@ function BatchDiscovery({
   const hs300 = useHS300Current()
   const hs300Active = hs300Enabled && assetType === 'stock'
   const hs300Blocked = hs300Active && (hs300.isLoading || !!hs300.error || hs300.count === 0)
+  const today = cnToday()
+  const monthsAgo = (months: number) => klineDateRange(months, today).start
   const [start, setStart] = useState(savedConfig.start ?? monthsAgo(3))
-  const [end, setEnd] = useState(savedConfig.end ?? TODAY)
+  const [end, setEnd] = useState(savedConfig.end ?? today)
   const [nGroups, setNGroups] = useState(savedConfig.nGroups ?? 5)
   const [rebalance, setRebalance] = useState<'daily' | 'weekly' | 'monthly'>(savedConfig.rebalance ?? 'daily')
   const [fees, setFees] = useState(savedConfig.fees ?? '2')
@@ -222,7 +221,10 @@ function BatchDiscovery({
     queryFn: api.watchlistList,
     staleTime: 30_000,
   })
-  const watchlistEntries = watchlist.data?.symbols ?? []
+  const watchlistEntries = useMemo(
+    () => (watchlist.data?.symbols ?? []).filter(entry => (entry.asset_type ?? 'stock') === assetType),
+    [watchlist.data, assetType],
+  )
   const watchlistCounts = useMemo(() => {
     // 多组并存: 一股计入每个所属分组
     const counts: Record<string, number> = { ungrouped: 0 }
@@ -333,26 +335,23 @@ function BatchDiscovery({
   // 可取消的批量运行: 调用方持有 AbortController, 界面「取消」即时中止;
   // 因子清单由调用方传入 (空态「立即快速体检」在 setState 生效前就要发起)
   const runAbortRef = useRef<AbortController | null>(null)
+  const pool = factorPool(symbols, hs300Active, hs300.symbols)
+  const inputProblem = start && end && start > end ? '开始日期不能晚于结束日期' : tradingCostProblem(fees)
+  const request = {
+    factor_names: selected, symbols: pool.symbols, asset_type: assetType, hs300: hs300Active,
+    start: start || null, end: end || null, n_groups: nGroups, rebalance, fees_pct: scaleRate(fees, -4),
+  }
   const run = useMutation({
-    mutationFn: ({ signal, factorNames, hs300Override }: { signal: AbortSignal; factorNames: string[]; hs300Override?: boolean }) => api.factorBatch({
-      factor_names: factorNames,
-      symbols: symbols ? parseSymbolList(symbols) : null,
-      asset_type: assetType,
-      hs300: hs300Override ?? hs300Active,
-      start: start || null,
-      end: end || null,
-      n_groups: nGroups,
-      rebalance,
-      fees_pct: Number(fees) / 10000,
-    }, signal),
+    mutationFn: ({ signal, payload }: { signal: AbortSignal; payload: typeof request }) => api.factorBatch(payload, signal),
   })
   const startRun = (factorNames: string[] = selected, hs300Override?: boolean) => {
     const effectiveHs300 = (hs300Override ?? hs300Enabled) && assetType === 'stock'
     const effectiveBlocked = effectiveHs300 && (hs300.isLoading || !!hs300.error || hs300.count === 0)
-    if (!factorNames.length || effectiveBlocked) return
+    if (!factorNames.length || inputProblem || effectiveBlocked || factorPool(symbols, effectiveHs300, hs300.symbols).error) return
+    onDetail(null)
     const ctl = new AbortController()
     runAbortRef.current = ctl
-    run.mutate({ signal: ctl.signal, factorNames, hs300Override: effectiveHs300 })
+    run.mutate({ signal: ctl.signal, payload: { ...request, factor_names: factorNames, hs300: effectiveHs300 } })
   }
   const cancelRun = () => runAbortRef.current?.abort()
   const runCancelled = run.isError && run.error instanceof DOMException && run.error.name === 'AbortError'
@@ -364,15 +363,20 @@ function BatchDiscovery({
 
   // 会话内结果记忆: 新结果落 sessionStorage; 无新结果时用上次结果渲染 (标注时间)
   const [restored] = useState(loadRestoredResults)
-  const results = run.data ?? restored?.payload ?? null
+  const results = run.isIdle ? restored?.payload ?? null : run.data ?? null
+  const changed = run.isSuccess && JSON.stringify(request) !== JSON.stringify(run.variables.payload)
   const resultsRef = useRef(results)
   resultsRef.current = results
   useEffect(() => {
-    if (!run.data) return
+    if (run.isIdle) return
     try {
+      if (!run.data || run.data.error) {
+        sessionStorage.removeItem(RESULTS_SESSION_KEY)
+        return
+      }
       sessionStorage.setItem(RESULTS_SESSION_KEY, JSON.stringify({ ts: Date.now(), payload: run.data }))
     } catch { /* 超额静默, 下次运行重写 */ }
-  }, [run.data])
+  }, [run.data, run.isIdle])
   const save = useMutation({
     mutationFn: (item: FactorBatchItem) => {
       const current = resultsRef.current
@@ -400,10 +404,17 @@ function BatchDiscovery({
       .map(item => ({ item, verdict: verdictOf(item) }))
   }, [results, sortKey, sortAsc])
 
-  // 向父层同步当前排序序列 (↑↓ 键盘浏览的消费方)
+  // 详情按已运行的配置重算，保留原始自选池，由后端重新解析当前名单。
+  const detailFor = useCallback((item: FactorBatchItem): Detail => ({
+    name: item.factor_name, label: item.label, runId: results?.run_id,
+    config: results ? {
+      ...results.config,
+      hs300: results.config.hs300 ?? (results.config.hs300_scope === 'current_official'),
+    } : undefined,
+  }), [results])
   useEffect(() => {
-    onOrder?.(sortedResults.map(({ item }) => ({ name: item.factor_name, label: item.label })))
-  }, [sortedResults, onOrder])
+    onOrder?.(sortedResults.filter(({ item }) => !item.error).map(({ item }) => detailFor(item)))
+  }, [sortedResults, onOrder, detailFor])
 
   const applySort = (key: SortKey) => {
     if (key === sortKey) {
@@ -456,7 +467,7 @@ function BatchDiscovery({
       : groupId == null
         ? watchlistEntries.filter(entry => !(entry.group_ids?.length))
         : watchlistEntries.filter(entry => !!entry.group_ids?.includes(groupId))
-    setSymbols(Array.from(new Set([...parseSymbolList(symbols), ...entries.map(entry => entry.symbol)])).join(','))
+    setSymbols(Array.from(new Set([...(pool.symbols ?? []), ...entries.map(entry => entry.symbol)])).join(','))
   }
   const allSelected = allColumns.length > 0 && allColumns.every(item => selected.includes(item.id))
   const applyPreset = (preset: PresetDef) => {
@@ -467,8 +478,8 @@ function BatchDiscovery({
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 overflow-hidden rounded-card border border-border bg-surface/80 xl:grid-cols-[19rem_minmax(0,1fr)]">
-      <section className="flex min-h-0 flex-col border-b border-border bg-base/25 xl:border-b-0 xl:border-r">
+    <div className="grid h-full min-h-0 grid-cols-1 overflow-y-auto xl:overflow-hidden rounded-card border border-border bg-surface/80 xl:grid-cols-[19rem_minmax(0,1fr)]">
+      <section className="flex min-h-[38rem] flex-col border-b border-border bg-base/25 xl:min-h-0 xl:border-b-0 xl:border-r">
         {/* 顶部固定区: 计数 + 预设 + 搜索 */}
         <div className="shrink-0 space-y-2 border-b border-border/60 px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -584,13 +595,10 @@ function BatchDiscovery({
                     key={value}
                     type="button"
                     onClick={() => {
+                      if (assetType === value) return
                       setAssetType(value)
                       setSymbols('')
-                      hs300ManualTouchedRef.current = false
-                      hs300AutoEnabledRef.current = false
-                      setHs300AutoEnabled(false)
-                      hs300EnabledRef.current = false
-                      setHs300Enabled(false)
+                      syncHs300ForSelection(selected, value, true)
                     }}
                     className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${assetType === value
                       ? 'bg-accent/10 text-accent'
@@ -607,7 +615,7 @@ function BatchDiscovery({
                 type="text"
                 value={symbols}
                 onChange={event => setSymbols(event.target.value)}
-                placeholder={hs300Active ? '留空则仅保留沪深300当前成分' : '留空使用全市场'}
+                placeholder={pool.hint}
                 className={`${INPUT_CLS} min-w-0 flex-1 font-mono`}
               />
               <WatchlistGroupMenu
@@ -627,9 +635,11 @@ function BatchDiscovery({
                 {watchlist.isLoading ? '加载中' : watchlistEntries.length === 0 ? '自选为空' : '自选'}
               </WatchlistGroupMenu>
             </div>
-            {symbols.trim() && (
-              <div className="mt-1 text-[10px] text-muted" title="按逗号/分号/空格分隔, 自动去重; 留空使用全市场">
-                已识别 {parseSymbolList(symbols).length} 只标的 · 留空使用全市场
+            {pool.error ? (
+              <div role="alert" className="mt-1 text-[11px] text-danger">{pool.error}</div>
+            ) : pool.symbols && (
+              <div className="mt-1 text-[10px] text-muted" title="按逗号、分号或空格分隔，自动去重">
+                已识别 {pool.symbols.length} 只标的 · {pool.hint}
               </div>
             )}
             {assetType === 'stock' && (
@@ -660,8 +670,8 @@ function BatchDiscovery({
                 <button
                   key={months}
                   type="button"
-                  onClick={() => { setStart(monthsAgo(months)); setEnd(TODAY) }}
-                  className={`flex-1 rounded-btn px-2 py-1 text-[10px] transition-colors ${start === monthsAgo(months) && end === TODAY
+                  onClick={() => { const range = klineDateRange(months); setStart(range.start); setEnd(range.end) }}
+                  className={`flex-1 rounded-btn px-2 py-1 text-[10px] transition-colors ${start === monthsAgo(months) && end === today
                     ? 'bg-accent/10 font-medium text-accent'
                     : 'text-muted hover:bg-elevated hover:text-secondary'
                   }`}
@@ -695,7 +705,7 @@ function BatchDiscovery({
               </label>
               <label className="block">
                 <span className="mb-1 block text-[10px] text-muted">佣金/万</span>
-                <input type="number" value={fees} onChange={event => setFees(event.target.value)} className={INPUT_CLS} />
+                <input type="number" min={0} step="any" value={fees} onChange={event => setFees(event.target.value)} className={INPUT_CLS} />
               </label>
             </div>
           </details>
@@ -703,10 +713,11 @@ function BatchDiscovery({
 
         {/* 运行条: 常驻底部, 不随列表滚动消失 */}
         <div className="shrink-0 space-y-1.5 border-t border-border bg-surface/70 px-3 py-2.5">
+          {inputProblem && <p role="alert" className="text-xs text-danger">{inputProblem}</p>}
           <button
             type="button"
             onClick={() => startRun()}
-            disabled={run.isPending || selected.length === 0 || hs300Blocked}
+            disabled={run.isPending || selected.length === 0 || hs300Blocked || !!pool.error || !!inputProblem}
             title={selected.length >= 16 ? '因子较多, 全市场运行可能需要较长时间; 可先用「快速体检」' : undefined}
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-btn bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -729,7 +740,7 @@ function BatchDiscovery({
         {run.isPending && (
           <div className="m-3 flex items-center gap-3 rounded-btn border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs text-secondary">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-            正在加载共享数据面板并评估 {selected.length} 个因子
+            正在加载共享数据面板并评估 {run.variables.payload.factor_names.length} 个因子
             <button
               type="button"
               onClick={cancelRun}
@@ -771,7 +782,7 @@ function BatchDiscovery({
                 const nextHs300 = syncHs300ForSelection(ids, assetType, true)
                 startRun(ids, nextHs300)
               }}
-              disabled={allColumns.length === 0}
+              disabled={allColumns.length === 0 || !!pool.error || hs300Blocked || !!inputProblem}
               className="mt-3 inline-flex items-center gap-1.5 rounded-btn bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" />
@@ -799,6 +810,10 @@ function BatchDiscovery({
                     </span>
                   )}
                 </div>
+                {changed && <p role="status" className="mt-1 text-xs text-warning">配置已更改，以下仍为上次运行结果，请重新筛选。</p>}
+                <DailyResultStaleNotice result={results} assetType={results.config.asset_type === 'etf' ? 'etf' : 'stock'} />
+                <HS300ResultScope result={results} />
+                <div className="mt-1 text-[11px] text-secondary">{results.config.n_groups} 组 · {rebalanceLabel(results.config.rebalance)}</div>
                 {computableResults.length > 0 && (
                   <div className="mt-1 text-[11px] text-secondary">
                     <span className="font-medium text-bull">{validCount} 个有效</span>
@@ -860,7 +875,7 @@ function BatchDiscovery({
                   {sortedResults.map(({ item, verdict }, index) => (
                     <tr
                       key={item.factor_name}
-                      onClick={() => !item.error && onDetail(item.factor_name, item.label)}
+                      onClick={() => !item.error && onDetail(detailFor(item))}
                       title={item.error ? undefined : '点击查看单因子详情 (IC 曲线 / 分层净值 / 分组表现)'}
                       className={`border-t border-border/70 transition-colors hover:bg-elevated/40 ${item.error ? '' : 'cursor-pointer'}`}
                     >
@@ -911,7 +926,7 @@ function BatchDiscovery({
                         <div className="flex justify-end gap-1">
                           <button
                             type="button"
-                            onClick={() => save.mutate(item)}
+                            onClick={event => { event.stopPropagation(); save.mutate(item) }}
                             disabled={!!item.error || save.isPending}
                             className="flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-accent/10 hover:text-accent disabled:opacity-40"
                             title="保存候选"
@@ -921,7 +936,7 @@ function BatchDiscovery({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSignalFrom(item)}
+                            onClick={event => { event.stopPropagation(); setSignalFrom(item) }}
                             disabled={!!item.error}
                             className="flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-amber-400/10 hover:text-amber-400 disabled:opacity-40"
                             title="加入信号条件（方向按 IC 预填，阈值给建议值）"
@@ -931,7 +946,7 @@ function BatchDiscovery({
                           </button>
                           <button
                             type="button"
-                            onClick={event => { event.stopPropagation(); onFullscreen(item.factor_name, item.label) }}
+                            onClick={event => { event.stopPropagation(); onFullscreen(detailFor(item)) }}
                             disabled={!!item.error}
                             className="flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-elevated hover:text-foreground disabled:opacity-40"
                             title="全屏单因子检验（完整配置与图表）"
@@ -960,9 +975,8 @@ function BatchDiscovery({
  *  宽屏为右侧分栏 (批量结果保持可见, 看详情-回列表零成本), 窄屏退化为
  *  覆盖层; 「全屏」按钮进入完整检验视图做深度操作。内嵌的 FactorBacktest
  *  以 autoRun 挂载即出结果, 打开即看 IC 曲线与分层净值。 */
-function FactorDetailPanel({ name, label, onClose, onFullscreen }: {
-  name: string
-  label: string
+function FactorDetailPanel({ name, label, config, fullscreen, onClose, onFullscreen }: Detail & {
+  fullscreen: boolean
   onClose: () => void
   onFullscreen: () => void
 }) {
@@ -990,13 +1004,12 @@ function FactorDetailPanel({ name, label, onClose, onFullscreen }: {
       aria-label={`单因子详情: ${resolvedLabel}`}
       className={cn(
         'flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-surface',
-        'lg:w-[42rem] lg:shrink-0',
-        'max-lg:fixed max-lg:inset-y-2 max-lg:right-2 max-lg:z-40 max-lg:w-[min(60rem,calc(100vw-1rem))] max-lg:shadow-2xl',
+        fullscreen ? 'w-full' : '2xl:w-[42rem] 2xl:shrink-0 max-2xl:fixed max-2xl:inset-y-2 max-2xl:right-2 max-2xl:z-40 max-2xl:w-[min(42rem,calc(100vw-1rem))] max-2xl:shadow-2xl',
       )}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div className={fullscreen ? 'hidden' : 'flex h-11 shrink-0 items-center gap-2 border-b border-border px-3'}>
         <Layers3 className="h-4 w-4 shrink-0 text-accent" />
-        <span className="min-w-0 shrink-0 truncate text-sm font-medium text-foreground">{resolvedLabel}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-foreground">{resolvedLabel}</span>
         <span className="min-w-0 truncate font-mono text-[10px] text-muted">{name}</span>
         {name !== runName && (
           <span className="shrink-0 animate-pulse text-[10px] text-accent">切换中…</span>
@@ -1004,7 +1017,7 @@ function FactorDetailPanel({ name, label, onClose, onFullscreen }: {
         <span className="ml-auto hidden shrink-0 text-[10px] text-muted md:inline" title="按当前排序切换, 首尾循环">
           ↑↓ 切换 · Esc 关闭
         </span>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 md:ml-0">
           <button
             type="button"
             onClick={onFullscreen}
@@ -1027,8 +1040,8 @@ function FactorDetailPanel({ name, label, onClose, onFullscreen }: {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {known ? (
-          <div className="h-full min-h-[36rem]">
-            <FactorBacktest key={runName} initialFactorName={runName} autoRun />
+          <div className="min-h-full xl:h-full xl:min-h-[36rem]">
+            <FactorBacktest key={runName} initialFactorName={runName} initialConfig={config} autoRun />
           </div>
         ) : (
           <div className="p-6 text-center text-xs text-muted">
@@ -1040,13 +1053,18 @@ function FactorDetailPanel({ name, label, onClose, onFullscreen }: {
   )
 }
 
-export function FactorDiscovery({ focusFactor, initialView = 'batch' }: { focusFactor?: string; initialView?: View } = {}) {
-  const [view, setView] = useState<View>(initialView)
-  const [detailFactor, setDetailFactor] = useState('momentum_20d')
-  const [detail, setDetail] = useState<{ name: string; label: string } | null>(null)
+export function FactorDiscovery({ focusFactor, initialView = 'batch', view: routeView, onViewChange }: {
+  focusFactor?: string
+  initialView?: View
+  view?: View
+  onViewChange?: (next: View, factor?: string) => void
+} = {}) {
+  const [localView, setLocalView] = useState<View>(initialView)
+  const view = routeView ?? localView
+  const setView = onViewChange ?? setLocalView
+  const [detail, setDetail] = useState<Detail | null>(view === 'single' ? { name: focusFactor || 'momentum_20d', label: '' } : null)
   /** 当前排序下的结果序列 (BatchDiscovery 上报), ↑↓ 键盘流式浏览的消费源 */
-  const [order, setOrder] = useState<{ name: string; label: string }[]>([])
-  const handleOrder = useCallback((list: { name: string; label: string }[]) => setOrder(list), [])
+  const [order, setOrder] = useState<Detail[]>([])
   const [autoOpen, setAutoOpen] = useState(false)
   const [introCollapsed, setIntroCollapsed] = useState(() => {
     try {
@@ -1063,7 +1081,7 @@ export function FactorDiscovery({ focusFactor, initialView = 'batch' }: { focusF
   }
   // 键盘: Esc 关闭详情; ↑↓ 按当前排序流式切换因子 (输入控件内不拦截)
   useEffect(() => {
-    if (!detail) return
+    if (!detail || view !== 'batch') return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setDetail(null)
@@ -1082,20 +1100,17 @@ export function FactorDiscovery({ focusFactor, initialView = 'batch' }: { focusF
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [detail, order])
-  const openDetail = (factorName: string, label: string) => setDetail({ name: factorName, label })
+  }, [detail, order, view])
   // 因子库「去检验」直达: focus 参数命中即打开详情面板 (autoRun 即出结果),
   // 批量侧同时只选它 — 省掉「跳过来再自己点筛选」的手动一步。
-  const focusHandled = useRef(false)
   useEffect(() => {
-    if (!focusFactor || focusHandled.current) return
-    focusHandled.current = true
-    setDetail({ name: focusFactor, label: '' })
-  }, [focusFactor])
-  const openFullscreen = (factorName: string, _label: string) => {
-    setDetail(null)
-    setDetailFactor(factorName)
-    setView('single')
+    if (!routeView && !focusFactor) return
+    const name = focusFactor || (routeView === 'single' ? 'momentum_20d' : '')
+    setDetail(previous => !name ? null : previous?.name === name ? previous : { name, label: '' })
+  }, [focusFactor, routeView])
+  const openFullscreen = (factor: Detail) => {
+    setDetail(factor)
+    setView('single', factor.name)
   }
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -1115,11 +1130,11 @@ export function FactorDiscovery({ focusFactor, initialView = 'batch' }: { focusF
           </button>
         </div>
       )}
-      <div className="flex shrink-0 items-center border-b border-border/70 px-1 pb-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-y-1 border-b border-border/70 px-1 pb-2">
         {view === 'single' && (
           <button
             type="button"
-            onClick={() => setView('batch')}
+            onClick={() => { setView('batch'); setDetail(null) }}
             className="mr-2 inline-flex items-center gap-1 rounded-btn px-2 py-1 text-[11px] text-muted transition-colors hover:bg-elevated hover:text-foreground"
             title="返回批量结果（筛选配置与结果保留）"
           >
@@ -1130,12 +1145,12 @@ export function FactorDiscovery({ focusFactor, initialView = 'batch' }: { focusF
           {([
             ['batch', '批量筛选', ListFilter],
             ['mining', '挖掘工作台', Pickaxe],
-          ] as const).map(([value, label, Icon]) => (
+          ] as const).filter(([value]) => view !== 'single' || value !== 'batch').map(([value, label, Icon]) => (
             <button
               key={value}
               type="button"
-              onClick={() => setView(value)}
-              className={`inline-flex items-center gap-1.5 rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${view === value || (value === 'batch' && view === 'single')
+              onClick={() => { setView(value); if (view === 'single') setDetail(null) }}
+              className={`inline-flex items-center gap-1.5 rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${view === value
                 ? 'bg-accent text-white shadow-sm'
                 : 'text-secondary hover:bg-elevated hover:text-foreground'
               }`}
@@ -1160,29 +1175,22 @@ export function FactorDiscovery({ focusFactor, initialView = 'batch' }: { focusF
       <div className="min-h-0 flex-1">
         {/* 批量视图保持挂载: 切到挖掘/全屏再返回时, 选择集与结果不丢;
             详情面板与结果并排, 点击行深看不打断浏览 */}
-        <div className={view === 'batch' ? 'h-full' : 'hidden'}>
-          <div className="flex h-full min-h-0 gap-3">
-            <div className="min-w-0 flex-1">
-              <BatchDiscovery onFullscreen={openFullscreen} onDetail={openDetail} onOrder={handleOrder} focusFactor={focusFactor} />
-            </div>
-            <AnimatePresence>
-              {detail && (
-                <FactorDetailPanel
-                  key={detail.name}
-                  name={detail.name}
-                  label={detail.label}
-                  onClose={() => setDetail(null)}
-                  onFullscreen={() => openFullscreen(detail.name, detail.label)}
-                />
-              )}
-            </AnimatePresence>
+        <div className={view === 'mining' ? 'hidden' : 'flex h-full min-h-0 gap-3'}>
+          <div className={view === 'batch' ? 'min-w-0 flex-1' : 'hidden'}>
+            <BatchDiscovery onFullscreen={openFullscreen} onDetail={setDetail} onOrder={setOrder} focusFactor={focusFactor} />
           </div>
+          <AnimatePresence>
+            {detail && (
+              <FactorDetailPanel
+                key={detail.runId ?? 'direct'}
+                {...detail}
+                fullscreen={view === 'single'}
+                onClose={() => setDetail(null)}
+                onFullscreen={() => openFullscreen(detail)}
+              />
+            )}
+          </AnimatePresence>
         </div>
-        {view === 'single' && (
-          <div className="h-full">
-            <FactorBacktest key={detailFactor} initialFactorName={detailFactor} autoRun />
-          </div>
-        )}
         {view === 'mining' && (
           <div className="h-full min-h-0 xl:overflow-y-auto">
             <MiningWorkbench />

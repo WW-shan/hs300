@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { QK } from '@/lib/queryKeys'
 import { StrategyExecutionPanel } from './StrategyExecutionPanel'
 import { executionApi, sourceFromReport, type ExecutionPreview } from './executionClient'
 import { api, type StrategyDetail } from '@/lib/api'
@@ -40,6 +41,15 @@ async function render(account = 'account-a') {
   await act(async () => root.render(<QueryClientProvider client={qc}><StrategyExecutionPanel key={account} account={account} /></QueryClientProvider>))
   await flush()
 }
+it('候选增删改后刷新已挂载的模拟盘候选列表', async () => {
+  await render()
+  await click('绑定参数快照')
+  expect(api.backtestCandidates).toHaveBeenCalledTimes(1)
+  await act(async () => { await qc.invalidateQueries({ queryKey: QK.researchCandidates }) })
+  expect(api.backtestCandidates).toHaveBeenCalledTimes(2)
+  expect(qc.getQueryData(QK.researchCandidates)).toBeUndefined()
+})
+
 function button(text: string) { return [...document.querySelectorAll('button')].find(b => b.textContent === text)! }
 async function click(text: string) { await act(async () => button(text).click()); await flush() }
 async function select(label: string, value: string) {
@@ -73,6 +83,49 @@ it('previews the selected candidate and binds exactly the reviewed revision', as
   expect(executionApi.bind).toHaveBeenCalledWith('account-a', { candidate_id: 'candidate' }, preview.revision, false)
   expect(document.querySelector('[role="dialog"]')).toBeNull()
   expect(host.textContent).toContain('示例策略 · 已启用')
+})
+
+it.each([
+  [null, '当前沪深300成分'],
+  [['000001.SZ', '600000.SH'], '当前沪深300成分与指定的 2 只股票取交集'],
+] as const)('shows the dynamic entry scope before binding %j', async (symbols, label) => {
+  vi.mocked(executionApi.preview).mockResolvedValueOnce({ ...preview, snapshot: {
+    ...preview.snapshot, symbols: symbols ? [...symbols] : null,
+    hs300: true, hs300_scope: 'current_official', max_new_positions_per_day: 2,
+  } })
+  await render(); await click('绑定参数快照'); await select('回测候选', 'candidate'); await click('预览并核对参数')
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.textContent).toContain(label)
+  expect(dialog.textContent).not.toContain('全市场 A 股')
+  expect(dialog.textContent).toContain('每个信号日最多提交 2 笔买单')
+})
+
+it.each(['回测候选', '当前策略配置'])('warns about missing entry scope even for a legacy label of %s', async source => {
+  vi.mocked(executionApi.state).mockResolvedValue({ binding: {
+    ...preview, enabled: true, status: 'waiting', message: '等待交易日收盘', last_bar: null, events: [],
+    snapshot: { ...preview.snapshot, timeframe: '1d', source },
+  } })
+  await render()
+  expect(host.textContent).toContain('旧快照未记录沪深300设置')
+  expect(host.textContent).not.toContain('全市场 A 股')
+})
+
+it('shows the statutory sale-date stamp tax in place of the fixed account rate', async () => {
+  vi.mocked(executionApi.preview).mockResolvedValueOnce({ ...preview, snapshot: {
+    ...preview.snapshot, stamp_tax_schedule: 'ashare_statutory',
+  } })
+  await render(); await click('绑定参数快照'); await select('回测候选', 'candidate'); await click('预览并核对参数')
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.textContent).toContain('卖出印花税按成交日法定税率计算')
+  expect(dialog.textContent).not.toContain('印花税千')
+})
+
+it('shows the mandatory member scope of dedicated strategies independently of the optional filter', async () => {
+  vi.mocked(executionApi.preview).mockResolvedValueOnce({ ...preview, snapshot: {
+    ...preview.snapshot, hs300: false, requires_current_members: true,
+  } })
+  await render(); await click('绑定参数快照'); await select('回测候选', 'candidate'); await click('预览并核对参数')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('策略要求完整的当前沪深300成分')
 })
 
 it('clears a reviewed snapshot when source changes and resets the dialog when reopened', async () => {
@@ -119,9 +172,26 @@ it('keeps binding errors visible and allows re-preview after dependencies change
 })
 
 it('reads only config and effective strategy info from a full report', () => {
-  expect(sourceFromReport({ config: { strategy_id: 'demo', params: { n: 8 } }, strategy_info: { id: 'demo' }, trades: [{ private: true }] })).toEqual({ config: { strategy_id: 'demo', params: { n: 8 } }, strategy_info: { id: 'demo' }, label: '导入的回测配置' })
+  const config = { strategy_id: 'demo', params: { n: 8 }, symbols: null, hs300: true, hs300_scope: 'current_official' }
+  expect(sourceFromReport({ config, resolved_symbols: ['000001.SZ'], strategy_info: { id: 'demo' }, trades: [{ private: true }] })).toEqual({ config, strategy_info: { id: 'demo' }, label: '导入的回测配置' })
   expect(() => sourceFromReport({ config: { factor_name: 'close' } })).toThrow('策略 ID')
   expect(() => sourceFromReport({ error: 'failed', config: { strategy_id: 'demo' } })).toThrow('失败')
+})
+
+it('keeps the latest selected report when the earlier file finishes reading last', async () => {
+  await render(); await click('绑定参数快照'); await select('参数来源', 'report')
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement
+  const choose = async (read: Promise<string>) => {
+    Object.defineProperty(input, 'files', { configurable: true, value: [{ size: 80, text: () => read }] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+  }
+  let finishFirst!: (contents: string) => void
+  await choose(new Promise(resolve => { finishFirst = resolve }))
+  const config = { strategy_id: 'demo', hs300: true, hs300_scope: 'current_official' }
+  await choose(Promise.resolve(JSON.stringify({ config })))
+  await act(async () => { finishFirst(JSON.stringify({ strategy_id: 'demo', hs300: false })) })
+  await click('预览并核对参数')
+  expect(executionApi.preview).toHaveBeenCalledWith('account-a', expect.objectContaining({ config }))
 })
 
 it('refreshes original orders after recovery even when the decision journal lacks order ids', async () => {

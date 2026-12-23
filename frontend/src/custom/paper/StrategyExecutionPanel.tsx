@@ -12,17 +12,30 @@ const input = 'mt-1 w-full rounded-btn border border-border bg-base px-3 py-2 te
 const button = 'rounded-btn border border-border px-3 py-1.5 text-xs hover:bg-elevated disabled:opacity-40'
 const reasonLabels: Record<string, string> = { signal: '策略买卖点', stop_loss: '止损', take_profit: '止盈', trailing_stop: '移动止损', trailing_take_profit: '移动止盈', max_hold: '持仓到期' }
 
+function entryPoolLabel(s: ExecutionPreview['snapshot']) {
+  if (s.requires_current_members) return '策略要求完整的当前沪深300成分'
+  if (s.timeframe === '1d' && s.hs300 === undefined) {
+    return '旧快照未记录沪深300设置，请重新预览并绑定'
+  }
+  const count = new Set(s.symbols).size
+  if (s.hs300) return s.symbols ? `当前沪深300成分与指定的 ${count} 只股票取交集` : '当前沪深300成分'
+  return s.symbols ? `${count} 只` : '全市场 A 股'
+}
+
 function SnapshotDetails({ preview }: { preview: ExecutionPreview }) {
   const s = preview.snapshot
+  const stampTax = s.stamp_tax_schedule === 'ashare_statutory'
+    ? '卖出印花税按成交日法定税率计算'
+    : `印花税千 ${(s.fees.stamp_tax_pct * 1000).toFixed(2)}`
   return <div className="space-y-3 rounded-card border border-border bg-base/40 p-3 text-xs">
     <div className="flex flex-wrap items-center gap-2"><strong>{s.name}</strong><span className="text-muted">{s.source}</span><code className="text-[10px] text-muted">快照 {preview.revision.slice(0, 10)}</code></div>
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
       <div><dt className="text-muted">买卖时序</dt><dd>{s.timing_label || '收盘确认 → 次日开盘'}</dd></div>
-      <div><dt className="text-muted">仓位</dt><dd>最多 {s.max_positions} 仓 · {s.fixed_budget ? `每笔预算 ${s.fixed_budget.toLocaleString('zh-CN')} 元` : `敞口 ${Math.round(s.max_exposure_pct * 100)}%`}</dd></div>
+      <div><dt className="text-muted">仓位</dt><dd>最多 {s.max_positions} 仓 · {s.fixed_budget ? `每笔预算 ${s.fixed_budget.toLocaleString('zh-CN')} 元` : `敞口 ${Math.round(s.max_exposure_pct * 100)}%`}{s.max_new_positions_per_day != null && ` · 每个信号日最多提交 ${s.max_new_positions_per_day} 笔买单`}</dd></div>
       <div><dt className="text-muted">初始资金</dt><dd>{s.initial_capital.toLocaleString('zh-CN')} 元</dd></div>
-      <div><dt className="text-muted">股票池</dt><dd>{s.symbols ? `${s.symbols.length} 只` : '全市场 A 股'}</dd></div>
+      <div><dt className="text-muted">买入股票池</dt><dd>{entryPoolLabel(s)}</dd></div>
       <div className="col-span-2 break-words"><dt className="text-muted">买点 / 卖点</dt><dd>{s.entry_label || s.overrides.entry_signals.join('、') || '策略候选入场'} / {s.exit_label || s.overrides.exit_signals.join('、') || '无显式卖点，按风控退出'}</dd></div>
-      <div className="col-span-2"><dt className="text-muted">费用</dt><dd>佣金万 {(s.fees.commission_pct * 10000).toFixed(2)} · 印花税千 {(s.fees.stamp_tax_pct * 1000).toFixed(2)} · 滑点 {s.fees.slippage_bps} bps</dd></div>
+      <div className="col-span-2"><dt className="text-muted">费用</dt><dd>佣金万 {(s.fees.commission_pct * 10000).toFixed(2)} · {stampTax} · 滑点 {s.fees.slippage_bps} bps</dd></div>
     </dl>
     <details><summary className="cursor-pointer text-accent">完整参数、过滤、评分与风控</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all text-[10px] text-secondary">{JSON.stringify({ params: s.params, overrides: s.overrides }, null, 2)}</pre></details>
     <details><summary className="cursor-pointer text-muted">与历史回测的差异</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-muted">{preview.differences.map(d => <li key={d}>{d}</li>)}</ul></details>
@@ -37,6 +50,7 @@ function BindingDialog({ account, binding, onClose }: { account: string; binding
   const [kind, setKind] = useState<'strategy' | 'candidate' | 'report'>('candidate')
   const [id, setId] = useState('')
   const [report, setReport] = useState<ExecutionSource | null>(null)
+  const reportRead = useRef(0)
   const [preview, setPreview] = useState<{ source: ExecutionSource; value: ExecutionPreview } | null>(null)
   const [error, setError] = useState('')
   const [disableLegacy, setDisableLegacy] = useState(false)
@@ -47,7 +61,7 @@ function BindingDialog({ account, binding, onClose }: { account: string; binding
     onClose()
   }, onError: e => setError(e.message) })
   const busy = bindM.isPending || previewM.isPending
-  const reset = () => { setPreview(null); setError('') }
+  const reset = () => { reportRead.current++; setReport(null); setPreview(null); setError('') }
   const source = kind === 'report' ? report : id ? kind === 'strategy' ? { strategy_id: id } : { candidate_id: id } : null
   return <Modal onClose={() => { if (!busy) onClose() }} closeOnBackdrop={!busy} ariaLabel="绑定策略参数快照" panelClassName="flex max-h-[88vh] w-[94vw] max-w-2xl flex-col overflow-hidden rounded-card border border-border bg-surface shadow-xl">
     <div className="min-h-0 space-y-4 overflow-y-auto p-5">
@@ -60,9 +74,16 @@ function BindingDialog({ account, binding, onClose }: { account: string; binding
       {kind === 'strategy' && <label className="block text-xs text-muted">策略<select aria-label="策略" className={input} value={id} disabled={busy || strategies.isPending} onChange={e => { setId(e.target.value); reset() }}><option value="">请选择策略</option><StrategyOptions strategies={strategies.data?.presets ?? []} selected={[id]} /></select>{strategies.isError && <span role="alert" className="text-danger">{strategies.error.message}</span>}<span className="mt-1 block">支持日线独立策略和已接入模拟盘的本机分钟策略。绑定前请核对买卖时序和仓位。</span></label>}
       {kind === 'report' && <div className="space-y-2 text-xs"><label className="block text-muted">读取回测 JSON<input aria-label="读取回测 JSON" type="file" accept=".json,application/json" className={input} disabled={busy} onChange={async e => {
         const file = e.target.files?.[0]
-        reset(); setReport(null)
+        reset()
         if (!file) return
-        try { if (file.size > 16 * 1024 * 1024) throw new Error('文件超过 16 MB，请只保留 config 和 strategy_info'); setReport(sourceFromReport(JSON.parse(await file.text()))) } catch (e) { setError((e as Error).message) }
+        const read = reportRead.current
+        try {
+          if (file.size > 16 * 1024 * 1024) throw new Error('文件超过 16 MB，请只保留 config 和 strategy_info')
+          const contents = await file.text()
+          if (read === reportRead.current) setReport(sourceFromReport(JSON.parse(contents)))
+        } catch (e) {
+          if (read === reportRead.current) setError((e as Error).message)
+        }
       }} /></label>{task?.result && !task.result.error && <button className={button} disabled={busy} onClick={() => { reset(); setReport(sourceFromReport(task.result)) }}>使用最近完成的回测结果</button>}{report && <div className="text-accent">已读取 {String(report.config?.strategy_id)}</div>}</div>}
       <button className={`${button} flex items-center gap-1 text-accent`} disabled={!source || busy} onClick={() => { if (source) { setPreview(null); previewM.mutate(source) } }}><FileInput className="h-3.5 w-3.5" />{previewM.isPending ? '核对中…' : '预览并核对参数'}</button>
       {preview && <SnapshotDetails preview={preview.value} />}

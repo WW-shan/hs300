@@ -119,7 +119,18 @@ export function Factors() {
 
       <main className="min-h-0 flex-1 px-3 pb-3 pt-3 lg:px-4 lg:pb-4 xl:overflow-hidden">
         {activeTab === 'discover' && (
-          <FactorDiscovery focusFactor={focusFactor} initialView={discoverView} />
+          <FactorDiscovery
+            focusFactor={focusFactor}
+            view={discoverView}
+            onViewChange={(view, factor) => {
+              const next = new URLSearchParams(searchParams)
+              next.set('tab', 'discover')
+              next.set('view', view)
+              if (factor) next.set('focus', factor)
+              else next.delete('focus')
+              setSearchParams(next)
+            }}
+          />
         )}
         {activeTab === 'create' && (
           <div className="flex h-full min-h-0 flex-col gap-3">

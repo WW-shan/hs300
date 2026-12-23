@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2 } from 'lucide-react'
 import type { StrategyDetail, StrategyParamDef } from '@/lib/api'
+import { applyStrategyParams, invalidateStrategyConfig } from '@/lib/strategyOverrides'
+import { toast } from '@/components/Toast'
 import { paramDisplayLabel, visibleParams } from '@/lib/strategyParams'
+import { HS300FilterToggle } from '@/components/hs300/HS300FilterToggle'
+import { isHs300Strategy, useHS300Current } from '@/lib/useHS300Universe'
 import { StrategyPicker } from '@/components/StrategyPicker'
 
 /** 参数扫描配置的共享逻辑与 UI — 优化器与 walk-forward 复用。 */
@@ -46,37 +52,58 @@ function defaultSweep(p: StrategyParamDef): Sweep {
   }
 }
 
-/** 某参数候选值个数 (与后端整数计数一致)。 */
-function candidateCount(p: StrategyParamDef, s: Sweep): number {
-  if (p.type === 'bool') return 2
-  if (p.type === 'select') return p.options?.length ?? 1
-  const lo = Number(s.min), hi = Number(s.max), step = Number(s.step)
-  if (!(step > 0) || hi < lo) return 0
-  return Math.round((hi - lo) / step) + 1
+/** 与 Python round 对齐，半整数取最近的偶数。 */
+function roundEven(value: number) {
+  const floor = Math.floor(value)
+  return value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value)
 }
 
-/** 校验某数值参数的 sweep 是否会被后端拒绝 (与后端 _candidates_for 同口径)。
- * 后端按 lo+i*step 生成 (i=0..round((hi-lo)/step)), 任一值超出 [min,max] 即报错。 */
-function sweepError(p: StrategyParamDef, s: Sweep): string | null {
-  if (p.type === 'bool' || p.type === 'select') return null
+/** 与后端 _axis 一致，步长不整除时停在上限内。密集整数网格去重后再计数。 */
+function candidateCount(p: StrategyParamDef, s: Sweep): number {
+  if (p.type === 'bool') return 2
+  if (p.type === 'select') return new Set(p.options).size
   const lo = Number(s.min), hi = Number(s.max), step = Number(s.step)
-  if (Number.isNaN(lo) || Number.isNaN(hi) || Number.isNaN(step)) return `${p.label}: 范围/步长非法`
+  if (!(step > 0) || hi < lo) return 0
+  const steps = Math.floor((hi - lo) / step + 1e-9)
+  if (p.type === 'int' && step <= 1) {
+    const last = Math.min(hi, lo + steps * step)
+    const stride = step === 1 && lo - Math.floor(lo) === 0.5 ? 2 : 1
+    return Math.floor((roundEven(last) - roundEven(lo)) / stride) + 1
+  }
+  return steps + 1
+}
+
+function sweepError(p: StrategyParamDef, s: Sweep): string | null {
+  if (p.type === 'bool') return null
+  if (p.type === 'select') return p.options?.length ? null : p.label + ' 没有可用选项'
+  if ([s.min, s.max, s.step].some(v => !v.trim() || !Number.isFinite(Number(v)))) {
+    return p.label + ' 的范围和步长必须为有效数字'
+  }
+  const lo = Number(s.min), hi = Number(s.max), step = Number(s.step)
   if (!(step > 0)) return `${p.label}: 步长必须为正`
   if (hi < lo) return `${p.label}: max < min`
   if (p.min != null && lo < p.min - 1e-9) return `${p.label}: min 小于允许下限 ${p.min}`
   if (p.max != null && hi > p.max + 1e-9) return `${p.label}: max 超出允许上限 ${p.max}`
-  const nSteps = Math.round((hi - lo) / step)
-  const last = lo + nSteps * step
-  if (last > hi + 1e-9) return `${p.label}: 步长 ${step} 不整除区间, 末值 ${last.toFixed(4)} 超出 max ${hi}`
   return null
 }
 
 /** 管理策略选择 + 各参数扫描配置, 派生组合数 / 校验 / param_grid。 */
-export function useParamSweep(strategies: StrategyDetail[], onStrategyChange?: () => void) {
+export function useParamSweep(strategies: StrategyDetail[], onStrategyChange?: (id?: string) => void) {
   const [strategyId, setStrategyId] = useState<string>('')
   const [sweeps, setSweeps] = useState<Record<string, Sweep>>({})
 
   const selected = strategies.find(s => s.id === strategyId)
+  const members = useHS300Current()
+  const [manualScope, setManualScope] = useState<boolean | null>(null)
+  const supportsHs300 = !!selected && selected.execution_backend !== 'minute_filter'
+    && (!selected.asset_types?.length || selected.asset_types.includes('stock'))
+  const hs300 = supportsHs300 && (manualScope ?? isHs300Strategy(selected))
+  const scopeBlocked = hs300 && (members.isLoading || !!members.error || !members.count)
+  const changeScope = (enabled: boolean) => {
+    setManualScope(enabled)
+    onStrategyChange?.()
+  }
+
   // 级联隐藏参数不参与扫描: 扫描面板未扫描参数固定为默认值, 按默认值判定显隐
   const params = useMemo(
     () => visibleParams(selected?.params ?? [], selected?.params_defaults ?? {}),
@@ -84,8 +111,10 @@ export function useParamSweep(strategies: StrategyDetail[], onStrategyChange?: (
   )
 
   const selectStrategy = (id: string) => {
+    if (id === strategyId) return
     setStrategyId(id)
-    onStrategyChange?.()
+    setManualScope(null)
+    onStrategyChange?.(id)
     const s = strategies.find(x => x.id === id)
     const init: Record<string, Sweep> = {}
     for (const p of s?.params ?? []) init[p.id] = defaultSweep(p)
@@ -101,7 +130,7 @@ export function useParamSweep(strategies: StrategyDetail[], onStrategyChange?: (
     return enabled.reduce((acc, p) => acc * candidateCount(p, sweeps[p.id]), 1)
   }, [params, sweeps])
 
-  // 网格合法性 (与后端展开同口径): 步长不整除/越界会被后端拒, 前端提前拦。
+  // 空白输入在 Number 转换时会变成零，应在提交前提示。
   const gridError = useMemo(() => {
     for (const p of params) {
       if (!sweeps[p.id]?.enabled) continue
@@ -131,7 +160,59 @@ export function useParamSweep(strategies: StrategyDetail[], onStrategyChange?: (
     [selected, params],
   )
 
-  return { strategyId, selected, selectStrategy, params, sweeps, updateSweep, combos, gridError, buildGrid, hiddenParamLabels }
+  return {
+    strategyId, selected, selectStrategy, params, sweeps, updateSweep, combos, gridError, buildGrid, hiddenParamLabels,
+    members, supportsHs300, hs300, changeScope, scopeBlocked,
+  }
+}
+
+/** 结果只应用到任务原策略。表单可能在任务完成前被重置，或已经显示另一条策略。 */
+export function ApplySweepParams({ strategies, strategyId, params, source, label }: {
+  strategies: StrategyDetail[]
+  strategyId: string
+  params: Record<string, any>
+  source: string
+  label: string
+}) {
+  const qc = useQueryClient()
+  const [applying, setApplying] = useState(false)
+  const target = strategies.find(s => s.id === strategyId)
+  const apply = async () => {
+    if (!target || applying) return
+    if (!window.confirm(`将参数应用到策略「${target.name}」？\n${source}\n可在策略页查看或还原。`)) return
+    setApplying(true)
+    try {
+      await applyStrategyParams(target, params)
+      await invalidateStrategyConfig(qc)
+      toast('已应用到策略配置 (策略页可还原)', 'success')
+    } catch (e) {
+      toast(`应用失败 · ${String((e as Error)?.message || e)}`, 'error')
+    } finally {
+      setApplying(false)
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[11px] text-secondary">
+      <span>{target ? '目标策略 · ' + target.name : '原策略不可用 · ' + (strategyId || '缺少策略标识')}</span>
+      <button
+        onClick={apply}
+        disabled={applying || !target}
+        className="shrink-0 inline-flex items-center gap-1.5 rounded-btn bg-accent px-3 py-1.5 font-medium text-white hover:opacity-90 disabled:opacity-40"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" /> {applying ? '应用中…' : label}
+      </button>
+    </div>
+  )
+}
+
+export function SweepUniverse({ sweep, disabled }: { sweep: ReturnType<typeof useParamSweep>; disabled?: boolean }) {
+  if (!sweep.supportsHs300) return null
+  const { members } = sweep
+  return (
+    <HS300FilterToggle className="mt-2" enabled={sweep.hs300} onChange={sweep.changeScope} disabled={disabled}
+      memberCount={members.count} asOf={members.asOf} source={members.source} isLoading={members.isLoading}
+      error={members.error?.message} onRefresh={members.refresh} isRefreshing={members.isRefreshing} />
+  )
 }
 
 /** 策略选择器（搜索 + 分组弹窗）。 */

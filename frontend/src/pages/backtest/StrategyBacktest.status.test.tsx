@@ -8,10 +8,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { StrategyBacktest } from './StrategyBacktest'
+import { strategyResultCandidate } from './researchCandidates'
 import type { DataStatus, ResearchCandidate, StrategyBacktestResult, StrategyDetail } from '@/lib/api'
 import { startBacktest, useBacktestTask } from '@/lib/backtestTask'
 import { storage } from '@/lib/storage'
 import { QK } from '@/lib/queryKeys'
+import { waitForReact } from '@/test/waitForReact'
 import { PRO_DYNAMIC_PRICE_PROVIDER } from '@/lib/engineJobTypes'
 
 vi.mock('@/lib/api', () => ({
@@ -37,8 +39,12 @@ vi.mock('@/lib/api', () => ({
   dataSources: vi.fn(async () => []),
   regimeRecompute: vi.fn(async () => ({ ok: true, computed: 0 })),
   strategySaveConfig: vi.fn(async () => ({ ok: true })),
+  strategyPatchConfig: vi.fn(async () => ({ ok: true })),
   researchCandidateCreate: vi.fn(async () => ({})),
-  hs300Current: vi.fn(async () => ({ count: 300, as_of: '2026-12-21', source: 'csindex', fetched_at: '2026-12-21T16:00:00', members: [] })),
+  hs300Current: vi.fn(async () => ({
+    count: 1, as_of: '2026-12-21', source: 'csindex', fetched_at: new Date().toISOString(),
+    members: [{ symbol: '600001.SH', name: 'A' }],
+  })),
   },
   REGIME_STATE_LABELS: { strong: '强势' } as Record<string, string>,
   REGIME_STATE_COLORS: {} as Record<string, string>,
@@ -60,6 +66,7 @@ beforeEach(async () => {
   sessionStorage.clear()
   localStorage.clear()
   const { api } = await import('@/lib/api')
+  vi.mocked(api.strategyPatchConfig).mockClear()
   vi.mocked(api.enginePriceViews).mockResolvedValue([])
   vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: [], load_errors: [], legacy_migration: undefined })
   vi.mocked(useBacktestTask).mockReturnValue(null)
@@ -70,6 +77,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await act(async () => root.unmount())
   client.clear()
   host.remove()
@@ -148,6 +156,328 @@ const libraryStrategies = [
   { id: 'ungrouped', name: '未分组策略', source: 'custom' },
   { id: 'archived', name: '归档策略', source: 'ai', library: { group: 'g', group_name: '观察组', archived: true } },
 ] as unknown as StrategyDetail[]
+
+async function loadStrategyCandidate(config: Record<string, unknown>, minute = false, saved: Record<string, unknown> = {}, detail: Partial<StrategyDetail> = {}) {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: libraryStrategies, load_errors: [], legacy_migration: undefined })
+  vi.mocked(api.strategyGet).mockResolvedValue({
+    ...libraryStrategies[0], execution_backend: minute ? 'minute_filter' : 'polars_expr',
+    params: [], params_defaults: {}, basic_filter: {}, scoring: {},
+    scoring_directions: {}, entry_signals: [], exit_signals: [], asset_types: ['stock'], timeframes: [minute ? '1m' : '1d'], ...detail,
+  } as StrategyDetail)
+  storage.strategyBacktestLast.set({
+    selectedStrategy: 'grouped', hs300Enabled: true, positionSizing: 'policy', positionPolicyId: 'stale',
+    fees: '9', stampTax: '2', maxExposure: '57', initialCapital: '345000', slippage: '16',
+    maxPositions: '7', holdingDays: '4', entryFill: 'close_t', exitFill: 'close_t', ...saved,
+  } as Parameters<typeof storage.strategyBacktestLast.set>[0])
+  await renderPage()
+  const candidate = strategyResultCandidate({
+    run_id: 'saved', config: { strategy_id: 'grouped', ...config }, stats: {}, elapsed_ms: 0,
+    equity_curve: [], drawdown_curve: [], trades: [], per_symbol_stats: [], error: null,
+    strategy_info: {
+      id: 'grouped', name: '观察组策略', description: '', source: 'custom', entry_signals: [], exit_signals: [],
+      stop_loss: null, take_profit: null, trailing_stop: null, trailing_take_profit_activate: null,
+      trailing_take_profit_drawdown: null, score_min: null, score_max: null, max_hold_days: null,
+    },
+  }) as ResearchCandidate
+  await act(async () => root.render(
+    <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest loadCandidate={candidate} /></QueryClientProvider></MemoryRouter>,
+  ))
+  vi.mocked(startBacktest).mockClear()
+  return candidate
+}
+
+const composite: Partial<StrategyDetail> = {
+  source: 'composite', execution_backend: 'composite',
+  composite_children: [{ id: 'chosen', weight: 0.75, name: '已选策略', source: 'custom' }],
+}
+
+async function selectStrategy(id: string) {
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="选择策略"]')!.click())
+  await act(async () => document.querySelector<HTMLButtonElement>(`[data-strategy-option="${id}"]`)!.click())
+}
+
+const refreshedStrategy = {
+  ...libraryStrategies[1], ...composite,
+  composite_children: [{ id: 'other', weight: 0.4, name: '另一策略', source: 'custom' }],
+  params: [], params_defaults: { period: 21 }, basic_filter: {}, scoring: {}, scoring_directions: {},
+  entry_signals: [], exit_signals: [], asset_types: ['stock'], timeframes: ['1d'], stop_loss: -0.05,
+} as StrategyDetail
+
+async function retryStrategyDetail() {
+  await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '重试加载策略详情')!.click())
+  await waitForReact(() => expect(runButton()!.disabled).toBe(false))
+  await act(async () => runButton()!.click())
+}
+
+it('切换策略后详情失败时禁止提交旧组合，重试成功只使用新策略参数与权重', async () => {
+  const { api } = await import('@/lib/api')
+  await loadStrategyCandidate({ params: { stale: 3 }, overrides: { stop_loss: -0.12 } }, false, {}, composite)
+  vi.mocked(api.strategyGet).mockRejectedValueOnce(new Error('加载中断')).mockResolvedValueOnce(refreshedStrategy)
+  await selectStrategy('ungrouped')
+  await waitForReact(() => expect(client.getQueryState(QK.strategyDetail('ungrouped'))?.status).toBe('error'))
+  await act(async () => runButton()!.click())
+  expect(startBacktest).not.toHaveBeenCalled()
+  expect(runButton()!.disabled).toBe(true)
+  await retryStrategyDetail()
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'ungrouped', params: { period: 21 },
+    overrides: expect.objectContaining({ stop_loss: -0.05, children: [{ strategy_id: 'other', weight: 0.4 }] }),
+  }))
+})
+
+it('后台刷新策略详情失败后禁止运行和应用旧缓存，重试成功后使用新配置', async () => {
+  const { api } = await import('@/lib/api')
+  await loadStrategyCandidate({ overrides: { stop_loss: -0.12 } }, false, {}, composite)
+  const buttons = () => [...host.querySelectorAll('button')]
+  await act(async () => buttons().find(b => b.textContent?.startsWith('回测配置'))!.click())
+  expect(buttons().find(b => b.textContent === '应用到策略')?.disabled).toBe(false)
+  vi.mocked(api.strategyGet).mockRejectedValueOnce(new Error('加载中断')).mockResolvedValueOnce({ ...refreshedStrategy, id: 'grouped' })
+  await act(async () => client.invalidateQueries({ queryKey: QK.strategyDetail('grouped') }))
+  await waitForReact(() => expect(client.getQueryState(QK.strategyDetail('grouped'))?.status).toBe('error'))
+  await act(async () => buttons().find(b => b.textContent === '应用到策略')?.click())
+  expect(api.strategyPatchConfig).not.toHaveBeenCalled()
+  expect(runButton()!.disabled).toBe(true)
+  await retryStrategyDetail()
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'grouped', params: { period: 21 },
+    overrides: expect.objectContaining({ stop_loss: -0.05, children: [{ strategy_id: 'other', weight: 0.4 }] }),
+  }))
+})
+
+it('切换命中旧策略缓存时等待最新详情，切回原策略恢复其参数与组合', async () => {
+  const { api } = await import('@/lib/api')
+  await loadStrategyCandidate({}, false, {}, { ...composite, params_defaults: { lookback: 8 } })
+  client.setQueryData(QK.strategyDetail('ungrouped'), refreshedStrategy)
+  let resolveDetail!: (detail: StrategyDetail) => void
+  vi.mocked(api.strategyGet).mockReturnValueOnce(new Promise(resolve => { resolveDetail = resolve }))
+  await selectStrategy('ungrouped')
+  expect(runButton()!.disabled).toBe(true)
+  expect([...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('回测配置'))!.disabled).toBe(true)
+  await selectStrategy('grouped')
+  await act(async () => resolveDetail(refreshedStrategy))
+  await waitForReact(() => expect(runButton()!.disabled).toBe(false))
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'grouped', params: { lookback: 8 },
+    overrides: expect.objectContaining({ children: [{ strategy_id: 'chosen', weight: 0.75 }] }),
+  }))
+})
+
+it.each(['grouped', 'deleted'])('旧草稿选中 %s 时首次挂载命中详情缓存，保留有效候选及参数', async selectedStrategy => {
+  const candidate = await loadStrategyCandidate({ params: { period: 15 }, overrides: { stop_loss: -0.12 } }, false, {}, composite)
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  storage.strategyBacktestLast.set({ selectedStrategy, assetType: 'stock' } as Parameters<typeof storage.strategyBacktestLast.set>[0])
+  client.setQueryDefaults(QK.screenerStrategies('stock', 'all'), { staleTime: Infinity })
+  client.setQueryDefaults(QK.strategyDetail('grouped'), { staleTime: Infinity })
+  await act(async () => root.render(
+    <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest loadCandidate={candidate} /></QueryClientProvider></MemoryRouter>,
+  ))
+  await waitForReact(() => expect(runButton()!.disabled).toBe(false))
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    strategy_id: 'grouped', params: { period: 15 },
+    overrides: expect.objectContaining({ stop_loss: -0.12, children: [{ strategy_id: 'chosen', weight: 0.75 }] }),
+  }))
+})
+
+it('回测与参数扫描均使用策略设置中保存的子策略及权重', async () => {
+  const { api } = await import('@/lib/api')
+  const { buildDefaultOverrides } = await import('@/lib/strategyOverrides')
+  const strategy = { ...libraryStrategies[0], ...composite, params: [], params_defaults: {},
+    basic_filter: {}, scoring: {}, entry_signals: [], exit_signals: [], asset_types: ['stock'], timeframes: ['1d'] } as StrategyDetail
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: [strategy], load_errors: [], legacy_migration: undefined })
+  vi.mocked(api.strategyGet).mockResolvedValue(strategy)
+  storage.strategyBacktestLast.set({ selectedStrategy: 'grouped' } as Parameters<typeof storage.strategyBacktestLast.set>[0])
+  await renderPage()
+  await act(async () => runButton()!.click())
+  const children = [{ strategy_id: 'chosen', weight: 0.75 }]
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ overrides: expect.objectContaining({ children }) }))
+  expect(buildDefaultOverrides(strategy).children).toEqual(children)
+})
+
+it('叠加策略复测优先使用候选内的子策略，应用其他参数时保留策略页的选择', async () => {
+  const { api } = await import('@/lib/api')
+  const children = [{ strategy_id: 'previous', weight: 0.25 }]
+  await loadStrategyCandidate({ overrides: { children } }, false, {}, composite)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ overrides: expect.objectContaining({ children }) }))
+  const buttons = () => [...host.querySelectorAll('button')]
+  await act(async () => buttons().find(b => b.textContent?.startsWith('回测配置'))!.click())
+  await act(async () => buttons().find(b => b.textContent === '应用到策略')!.click())
+  expect(vi.mocked(api.strategyPatchConfig).mock.calls[0][1]).not.toHaveProperty('children')
+})
+
+it('从回测应用时只更新可编辑的参数和设置，并使策略详情与筛选缓存失效', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.strategyPatchConfig).mockClear()
+  await loadStrategyCandidate({
+    params: { days: 3 },
+    overrides: { stop_loss: -0.05, display_limit: 8, name: '旧名称', description: '旧说明' },
+  })
+  client.setQueryData([...QK.screenerCachedPrefix, 'test'], {})
+  vi.mocked(api.strategyGet).mockClear()
+  const buttons = () => [...host.querySelectorAll('button')]
+  await act(async () => buttons().find(b => b.textContent?.startsWith('回测配置'))!.click())
+  await act(async () => buttons().find(b => b.textContent === '应用到策略')!.click())
+  expect(api.strategyPatchConfig).toHaveBeenCalledExactlyOnceWith('grouped', expect.objectContaining({
+    params: { days: 3 }, stop_loss: -0.05,
+  }))
+  const payload = vi.mocked(api.strategyPatchConfig).mock.calls[0][1]
+  for (const key of ['name', 'description', 'display_limit']) expect(payload).not.toHaveProperty(key)
+  expect(client.getQueryState([...QK.screenerCachedPrefix, 'test'])?.isInvalidated).toBe(true)
+  expect(api.strategyGet).toHaveBeenCalledOnce()
+})
+
+it.each([{ start: '2025-02-29' }, { end: '2026-04-31' }])('候选包含不存在的日期时提示并阻止提交 %o', async config => {
+  await loadStrategyCandidate(config)
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('日期无效')
+  await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '全部')!.click())
+  expect(runButton()!.disabled).toBe(false)
+})
+
+it('沪深300候选在表单摘要和模拟参数中标明指定范围', async () => {
+  await loadStrategyCandidate({ hs300: true, symbols: ['600001.SH', '600002.SH'] })
+  expect(host.textContent?.match(/沪深300当前成分与指定的 2 只取交集/g)?.length).toBeGreaterThanOrEqual(2)
+})
+
+it('旧候选的显式空交集不能按全部当前成分运行', async () => {
+  await loadStrategyCandidate({ hs300: true, symbols: [] })
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('指定股票池为空')
+  await act(async () => runButton()!.click())
+  expect(startBacktest).not.toHaveBeenCalled()
+})
+
+it('从结果保存并复测候选时保留小数费率、总仓位及检查开关', async () => {
+  const values = { commission_pct: 0.00025, stamp_tax_pct: 0.0005, max_exposure_pct: 0.8765, audit_future_leak: false }
+  await loadStrategyCandidate(values)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(values))
+})
+
+it('旧候选使用引擎默认值和旧 fees_pct，不沿用上次仓位策略、股票池和交易费率', async () => {
+  await loadStrategyCandidate({ fees_pct: 0.0006, commission_pct: null, stamp_tax_pct: null })
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    commission_pct: 0.0006, stamp_tax_pct: 0, hs300: false, position_sizing: 'equal',
+    max_exposure_pct: 1, initial_capital: 1000000, slippage_bps: 5, max_positions: 10,
+    holding_days: 5, entry_fill: 'open_t+1', exit_fill: 'open_t+1',
+  }))
+  expect(vi.mocked(startBacktest).mock.calls[0][0]).not.toHaveProperty('position_policy')
+})
+
+it('分钟策略阻止不支持的沪深300过滤，关闭后仍提交每日开仓上限 0', async () => {
+  await loadStrategyCandidate({ hs300: true, max_new_positions_per_day: 0 }, true)
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('分钟策略暂不支持沪深300过滤')
+  await act(async () => host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!.click())
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ hs300: false, max_new_positions_per_day: 0 }))
+})
+
+it('股票回测在自定义仓位策略未选择时阻止提交', async () => {
+  await loadStrategyCandidate({ position_sizing: 'policy', position_policy: null })
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('请选择仓位策略')
+})
+
+it('恢复需要分钟成交的候选但能力已失效时允许主动关闭后继续', async () => {
+  await loadStrategyCandidate({ minute_fill: true })
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('请关闭分钟成交')
+  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="分钟成交"]')!
+  expect(toggle.disabled).toBe(false)
+  await act(async () => toggle.click())
+  expect(toggle.disabled).toBe(true)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ minute_fill: false }))
+})
+
+it.each([
+  [{ initial_capital: 0 }, '初始资金必须大于 0'],
+  [{ max_positions: 1.5 }, '最大持仓数必须为正整数'],
+  [{ max_exposure_pct: 1.01 }, '最大总仓位应在'],
+  [{ commission_pct: -0.02 }, '佣金'],
+  [{ stamp_tax_pct: -0.02 }, '印花税'],
+  [{ slippage_bps: 10000 }, '滑点'],
+] as const)('旧候选参数无效时阻止提交并指明字段 %s', async (config, field) => {
+  await loadStrategyCandidate(config)
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(field)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).not.toHaveBeenCalled()
+})
+
+it('日线回测默认范围使用北京时间，月底回溯到目标月的最后一天', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-05-30T16:30:00Z'))
+  await loadStrategyCandidate({})
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ start: '2026-02-28', end: '2026-05-31' }))
+})
+
+it('显式全历史的旧股票候选不沿用上次 ETF 范围和日期', async () => {
+  await loadStrategyCandidate({ start: null, end: '2024-01-02' }, false, {
+    assetType: 'etf', start: '2010-01-01', end: '2010-12-31',
+  })
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    asset_type: 'stock', start: null, end: '2024-01-02',
+  }))
+})
+
+it('缺日期的旧候选恢复页面默认区间，兼容旧草稿的数值字段', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-05-30T16:30:00Z'))
+  await loadStrategyCandidate({}, false, { start: '2010-01-01', end: '2010-12-31', fees: 1.5, maxExposure: 85 })
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ start: '2026-02-28', end: '2026-05-31' }))
+})
+
+it('全量模式独立保留合法参数并标明日线样本收益口径', async () => {
+  await loadStrategyCandidate({ mode: 'full', initial_capital: 420000, max_positions: 0, max_exposure_pct: 0.75 })
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    mode: 'full', initial_capital: 420000, max_positions: 10, max_exposure_pct: 0.75,
+  }))
+  expect(host.textContent).toContain('按退出日')
+  expect(host.textContent).not.toContain('等权盯市')
+})
+
+it('全量模式兜底天数非法时允许重新选择，仓位模式不提交非法隐藏值', async () => {
+  await loadStrategyCandidate({ mode: 'full', holding_days: -1 })
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('兜底上限必须为正整数')
+  const buttons = () => [...host.querySelectorAll('button')]
+  await act(async () => buttons().find(b => b.textContent === '仓位模拟')!.click())
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ holding_days: 5 }))
+  await act(async () => buttons().find(b => b.textContent === '全量模拟')!.click())
+  await act(async () => buttons().find(b => b.textContent === '10天')!.click())
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ holding_days: 10 }))
+})
+
+it('全量 ETF 分钟模拟校验每笔预算并说明每日盯市口径', async () => {
+  await loadStrategyCandidate({ mode: 'full', asset_type: 'etf', max_exposure_pct: 0 }, true)
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('ETF 分钟策略的最大总仓位必须大于 0')
+  expect(host.textContent).toContain('单笔预算')
+  expect(host.textContent).toContain('等权盯市')
+  expect(host.textContent).not.toContain('每日新开仓上限')
+})
+
+it('合法零费率和零仓位不会被替换为默认值', async () => {
+  const values = { commission_pct: 0, stamp_tax_pct: 0, slippage_bps: 0, max_exposure_pct: 0 }
+  await loadStrategyCandidate(values)
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(values))
+})
 
 it('回测过滤可从模拟模式下方直接配置', async () => {
   const { api } = await import('@/lib/api')
@@ -334,6 +664,7 @@ it.each([false, true])('限价分钟策略允许调整最长持仓并保留开�
   await act(async () => buttons().find(button => button.textContent === '完成')!.click())
   expect(host.textContent).toContain(exitOnSeal ? '当天封板则 T+1 开盘退出，未封板则 T+3 开盘' : 'T+3 开盘退出')
   expect(api.strategySaveConfig).not.toHaveBeenCalled()
+  expect(api.strategyPatchConfig).not.toHaveBeenCalled()
   const price = [...host.querySelectorAll<HTMLSelectElement>('select')]
     .find(control => control.closest('label')?.textContent?.includes('复权方式'))!
   await act(async () => { price.value = 'dynamic'; price.dispatchEvent(new Event('change', { bubbles: true })) })
@@ -363,6 +694,49 @@ it('动态复权结果按已完成的分钟回测标注成交价，不受当前�
   expect(host.textContent).toContain('按原始分钟价买入、原始日 K 卖出')
   const title = [...host.querySelectorAll('span')].find(span => span.textContent === '分钟策略回放')
   expect(title?.parentElement?.textContent).toContain('动态复权')
+})
+
+it.each([
+  [{}, {}, '按退出日计算已完成交易的平均收益'],
+  [{ minute_exit: 'etf_intraday' }, {}, '按每日样本等权盯市'],
+  [{}, { execution_price_basis: 'raw_etf_minute' }, '按每日样本等权盯市'],
+  [{ minute_exit: 'custom' }, {}, '独立执行每个候选'],
+] as const)('已完成的全量结果和 CSV 采用实际执行口径 %j %j', async (config, stats, expected) => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  vi.mocked(useBacktestTask).mockReturnValue({
+    id: 1, isPending: false, progress: null, error: null, reconnecting: false,
+    result: {
+      run_id: 'full-curve', config: { mode: 'full', ...config },
+      strategy_info: { id: 'grouped', name: '策略,A' } as StrategyBacktestResult['strategy_info'],
+      stats: { mode: 'full', full_kind: 'candidate_execution', ...stats },
+      equity_curve: [], drawdown_curve: [], trades: [], per_symbol_stats: [], elapsed_ms: 1, error: null,
+    },
+  })
+  await renderPage()
+  const note = [...host.querySelectorAll('p')].find(p => p.textContent?.includes('样本收益曲线'))?.textContent
+  expect(note).toContain(expected)
+  if ('minute_exit' in config) expect(note).not.toContain('按退出日')
+  let file!: Blob
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL(blob: Blob) { file = blob; return 'blob:download' }
+    static revokeObjectURL() {}
+  })
+  try {
+    await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '导出 CSV')!.click())
+    const csv = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = reject
+      reader.readAsText(file)
+    })
+    expect(csv).toContain('策略名称,"策略,A"')
+    expect(csv).toContain('收益口径,' + note)
+    expect(csv.includes('benchmark,receivable')).toBe(expected.includes('盯市'))
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('09:26 竞价策略展示并提交固定的连续竞价成交口径', async () => {
@@ -629,6 +1003,29 @@ it('ETF 回测只导入同类自选，使用零印花税，保留股票费率', 
   expect(host.textContent).toContain('税0.5‰')
 })
 
+it('ETF 配置载入越界分钟时不能把空白的离场时间作为合法值提交', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  const strategy = { ...libraryStrategies[0], asset_types: ['etf'], timeframes: ['1m'],
+    execution_backend: 'minute_filter', params: [], params_defaults: {}, basic_filter: {},
+    etf_exit_time: '09:69', scoring: {}, entry_signals: [], exit_signals: [] } as StrategyDetail
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: [strategy], load_errors: [], legacy_migration: undefined })
+  vi.mocked(api.strategyGet).mockResolvedValue(strategy)
+  storage.strategyBacktestLast.set({
+    assetType: 'etf', selectedStrategy: 'grouped', start: '2026-12-01', end: '2026-12-17',
+  } as Parameters<typeof storage.strategyBacktestLast.set>[0])
+  await renderPage()
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="T+0 离场信号时间"]')!.value).toBe('')
+  expect(runButton()!.disabled).toBe(true)
+  expect(host.textContent).toContain('可选 09:30')
+  const time = host.querySelector<HTMLInputElement>('input[aria-label="T+0 离场信号时间"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(time, '11:00')
+    time.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(runButton()!.disabled).toBe(false)
+})
+
 it('ETF 分钟回测按基金覆盖日期校验并传递日内离场时间', async () => {
   const { api } = await import('@/lib/api')
   vi.mocked(api.dataStatus).mockResolvedValue({
@@ -777,6 +1174,7 @@ it('股票回测恢复 hs300Enabled 与法定印花税时刻表并传递至回�
     end: '2026-12-21',
     hs300Enabled: true,
     stampTaxSchedule: 'ashare_statutory',
+    maxNewPositionsPerDay: '2',
   } as unknown as Parameters<typeof storage.strategyBacktestLast.set>[0])
 
   await renderPage()
@@ -786,6 +1184,7 @@ it('股票回测恢复 hs300Enabled 与法定印花税时刻表并传递至回�
     strategy_id: 'hs300_r813a_half_neutral_p15_c2',
     hs300: true,
     stamp_tax_schedule: 'ashare_statutory',
+    max_new_positions_per_day: 2,
   }))
 })
 
@@ -863,6 +1262,7 @@ it('选择 HS300 策略时自动启用沪深300过滤，支持手动关闭，切
   // 2. 选择 HS300 策略自动开启 hs300Enabled
   await pickStrategy('hs300_r814a_static13_cq_at_p15_c2')
   expect(hs300Checkbox().checked).toBe(true)
+  expect(host.querySelector('dd')?.closest('dl')?.textContent).toContain('沪深300当前成分')
   await act(async () => runButton()!.click())
   expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
     strategy_id: 'hs300_r814a_static13_cq_at_p15_c2',
@@ -980,15 +1380,18 @@ it('自动开启 HS300 的策略完成回测并重新挂载后，切到普通策
   await pickStrategy('hs300_r814a_static13_cq_at_p15_c2')
   expect(host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!.checked).toBe(true)
 
-  // 模拟回测完成写入 strategyBacktestLast (持久化 hs300Enabled=true 与 hs300AutoEnabled=true)
+  // 模拟 SSE 回传实际提交的上下文，包含自动启用标识。仅重连时没有该上下文。
+  await act(async () => runButton()!.click())
   vi.mocked(useBacktestTask).mockReturnValue({
     id: 9,
+    context: vi.mocked(startBacktest).mock.calls.at(-1)![0].context,
     isPending: false,
     progress: null,
     error: null,
     reconnecting: false,
     result: {
       run_id: 'hs300-done',
+      resolved_symbols: ['600001.SH', '600002.SH'],
       config: { strategy_id: 'hs300_r814a_static13_cq_at_p15_c2', hs300: true, price_basis: 'qfq' },
       strategy_info: { id: 'hs300_r814a_static13_cq_at_p15_c2', name: 'HS300 R814A 优选' } as StrategyBacktestResult['strategy_info'],
       stats: {},
@@ -1004,6 +1407,7 @@ it('自动开启 HS300 的策略完成回测并重新挂载后，切到普通策
     <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest /></QueryClientProvider></MemoryRouter>,
   ))
   expect(storage.strategyBacktestLast.get(null)?.hs300AutoEnabled).toBe(true)
+  expect(host.textContent).toContain('本次按沪深300当前成分筛选，股票池共 2 只')
 
   // 卸载并重新挂载页面 (模拟切页离开再回到策略回测)
   vi.mocked(useBacktestTask).mockReturnValue(null)
@@ -1213,6 +1617,7 @@ it('载入无 overrides 的候选方案时彻底清除上一策略及同策略�
       commission_pct: 0.0002,
       stamp_tax_pct: 0.0005,
       stamp_tax_schedule: 'ashare_statutory',
+      max_new_positions_per_day: 2,
       slippage_bps: 5,
       max_positions: 15,
       max_exposure_pct: 1,
@@ -1250,6 +1655,7 @@ it('载入无 overrides 的候选方案时彻底清除上一策略及同策略�
     symbols: null,
     max_positions: 15,
     stamp_tax_schedule: 'ashare_statutory',
+    max_new_positions_per_day: 2,
     params: {
       entry_score: 70,
       exit_score: 40,
@@ -1300,6 +1706,7 @@ it('载入无 overrides 的候选方案时彻底清除上一策略及同策略�
     hs300: true,
     max_positions: 15,
     stamp_tax_schedule: 'ashare_statutory',
+    max_new_positions_per_day: 2,
     overrides: expect.objectContaining({
       stop_loss: -0.12,
       max_hold_days: 60,
@@ -1356,6 +1763,7 @@ it('载入无 overrides 的候选方案时彻底清除上一策略及同策略�
     hs300: true,
     max_positions: 15,
     stamp_tax_schedule: 'ashare_statutory',
+    max_new_positions_per_day: 2,
     overrides: expect.objectContaining({
       stop_loss: -0.12,
       max_hold_days: 60,
@@ -1465,4 +1873,123 @@ it('手动切换 HS300 策略时按策略 limit 同步最大持仓数 (p15 vs p1
     hs300: true,
     max_positions: 10,
   }))
+})
+
+function completedTask(context?: unknown) {
+  return {
+    id: 35, context, isPending: false, progress: null, error: null, reconnecting: false,
+    result: {
+      run_id: 'first', config: { strategy_id: 'grouped', asset_type: 'stock', hs300: true },
+      strategy_info: { id: 'grouped', name: '此前沪深300结果' } as StrategyBacktestResult['strategy_info'],
+      stats: {}, equity_curve: [], drawdown_curve: [], trades: [], per_symbol_stats: [], elapsed_ms: 1, error: null,
+    },
+  }
+}
+
+it.each([true, false])('载入同策略全市场候选后忽略旧沪深300任务，提前完成 %s', async done => {
+  const previous = await loadStrategyCandidate({ hs300: true })
+  await renderPage() // 父页面已消费候选
+  await act(async () => runButton()!.click())
+  const context = vi.mocked(startBacktest).mock.calls.at(-1)![0].context
+  const task = completedTask(context)
+  vi.mocked(useBacktestTask).mockReturnValue(done ? task : { ...task, isPending: true, result: null })
+  await renderPage()
+  expect(host.textContent).toContain(done ? '此前沪深300结果' : '停止回测')
+  const next = { ...previous, id: 'next', config: { strategy_id: 'grouped', hs300: false, start: '2024-06-03', end: '2024-06-07' } }
+  await act(async () => root.render(
+    <MemoryRouter><QueryClientProvider client={client}><StrategyBacktest loadCandidate={next} /></QueryClientProvider></MemoryRouter>,
+  ))
+  await renderPage()
+  vi.mocked(useBacktestTask).mockReturnValue(task)
+  await renderPage()
+  expect(host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')?.checked).toBe(false)
+  expect(host.textContent).not.toContain('此前沪深300结果')
+  expect(host.textContent).not.toContain('保存候选')
+  expect(runButton()?.disabled).toBe(false)
+})
+
+it('首次提交后切页再返回，仍能停止和接收原任务，按提交时的配置持久化', async () => {
+  await loadStrategyCandidate({ hs300: true, start: '2024-03-04', end: '2024-03-08' })
+  await renderPage()
+  await act(async () => runButton()!.click())
+  const task = completedTask(vi.mocked(startBacktest).mock.calls.at(-1)![0].context)
+  await act(async () => root.unmount())
+  localStorage.clear()
+  root = createRoot(host)
+  vi.mocked(useBacktestTask).mockReturnValue({ ...task, isPending: true, result: null })
+  await renderPage()
+  expect(host.textContent).toContain('停止回测')
+  expect(host.textContent).toContain('2024-03-04')
+  vi.mocked(useBacktestTask).mockReturnValue(task)
+  await renderPage()
+  expect(host.textContent).toContain('此前沪深300结果')
+  expect(storage.strategyBacktestLast.get(null)).toMatchObject({ selectedStrategy: 'grouped', start: '2024-03-04', hs300Enabled: true })
+})
+
+it('浏览器刷新后接收未持久化的首次回测，不把空白表单存成提交配置', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  const task = completedTask()
+  vi.mocked(useBacktestTask).mockReturnValue({ ...task, isPending: true, result: null })
+  await renderPage()
+  expect(host.textContent).toContain('停止回测')
+  vi.mocked(useBacktestTask).mockReturnValue(task)
+  await renderPage()
+  expect(host.textContent).toContain('此前沪深300结果')
+  expect(storage.strategyBacktestLast.get(null)).toBeNull()
+})
+
+it('重连任务的配置与遗留表单独立，不用另一策略的区间补算重跑', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busy)
+  vi.mocked(api.screenerStrategies).mockResolvedValue({ presets: libraryStrategies, load_errors: [], legacy_migration: undefined })
+  vi.mocked(api.strategyGet).mockResolvedValue({
+    ...libraryStrategies[1], execution_backend: 'polars_expr', params: [], params_defaults: {},
+    basic_filter: {}, scoring: {}, scoring_directions: {}, entry_signals: [], exit_signals: [],
+  } as StrategyDetail)
+  storage.strategyBacktestLast.set({
+    selectedStrategy: 'ungrouped', assetType: 'stock', start: '2023-01-05', end: '2023-02-01',
+  } as Parameters<typeof storage.strategyBacktestLast.set>[0])
+  const task = completedTask()
+  vi.mocked(useBacktestTask).mockReturnValue({ ...task, result: null, error: '市场环境数据为空' })
+  await renderPage()
+  expect(host.textContent).toContain('市场环境数据为空')
+  expect(host.textContent).not.toContain('补算环境数据并重跑')
+  vi.mocked(useBacktestTask).mockReturnValue(task)
+  await renderPage()
+  expect(host.textContent).toContain('此前沪深300结果')
+  expect(host.textContent).toContain('当前表单未同步原任务参数')
+  expect(storage.strategyBacktestLast.get(null)).toMatchObject({ selectedStrategy: 'ungrouped', start: '2023-01-05' })
+  await selectStrategy('grouped')
+  expect(host.textContent).not.toContain('此前沪深300结果')
+  expect(host.textContent).not.toContain('当前表单未同步原任务参数')
+})
+
+it.each(['unchanged', 'scope', 'unmount', 'manual'])('补算只在原回测表单未变且仍挂载时自动重跑 %s', async change => {
+  const { api } = await import('@/lib/api')
+  await loadStrategyCandidate({ hs300: false, start: '2024-03-04', end: '2024-03-08' })
+  await renderPage()
+  await act(async () => runButton()!.click())
+  const context = vi.mocked(startBacktest).mock.calls.at(-1)![0].context
+  vi.mocked(useBacktestTask).mockReturnValue({ ...completedTask(context), result: null, error: '市场环境数据为空' })
+  await renderPage()
+  let finish!: () => void
+  vi.mocked(api.regimeRecompute).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ok: true, computed: 3 })
+  }))
+  const recompute = [...host.querySelectorAll('button')].find(b => b.textContent === '补算环境数据并重跑')!
+  await act(async () => recompute.click())
+  expect(api.regimeRecompute).toHaveBeenCalledWith('2024-03-04', '2024-03-08')
+  if (change === 'scope') {
+    const toggle = host.querySelector<HTMLInputElement>('[data-testid="hs300-filter-checkbox"]')!
+    await act(async () => toggle.click())
+    expect(toggle.checked).toBe(true)
+  }
+  if (change === 'unmount') await act(async () => root.render(null))
+  if (change === 'manual') await act(async () => runButton()!.click())
+  vi.mocked(startBacktest).mockClear()
+  await act(async () => finish())
+  if (change === 'unchanged') {
+    expect(startBacktest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ force: true, hs300: false }))
+  } else expect(startBacktest).not.toHaveBeenCalled()
 })

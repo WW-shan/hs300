@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DragonTigerCard } from './Page'
 import type { DragonTigerStockItem } from '@/lib/api'
+import { waitForReact } from '@/test/waitForReact'
 
 const _items: DragonTigerStockItem[] = [
   { thscode: null, ticker: '002731', name: '萃华退', change: -0.107143, net_value: -525558.3, net_rate: -0.0131, buy_value: 4489000, sell_value: 5014558.3, range_days: 1 },
@@ -36,7 +37,8 @@ let root: Root
 let client: QueryClient
 
 beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  // Framer Motion restores the scroll position after measuring the expanded card.
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -51,8 +53,7 @@ afterEach(async () => {
 })
 
 async function renderCard(onOpenStock = vi.fn()) {
-  const errors: unknown[] = []
-  const spy = vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args) })
+  const errors = vi.spyOn(console, 'error')
   await act(async () => root.render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
@@ -60,16 +61,18 @@ async function renderCard(onOpenStock = vi.fn()) {
       </QueryClientProvider>
     </MemoryRouter>,
   ))
-  await act(async () => { await new Promise(r => setTimeout(r, 80)) })
-  spy.mockRestore()
-  return { errors, onOpenStock }
+  await waitForReact(() => expect(host.textContent).toContain('查看三榜明细'))
+  return { errors: errors.mock.calls, onOpenStock }
 }
 
 async function expand() {
   const btn = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('查看三榜明细'))
   expect(btn).toBeDefined()
   await act(async () => { btn!.click() })
-  await act(async () => { await new Promise(r => setTimeout(r, 60)) })
+  await waitForReact(() => {
+    expect(host.textContent).toContain('点击收起')
+    expect(host.textContent).toContain('002731')
+  })
 }
 
 it('含 thscode=null 的标的: 展开三榜明细不崩溃, 以名称/ticker 兜底展示', async () => {

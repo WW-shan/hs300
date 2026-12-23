@@ -83,12 +83,14 @@ it('shows the only settlement, shares the live valuation and refreshes the expan
   expect(option.series[0].itemStyle.color).toBe(option.series[0].lineStyle.color)
   expect(update.notMerge).toBe(true)
   expect(host.querySelector('tbody tr')!.textContent).toContain('-2.00%')
-  expect(host.textContent).toContain('盘中估算')
+  expect(host.textContent).toContain('盘中实时估算')
+  expect(host.querySelector('tbody tr [title*="实时估算"]')?.textContent).toBe('估')
   vi.mocked(api.paperOverview).mockResolvedValue({ initialized: true, account_id: 'a', initial_cash: 1000, total: 1030, total_pnl: 30 })
   await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '刷新')!.click())
   await flush()
   expect(api.paperOverview).toHaveBeenCalledTimes(2)
   expect(host.querySelector('tbody tr')!.textContent).toContain('+3.00%')
+  expect(host.querySelector('tbody tr [title*="实时估算"]')).toBeNull()
 })
 
 it('identifies missing benchmark days, preserves real gaps and labels estimates', async () => {

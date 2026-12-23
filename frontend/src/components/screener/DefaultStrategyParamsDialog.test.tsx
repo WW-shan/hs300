@@ -20,7 +20,8 @@ vi.mock('@/lib/api', () => ({
     screenerStrategies: vi.fn(async () => ({
       presets: [
         { id: 'strategy_a', timeframes: ['1d'] },
-        { id: 'strategy_b', timeframes: ['1m'] },
+        { id: 'strategy_b', timeframes: ['1m'], asset_types: ['stock'], basic_filter: { enabled: false, price_min: 4, market_cap_min: 1 } },
+        { id: 'etf', timeframes: ['1m'], asset_types: ['etf'] },
       ],
     })),
     strategyPatchConfig: (id: string, ov: Record<string, unknown>) => mockPatchConfig(id, ov),
@@ -32,7 +33,7 @@ const container = document.createElement('div')
 document.body.appendChild(container)
 
 // 渲染前预取策略列表进缓存: query 同步命中, 避免 jsdom 下异步解析时序抖动
-async function render(props: { show: boolean; onClose?: () => void }) {
+async function render(props: { show: boolean; onClose?: () => void; onApplied?: (ids: string[]) => void }) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -45,10 +46,11 @@ async function render(props: { show: boolean; onClose?: () => void }) {
   await act(async () => {
     root!.render(
       <QueryClientProvider client={queryClient}>
-        <DefaultStrategyParamsDialog show={props.show} onClose={props.onClose ?? (() => {})} />
+        <DefaultStrategyParamsDialog show={props.show} onClose={props.onClose ?? (() => {})} onApplied={props.onApplied} />
       </QueryClientProvider>,
     )
   })
+  return queryClient
 }
 
 beforeEach(() => {
@@ -165,9 +167,39 @@ it('apply requires confirm, then patches every strategy with current values', as
   expect(mockPatchConfig).toHaveBeenCalledTimes(2)
   const ids = mockPatchConfig.mock.calls.map(c => c[0])
   expect(ids).toEqual(['strategy_a', 'strategy_b'])
-  for (const call of mockPatchConfig.mock.calls) {
-    expect(call[1]).toEqual({ basic_filter: { ...BUILTIN_DEFAULT_BASIC_FILTER, price_min: 3 } })
-  }
+  expect(mockPatchConfig.mock.calls[0][1]).toEqual({ basic_filter: { ...BUILTIN_DEFAULT_BASIC_FILTER, price_min: 3 } })
+  expect(mockPatchConfig.mock.calls[1][1]).toEqual({ basic_filter: {
+    ...BUILTIN_DEFAULT_BASIC_FILTER, price_min: 3, enabled: false, market_cap_min: 1,
+  } })
   // 应用即所见: 同时存为默认配置
   expect(storage.defaultStrategyBasicFilter.get(null)?.price_min).toBe(3)
+})
+
+it.each([0, 1, 2])('refreshes strategies and results once if any patch succeeds (%i failed)', async failed => {
+  const onApplied = vi.fn()
+  const client = await render({ show: true, onApplied })
+  const keys = [QK.strategyDetail('strategy_b'), QK.strategyList(), QK.screenerCachedSummary, ['screener-batch', 'stock']]
+  keys.forEach(key => client.setQueryData(key, {}))
+  const invalidated = vi.spyOn(client, 'invalidateQueries')
+  for (let i = 0; i < failed; i++) mockPatchConfig.mockRejectedValueOnce(new Error('写入失败'))
+  for (const text of ['一键应用', '确认覆盖']) {
+    await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent?.includes(text))!.click())
+  }
+  expect(mockPatchConfig).toHaveBeenCalledTimes(2)
+  expect(onApplied.mock.calls).toEqual(failed === 2 ? [] : [[['strategy_a', 'strategy_b'].slice(failed)]])
+  keys.forEach(key => expect(client.getQueryState(key)?.isInvalidated).toBe(failed < 2))
+  expect(invalidated.mock.calls.filter(([filter]) => filter?.queryKey?.[0] === 'screener-batch')).toHaveLength(failed < 2 ? 1 : 0)
+})
+
+it('keeps the submitted form stable until the last patch finishes', async () => {
+  let finish!: () => void
+  mockPatchConfig.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true }) }))
+  await render({ show: true })
+  const button = (text: string) => [...container.querySelectorAll('button')].find(b => b.textContent?.includes(text))!
+  await act(async () => button('一键应用').click())
+  await act(async () => button('确认覆盖').click())
+  const locked = button('保存').disabled && button('恢复默认').disabled && container.querySelector('input')?.matches(':disabled')
+  await act(async () => finish())
+  expect(locked).toBe(true)
+  expect(button('保存').disabled).toBe(false)
 })

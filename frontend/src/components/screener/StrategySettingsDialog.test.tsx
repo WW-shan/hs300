@@ -11,7 +11,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { StrategySettingsDialog } from './StrategySettingsDialog'
-import type { StrategyDetail } from '@/lib/api'
+import { api, type StrategyDetail } from '@/lib/api'
+import { QK } from '@/lib/queryKeys'
 
 const mocks = vi.hoisted(() => ({
   saveConfig: vi.fn(async (_id: string, _payload: Record<string, unknown>) => ({ ok: true })),
@@ -24,7 +25,8 @@ vi.mock('@/lib/resourceTransfer', () => ({ downloadResourceBundle: mocks.downloa
 vi.mock('@/lib/api', () => ({
   api: {
     strategyGet: vi.fn(async () => mocks.detail),
-    strategySaveConfig: mocks.saveConfig,
+    strategySaveConfig: vi.fn(async () => ({ ok: true })),
+    strategyPatchConfig: mocks.saveConfig,
     strategyResetConfig: vi.fn(async () => ({ ok: true })),
     strategyDelete: vi.fn(async () => ({ ok: true })),
     strategyGetSource: vi.fn(async () => ({ code: '', source: 'custom' })),
@@ -87,6 +89,7 @@ async function render(props: { onClose?: () => void; onSaved?: (limit: number | 
   })
   // 冲掉 strategyGet / 字段选项等异步链
   await act(async () => {})
+  return queryClient
 }
 
 const findButton = (text: string) =>
@@ -157,7 +160,7 @@ function setNumberInput(input: HTMLInputElement, v: string) {
 }
 
 beforeEach(() => {
-  mocks.saveConfig.mockClear()
+  vi.clearAllMocks()
   mocks.download.mockReset().mockResolvedValue(undefined)
   mocks.detail = makeDetail()
 })
@@ -362,4 +365,132 @@ it('composite strategy only exposes the children section', async () => {
   expect(container.textContent).not.toContain('策略条件')
   expect(pageHidden('叠加策略按权重融合子策略')).toBe(false)
   expect(container.textContent).toContain('子策略A')
+})
+
+it('blocks an empty composite after removing its last child and explains what is missing', async () => {
+  mocks.detail = makeDetail({
+    source: 'composite', execution_backend: 'composite',
+    composite_children: [{ id: 'child_a', name: '子策略A', source: 'custom', weight: 1 }],
+  })
+  await render()
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="移除子策略A"]')!.click())
+  expect(findButton('保存设置').disabled).toBe(true)
+  expect(container.textContent).toContain('至少需要一个子策略')
+  await act(async () => findButton('保存设置').click())
+  expect(api.strategyPatchConfig).not.toHaveBeenCalled()
+  expect(api.strategySaveConfig).not.toHaveBeenCalled()
+})
+
+it('keeps precise stored child weights when only the name changes', async () => {
+  mocks.detail = makeDetail({
+    source: 'composite', execution_backend: 'composite',
+    composite_children: [
+      { id: 'child_a', name: '子策略A', source: 'custom', weight: 0.333333 },
+      { id: 'child_b', name: '子策略B', source: 'custom', weight: 0.666667 },
+    ],
+  })
+  await render()
+  setNumberInput([...container.querySelectorAll('input')].find(el => el.value === '测试策略')!, '仅改名称')
+  await act(async () => findButton('保存设置').click())
+  const [, payload] = mocks.saveConfig.mock.calls[0]
+  expect(payload).toEqual({ name: '仅改名称', description: '测试描述', display_limit: null })
+})
+
+it('allows compatible replacements after removing the last child and sends edited weights', async () => {
+  mocks.detail = makeDetail({
+    source: 'composite', execution_backend: 'composite',
+    composite_children: [{ id: 'child_a', name: '子策略A', source: 'custom', weight: 1 }],
+  })
+  const client = await render()
+  const presets = [
+    makeDetail({ id: 'compatible', name: '兼容策略', asset_types: ['stock', 'etf'] }),
+    makeDetail({ id: 'etf', name: '仅ETF', asset_types: ['etf'] }),
+    makeDetail({ id: 'minute', name: '仅分钟', timeframes: ['1m'] }),
+    makeDetail({ id: 'nested', name: '嵌套策略', execution_backend: 'composite' }),
+  ]
+  await act(async () => {
+    client.setQueriesData({ queryKey: QK.screenerStrategies('all') }, { presets })
+    await new Promise(resolve => setTimeout(resolve, 0))
+  })
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="移除子策略A"]')!.click())
+  act(() => findButton('添加').click())
+  for (const name of ['仅ETF', '仅分钟', '嵌套策略']) expect(container.textContent).not.toContain(name)
+  act(() => findButton('兼容策略').click())
+  expect(findButton('保存设置').disabled).toBe(false)
+  await act(async () => findButton('保存设置').click())
+  expect(mocks.saveConfig.mock.calls[0][1].children).toEqual([{ strategy_id: 'compatible', weight: 1 }])
+})
+
+it('keeps the draft and shows the server reason when a child no longer exists', async () => {
+  const onClose = vi.fn(), onSaved = vi.fn()
+  mocks.detail = makeDetail({
+    source: 'composite', execution_backend: 'composite',
+    composite_children: [{ id: 'child_a', name: '子策略A', source: 'custom', weight: 1 }],
+  })
+  mocks.saveConfig.mockRejectedValueOnce(new Error('子策略 child_a 不存在'))
+  await render({ onClose, onSaved })
+  await act(async () => findButton('保存设置').click())
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('子策略 child_a 不存在')
+  expect(onClose).not.toHaveBeenCalled()
+  expect(onSaved).not.toHaveBeenCalled()
+  expect(findButton('保存设置').disabled).toBe(false)
+})
+
+it('patches visible ETF fields without replacing saved order settings, and expires cached results', async () => {
+  mocks.detail = makeDetail({
+    execution_backend: 'minute_filter', timeframes: ['1m'], asset_types: ['etf'],
+    etf_orders: { queue: 'depth', ahead_lots: 2 }, etf_exit_time: '14:40',
+  })
+  const client = await render()
+  const keys = [QK.strategyDetail('test_strategy'), QK.strategyList('etf'), QK.screenerCachedSummary, ['screener-batch', 'etf']]
+  keys.forEach(key => client.setQueryData(key, {}))
+  await act(async () => findButton('保存设置').click())
+  expect(api.strategySaveConfig).not.toHaveBeenCalled()
+  expect(mocks.saveConfig).toHaveBeenCalledOnce()
+  const [, payload] = mocks.saveConfig.mock.calls[0]
+  for (const key of ['etf_orders', 'etf_exit_time', 'overlay_filter']) expect(payload).not.toHaveProperty(key)
+  keys.forEach(key => expect(client.getQueryState(key)?.isInvalidated).toBe(true))
+})
+
+it('prevents saves and resets before loading valid strategy details', async () => {
+  let reject!: (e: Error) => void
+  vi.mocked(api.strategyGet).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+  await render()
+  expect(findButton('保存设置').disabled).toBe(true)
+  expect(findButton('重置默认').disabled).toBe(true)
+  await act(async () => reject(new Error('策略不存在')))
+  expect(findButton('保存设置').disabled).toBe(true)
+  expect(findButton('重置默认').disabled).toBe(true)
+  expect(container.textContent).toContain('策略不存在')
+})
+
+it('prevents saving a stale draft while resetting and notifies the parent with the default limit', async () => {
+  const onSaved = vi.fn(), onClose = vi.fn()
+  mocks.detail = makeDetail({ display_limit: 20 })
+  const client = await render({ onSaved, onClose })
+  client.setQueryData(QK.strategyDetail('test_strategy'), mocks.detail)
+  client.setQueryData(QK.screenerCachedSummary, {})
+  let finish!: () => void
+  vi.mocked(api.strategyResetConfig).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true }) }))
+  mocks.detail = makeDetail()
+  await act(async () => findButton('重置默认').click())
+  expect(findButton('保存设置').disabled).toBe(true)
+  await act(async () => finish())
+  expect(onSaved).toHaveBeenCalledWith(null)
+  expect(onClose).not.toHaveBeenCalled()
+  expect(client.getQueryState(QK.strategyDetail('test_strategy'))?.isInvalidated).toBe(true)
+  expect(client.getQueryState(QK.screenerCachedSummary)?.isInvalidated).toBe(true)
+  expect(findButton('保存设置').disabled).toBe(false)
+})
+
+it('refreshes after a successful reset even when reading back the defaults fails', async () => {
+  const onSaved = vi.fn()
+  const client = await render({ onSaved })
+  client.setQueryData(QK.screenerCachedSummary, {})
+  vi.mocked(api.strategyGet).mockRejectedValueOnce(new Error('无法读取默认参数'))
+  await act(async () => findButton('重置默认').click())
+  expect(client.getQueryState(QK.screenerCachedSummary)?.isInvalidated).toBe(true)
+  expect(onSaved).toHaveBeenCalledWith(null)
+  expect(container.textContent).toContain('无法读取默认参数')
+  expect(findButton('保存设置').disabled).toBe(true)
 })

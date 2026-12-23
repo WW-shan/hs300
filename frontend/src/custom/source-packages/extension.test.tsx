@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { waitForReact } from '@/test/waitForReact'
 import { InstallDialog, PackageActions, PackageInstaller } from './extension'
 import type { PluginDataSourceItem } from '@/lib/api'
 
@@ -84,7 +85,7 @@ it('only selected routing fields are changed', async () => {
 it('failed removal shows routing references without closing confirmation', async () => {
   mocks.manage.mockRejectedValue(new Error('请先切换五档数据源'))
   await render(<PackageActions plugin={plugin} refresh={mocks.done} />)
-  await click(button('卸载插件')); await vi.waitFor(() => expect(button('确认卸载').disabled).toBe(false)); await click(button('确认卸载'))
+  await click(button('卸载插件')); await waitForReact(() => expect(button('确认卸载').disabled).toBe(false)); await click(button('确认卸载'))
   expect(node.textContent).toContain('请先切换五档数据源')
   expect(node.querySelector('[role="dialog"]')).not.toBeNull()
 })
@@ -106,7 +107,7 @@ it('lists the affected capabilities before a single confirmed uninstall', async 
   mocks.manage.mockResolvedValue({ name: 'amber', message: '已安排卸载' })
   await render(<PackageActions plugin={amberPlugin} refresh={mocks.refresh} />)
   await click(button('卸载插件'))
-  await vi.waitFor(() => expect(button('确认卸载').disabled).toBe(false))
+  await waitForReact(() => expect(button('确认卸载').disabled).toBe(false))
   const dialog = node.querySelector('[role="dialog"]')!
   expect(dialog.textContent).toContain('实时行情')
   expect(dialog.textContent).toContain('TickFlow')
@@ -123,12 +124,12 @@ it('blocks confirmation until the routing check succeeds and supports retry', as
   await render(<PackageActions plugin={amberPlugin} refresh={mocks.refresh} />)
   mocks.matrix.mockRejectedValue(new Error('network unavailable'))
   await click(button('卸载插件'))
-  await vi.waitFor(() => expect(node.querySelector('[role="alert"]')?.textContent).toContain('无法读取'))
+  await waitForReact(() => expect(node.querySelector('[role="alert"]')?.textContent).toContain('无法读取'))
   expect(button('确认卸载').disabled).toBe(true)
   expect(mocks.manage).not.toHaveBeenCalled()
   mocks.matrix.mockResolvedValue({ capabilities: [] })
   await click(button('重新读取能力'))
-  await vi.waitFor(() => expect(button('确认卸载').disabled).toBe(false))
+  await waitForReact(() => expect(button('确认卸载').disabled).toBe(false))
   expect(node.querySelector('[role="dialog"]')?.textContent).toContain('可直接卸载')
 })
 
@@ -136,7 +137,7 @@ it('explains when a default source cannot take over and cancellation makes no ch
   mocks.matrix.mockResolvedValue({ capabilities: [{ ...capability, candidates: [] }] })
   await render(<PackageActions plugin={amberPlugin} refresh={mocks.refresh} />)
   await click(button('卸载插件'))
-  await vi.waitFor(() => expect(node.textContent).toContain('相应能力将暂停取数'))
+  await waitForReact(() => expect(node.textContent).toContain('相应能力将暂停取数'))
   await click(button('取消'))
   expect(mocks.manage).not.toHaveBeenCalled()
   expect(node.querySelector('[role="dialog"]')).toBeNull()
@@ -147,7 +148,7 @@ it('keeps a failed uninstall available for retry without reporting success', asy
   mocks.manage.mockRejectedValue(new Error('插件目录不可写'))
   await render(<PackageActions plugin={amberPlugin} refresh={mocks.refresh} />)
   await click(button('卸载插件'))
-  await vi.waitFor(() => expect(button('确认卸载').disabled).toBe(false))
+  await waitForReact(() => expect(button('确认卸载').disabled).toBe(false))
   await click(button('确认卸载'))
   expect(node.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('插件目录不可写')
   expect(mocks.refresh).not.toHaveBeenCalled()

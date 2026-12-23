@@ -1,10 +1,11 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, Layers, Plus, Loader2, Search, Settings2 } from 'lucide-react'
 import { api, type ScreenerStrategy } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { selectableStrategies, strategyOptionLabel } from '@/lib/strategyLibrary'
+import { invalidateStrategyConfig } from '@/lib/strategyOverrides'
 import { toPercentages, normalizeWeights } from '@/lib/weights'
 import { StrategySettingsDialog } from '@/components/screener/StrategySettingsDialog'
 
@@ -28,6 +29,8 @@ const BADGE_CLS: Record<string, string> = {
 }
 
 export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategyId }: Props) {
+  const qc = useQueryClient()
+  const session = useRef(0)
   const isEdit = !!editStrategyId
   const [name, setName] = useState('')
   // 用户手动编辑过名称后停止自动生成(子策略名用 + 连接)
@@ -35,9 +38,12 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
   const [description, setDescription] = useState('')
   const [strategyId, setStrategyId] = useState('')
   const [children, setChildren] = useState<ChildItem[]>([])
+  const [original, setOriginal] = useState<{ id: string; raw: ChildItem[]; sliders: ChildItem[] } | null>(null)
   const [mergeMode, setMergeMode] = useState<'union' | 'intersect'>('intersect')
   const [minConfirm, setMinConfirm] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [savedId, setSavedId] = useState<string | null>(null)
+  const ready = !isEdit || original?.id === editStrategyId
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   // 记录鼠标按下时是否落在遮罩上, 避免拖选文本时鼠标移出面板导致误关。
@@ -48,48 +54,59 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
     queryKey: QK.screenerStrategies('all'),
     queryFn: () => api.screenerStrategies(),
     enabled: open,
+    staleTime: 0,
   })
-  const available = useMemo(() => (availableQuery.data?.presets ?? []).filter(s => s.source !== 'composite'), [availableQuery.data])
+  // composite/save 固定生成股票日线策略，子策略必须覆盖该资产和周期。
+  const available = useMemo(() => (availableQuery.data?.presets ?? []).filter(s =>
+    s.source !== 'composite' && s.execution_backend !== 'composite'
+    && s.asset_types.includes('stock') && s.timeframes.includes('1d'),
+  ), [availableQuery.data])
   const loadingList = availableQuery.isLoading
   // 点击子策略名打开其配置编辑
   const [editingChildId, setEditingChildId] = useState<string | null>(null)
 
-  const loadAvailable = useCallback(() => {
-    void availableQuery.refetch()
-  }, [availableQuery.refetch])
-
   useEffect(() => {
     if (!open) return
+    const current = ++session.current
     // 重置表单
     setName('')
     setDescription('')
     // 创建模式自动生成 ID(composite_ + 时间戳), 编辑模式用现有 ID
     setStrategyId(isEdit ? (editStrategyId ?? '') : `composite_${Date.now().toString(36)}`)
     setChildren([])
+    setOriginal(null)
+    setSaving(false)
+    setSavedId(null)
     setMergeMode('intersect')
     setMinConfirm(0)
     setError('')
     setSearch('')
     setNameDirty(isEdit)
     setEditingChildId(null)
-    loadAvailable()
     // 编辑模式: 加载现有配置回显
     if (isEdit && editStrategyId) {
       api.strategyGet(editStrategyId)
         .then(detail => {
+          if (session.current !== current) return
+          if (detail.id !== editStrategyId || detail.execution_backend !== 'composite') {
+            throw new Error('未加载到目标叠加策略，请重新打开')
+          }
           setName(detail.name)
           setDescription(detail.description)
           setMergeMode((detail.params_defaults?.merge_mode as 'union' | 'intersect') ?? 'union')
           setMinConfirm(detail.params_defaults?.min_confirm ?? 0)
-          if (detail.composite_children) {
-            // 存储的小数权重 → 滑块百分比口径
-            const pcts = toPercentages(detail.composite_children.map(c => c.weight))
-            setChildren(detail.composite_children.map((c, i) => ({ strategy_id: c.id, weight: pcts[i] })))
-          }
+          const raw = (detail.composite_children ?? []).map(c => ({ strategy_id: c.id, weight: c.weight }))
+          const pcts = toPercentages(raw.map(c => c.weight))
+          const sliders = raw.map((c, i) => ({ ...c, weight: pcts[i] }))
+          setOriginal({ id: detail.id, raw, sliders })
+          setChildren(sliders)
         })
-        .catch(() => {})
+        .catch(e => {
+          if (session.current === current) setError(e instanceof Error ? e.message : '加载叠加策略失败')
+        })
     }
-  }, [open, isEdit, editStrategyId, loadAvailable])
+    return () => { session.current++ }
+  }, [open, isEdit, editStrategyId])
 
   const filteredAvailable = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -130,6 +147,8 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
   )
 
   const handleSave = async () => {
+    if (saving || !ready) return
+    const current = session.current
     setError('')
     if (!name.trim()) {
       setError('请输入策略名称')
@@ -140,23 +159,37 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
       return
     }
     setSaving(true)
+    let id = savedId
     try {
-      const normalized = normalizeWeights(children.map(c => c.weight))
-      const result = await api.strategySaveComposite({
-        strategy_id: isEdit ? (editStrategyId ?? '') : strategyId.trim(),
-        name: name.trim(),
-        description: description.trim(),
-        children: children.map((c, i) => ({ strategy_id: c.strategy_id, weight: normalized[i] })),
-        merge_mode: mergeMode,
-        min_confirm: minConfirm,
-        mode: isEdit ? 'update' : 'create',
-      })
-      await onSavedId?.(result.strategy_id)
-      setTimeout(() => onClose(), 800)
-    } catch (e: any) {
-      setError(String(e?.message ?? '保存失败'))
+      if (!id) {
+        // 整数滑块只用于展示。仅在子策略或权重发生变化时重新归一。
+        const unchanged = original && original.sliders.length === children.length && children.every((c, i) =>
+          c.strategy_id === original.sliders[i].strategy_id && c.weight === original.sliders[i].weight,
+        )
+        const normalized = normalizeWeights(children.map(c => c.weight))
+        const result = await api.strategySaveComposite({
+          strategy_id: strategyId,
+          name: name.trim(),
+          description: description.trim(),
+          children: unchanged ? original.raw : children.map((c, i) => ({ ...c, weight: normalized[i] })),
+          merge_mode: mergeMode,
+          min_confirm: minConfirm,
+          mode: isEdit ? 'update' : 'create',
+        })
+        id = result.strategy_id
+        // 新建由筛选页刷新清单、加入池并调度扫描。编辑即使关闭了弹窗也应使缓存失效。
+        if (isEdit || !onSavedId || session.current !== current) void invalidateStrategyConfig(qc, isEdit)
+        if (session.current !== current) return
+        setSavedId(id)
+      }
+      await onSavedId?.(id)
+      if (session.current === current) onClose()
+    } catch (e) {
+      if (session.current !== current) return
+      const message = e instanceof Error ? e.message : '请重试'
+      setError(id ? '策略已保存，刷新失败：' + message : '保存失败：' + message)
+      setSaving(false)
     }
-    setSaving(false)
   }
 
   return (
@@ -198,7 +231,8 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
             </div>
 
             {/* 主体 */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <fieldset disabled={!ready || saving || !!savedId} className="min-w-0 flex-1 overflow-y-auto p-4 space-y-4">
+              {!ready && !error && <div className="text-xs text-muted">正在加载叠加策略…</div>}
               {/* 基本信息 */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -362,7 +396,7 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
                   {error}
                 </div>
               )}
-            </div>
+            </fieldset>
 
             {/* 底部 */}
             <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
@@ -374,11 +408,11 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
               </button>
               <button
                 onClick={handleSave}
-                disabled={saving}
+                disabled={saving || !ready}
                 className="inline-flex items-center gap-1.5 rounded-btn bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-400 border border-teal-500/30 hover:bg-teal-500/25 disabled:opacity-50"
               >
                 {saving && <Loader2 className="h-3 w-3 animate-spin" />}
-                {isEdit ? '保存修改' : '创建'}
+                {savedId && !saving ? '重试刷新' : isEdit ? '保存修改' : '创建'}
               </button>
             </div>
           </motion.div>
@@ -388,14 +422,14 @@ export function CompositeStrategyDialog({ open, onClose, onSavedId, editStrategy
 
       {/* 子策略配置编辑: 点击已选子策略名打开, 渲染在后覆盖于叠加对话框之上 */}
       <StrategySettingsDialog
-        strategyId={editingChildId}
+        key={editingChildId}
+        strategyId={open ? editingChildId : null}
         onClose={() => setEditingChildId(null)}
-        onSaved={() => loadAvailable()}
         onDeleted={() => {
           // 子策略被删除: 从已选列表移除并刷新可选列表
           setChildren(prev => prev.filter(c => c.strategy_id !== editingChildId))
           setEditingChildId(null)
-          loadAvailable()
+          void availableQuery.refetch()
         }}
       />
     </>

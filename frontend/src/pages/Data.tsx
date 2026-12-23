@@ -577,16 +577,18 @@ export function Data() {
         )
       case 'financials': {
         const historicalShareRows = s?.financials?.tables?.shares?.rows ?? 0
+        const partial = Object.values(s?.financials?.tables ?? {}).some(table => table.read_error)
+        const readWarning = '部分表读取失败，统计仅含可读数据'
         return (
           <StatCard
             title="财务数据"
-            hint="财报 / 指标 / 历史股本"
+            hint={partial && !s?.financials?.rows ? readWarning : '财报 / 指标 / 历史股本'}
             stats={s?.financials ? { rows: s.financials.rows } : null}
             loading={isLoading}
             tierKey="financials"
             capLimits={mergedCaps}
             customProvider={routeProviderDisplay(matrix.data, 'financial')}
-            subLabel={`历史股本 · ${historicalShareRows.toLocaleString()} 条`}
+            subLabel={partial ? readWarning : `历史股本 · ${historicalShareRows.toLocaleString()} 条`}
             // 财务不在盘后管道内, 顶部「立即同步」不含它 —— 给出独立的拉取入口
             onPull={() => setOpenSettings(v => v === 'financial-sync' ? null : 'financial-sync')}
             pullTitle="手动拉取财务数据"
@@ -625,8 +627,13 @@ export function Data() {
       <PageHeader
         title="数据"
         subtitle="本地数据画像 · 同步状态 · 历史记录"
+        className="flex-col items-stretch gap-2 px-3 md:px-5 xl:flex-row xl:items-center xl:gap-4 max-md:[&>div:first-child]:pl-[52px]"
         right={
-          <div className="flex items-center gap-3">
+          <div
+            role="group"
+            aria-label="数据管理操作"
+            className="flex min-w-0 flex-wrap items-center gap-1 whitespace-nowrap sm:gap-2 xl:shrink-0 xl:gap-3"
+          >
             <button
               onClick={() => adjGate.guard(() => startSync.mutate())}
               disabled={isStarting}
@@ -666,8 +673,8 @@ export function Data() {
               <WandSparkles className="h-3.5 w-3.5" />
               自检/修补
             </button>
-            <div className="w-px h-4 bg-border" />
-            <div className="flex items-center gap-1.5">
+            <div className="hidden h-4 w-px bg-border xl:block" />
+            <div className="contents items-center gap-1.5 xl:flex">
               <button
                 onClick={() => setShowCreateExt(true)}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-btn text-secondary hover:text-accent hover:bg-accent/8 text-xs transition-colors duration-150"
@@ -691,7 +698,7 @@ export function Data() {
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 页面设置
               </button>
-              <div className="w-px h-4 bg-border" />
+              <div className="hidden h-4 w-px bg-border xl:block" />
               <Link
                 to="/settings?tab=data-sources&highlight=data-sources"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-btn text-secondary hover:text-accent hover:bg-accent/8 text-xs transition-colors duration-150"
@@ -713,7 +720,7 @@ export function Data() {
         }
       />
 
-      <div className="mx-auto px-8 py-6 space-y-6 max-w-6xl">
+      <div className="mx-auto max-w-6xl space-y-6 px-3 py-6 sm:px-8">
         {/* 无 Key 提示 —— 非阻断: 历史日K走免费通道, 实时等能力取决于所选数据源 */}
         {isNoKey && (
           <div className="flex items-center gap-2 rounded-card border border-border bg-elevated/40 px-3 py-2 text-xs">
@@ -737,7 +744,7 @@ export function Data() {
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="overflow-hidden"
+              className="overflow-hidden [overflow-wrap:anywhere] [&_.text-2xl]:shrink-0"
             >
               <ActiveJobCard job={job.data} />
             </motion.div>
@@ -745,7 +752,7 @@ export function Data() {
         </AnimatePresence>
 
         {/* 实时行情 + 存储 + 调度 */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <QuoteConfigCard
             enabled={realtimeEnabled}
             running={quoteStatus.data?.running ?? false}
@@ -785,14 +792,14 @@ export function Data() {
                     <span key={step.label} className="contents">
                       {i > 0 && <span className="text-border">→</span>}
                       <span
-                        className="inline-flex items-center gap-0.5"
+                        className="inline-flex min-w-0 max-w-full items-center gap-0.5"
                         title={step.cap
                           ? `路由: ${routeCap(matrix.data, step.cap)?.effective_display ?? '—'}`
                           : '本地计算'}
                       >
-                        {step.label}
+                        <span className="shrink-0">{step.label}</span>
                         {step.cap && (
-                          <span className="text-muted/60">
+                          <span className="truncate text-muted/60">
                             ·{routeCap(matrix.data, step.cap)?.effective_display ?? '…'}
                           </span>
                         )}
@@ -804,7 +811,7 @@ export function Data() {
                   <span className="text-muted">时区</span>
                   <span className="font-mono text-secondary">Asia/Shanghai</span>
                 </div>
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-y-1 text-[11px]">
                   <div className="flex items-center gap-1">
                     <span className="text-muted">盘前 · 个股维表</span>
                     <span className="text-muted/50">·</span>
@@ -851,7 +858,7 @@ export function Data() {
                     </motion.div>
                   )}
                 </AnimatePresence>
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-y-1 text-[11px]">
                   <div className="flex items-center gap-1">
                     <span className="text-muted">盘后 · 全量管道</span>
                     <span className="text-muted/50">·</span>
@@ -971,7 +978,7 @@ export function Data() {
               <Upload className="h-3.5 w-3.5" />导入扩展配置
             </button>
           </div>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch [overflow-wrap:anywhere]">
             {getCardOrder().filter(k => cardVisible[k]).map((k: CardKey) => (
               <Fragment key={k}>{renderStatCard(k)}</Fragment>
             ))}
@@ -1007,7 +1014,7 @@ export function Data() {
                 ))}
               </div>
             ) : history.data && history.data.jobs.length > 0 ? (
-              <div className="divide-y divide-border">
+              <div className="divide-y divide-border [overflow-wrap:anywhere] [&>button]:flex-wrap [&>button>div]:max-w-full">
                 {history.data.jobs.map((j) => (
                   <HistoryRow key={j.id} job={j} onClick={() => handleJobClick(j.id)} />
                 ))}
@@ -1021,7 +1028,7 @@ export function Data() {
         </div>
 
         {startSync.isError && (
-          <div className="rounded-btn border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">
+          <div className="break-words rounded-btn border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">
             启动失败:{String((startSync.error as any).message)}
           </div>
         )}

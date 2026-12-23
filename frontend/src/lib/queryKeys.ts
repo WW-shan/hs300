@@ -26,6 +26,7 @@ export const EXT_DATA_QUERY_PREFIXES = new Set([
   'table-schema', 'custom-signals-options',
 ])
 
+const researchCandidates = ['research-candidates'] as const
 const screenerCachedPrefix = ['screener-cached'] as const
 const candleEventKey = (enabled: boolean) => enabled ? ['events'] as const : [] as const
 
@@ -118,7 +119,8 @@ export const QK = {
 
   // Backtest
   backtestStatus:       ['backtest-status'] as const,
-  backtestCandidates:   ['backtest-candidates'] as const,
+  // 模拟盘使用独立响应结构，沿用候选方案前缀以接收增删改失效通知。
+  backtestCandidates:   [...researchCandidates, 'backtest'] as const,
   factorColumns:        ['backtest-factor-columns'] as const,
   factorLibrary:        (assetType: string) => ['factors-library', assetType] as const,
   /** 统一定义目录 (信号+因子, P4) — 定义选择器数据源 */
@@ -136,7 +138,7 @@ export const QK = {
   guardianOverview:     ['backtest-guardian-overview'] as const,
   guardianRuns:         ['backtest-guardian-runs'] as const,
   labReport:            ['backtest-lab-report'] as const,
-  researchCandidates:  ['research-candidates'] as const,
+  researchCandidates,
   strategyLinkOptions: (assetType?: 'stock' | 'etf') => assetType
     ? ['strategy-link-options', assetType] as const
     : ['strategy-link-options'] as const,

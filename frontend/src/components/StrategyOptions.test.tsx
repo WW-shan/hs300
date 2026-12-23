@@ -43,13 +43,19 @@ it('keeps existing factor references without offering archived factors for new c
 it('refreshes cached backtest, pool and definition choices after another window changes the library', async () => {
   const qc = new QueryClient()
   const keys = [QK.strategyPool, QK.strategyList(), QK.screenerStrategies('etf', 'all'), QK.definitions, QK.factorColumns]
-  keys.forEach(key => qc.setQueryData(key, { cached: true }))
+  const results = [QK.screenerCachedResult('active'), QK.screenerCachedSummary, ['screener-batch', 'stock']]
+  const all = [...keys, ...results]
+  all.forEach(key => qc.setQueryData(key, { cached: true }))
   function Probe() { useStrategyLibrarySync(); return null }
   await act(async () => root.render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>))
+  await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated', newValue: 'next' })))
+  for (const key of all) expect(qc.getQueryState(key)?.isInvalidated).toBe(false)
   await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'tsp-strategy-library-changed', newValue: 'next' })))
-  for (const key of keys) expect(qc.getQueryState(key)?.isInvalidated).toBe(true)
-  keys.forEach(key => qc.setQueryData(key, { cached: 'restored' }))
+  for (const key of all) expect(qc.getQueryState(key)?.isInvalidated).toBe(true)
+  all.forEach(key => qc.setQueryData(key, { cached: 'restored' }))
   await act(async () => window.dispatchEvent(new Event('focus')))
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
   for (const key of keys) expect(qc.getQueryState(key)?.isInvalidated).toBe(true)
+  for (const key of results) expect(qc.getQueryState(key)?.isInvalidated).toBe(false)
   qc.clear()
 })

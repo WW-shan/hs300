@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { HS300ResultScope } from './HS300ResultScope'
 import { DailyResultStaleNotice } from '@/components/data/DailyDataHealthNotice'
-import { Play, Square, TrendingDown, GitBranch, CheckCircle2, Loader2 } from 'lucide-react'
+import { Play, Square, TrendingDown, GitBranch, Loader2 } from 'lucide-react'
 import { api, type StrategyDetail } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
+import { isHs300Strategy } from '@/lib/useHS300Universe'
 import { fmtPct } from '@/lib/format'
 import { EmptyState } from '@/components/EmptyState'
 import { DatePicker } from '@/components/DatePicker'
-import { toast } from '@/components/Toast'
 import {
   startWalkForward,
   stopWalkForward,
@@ -15,19 +16,19 @@ import {
   tryReconnectWalkForward,
   useWalkForwardTask,
 } from '@/lib/walkforwardTask'
-import { buildDefaultOverrides, applyStrategyParams } from '@/lib/strategyOverrides'
+import { buildDefaultOverrides } from '@/lib/strategyOverrides'
 import {
   INPUT_CLS,
   PRIMARY_OBJECTIVES,
   GRID_MAX_COMBINATIONS,
   useParamSweep,
+  ApplySweepParams,
   StrategySelect,
+  SweepUniverse,
   SweepParamList,
   CombosHint,
 } from './components/paramSweep'
-
-const TODAY = new Date().toISOString().slice(0, 10)
-const THREE_YEARS_AGO = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10)
+import { klineDateRange } from '@/lib/kline'
 
 function Stat({ label, value, hint, color }: { label: string; value: string; hint?: string; color?: string }) {
   return (
@@ -73,28 +74,30 @@ function OosEquityChart({ curve }: { curve: { fold: number; date: string; value:
 
 export function StrategyWalkForward() {
   const task = useWalkForwardTask()
-  const { data: stratData } = useQuery({ queryKey: QK.strategyList(), queryFn: () => api.strategyList() })
-  const strategies: StrategyDetail[] = stratData?.strategies ?? []
+  const { data: stratData } = useQuery({ queryKey: QK.strategyList('stock', '1d'), queryFn: () => api.strategyList('stock', '1d') })
+  const strategies: StrategyDetail[] = stratData?.strategies.filter(s => s.execution_backend !== 'minute_filter') ?? []
 
   // 切策略: 有任务在跑时先真正取消 (关 SSE + 后端 cancel + 清 localStorage), 不能静默丢
-  const sweep = useParamSweep(strategies, () => {
+  const sweep = useParamSweep(strategies, nextId => {
+    if (nextId && nextId === task?.strategyId) return
     if (task?.isPending) stopWalkForward()
     else clearWalkForward()
   })
   const [objective, setObjective] = useState('sortino')
-  const [start, setStart] = useState(THREE_YEARS_AGO)
-  const [end, setEnd] = useState(TODAY)
+  const [defaultRange] = useState(() => klineDateRange(36))
+  const [start, setStart] = useState(defaultRange.start)
+  const [end, setEnd] = useState(defaultRange.end)
   const [mode, setMode] = useState<'position' | 'full'>('position')
   const [trainDays, setTrainDays] = useState('252')
   const [testDays, setTestDays] = useState('63')
   const [stepDays, setStepDays] = useState('63')
-  const [applying, setApplying] = useState(false)
+  const validDays = [trainDays, testDays, stepDays].every(s => Number.isSafeInteger(Number(s)) && Number(s) > 0)
 
   // 折预览: 运行前实时显示折数/窗口切分 (不回测)
   const foldPreview = useQuery({
     queryKey: ['wf-preview', start, end, trainDays, testDays, stepDays],
     queryFn: () => api.walkforwardPreview(start, end, Number(trainDays), Number(testDays), Number(stepDays)),
-    enabled: !!sweep.strategyId && start < end && Number(trainDays) > 0 && Number(testDays) > 0 && Number(stepDays) > 0,
+    enabled: !!sweep.strategyId && start < end && validDays,
     retry: false,
     staleTime: 30_000,
   })
@@ -104,15 +107,19 @@ export function StrategyWalkForward() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const canRun = sweep.strategyId && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
-    && !sweep.gridError
-    && Number(trainDays) > 0 && Number(testDays) > 0 && Number(stepDays) > 0 && !task?.isPending
+  const canRun = sweep.selected && sweep.strategyId && !foldPreview.isError && (foldPreview.data?.n_folds ?? 0) > 0
+    && !sweep.scopeBlocked && start < end && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
+    && !sweep.gridError && validDays && !task?.isPending
 
   const onRun = () => {
     if (!canRun) return
+    const limit = sweep.selected?.limit ?? 0
     clearWalkForward()
     startWalkForward({
       strategy_id: sweep.strategyId,
+      hs300: sweep.hs300,
+      max_positions: isHs300Strategy(sweep.selected) && limit > 0 ? limit : 10,
+      stamp_tax_pct: 0.001,
       param_grid: sweep.buildGrid(),
       objective,
       train_days: Number(trainDays),
@@ -128,28 +135,13 @@ export function StrategyWalkForward() {
     })
   }
 
-  /** 采用最新折参数 → 策略配置 override 通道 (带来源折确认)。 */
-  const onApplyLatestFold = async () => {
-    const fold = result?.folds[result.folds.length - 1]
-    if (!fold?.best_params || !sweep.selected || applying) return
-    if (!window.confirm(`将第 ${fold.index + 1} 折训练参数应用到策略「${sweep.selected.name}」?\n来源折测试期: ${fold.test_start} ~ ${fold.test_end}\n(写入策略配置, 可在策略页查看/还原)`)) return
-    setApplying(true)
-    try {
-      await applyStrategyParams(sweep.selected, fold.best_params)
-      toast('已应用到策略配置 (策略页可还原)', 'success')
-    } catch (e) {
-      toast(`应用失败 · ${String((e as Error)?.message || e)}`, 'error')
-    } finally {
-      setApplying(false)
-    }
-  }
-
   const result = task?.result
   const progress = task?.progress
   const summary = result?.summary
+  const latestFold = result?.folds.at(-1)
   // 汇总里的可空数值先归一: 零成交折等边界可能产出 NaN/Infinity,
   // 直接 toFixed 会渲染出 "NaN"; 这里把非有限值转 null, 下游统一走 '—' 降级。
-  const compounded = fin(summary?.compounded_oos_return)
+  const compounded = summary?.compounding_warning ? null : fin(summary?.compounded_oos_return)
   const degradation = fin(summary?.degradation)
   const avgIs = fin(summary?.avg_is_objective)
   const avgOos = fin(summary?.avg_oos_objective)
@@ -161,6 +153,7 @@ export function StrategyWalkForward() {
         <div>
           <label className="mb-1.5 block text-xs font-medium text-secondary">策略</label>
           <StrategySelect strategies={strategies} value={sweep.strategyId} onChange={sweep.selectStrategy} />
+          <SweepUniverse sweep={sweep} disabled={task?.isPending} />
         </div>
 
         <div>
@@ -197,6 +190,7 @@ export function StrategyWalkForward() {
           </div>
         </div>
 
+        {!validDays && <div className="text-[11px] text-red-400">训练、测试和步进天数须为正整数</div>}
         {foldPreview.data && foldPreview.data.folds.length > 0 && (
           <div className="rounded-input border border-border/60 bg-elevated/30 p-2">
             <div className="mb-1 text-[11px] font-medium text-secondary">折预览 (共 {foldPreview.data.n_folds} 折)</div>
@@ -212,6 +206,9 @@ export function StrategyWalkForward() {
               <div key={w} className="mt-1 text-[10px] text-amber-400">{w}</div>
             ))}
           </div>
+        )}
+        {foldPreview.isSuccess && foldPreview.data.n_folds === 0 && (
+          <div className="text-[11px] text-red-400">当前区间无法切分出可用折，请调整窗口参数</div>
         )}
         {foldPreview.error && (
           <div className="text-[11px] text-red-400">折切分无效: {(foldPreview.error as Error)?.message ?? '请检查区间与窗口参数'}</div>
@@ -277,6 +274,7 @@ export function StrategyWalkForward() {
         )}
 
         <DailyResultStaleNotice result={result} />
+        <HS300ResultScope result={result} windows />
         {!result && !task?.isPending && (
           <EmptyState
             title="滚动样本外检验"
@@ -294,7 +292,7 @@ export function StrategyWalkForward() {
             {/* 汇总卡 — 可空数值已在上游用 fin() 归一, NaN/Infinity 走 '—' 而非渲染 "NaN" */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Stat label="OOS 复利收益" value={fmtPct(compounded)}
-                color={compounded != null && compounded >= 0 ? '#34d399' : '#f87171'} />
+                color={compounded == null ? undefined : compounded >= 0 ? '#34d399' : '#f87171'} />
               <Stat label="IS→OOS 退化"
                 value={degradation != null ? degradation.toFixed(3) : '—'}
                 hint={degradation != null && degradation > 0 ? '样本外退化=过拟合' : '样本外未退化'}
@@ -305,31 +303,34 @@ export function StrategyWalkForward() {
 
             <div className="text-xs text-secondary">
               IS 目标均值 {avgIs != null ? avgIs.toFixed(3) : '—'} · OOS 目标均值 {avgOos != null ? avgOos.toFixed(3) : '—'} · 耗时 {(result.elapsed_ms / 1000).toFixed(1)}s
+              {result.folds[0]?.oos_stats?.mode === 'full' && (
+                <p className="mt-1 leading-relaxed">全量独立模式按退出日汇总候选交易的平均收益，持仓可能延续到测试期之后。该统计不代表账户净值。</p>
+              )}
             </div>
 
             {/* OOS 拼接净值曲线 (walk-forward 核心产出) */}
-            <OosEquityChart curve={summary.oos_equity_curve} />
+            {summary.compounding_warning ? (
+              <p role="status" className="rounded-input border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-amber-500">
+                {summary.compounding_warning}
+              </p>
+            ) : <OosEquityChart curve={summary.oos_equity_curve} />}
 
             {/* 参数漂移轨迹: 各折最优参数逐参数序列 + 收敛徽章 */}
             <ParamDrift folds={result.folds} />
 
             {/* 采用最新折参数: 滚动检验的标准实践 — 最后一折训练参数上实盘 */}
-            {result.folds.length > 0 && result.folds[result.folds.length - 1].best_params && (
+            {latestFold?.best_params && (
               <div className="flex items-center justify-between gap-3 rounded-card border border-border/60 bg-elevated/30 p-3">
                 <div className="min-w-0 text-[11px] text-secondary">
                   <div className="font-medium text-foreground">采用最新折参数</div>
                   <div className="mt-0.5 truncate">
-                    第 {result.folds[result.folds.length - 1].index + 1} 折 (测试期 {result.folds[result.folds.length - 1].test_start} ~ {result.folds[result.folds.length - 1].test_end}) 训练所得:
-                    {' '}{Object.entries(result.folds[result.folds.length - 1].best_params!).map(([k, v]) => `${k}=${String(v)}`).join(', ')}
+                    第 {latestFold.index + 1} 折 (测试期 {latestFold.test_start} ~ {latestFold.test_end}) 训练所得:
+                    {' '}{Object.entries(latestFold.best_params).map(([k, v]) => `${k}=${String(v)}`).join(', ')}
                   </div>
                 </div>
-                <button
-                  onClick={() => onApplyLatestFold()}
-                  disabled={applying}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-btn bg-accent px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> {applying ? '应用中…' : '应用到策略'}
-                </button>
+                <ApplySweepParams strategies={strategies} strategyId={task.strategyId} params={latestFold.best_params}
+                  source={'第 ' + (latestFold.index + 1) + ' 折训练参数，测试期 ' + latestFold.test_start + ' ~ ' + latestFold.test_end}
+                  label="应用到策略" />
               </div>
             )}
 
@@ -370,7 +371,10 @@ export function StrategyWalkForward() {
                     return (
                       <tr key={f.index} className="border-b border-border/40 hover:bg-elevated/50">
                         <td className="px-2 py-1.5 text-secondary">{f.index + 1}</td>
-                        <td className="px-2 py-1.5 text-secondary">{f.test_start} ~ {f.test_end}</td>
+                        <td className="px-2 py-1.5 text-secondary">
+                          {f.test_start} ~ {f.test_end}
+                          {f.oos_end && <div className="text-[11px] text-muted">收益计算至 {f.oos_end}</div>}
+                        </td>
                         <td className="px-2 py-1.5 text-foreground">
                           {f.best_params ? Object.entries(f.best_params).map(([k, v]) => `${k}=${v}`).join(', ') : '—'}
                         </td>

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { waitForReact } from '@/test/waitForReact'
 import { QK } from '@/lib/queryKeys'
 import type { api, Preferences } from '@/lib/api'
 import { normalizeStockPreviewPeriods } from '@/lib/kline-periods'
@@ -94,10 +95,12 @@ vi.mock('./monitor/RuleEditor', () => ({ RuleEditor: () => <div data-testid="moc
 
 const first = { symbol: '600000.SH', name: '浦发银行' }
 const second = { symbol: '000001.SZ' }
+const today = '2026-11-06'
 let host: HTMLDivElement, root: Root, client: QueryClient
 
 beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  // 预置缓存和挂载组件使用同一时钟，避免回拨日期导致查询过期计时器溢出。
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(today + 'T04:00:00Z'))
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   host = document.createElement('div')
   document.body.append(host)
@@ -190,8 +193,6 @@ async function mockPreferenceSave() {
 
 it('策略详情的日 K 覆盖较早的策略日并延伸到最新，切股和切换标签后分时仍使用策略日', async () => {
   const date = '2025-11-04'
-  const today = '2026-11-06'
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(today + 'T04:00:00Z'))
   const render = await setup([], date)
   expect(panel().querySelector('[data-end]')?.getAttribute('data-end')).toBe(today)
   const start = panel().querySelector('[data-end]')!.textContent!.match(/\d{4}-\d{2}-\d{2}/)![0]
@@ -225,13 +226,11 @@ it('策略详情的日 K 覆盖较早的策略日并延伸到最新，切股和�
 })
 
 it('当天策略默认打开当日分时，并可切换 5 日和 10 日', async () => {
-  const date = '2026-11-06'
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(date + 'T04:00:00Z'))
-  await setup([], date)
+  await setup([], today)
   expect(button('半年').getAttribute('aria-pressed')).toBe('true')
   expect(panel().textContent).toContain(first.symbol + ' 2026-05-06')
   click('分时')
-  expect(panel().textContent).toContain('当日分时 ' + first.symbol + ' ' + date)
+  expect(panel().textContent).toContain('当日分时 ' + first.symbol + ' ' + today)
   expect(button('1日').getAttribute('aria-pressed')).toBe('true')
   for (const days of [5, 10]) {
     click(`${days}日`)
@@ -338,8 +337,7 @@ it('首尾循环预加载相邻两只，保存关闭后仍能切股，重新打�
   act(() => toggle().click())
   await act(async () => button('保存').click())
   expect(save).toHaveBeenCalledWith({ stock_preview_prefetch: false })
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(quoteBar().dataset.prefetch).toBe('')
   })
   await act(async () => host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })))
@@ -349,8 +347,7 @@ it('首尾循环预加载相邻两只，保存关闭后仍能切股，重新打�
   expect(toggle().getAttribute('aria-checked')).toBe('false')
   act(() => toggle().click())
   await act(async () => button('保存').click())
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(quoteBar().dataset.prefetch).toBe(`stock-9,${first.symbol}`)
   })
 })
@@ -380,8 +377,7 @@ it('在默认配置中保存首屏根数，失败保留草稿且加载区间不�
   })
   await act(async () => button('保存').click())
   expect(save).toHaveBeenCalledWith(85)
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('请重试')
   })
   expect(field().value).toBe('85')
@@ -389,8 +385,7 @@ it('在默认配置中保存首屏根数，失败保留草稿且加载区间不�
 
   await act(async () => button('保存').click())
   expect(save).toHaveBeenLastCalledWith(85)
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(dialog()).toBeNull()
     expect(display()).toBe('85')
   })
@@ -458,8 +453,7 @@ it('从齿轮添加和隐藏扩展字段，保存失败可重试并保留旧默�
   const openCustomizer = async () => {
     click('默认配置')
     await act(async () => button('自定义信息条').click())
-    await vi.waitFor(async () => {
-      await act(async () => {})
+    await waitForReact(() => {
       expect(dialog()).not.toBeNull()
     })
   }
@@ -473,16 +467,14 @@ it('从齿轮添加和隐藏扩展字段，保存失败可重试并保留旧默�
   expect(save).not.toHaveBeenCalled()
 
   await act(async () => button('保存').click())
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe('保存失败，请重试')
   })
   expect(row('ext:sector:theme')).not.toBeNull()
   expect(client.getQueryData<Preferences>(QK.preferences)?.stock_info_bar_layout).toEqual(layout)
 
   await act(async () => button('保存').click())
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(dialog()).toBeNull()
   })
   const saved = client.getQueryData<Preferences>(QK.preferences)?.stock_info_bar_layout
@@ -607,8 +599,7 @@ it('顶栏点击点位提醒按钮带入最新价与数量角标，且打开监�
   click('加监控')
   expect(host.querySelector('[data-testid="mock-rule-editor"]')).not.toBeNull()
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(host.querySelector('[data-testid="mock-rule-editor"]')).toBeNull()
   })
   expect(onClose).not.toHaveBeenCalled()
@@ -671,8 +662,7 @@ it('主图周期菜单支持自定义试看、存为常用和分钟回看，并�
   if (!host.querySelector('[role="menu"][aria-label="周期菜单"]')) {
     click('更多周期')
   }
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect((menuButton('60分') as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -685,8 +675,7 @@ it('主图周期菜单支持自定义试看、存为常用和分钟回看，并�
     placeSelect.dispatchEvent(new Event('change', { bubbles: true }))
   })
   await act(async () => button('保存').click())
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(tabs()).toEqual(['日', '周', '分时'])
   })
 })
@@ -697,7 +686,7 @@ function sidePanel() {
 
 async function selectSide(label: string) {
   click('切换副面板')
-  const option = await vi.waitFor(() => {
+  const option = await waitForReact(() => {
     const menu = host.querySelector('[role="menu"][aria-label="副面板内容"]')!
     const item = [...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === label)
     expect(item?.disabled).toBe(false)
@@ -732,7 +721,7 @@ it('收起时保留顶栏入口，切换主图周期后仍可直接选副面板�
   expect(onClose).not.toHaveBeenCalled()
 
   await selectSide('15分')
-  await vi.waitFor(() => expect(sidePanel()?.querySelector('[data-period-id="m15"]')).not.toBeNull())
+  await waitForReact(() => expect(sidePanel()?.querySelector('[data-period-id="m15"]')).not.toBeNull())
   expect(button('收起副面板').getAttribute('aria-expanded')).toBe('true')
   expect(document.activeElement).toBe(selector)
   click('收起副面板')
@@ -751,11 +740,11 @@ it('默认并排显示单日分时，固定选项、指标模式和换位结果�
 
   await selectSide('同步自定义指标')
   expect(save).toHaveBeenLastCalledWith({ stock_preview_periods: { side_indicator_mode: 'custom' } })
-  await vi.waitFor(() => expect(sidePanel()?.querySelector('[data-custom-indicators="true"]')).not.toBeNull())
-  await vi.waitFor(() => expect(button('互换主副周期').disabled).toBe(false))
+  await waitForReact(() => expect(sidePanel()?.querySelector('[data-custom-indicators="true"]')).not.toBeNull())
+  await waitForReact(() => expect(button('互换主副周期').disabled).toBe(false))
   await act(async () => button('互换主副周期').click())
   expect(tabs()).toEqual(['15分', '分时'])
-  await vi.waitFor(() => expect(sidePanel()?.querySelector('[data-period-id="daily"]')).not.toBeNull())
+  await waitForReact(() => expect(sidePanel()?.querySelector('[data-period-id="daily"]')).not.toBeNull())
   expect(save).toHaveBeenLastCalledWith({ stock_preview_periods: { side_panel: 'daily' } })
   await render(second)
   expect(sidePanel()?.textContent).toContain(second.symbol)
@@ -766,7 +755,7 @@ it('智能配对随主周期更新，双分钟图共用同一回看查询窗口'
   await mockPreferenceSave()
   await setup()
   await selectSide('智能配对')
-  await vi.waitFor(() => expect(button('切换副面板').textContent).toContain('自动'))
+  await waitForReact(() => expect(button('切换副面板').textContent).toContain('自动'))
   click('更多周期')
   act(() => menuButton('周').click())
   expect(sidePanel()?.querySelector('[data-period-id="daily"]')).not.toBeNull()
@@ -775,7 +764,7 @@ it('智能配对随主周期更新，双分钟图共用同一回看查询窗口'
   act(() => menuButton('60分').click())
   expect(sidePanel()?.querySelector('[data-period-id="m15"]')).not.toBeNull()
   await selectSide('5分')
-  await vi.waitFor(() => {
+  await waitForReact(() => {
     expect(panel().querySelector('[data-period-id="m60"]')?.getAttribute('data-minute-query-days')).toBe('20')
     const comparison = sidePanel()?.querySelector('[data-period-id="m5"]')
     expect(comparison?.getAttribute('data-minute-query-days')).toBe('20')
@@ -794,7 +783,7 @@ it('冷启动等待默认周期，随后以同一窗口渲染两张分钟 K 线'
   await act(async () => resolvePreferences({
     stock_preview_periods: normalizeStockPreviewPeriods({ default_period: 'm60', side_panel: 'm5', side_intraday: 'always' }),
   } as Preferences))
-  await vi.waitFor(() => {
+  await waitForReact(() => {
     expect(panel().querySelector('[data-period-id="m60"]')?.getAttribute('data-minute-query-days')).toBe('20')
     expect(sidePanel()?.querySelector('[data-period-id="m5"]')?.getAttribute('data-minute-query-days')).toBe('20')
   })
@@ -829,8 +818,8 @@ it('按注册顺序显示副面板，传递日期与价格上下文，故障时�
   await render(second)
   expect(sidePanel()?.textContent).toContain(`并排研究 ${second.symbol}`)
   await selectSide('故障扩展')
-  await vi.waitFor(() => expect(sidePanel()?.textContent).toContain('扩展 example 暂时不可用'))
+  await waitForReact(() => expect(sidePanel()?.textContent).toContain('扩展 example 暂时不可用'))
   expect(quoteBar().textContent).toContain(second.symbol)
   await selectSide('分时')
-  await vi.waitFor(() => expect(sidePanel()?.textContent).toContain(`当日分时 ${second.symbol} ${date}`))
+  await waitForReact(() => expect(sidePanel()?.textContent).toContain(`当日分时 ${second.symbol} ${date}`))
 })

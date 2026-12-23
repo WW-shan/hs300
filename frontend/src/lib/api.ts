@@ -141,8 +141,13 @@ export interface CapabilitiesResponse {
 // ===== Financials =====
 export interface FinancialStatus {
   available: boolean
-  tables: Record<string, { rows: number; symbols: number }>
+  tables: Record<string, { rows: number; symbols: number; read_error?: string }>
   last_sync: Record<string, string>
+  last_attempt?: Record<string, string>
+  sync_targets?: string[]
+  sync_counts?: Record<string, { added: number; revised: number }>
+  sync_errors?: Record<string, string>
+  sync_results?: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'empty' | 'unchanged'>
   /** 服务端是否正在同步(手动触发)——驱动"同步中"UI 并防重复点击 */
   syncing?: boolean
 }
@@ -1742,6 +1747,7 @@ export interface BacktestCandidate {
 
 export interface FactorBacktestResult {
   run_id: string
+  resolved_symbols?: string[] | null
   config: Record<string, any>
   ic_mean: number | null
   ic_std: number | null
@@ -1781,6 +1787,7 @@ export interface FactorBatchItem {
 
 export interface FactorBatchResult {
   run_id: string
+  resolved_symbols?: string[] | null
   config: Record<string, any>
   results: FactorBatchItem[]
   elapsed_ms: number
@@ -2199,6 +2206,7 @@ export interface EtfOpenPosition extends Pick<StrategyBacktestTrade, 'symbol' | 
 
 export interface StrategyBacktestResult {
   run_id: string
+  resolved_symbols?: string[] | null
   config: Record<string, any>
   stats: Record<string, any> & { etf_open_positions?: EtfOpenPosition[] }
   equity_curve: { date: string; value: number; cash?: number; receivable?: number; positions?: number; exposure?: number }[]
@@ -4104,6 +4112,14 @@ export const api = {
       timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
       body: JSON.stringify({ conditions, order_by: orderBy, limit, pool, ext_columns: extColumns || null, asset_type: assetType, hs300 }),
     }),
+  screenerBatchResults: (asOf: string, strategyIds: string[], assetType: 'stock' | 'etf', timeframe: '1d' | '1m', hs300: boolean, extColumns?: string) =>
+    request<{ as_of: string; results: Record<string, { total: number; as_of: string; rows: any[] }> }>(
+      '/api/screener/run_all', {
+        method: 'POST', timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS,
+        body: JSON.stringify({ as_of: asOf, strategy_ids: strategyIds, asset_type: assetType, timeframe,
+          ext_columns: extColumns || null, hs300, summary_only: false, ensure: true }),
+      },
+    ),
   screenerRunAll: (asOf?: string, strategyIds?: string[], assetType: 'stock' | 'etf' = 'stock', timeframe: '1d' | '1m' = '1d', ensure = false) =>
     request<ScreenerRunAllSummary>(
       '/api/screener/run_all', { method: 'POST', timeoutMs: COMPUTE_REQUEST_TIMEOUT_MS, body: JSON.stringify({ as_of: asOf ?? null, strategy_ids: strategyIds ?? null, asset_type: assetType, timeframe, summary_only: true, ensure }) },
@@ -4310,6 +4326,8 @@ export const api = {
     rebalance?: 'daily' | 'weekly' | 'monthly'
     weight?: 'equal' | 'factor_weight'
     fees_pct?: number
+    commission_pct?: number | null
+    stamp_tax_pct?: number | null
     slippage_bps?: number
     asset_type?: 'stock' | 'etf' | 'index'
     hs300?: boolean
@@ -4329,6 +4347,8 @@ export const api = {
     rebalance?: 'daily' | 'weekly' | 'monthly'
     weight?: 'equal' | 'factor_weight'
     fees_pct?: number
+    commission_pct?: number | null
+    stamp_tax_pct?: number | null
     slippage_bps?: number
     asset_type?: 'stock' | 'etf' | 'index'
     hs300?: boolean
@@ -4462,6 +4482,7 @@ export const api = {
     stamp_tax_schedule?: 'ashare_statutory' | null
     slippage_bps?: number
     max_positions?: number
+    max_new_positions_per_day?: number | null
     initial_capital?: number
     position_sizing?: 'equal' | 'score_weight' | 'policy'
     position_policy?: string | null
@@ -5864,7 +5885,7 @@ export interface DataStatus {
   etf_minute?: MinuteStats | null
   adj_factor: TableStats | null
   instruments: InstrumentsStats | null
-  financials: { rows: number; tables: Record<string, { rows: number; symbols: number }> } | null
+  financials: { rows: number; tables: FinancialStatus['tables'] } | null
   storage: {
     daily_files: number
     daily_size_mb: number

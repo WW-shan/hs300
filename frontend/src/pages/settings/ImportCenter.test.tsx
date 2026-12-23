@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { waitForReact } from '@/test/waitForReact'
 import { SettingsImportCenterPanel } from './ImportCenter'
 import * as transfer from '@/lib/resourceTransfer'
 
@@ -56,7 +57,7 @@ it('shows a backup export failure and downloads the successful retry with its se
     await render()
     await click(button('创建配置备份'))
     await click(button('导出 .zip'))
-    await vi.waitFor(() => expect(node.querySelector('[role="alert"]')?.textContent).toContain('超过上限'))
+    await waitForReact(() => expect(node.querySelector('[role="alert"]')?.textContent).toContain('超过上限'))
     expect(download).not.toHaveBeenCalled()
     await click(button('导出 .zip'))
     expect(download).toHaveBeenCalledWith(blob, 'tsp-config-backup-20261204-1000.zip')
@@ -83,7 +84,7 @@ it('stores a signed engine candidate and shows its pending status without reques
   expect(mocks.install).not.toHaveBeenCalled()
   expect(node.textContent).toContain('引擎候选包已保存')
   await click(button('查看已安装扩展'))
-  await vi.waitFor(() => expect(node.querySelector('[data-extension-detail]')?.textContent).toContain('fixture-digest'))
+  await waitForReact(() => expect(node.querySelector('[data-extension-detail]')?.textContent).toContain('fixture-digest'))
   expect(node.querySelector('[data-extension-detail]')?.textContent).toContain('候选版本')
 })
 
@@ -121,7 +122,7 @@ it('shows the declared research capability id for an installed data package', as
   mocks.candidates.mockResolvedValue([{ id: 'desk.feed', version: '1', digest: 'active-feed',
     kid: 'publisher', state: 'active', provider_ids: ['desk.raw-bars'] }])
   await render('/settings?tab=import&view=installed&selected=engine%3Aactive-feed')
-  await vi.waitFor(() => expect(node.textContent).toContain('研究数据源 desk.raw-bars'))
+  await waitForReact(() => expect(node.textContent).toContain('研究数据源 desk.raw-bars'))
   expect(button('彻底卸载')).toBeUndefined()
 })
 
@@ -137,7 +138,7 @@ it('asks before uninstalling Pro and refreshes its installed and price-view stat
       return { id, removed: 2 }
     })
   await render('/settings?tab=import&view=installed&selected=engine%3Aactive-pro')
-  await vi.waitFor(() => expect(button('彻底卸载')).toBeTruthy())
+  await waitForReact(() => expect(button('彻底卸载')).toBeTruthy())
   await click(button('彻底卸载'))
   expect(node.querySelector('[role="dialog"]')?.textContent).toContain('所有版本')
   expect(mocks.uninstallPro).not.toHaveBeenCalled()
@@ -151,7 +152,7 @@ it('asks before uninstalling Pro and refreshes its installed and price-view stat
   await click(button('彻底卸载'))
   await click(button('确认卸载'))
   expect(mocks.uninstallPro).toHaveBeenLastCalledWith({ generation: 2, digests: ['active-pro', 'older-pro'] })
-  await vi.waitFor(() => {
+  await waitForReact(() => {
     expect(node.textContent).toContain('Tivelo Pro 已卸载')
     expect(node.textContent).not.toContain('active-pro')
   })
@@ -165,11 +166,11 @@ it('switches the displayed candidate with its generation and exposes rollback fo
     return { id: 'demo.views', active_digest: 'new', generation: 3 }
   })
   await render('/settings?tab=import&view=installed&selected=engine%3Anew')
-  await vi.waitFor(() => expect(button('验证并启用版本')).toBeTruthy())
+  await waitForReact(() => expect(button('验证并启用版本')).toBeTruthy())
   expect(mocks.switchEngine).not.toHaveBeenCalled()
   await click(button('验证并启用版本'))
   expect(mocks.switchEngine).toHaveBeenCalledWith('new', 'activate', 2)
-  await vi.waitFor(() => expect(button('回退至上一个版本')).toBeTruthy())
+  await waitForReact(() => expect(button('回退至上一个版本')).toBeTruthy())
   mocks.switchEngine.mockRejectedValue(new Error('自检期间活动版本发生变化'))
   await click(button('回退至上一个版本'))
   expect(mocks.switchEngine).toHaveBeenLastCalledWith('new', 'rollback', 3)
@@ -195,10 +196,10 @@ it('shows the personal-use terms and imports a device credential for Tivelo Pro'
       return lease
     })
   await render('/settings?tab=import&view=installed&selected=engine%3Aactive')
-  await vi.waitFor(() => expect(button('生成本机安装身份')).toBeTruthy())
+  await waitForReact(() => expect(button('生成本机安装身份')).toBeTruthy())
   expect(mocks.identity).not.toHaveBeenCalled()
   await click(button('生成本机安装身份'))
-  await vi.waitFor(() => expect(node.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(identity.public_key))
+  await waitForReact(() => expect(node.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(identity.public_key))
   expect(node.textContent).toContain('仅限个人自用')
   expect(node.textContent).toContain('不提供商业授权')
   const input = node.querySelector<HTMLInputElement>('[aria-label="使用授权"] input[type="file"]')!
@@ -219,7 +220,7 @@ it('shows the personal-use terms and imports a device credential for Tivelo Pro'
   expect(input.value).toBe('')
   expect(input.disabled).toBe(false)
   await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
-  await vi.waitFor(() => expect(node.textContent).toContain('已登记订阅凭证'))
+  await waitForReact(() => expect(node.textContent).toContain('已登记订阅凭证'))
   expect(node.querySelector('[role="alert"]')).toBeNull()
   expect(mocks.importLease).toHaveBeenCalledTimes(2)
   expect(mocks.importLease).toHaveBeenCalledWith('active', file, 0)
@@ -233,7 +234,7 @@ it('imports a single dropped credential using the existing device authorization'
   mocks.importLease.mockResolvedValue({})
   await render('/settings?tab=import&view=installed&selected=engine%3Aactive')
   const area = () => node.querySelector('[aria-label="拖入使用凭证"]')!
-  await vi.waitFor(() => expect(area()).toBeTruthy())
+  await waitForReact(() => expect(area()).toBeTruthy())
   const file = new File(['isolated drop fixture'], 'device.lic')
   function drop(files: File[]) {
     const event = new Event('drop', { bubbles: true, cancelable: true })
@@ -256,7 +257,7 @@ it('submits pasted credential contents only after confirmation and clears a succ
   mocks.importLease.mockRejectedValueOnce(new Error('本机使用凭证校验失败')).mockResolvedValueOnce({})
   await render('/settings?tab=import&view=installed&selected=engine%3Aactive')
   const summary = () => Array.from(node.querySelectorAll('summary')).find(item => item.textContent === '粘贴凭证 JSON')!
-  await vi.waitFor(() => expect(summary()).toBeTruthy())
+  await waitForReact(() => expect(summary()).toBeTruthy())
   await click(summary())
   const field = node.querySelector<HTMLTextAreaElement>('textarea[aria-label="凭证 JSON"]')!
   const confirm = button('核验并导入')
@@ -389,8 +390,7 @@ it('failed version and rollback target are explicit; management uses the display
   mocks.packages.mockResolvedValue([{ id: 'demo.backend', name: '研究服务', version: '2.0.0', previous_version: '1.0.0', runtime_version: '2.0.0',
     failed_version: '3.0.0', enabled: true, status: '启动失败 · 保留原版', error: '失败', revision: 'state-2' }])
   await render('/settings?tab=import&view=installed&selected=extension%3Ademo.backend')
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(node.textContent).toContain('版本 3.0.0 启动失败；当前仍运行 2.0.0')
   })
   await click(button('回退到 1.0.0'))
@@ -414,7 +414,7 @@ it('opens the first extension by default and shows its full detail', async () =>
   mocks.packages.mockResolvedValue([{ id: 'demo.backend', name: '研究服务', version: '1.0.0',
     enabled: true, status: '已启用', revision: 'r' }])
   await render('/settings?tab=import&view=installed')
-  await vi.waitFor(() => {
+  await waitForReact(() => {
     expect(node.querySelector('button[aria-pressed="true"]')?.textContent).toBe('已安装扩展')
     expect(button('停用扩展')).toBeTruthy()
   })
@@ -431,7 +431,7 @@ it.each([
     available: false, status: '待重启卸载', description: '' }
   mocks.sources.mockResolvedValue({ plugins: [source] })
   await render('/settings?tab=import&view=installed&selected=source%3Aamber')
-  await vi.waitFor(() => expect(node.querySelector('[data-extension-detail] h3')?.textContent).toContain('Amber'))
+  await waitForReact(() => expect(node.querySelector('[data-extension-detail] h3')?.textContent).toContain('Amber'))
   expect(node.querySelector('[data-key-config]')).toBeNull()
 })
 
@@ -445,8 +445,7 @@ it('shows Markdown instructions and custom links even for a disabled source with
     key_manage_url: 'https://example.com/account', key_manage_label: '获取个人 Key',
   }] })
   await render('/settings?tab=import&view=installed&selected=source%3Ademo')
-  await vi.waitFor(async () => {
-    await act(async () => {})
+  await waitForReact(() => {
     expect(node.querySelector('[data-extension-detail] strong')?.textContent).toBe('个人账户')
   })
   const detail = node.querySelector('[data-extension-detail]')!
@@ -459,7 +458,7 @@ it('associates runtime loading errors with their page instead of showing it as e
   mocks.pages.mockResolvedValue([{ id: 'abnormal', label: '异动监控', enabled: true }])
   mocks.loadErrors.mockReturnValue([{ source: 'runtime:abnormal', error: '扩展 ID 重复: official.abnormal' }])
   await render('/settings?tab=import&view=installed&selected=page%3Aabnormal')
-  await vi.waitFor(() => {
+  await waitForReact(() => {
     const entry = node.querySelector('nav[aria-label="已安装扩展列表"] button')
     expect(entry?.textContent).toContain('加载失败')
     expect(entry?.textContent).not.toContain('已启用')

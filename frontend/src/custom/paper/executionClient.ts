@@ -15,7 +15,13 @@ export interface ExecutionSnapshot {
   params: Record<string, unknown>
   overrides: Record<string, unknown> & { entry_signals: string[]; exit_signals: string[] }
   symbols: string[] | null
+  timeframe?: string
+  hs300?: boolean
+  hs300_scope?: 'current_official' | null
+  requires_current_members?: boolean
   max_positions: number
+  max_new_positions_per_day?: number | null
+  stamp_tax_schedule?: 'ashare_statutory' | null
   max_exposure_pct: number
   position_sizing: string
   fixed_budget?: number

@@ -3,13 +3,14 @@ import type { BacktestPriceBasis, StrategyBacktestResult } from './api'
 import type { DailySnapshotRef } from './engineJobTypes'
 import type { EntryFilters } from './entryFilterTypes'
 import { fetchRunningTask, reportTaskFinished, reportTaskRunning } from './taskRegistry'
+import { createProgressTracker } from './taskProgress'
 
 /**
  * 全局回测任务管理 (SSE 模式 + 任务缓存 + 重连支持)。
  *
  * 特性:
  * - 实时进度: EventSource 监听后端 SSE, 推送 day/total/equity
- * - 可取消: POST /strategy/cancel/{job_key}, 后端 cancel_event
+ * - 可取消: POST /strategy/cancel，按发起请求的查询串定位任务
  * - 切页/刷新保持: 后端按参数 hash 缓存任务, 重连不重启
  *   - 切页: 模块级 store 保持, EventSource 随组件卸载断开, 回来后重连
  *   - 刷新: localStorage 存 job 参数, 刷新后重新连接到同一任务
@@ -27,6 +28,8 @@ export interface BacktestProgress {
 export interface BacktestTask {
   id: number
   snapshotId?: string
+  /** In-memory producer context used by the page to isolate submitted runs. */
+  context?: unknown
   isPending: boolean
   result: StrategyBacktestResult | null
   progress: BacktestProgress | null
@@ -43,6 +46,9 @@ const listeners = new Set<() => void>()
 let taskSeq = 0
 let eventSource: EventSource | null = null
 let probeAbort: AbortController | null = null
+// 本标签页持有的查询串。localStorage 只用于恢复，其他页面随时可能覆盖它。
+let activeQuery: string | null = null
+let lastFinishedQuery: string | null = null
 
 const RECONNECT_KEY = 'backtest_reconnect'
 
@@ -50,11 +56,35 @@ const RECONNECT_KEY = 'backtest_reconnect'
 // 从注册表回填。重连/SSE 逻辑本身零改动。
 const TASK_KIND = 'backtest' as const
 
+function readReconnectQuery() {
+  try { return localStorage.getItem(RECONNECT_KEY) } catch { return null }
+}
+
+function saveReconnectQuery(qs: string) {
+  try { localStorage.setItem(RECONNECT_KEY, qs) } catch { /* 本页任务不依赖持久化 */ }
+}
+
 /** 终态: 关闭注册表项 (其他设备不再视为进行中) 并清本地重连键。 */
 function finishTaskRegistry() {
-  const qs = localStorage.getItem(RECONNECT_KEY)
-  if (qs) reportTaskFinished(TASK_KIND, { qs })
-  localStorage.removeItem(RECONNECT_KEY)
+  const qs = activeQuery
+  if (!qs) return
+  activeQuery = null
+  lastFinishedQuery = qs
+  reportTaskFinished(TASK_KIND, { qs })
+  try {
+    if (readReconnectQuery() === qs) localStorage.removeItem(RECONNECT_KEY)
+  } catch { /* 存储不可用时仍完成任务 */ }
+}
+
+async function requestCancel(qs: string): Promise<boolean> {
+  try {
+    const response = await fetch('/api/backtest/strategy/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ qs }),
+    })
+    return response.ok && (await response.json()).ok === true
+  } catch { return false }
 }
 
 function emit() {
@@ -109,7 +139,9 @@ async function connectSSE(url: string): Promise<void> {
     if (!probe.ok) {
       let message = `回测请求失败 (${probe.status})`
       try {
-        message = (await probe.json())?.detail ?? message
+        const detail = (await probe.json())?.detail
+        if (typeof detail === 'string') message = detail
+        if (Array.isArray(detail)) message = detail.map(item => item?.msg).filter(Boolean).join('，') || message
       } catch { /* ignore */ }
       await probe.body?.cancel().catch(() => {})
       if (probeAbort === probeCtl) probeAbort = null
@@ -128,20 +160,20 @@ async function connectSSE(url: string): Promise<void> {
   }
 
   // 预检等待期间若用户已点「停止回测」或切换到新任务, 不得再打开幽灵 EventSource 重启任务
-  if ( probeCtl.signal.aborted || current?.id !== id || !current.isPending ) return
+  if (probeCtl.signal.aborted || current?.id !== id || !current.isPending) return
 
   const es = new EventSource(url)
   eventSource = es
 
   // 本次连接的重连计数 (EventSource 断开会自动重连并再次触发 onerror)
+  const advances = createProgressTracker()
   let reconnectAttempts = 0
 
   const clearReconnecting = () => {
-    if (current?.id === id && current.reconnecting) {
+    if (current?.id === id && current.isPending && current.reconnecting && eventSource === es) {
       current = { ...current, reconnecting: false }
       emit()
     }
-    reconnectAttempts = 0
   }
 
   es.onopen = () => {
@@ -149,18 +181,20 @@ async function connectSSE(url: string): Promise<void> {
   }
 
   es.addEventListener('progress', (e: MessageEvent) => {
-    if (current?.id !== id) return
-    // 收到数据说明连接恢复正常
-    reconnectAttempts = 0
+    if (current?.id !== id || !current.isPending || eventSource !== es) return
     try {
       const prog = JSON.parse(e.data) as BacktestProgress
+      // 分钟信号回放只发日期，随后撮合进度从头计数并携带 equity（可为零）。
+      const stage = prog.phase ?? ('equity' in prog ? 'simulate' : 'replay')
+      if (!advances(stage, prog.day)) return
+      reconnectAttempts = 0
       current = { ...current, progress: prog, reconnecting: false }
       emit()
     } catch { /* ignore */ }
   })
 
   es.addEventListener('done', (e: MessageEvent) => {
-    if (current?.id !== id) return
+    if (current?.id !== id || !current.isPending || eventSource !== es) return
     try {
       const result = JSON.parse(e.data) as StrategyBacktestResult
       current = { ...current, isPending: false, result, error: null, reconnecting: false }
@@ -175,7 +209,7 @@ async function connectSSE(url: string): Promise<void> {
   })
 
   es.addEventListener('error', (e: MessageEvent) => {
-    if (current?.id !== id) return
+    if (current?.id !== id || !current.isPending || eventSource !== es) return
     // SSE error 事件: 有 data 说明是后端主动推送的错误/取消; 无 data 说明是连接断开
     if (e.data) {
       try {
@@ -194,7 +228,7 @@ async function connectSSE(url: string): Promise<void> {
     // 无 data: 连接异常断开。EventSource 会自动重连, 但需给出可见状态并有界放弃,
     // 避免进度条永久冻结、isPending 永远 true。
     reconnectAttempts += 1
-    if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
+    if (es.readyState === EventSource.CLOSED || reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
       // 放弃: 停止自动重连, 清理本地重连键并进入可重试的错误态 (用户可重新发起回测)
       es.close()
       eventSource = null
@@ -229,9 +263,12 @@ export function startBacktest(params: {
   stamp_tax_schedule?: 'ashare_statutory' | null
   slippage_bps?: number
   max_positions?: number
+  max_new_positions_per_day?: number
   max_exposure_pct?: number
   initial_capital?: number
   position_sizing?: string
+  position_policy?: string
+  position_policy_params?: Record<string, number | boolean | string>
   params?: Record<string, any> | null
   overrides?: Record<string, any> | null
   mode?: 'position' | 'full'
@@ -248,8 +285,19 @@ export function startBacktest(params: {
   audit_future_leak?: boolean
   /** 重跑标记。每次主动提交生成请求编号，预检、重连和取消共用同一编号。 */
   force?: boolean
+  /** Page-owned immutable context. It is intentionally not persisted for reconnects. */
+  context?: unknown
 }): void {
-  // 关闭旧 SSE 连接与预检请求 (断开不取消, 后端任务继续跑; 不同参数由下方 prevQs 取消)
+  if (params.hs300 && params.symbols && !params.symbols.some(value => value.trim())) {
+    if (current?.isPending) return
+    current = {
+      id: ++taskSeq, snapshotId: params.snapshot?.snapshot_id, context: params.context, isPending: false,
+      result: null, progress: null, error: '指定股票池为空', reconnecting: false,
+    }
+    emit()
+    return
+  }
+  // 主动替换时仅取消本页的上一任务。
   if (probeAbort) {
     probeAbort.abort()
     probeAbort = null
@@ -260,7 +308,7 @@ export function startBacktest(params: {
   }
   const id = ++taskSeq
   current = {
-    id, snapshotId: params.snapshot?.snapshot_id, isPending: true,
+    id, snapshotId: params.snapshot?.snapshot_id, context: params.context, isPending: true,
     result: null, progress: null, error: null, reconnecting: false,
   }
   emit()
@@ -279,9 +327,12 @@ export function startBacktest(params: {
     stamp_tax_schedule: params.stamp_tax_schedule ?? undefined,
     slippage_bps: params.slippage_bps,
     max_positions: params.max_positions,
+    max_new_positions_per_day: params.max_new_positions_per_day,
     max_exposure_pct: params.max_exposure_pct,
     initial_capital: params.initial_capital,
     position_sizing: params.position_sizing,
+    position_policy: params.position_policy,
+    position_policy_params: params.position_policy_params ? JSON.stringify(params.position_policy_params) : undefined,
     params: params.params ? JSON.stringify(params.params) : undefined,
     overrides: params.overrides ? JSON.stringify(params.overrides) : undefined,
     mode: params.mode,
@@ -299,20 +350,14 @@ export function startBacktest(params: {
     force: params.force ? 1 : undefined,
   })
 
-  // 键上还挂着旧任务且新任务参数不同 (不同 job_key): 先取消旧任务, 否则它会
-  // 占着重任务槽一直跑到自然结束。不看 prevPending — 重连放弃 (give-up) 分支
-  // 切换请求编号前取消上一次未结束的任务，重连继续沿用原查询参数。
-  const prevQs = localStorage.getItem(RECONNECT_KEY)
-  if (prevQs && prevQs !== qs) {
-    void fetch('/api/backtest/strategy/cancel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ qs: prevQs }),
-    }).catch(() => {})
+  if (activeQuery && activeQuery !== qs) {
+    void requestCancel(activeQuery)
+    finishTaskRegistry()
   }
+  activeQuery = qs
 
   // 存 reconnect 信息 (刷新后用) + 上报注册表 (其他设备可接回)
-  localStorage.setItem(RECONNECT_KEY, qs)
+  saveReconnectQuery(qs)
   reportTaskRunning(TASK_KIND, { qs }, params.strategy_id)
 
   connectSSE(`/api/backtest/strategy/stream?${qs}`)
@@ -324,30 +369,27 @@ export async function stopBacktest(): Promise<void> {
     probeAbort.abort()
     probeAbort = null
   }
-  // 从 reconnect key 提取参数请求取消; 先关闭本地连接与 pending 态再 await 网络请求
-  const qs = localStorage.getItem(RECONNECT_KEY)
-  if (eventSource) {
-    eventSource.close()
-    eventSource = null
-  }
-  if (current?.isPending) {
-    current = { ...current, isPending: false, error: '已取消', reconnecting: false }
-    emit()
-  }
+  ++taskSeq
+  const qs = activeQuery
+  const id = current?.id
+  eventSource?.close()
+  eventSource = null
+  if (!qs || !current?.isPending) return
   finishTaskRegistry()
-  if (qs) {
-    try {
-      await fetch('/api/backtest/strategy/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qs }),
-      }).catch(() => {})
-    } catch { /* ignore */ }
-  }
+  current = { ...current, isPending: false, error: '正在取消', reconnecting: false }
+  emit()
+  const confirmed = await requestCancel(qs)
+  if (!current || current.id !== id) return
+  current = { ...current, error: confirmed ? '已取消' : '未确认后台任务已停止，请稍后检查' }
+  emit()
 }
 
 /** 清除任务状态 (隐藏提示) */
 export function clearBacktest(): void {
+  ++taskSeq
+  eventSource?.close()
+  eventSource = null
+  activeQuery = null
   if (probeAbort) {
     probeAbort.abort()
     probeAbort = null
@@ -358,23 +400,28 @@ export function clearBacktest(): void {
 
 /** 换设备接回: 本地无键时从服务端注册表找 running 任务, 回填本地键并走原有重连。 */
 async function adoptFromServer() {
-  if (current && !current.error && !current.result) return // 本机已有活动任务
+  const seq = taskSeq
   const task = await fetchRunningTask(TASK_KIND)
   const qs = typeof task?.payload?.qs === 'string' ? task.payload.qs : ''
-  if (!qs || localStorage.getItem(RECONNECT_KEY)) return
-  localStorage.setItem(RECONNECT_KEY, qs)
-  tryReconnect()
+  if (!qs || seq !== taskSeq || qs === lastFinishedQuery || readReconnectQuery()) return
+  saveReconnectQuery(qs)
+  resumeQuery(qs)
 }
 
 /** 恢复: 从 localStorage 读取 reconnect 信息, 重新连接 (刷新后调用);
  *  本地无键时异步尝试从服务端注册表接回 (换设备场景)。 */
 export function tryReconnect(): boolean {
-  const qs = localStorage.getItem(RECONNECT_KEY)
+  if (current?.isPending) return true
+  const qs = readReconnectQuery()
   if (!qs) {
     void adoptFromServer()
     return false
   }
-  // 有未完成的任务, 重连
+  return resumeQuery(qs)
+}
+
+function resumeQuery(qs: string) {
+  activeQuery = qs
   const id = ++taskSeq
   let snapshotId: string | undefined
   const snapshot = new URLSearchParams(qs).get('snapshot')

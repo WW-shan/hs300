@@ -2,7 +2,7 @@
 // 保存后, 之后新建的策略 (自定义模板 + AI 生成) 的 META.basic_filter 默认使用这套值。
 // 「一键应用到全部策略」: 二次确认后把当前参数 PATCH 到所有股票策略的 override
 // (只动 basic_filter, 不碰各策略已调的 params/评分), 并同步存为默认配置。
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SlidersHorizontal, RotateCcw, Save, Zap } from 'lucide-react'
 import { Modal } from '@/components/Modal'
@@ -12,6 +12,7 @@ import { color } from '@/lib/colors'
 import { api } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { selectableStrategies } from '@/lib/strategyLibrary'
+import { invalidateStrategyConfig } from '@/lib/strategyOverrides'
 import { RangeField, ALL_BOARDS } from './StrategySettingsDialog'
 
 /** 与自定义策略模板内置默认一致 (CUSTOM_TEMPLATE 的 basic_filter 段) */
@@ -32,14 +33,22 @@ export function loadDefaultBasicFilter(): DefaultStrategyBasicFilter {
 interface Props {
   show: boolean
   onClose: () => void
+  onApplied?: (ids: string[]) => void | 'rerunning'
 }
 
-export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
+export function DefaultStrategyParamsDialog({ show, onClose, onApplied }: Props) {
   const [bf, setBf] = useState<DefaultStrategyBasicFilter>(() => loadDefaultBasicFilter())
   // 一键应用: idle → confirm (二次确认) → applying (分批 PATCH) → idle
   const [applyPhase, setApplyPhase] = useState<'idle' | 'confirm' | 'applying'>('idle')
+  const applying = applyPhase === 'applying'
   const [applyProgress, setApplyProgress] = useState({ done: 0, total: 0, failed: 0 })
   const qc = useQueryClient()
+  // 批量写入期间可以关闭弹窗并切换卡片，完成时按最新视图刷新。
+  const appliedRef = useRef(onApplied)
+  useEffect(() => {
+    appliedRef.current = onApplied
+    return () => { appliedRef.current = undefined }
+  }, [onApplied])
 
   // 全部股票策略 (与策略页同一 query key, 复用缓存); 仅弹窗打开时启用
   const strategiesQuery = useQuery({
@@ -48,16 +57,17 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
     enabled: show,
   })
   const strategyChoices = selectableStrategies(strategiesQuery.data?.presets ?? [])
+    .filter(s => (s.asset_types ?? ['stock']).includes('stock'))
   const strategyCount = strategyChoices.length
 
   // 重新打开时重置表单与一键应用状态
   useEffect(() => {
-    if (show) {
+    if (show && !applying) {
       setBf(loadDefaultBasicFilter())
       setApplyPhase('idle')
       setApplyProgress({ done: 0, total: 0, failed: 0 })
     }
-  }, [show])
+  }, [show, applying])
 
   if (!show) return null
 
@@ -71,29 +81,33 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
   }
 
   const applyToAll = async () => {
-    const ids = strategyChoices.map(p => p.id)
-    if (!ids.length) return
+    if (!strategyCount) return
     setApplyPhase('applying')
-    setApplyProgress({ done: 0, total: ids.length, failed: 0 })
-    // 小并发分批 PATCH, 只写 basic_filter; 后端 _strip_defaults 会剥掉与
-    // 策略 META 默认相同的键, 各策略已调的 params/评分不受影响
-    let failed = 0
+    setApplyProgress({ done: 0, total: strategyCount, failed: 0 })
+    // PATCH 只合并顶层字段。保留各策略的启用开关等表单未提供的过滤条件。
+    const applied: string[] = []
     const CHUNK = 8
-    for (let i = 0; i < ids.length; i += CHUNK) {
+    for (let i = 0; i < strategyCount; i += CHUNK) {
+      const chunk = strategyChoices.slice(i, i + CHUNK)
       const results = await Promise.allSettled(
-        ids.slice(i, i + CHUNK).map(id => api.strategyPatchConfig(id, { basic_filter: { ...bf } })),
+        chunk.map(s => api.strategyPatchConfig(s.id, { basic_filter: { ...s.basic_filter, ...bf } })),
       )
-      failed += results.filter(r => r.status === 'rejected').length
-      setApplyProgress({ done: Math.min(i + CHUNK, ids.length), total: ids.length, failed })
+      results.forEach((r, index) => { if (r.status === 'fulfilled') applied.push(chunk[index].id) })
+      const done = i + chunk.length
+      setApplyProgress({ done, total: strategyCount, failed: done - applied.length })
     }
     // 应用即所见: 当前参数同时存为默认配置, 新建策略与存量策略保持一致
     storage.defaultStrategyBasicFilter.set(bf)
-    qc.invalidateQueries({ queryKey: ['screener-strategies'] })
+    if (applied.length) {
+      const rerunning = appliedRef.current?.(applied) === 'rerunning'
+      await invalidateStrategyConfig(qc, !rerunning)
+    }
+    const failed = strategyCount - applied.length
     setApplyPhase('idle')
     if (failed === 0) {
-      toast(`已应用到全部 ${ids.length} 个策略，并保存为默认配置；重跑后生效`, 'success')
+      toast(`已应用到全部 ${strategyCount} 个股票策略，并保存为默认配置；重跑后生效`, 'success')
     } else {
-      toast(`已应用 ${ids.length - failed}/${ids.length} 个策略（${failed} 个失败），并保存为默认配置`, 'error')
+      toast(`已应用 ${strategyCount - failed}/${strategyCount} 个股票策略（${failed} 个失败），并保存为默认配置`, 'error')
     }
   }
 
@@ -120,7 +134,7 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
         <p className="text-[11px] text-muted leading-relaxed">
           之后新建的策略（含 AI 生成）将默认使用以下基础过滤参数；已存在的策略不受影响，可用下方「一键应用」批量同步，或逐策略修改。
         </p>
-        <div className="space-y-2">
+        <fieldset disabled={applying} className="space-y-2 disabled:opacity-60">
           <RangeField label="价格" minVal={bf.price_min} maxVal={bf.price_max} onMinChange={v => set('price_min', v)} onMaxChange={v => set('price_max', v)} unit="元" step="1" />
           <RangeField label="流通市值" minVal={bf.float_cap_min != null ? bf.float_cap_min / 1e8 : null} maxVal={bf.float_cap_max != null ? bf.float_cap_max / 1e8 : null} onMinChange={v => set('float_cap_min', v != null ? v * 1e8 : null)} onMaxChange={v => set('float_cap_max', v != null ? v * 1e8 : null)} unit="亿" step="5" />
           <RangeField label="成交额" minVal={bf.amount_min != null ? bf.amount_min / 1e8 : null} maxVal={bf.amount_max != null ? bf.amount_max / 1e8 : null} onMinChange={v => set('amount_min', v != null ? v * 1e8 : null)} onMaxChange={v => set('amount_max', v != null ? v * 1e8 : null)} unit="亿" step="0.5" />
@@ -142,7 +156,7 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
             <button onClick={() => set('exclude_st', !bf.exclude_st)}
               className={`px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${bf.exclude_st ? 'border-danger/40 bg-danger/10 text-danger' : 'border-border bg-base text-muted hover:border-danger/30'}`}>{bf.exclude_st ? '排除' : '包含'}</button>
           </div>
-        </div>
+        </fieldset>
       </div>
 
       {/* 一键应用到全部存量策略 */}
@@ -154,7 +168,7 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
               border border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20
               transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
             <Zap className="h-3 w-3" />
-            一键应用到全部策略{strategyCount ? `（${strategyCount} 个）` : ''}
+            一键应用到全部股票策略{strategyCount ? `（${strategyCount} 个）` : ''}
           </button>
         )}
         {applyPhase === 'confirm' && (
@@ -168,7 +182,7 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
               className="px-3 py-1.5 rounded-btn text-xs font-medium text-white bg-amber-500 hover:bg-amber-500/90 transition-colors cursor-pointer shrink-0">确认覆盖</button>
           </div>
         )}
-        {applyPhase === 'applying' && (
+        {applying && (
           <div className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-btn text-xs text-muted border border-border/50 bg-elevated/50">
             <span className="h-3 w-3 rounded-full border-2 border-amber-500/30 border-t-amber-500 animate-spin" />
             应用中 {applyProgress.done}/{applyProgress.total}
@@ -179,14 +193,14 @@ export function DefaultStrategyParamsDialog({ show, onClose }: Props) {
 
       {/* 底部按钮 */}
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-border/50">
-        <button onClick={() => setBf({ ...BUILTIN_DEFAULT_BASIC_FILTER })}
+        <button disabled={applying} onClick={() => setBf({ ...BUILTIN_DEFAULT_BASIC_FILTER })}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-btn text-xs text-muted border border-border hover:text-foreground hover:border-accent/40 transition-colors cursor-pointer">
           <RotateCcw className="h-3 w-3" />
           恢复默认
         </button>
         <div className="flex items-center gap-2">
-          <button onClick={onClose} className="px-3 py-1.5 rounded-btn text-xs text-secondary border border-border hover:text-foreground transition-colors cursor-pointer">取消</button>
-          <button onClick={save}
+          <button onClick={onClose} className="px-3 py-1.5 rounded-btn text-xs text-secondary border border-border hover:text-foreground transition-colors cursor-pointer">{applying ? '后台继续' : '取消'}</button>
+          <button disabled={applying} onClick={save}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-btn text-xs font-medium text-white bg-accent hover:bg-accent/90 transition-colors cursor-pointer">
             <Save className="h-3 w-3" />
             保存

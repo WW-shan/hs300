@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, Settings2, RotateCcw, Save, Filter, Star, TrendingUp, Sparkles, Layers, ListMinus, Plus, Trash2, SlidersHorizontal } from 'lucide-react'
 import { api, type StrategyDetail, type StrategyParamDef, type CompositeChildInfo, type ScoringDirection, type CustomSignalCondition } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { selectableStrategies, strategyOptionLabel } from '@/lib/strategyLibrary'
+import { invalidateStrategyConfig } from '@/lib/strategyOverrides'
 import { toPercentages, normalizeWeights } from '@/lib/weights'
 import { changeUnitHint, groupParams, visibleParams } from '@/lib/strategyParams'
 import { toast } from '@/components/Toast'
@@ -36,7 +37,8 @@ Object.assign(FIELD_LABEL, {
 interface Props {
   strategyId: string | null
   onClose: () => void
-  onSaved?: (displayLimit: number | null) => void
+  /** 筛选页已启动单策略重算时，由重算完成回调刷新摘要和明细。 */
+  onSaved?: (displayLimit: number | null) => void | 'rerunning'
   onRemoveFromPool?: () => Promise<void>
   onAiModify?: () => void
   onDeleted?: () => void
@@ -304,11 +306,14 @@ const BACKEND_LABEL: Record<string, string> = {
 const TF_LABEL: Record<string, string> = { '1d': '日线', '1m': '分钟' }
 
 export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveFromPool, onAiModify, onDeleted }: Props) {
+  const qc = useQueryClient()
+  const activeId = useRef<string | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const [detail, setDetail] = useState<StrategyDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [configError, setConfigError] = useState('')
   const [removalStep, setRemovalStep] = useState<'idle' | 'confirming' | 'pending'>('idle')
   const removing = removalStep === 'pending'
   const showRemoveConfirm = removalStep === 'confirming' && !!onRemoveFromPool
@@ -349,12 +354,17 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
   // 点击子策略名打开其配置编辑(composite 专属; 子策略必非 composite, 不会再嵌套)
   const [editingChildId, setEditingChildId] = useState<string | null>(null)
   // 可选子策略列表 + 添加面板开关(composite 设置用)
+  const isComposite = detail?.execution_backend === 'composite'
   const childStrategiesQuery = useQuery({
-    queryKey: QK.screenerStrategies('all'),
-    queryFn: () => api.screenerStrategies(),
-    enabled: !!strategyId && detail?.source === 'composite',
+    queryKey: [...QK.screenerStrategies('all'), 'all'],
+    queryFn: () => api.screenerStrategies(undefined, 'all'),
+    enabled: !!strategyId && isComposite,
   })
-  const allStrategies = (childStrategiesQuery.data?.presets ?? []).filter(s => s.id !== strategyId && s.source !== 'composite')
+  const allStrategies = isComposite ? (childStrategiesQuery.data?.presets ?? []).filter(s =>
+    s.id !== strategyId && s.execution_backend !== 'composite' && s.source !== 'composite'
+    && detail.asset_types.every(asset => s.asset_types.includes(asset))
+    && detail.timeframes.every(tf => s.timeframes.includes(tf)),
+  ) : []
   const [showAddChild, setShowAddChild] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -420,7 +430,7 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
       return list.map((c, i) => ({ ...c, weight: pcts[i] }))
     })()
     setCompositeChildren(children)
-    setPage(d.source === 'composite' ? 'children' : 'screen')
+    setPage(d.execution_backend === 'composite' ? 'children' : 'screen')
     setBaseline(buildSnapshot({
       name: d.name ?? '', desc: d.description ?? '', limit: d.display_limit ?? null,
       bf, enabled, params: d.params_defaults, overlay,
@@ -437,14 +447,17 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
   // 加载策略详情
   useEffect(() => {
     if (!strategyId) return
+    let cancelled = false
+    activeId.current = strategyId
     setEditingChildId(null)
+    setConfigError('')
+    setDetail(null)
     setLoading(true)
     api.strategyGet(strategyId)
-      .then(d => {
-        loadIntoState(d)
-      })
-      .catch(() => setDetail(null))
-      .finally(() => setLoading(false))
+      .then(d => { if (!cancelled) loadIntoState(d) })
+      .catch(e => { if (!cancelled) setConfigError(e.message || '读取策略详情失败') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true; activeId.current = null }
   }, [strategyId, loadIntoState])
 
   // ===== 未保存改动检测 (分区维度) =====
@@ -469,6 +482,13 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
     }
   }, [currentSnapshot, baseline])
   const dirtyAny = dirty.info || dirty.screen || dirty.scoring || dirty.trading || dirty.children
+  const emptyComposite = isComposite && compositeChildren.length === 0
+  const writeDisabled = loading || detail?.id !== strategyId || saving || resetting || deleting
+  const refreshAfterWrite = (limit: number | null) => {
+    // 旧对话框的保存也要使缓存过期，但不可操作之后打开的对话框。
+    const rerunning = activeId.current === strategyId && onSaved?.(limit) === 'rerunning'
+    void invalidateStrategyConfig(qc, !rerunning)
+  }
 
   // 叠加策略: 滑块百分比口径, 允许总和 ≠100, 保存时自动按比例归一
   const compositeTotal = compositeChildren.reduce((s, c) => s + (c.weight || 0), 0)
@@ -483,19 +503,20 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
 
   // 保存
   const handleSave = async () => {
-    if (!strategyId) return
+    if (!strategyId || writeDisabled || emptyComposite) return
     setSaving(true)
+    setConfigError('')
     try {
-      await api.strategySaveConfig(strategyId, {
-        name: strategyName,
-        description: strategyDesc,
+      // 滑块展示整数百分比，未修改时保留原始精度和代码中的默认子策略。
+      const normalized = isComposite && dirty.children ? normalizeWeights(compositeChildren.map(c => c.weight)) : null
+      const visibleConfig = isComposite ? (normalized ? {
+        children: compositeChildren.map((c, i) => ({ strategy_id: c.id, weight: normalized[i] })),
+      } : {}) : {
         basic_filter: { ...basicFilter, enabled: basicFilterEnabled },
         params,
-        ...(detail?.source !== 'composite' ? {
-          scoring,
-          scoring_directions: scoringDirections,
-          scoring_replace: true,
-        } : {}),
+        scoring,
+        scoring_directions: scoringDirections,
+        scoring_replace: true,
         stop_loss: stopLoss,
         take_profit: takeProfit,
         hold_limit_up: holdLimitUp,
@@ -506,23 +527,23 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
         max_hold_days: maxHoldDays,
         entry_signals: entrySignals,
         exit_signals: exitSignals,
-        display_limit: displayLimit,
         // 叠加条件: 仅支持的策略类型随保存提交 (composite/minute 后端会拒绝);
         // 含「前N日」偏移 (leftDays/rightDays), 与信号库同一套条件结构
         ...(overlaySupported(detail) ? {
           overlay_filter: overlayFilter.map(c => ({ left: c.left, op: c.op, right: c.right, leftDays: c.leftDays ?? 0, rightDays: c.rightDays ?? 0 })),
         } : {}),
-        // 叠加策略: 子策略权重(composite 专属, 走 override.children 持久化)
-        ...(detail?.source === 'composite'
-          ? { children: (() => {
-              // 滑块百分比 → 归一小数权重再持久化
-              const normalized = normalizeWeights(compositeChildren.map(c => c.weight))
-              return compositeChildren.map((c, i) => ({ strategy_id: c.id, weight: normalized[i] }))
-            })() }
-          : {}),
+      }
+      // 保留当前表单未编辑的配置，例如 ETF 分钟策略的委托和退出时间。
+      await api.strategyPatchConfig(strategyId, {
+        name: strategyName,
+        description: strategyDesc,
+        display_limit: displayLimit,
+        ...visibleConfig,
       })
-      onSaved?.(displayLimit)
-      onClose()
+      refreshAfterWrite(displayLimit)
+      if (activeId.current === strategyId) onClose()
+    } catch (e) {
+      setConfigError(e instanceof Error ? e.message : '保存设置失败，请重试')
     } finally {
       setSaving(false)
     }
@@ -530,13 +551,19 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
 
   // 重置
   const handleReset = async () => {
-    if (!strategyId) return
+    if (!strategyId || writeDisabled) return
     setResetting(true)
+    setConfigError('')
     try {
       await api.strategyResetConfig(strategyId)
-      // 重新加载默认值 (走同一归一化路径, 基线一并刷新)
+      // 删除已生效。即使读取默认值失败，也不可把旧表单重新写回。
+      refreshAfterWrite(null)
+      if (activeId.current !== strategyId) return
+      setDetail(null)
       const d = await api.strategyGet(strategyId)
-      loadIntoState(d)
+      if (activeId.current === strategyId) loadIntoState(d)
+    } catch (e) {
+      setConfigError(e instanceof Error ? e.message : '重置设置失败，请重试')
     } finally {
       setResetting(false)
     }
@@ -568,7 +595,6 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
   }
 
   // ===== 左侧导航分区 =====
-  const isComposite = detail?.source === 'composite'
   const pages = useMemo(() => {
     if (!detail) return []
     return isComposite
@@ -630,7 +656,7 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
             </div>
           </header>
 
-          {loading ? (
+          {loading || (resetting && !detail) ? (
             <div className="flex flex-1 items-center justify-center py-16"><div className="w-6 h-6 border-2 border-accent/30 border-t-accent rounded-full animate-spin" /></div>
           ) : detail ? (
             <>
@@ -975,7 +1001,7 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
                               </div>
                             )}
                             {compositeChildren.length === 0 ? (
-                              <div className="text-xs text-muted py-6 text-center">暂无子策略，点击右上角「添加」选择</div>
+                              <div role="alert" className="text-xs text-amber-400 py-6 text-center">叠加策略至少需要一个子策略，请点击右上角「添加」后再保存</div>
                             ) : (
                               <div className="space-y-1.5">
                                 {compositeChildren.map((c, i) => (
@@ -1034,14 +1060,15 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
           )}
 
           {/* 底部按钮 */}
+          {configError && <div role="alert" className="px-5 py-2 text-xs text-danger break-words">{configError}</div>}
           <div className="flex items-center justify-between border-t border-border/50 bg-surface/50 px-5 py-3">
             <div className="flex items-center gap-2">
-              <button onClick={handleReset} disabled={resetting}
+              <button onClick={handleReset} disabled={writeDisabled}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border bg-surface text-xs text-secondary hover:text-danger hover:border-danger/30 transition-colors cursor-pointer disabled:opacity-50">
                 <RotateCcw className="h-3.5 w-3.5" />{resetting ? '重置中…' : '重置默认'}
               </button>
               {(detail?.source === 'ai' || detail?.source === 'custom' || detail?.source === 'composite') && (
-                <button onClick={() => { setDeleteError(''); setShowDeleteConfirm(true) }}
+                <button disabled={writeDisabled} onClick={() => { setDeleteError(''); setShowDeleteConfirm(true) }}
                   className="text-[10px] text-danger hover:text-danger/80 transition-colors">删除策略</button>
               )}
             </div>
@@ -1057,7 +1084,7 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
                   <Sparkles className="h-3.5 w-3.5" />AI 修改
                 </button>
               )}
-              <button onClick={handleSave} disabled={saving}
+              <button onClick={handleSave} disabled={writeDisabled || emptyComposite}
                 className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent/90 transition-colors cursor-pointer disabled:opacity-50">
                 <Save className="h-3.5 w-3.5" />{saving ? '保存中…' : '保存设置'}
               </button>
@@ -1136,17 +1163,9 @@ export function StrategySettingsDialog({ strategyId, onClose, onSaved, onRemoveF
     {/* 子策略配置编辑 — 同删除确认弹窗一样必须放 Modal 外 (面板 backdrop-blur 会为
         fixed 后代建立定位上下文)。渲染在主 Modal 之后, 同 z-50 自然覆盖其上。 */}
     <StrategySettingsDialog
+      key={editingChildId}
       strategyId={editingChildId}
       onClose={() => setEditingChildId(null)}
-      onSaved={() => {
-        // 子策略可能改名: 拉最新名称同步到列表 (参数 override 按策略 ID 生效, 无需重建叠加)
-        if (!editingChildId) return
-        api.strategyGet(editingChildId)
-          .then(d => setCompositeChildren(prev =>
-            prev.map(c => c.id === editingChildId ? { ...c, name: d.name ?? c.name } : c),
-          ))
-          .catch(() => {})
-      }}
       onDeleted={() => {
         setCompositeChildren(prev => prev.filter(c => c.id !== editingChildId))
         setEditingChildId(null)

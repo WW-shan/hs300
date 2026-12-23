@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { HS300ResultScope } from './HS300ResultScope'
 import { DailyResultStaleNotice } from '@/components/data/DailyDataHealthNotice'
-import { Play, Square, Trophy, Mountain, GitBranch, CheckCircle2, Loader2 } from 'lucide-react'
+import { Play, Square, Trophy, Mountain, GitBranch, Loader2 } from 'lucide-react'
 import { api, type StrategyDetail } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
+import { isHs300Strategy } from '@/lib/useHS300Universe'
 import { fmtPct } from '@/lib/format'
 import { EmptyState } from '@/components/EmptyState'
 import { DatePicker } from '@/components/DatePicker'
-import { toast } from '@/components/Toast'
 import {
   startRobust,
   stopRobust,
@@ -16,19 +17,19 @@ import {
   useRobustTask,
   type RobustResultRow,
 } from '@/lib/robustTask'
-import { buildDefaultOverrides, applyStrategyParams } from '@/lib/strategyOverrides'
+import { buildDefaultOverrides } from '@/lib/strategyOverrides'
 import {
   INPUT_CLS,
   PRIMARY_OBJECTIVES,
   GRID_MAX_COMBINATIONS,
   useParamSweep,
+  ApplySweepParams,
   StrategySelect,
+  SweepUniverse,
   SweepParamList,
   CombosHint,
 } from './components/paramSweep'
-
-const TODAY = new Date().toISOString().slice(0, 10)
-const ONE_YEAR_AGO = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10)
+import { klineDateRange } from '@/lib/kline'
 
 /** 诊断徽章的中文标签 (与后端 robust_optimizer 的 label 一一对应)。 */
 const CONVERGENCE_LABEL: Record<string, { text: string; cls: string }> = {
@@ -60,21 +61,23 @@ function num(v: number | null | undefined, digits = 3): string {
 
 export function StrategyOptimizer() {
   const task = useRobustTask()
-  const { data: stratData } = useQuery({ queryKey: QK.strategyList(), queryFn: () => api.strategyList() })
-  const strategies: StrategyDetail[] = stratData?.strategies ?? []
+  const { data: stratData } = useQuery({ queryKey: QK.strategyList('stock', '1d'), queryFn: () => api.strategyList('stock', '1d') })
+  const strategies: StrategyDetail[] = stratData?.strategies.filter(s => s.execution_backend !== 'minute_filter') ?? []
 
   // 切策略: 有任务在跑时先真正取消 (关 SSE + 后端 cancel + 清 localStorage), 不能静默丢
-  const sweep = useParamSweep(strategies, () => {
+  const sweep = useParamSweep(strategies, nextId => {
+    if (nextId && nextId === task?.strategyId) return
     if (task?.isPending) stopRobust()
     else clearRobust()
   })
   const [objective, setObjective] = useState('sortino')
-  const [start, setStart] = useState(ONE_YEAR_AGO)
-  const [end, setEnd] = useState(TODAY)
+  const [defaultRange] = useState(() => klineDateRange(12))
+  const [start, setStart] = useState(defaultRange.start)
+  const [end, setEnd] = useState(defaultRange.end)
   const [mode, setMode] = useState<'position' | 'full'>('position')
   const [kSegments, setKSegments] = useState(4)
-  const [minTrades, setMinTrades] = useState(30)
-  const [applying, setApplying] = useState(false)
+  const [minTrades, setMinTrades] = useState('30')
+  const validMinTrades = !!minTrades.trim() && Number.isSafeInteger(Number(minTrades)) && Number(minTrades) >= 0
 
   // 刷新/切页后: 恢复未完成的稳健优化任务
   useEffect(() => {
@@ -93,18 +96,23 @@ export function StrategyOptimizer() {
   const windows = preview.data?.windows
   const previewWarnings = preview.data?.warnings ?? []
 
-  const canRun = sweep.strategyId && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
-    && !sweep.gridError && !task?.isPending
+  const canRun = sweep.selected && sweep.strategyId && !preview.isError
+    && !sweep.scopeBlocked && start < end && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
+    && validMinTrades && !sweep.gridError && !task?.isPending
 
   const onRun = () => {
     if (!canRun) return
+    const limit = sweep.selected?.limit ?? 0
     clearRobust()
     startRobust({
       strategy_id: sweep.strategyId,
+      hs300: sweep.hs300,
+      max_positions: isHs300Strategy(sweep.selected) && limit > 0 ? limit : 10,
+      stamp_tax_pct: 0.001,
       param_grid: sweep.buildGrid(),
       objective,
       k_segments: kSegments,
-      min_trades_total: minTrades,
+      min_trades_total: Number(minTrades),
       // 未扫描参数固定为策略当前默认值; overrides 让 basic_filter/信号/风控按当前策略参与,
       // 保证优化的就是用户实际回测的策略 (而非被剥离配置的裸策略)。
       params: sweep.selected?.params_defaults,
@@ -113,21 +121,6 @@ export function StrategyOptimizer() {
       end,
       mode,
     })
-  }
-
-  /** 应用参数 → 策略配置 override 通道 (可逆, 策略页可还原)。 */
-  const onApply = async (params: Record<string, any>, sourceNote: string) => {
-    if (!sweep.selected || applying) return
-    if (!window.confirm(`将参数应用到策略「${sweep.selected.name}」?\n${sourceNote}\n(写入策略配置, 可在策略页查看/还原)`)) return
-    setApplying(true)
-    try {
-      await applyStrategyParams(sweep.selected, params)
-      toast('已应用到策略配置 (策略页可还原)', 'success')
-    } catch (e) {
-      toast(`应用失败 · ${String((e as Error)?.message || e)}`, 'error')
-    } finally {
-      setApplying(false)
-    }
   }
 
   const result = task?.result
@@ -143,6 +136,7 @@ export function StrategyOptimizer() {
         <div>
           <label className="mb-1.5 block text-xs font-medium text-secondary">策略</label>
           <StrategySelect strategies={strategies} value={sweep.strategyId} onChange={sweep.selectStrategy} />
+          <SweepUniverse sweep={sweep} disabled={task?.isPending} />
         </div>
 
         <div>
@@ -173,10 +167,12 @@ export function StrategyOptimizer() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-secondary">最小交易数 (合计)</label>
-            <input type="number" min={0} value={minTrades} onChange={e => setMinTrades(Number(e.target.value))} className={INPUT_CLS} />
+            <input type="number" min={0} value={minTrades} onChange={e => setMinTrades(e.target.value)} className={INPUT_CLS} />
+            {!validMinTrades && <div className="text-[11px] text-red-400">交易数须为非负整数</div>}
           </div>
         </div>
 
+        {preview.error && <div className="text-[11px] text-red-400">验证窗预览失败，{preview.error.message}</div>}
         {windows && windows.length > 0 && (
           <div className="rounded-input border border-border/60 bg-elevated/30 p-2">
             <div className="mb-1 text-[11px] font-medium text-secondary">验证窗预览 ({windows.length} 段)</div>
@@ -267,6 +263,7 @@ export function StrategyOptimizer() {
         {result && (
           <div className="space-y-4">
             <DailyResultStaleNotice result={result} />
+            <HS300ResultScope result={result} windows />
             {/* ── 冠军卡 ── */}
             {bestRow && result.best_params && (
               <div className="rounded-card border border-accent/30 bg-accent/5 p-3">
@@ -292,13 +289,10 @@ export function StrategyOptimizer() {
                     {bestRow.degradation != null && ` · 乐观偏差 ${num(bestRow.degradation)}${bestRow.degradation_pct != null ? ` (${fmtPct(bestRow.degradation_pct)})` : ''}`}
                   </div>
                 )}
-                <button
-                  onClick={() => onApply(result.best_params!, '来源: 稳健优化冠军 (含退化/高原判据)')}
-                  disabled={applying}
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-btn bg-accent px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> {applying ? '应用中…' : '应用参数到策略'}
-                </button>
+                <div className="mt-2.5">
+                  <ApplySweepParams strategies={strategies} strategyId={task.strategyId} params={result.best_params}
+                    source="稳健优化冠军（含退化和高原判据）" label="应用参数到策略" />
+                </div>
               </div>
             )}
 

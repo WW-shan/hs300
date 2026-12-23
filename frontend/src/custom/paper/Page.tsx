@@ -19,6 +19,7 @@ import { Banknote, ChevronDown, ChevronUp, CircleDollarSign, GitCompare, History
 import { createPortal } from 'react-dom'
 import { api, type PaperCompareRow, type PaperFill, type PaperHolding, type PaperOrder, type PaperOverview, type PaperRound } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
+import { cnToday } from '@/lib/kline'
 import { selectableStrategies, strategyOptionLabel } from '@/lib/strategyLibrary'
 import { useQuoteStatus } from '@/lib/useSharedQueries'
 import { cn } from '@/lib/cn'
@@ -2104,7 +2105,7 @@ function AccountPanel({ acc, name, overviewQ, stats, refreshMs, onDeleted }: {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `模拟盘成交台账_${acc}_${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `模拟盘成交台账_${acc}_${cnToday()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }

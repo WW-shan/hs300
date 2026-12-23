@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
+import { waitForReact } from '@/test/waitForReact'
 import { api, type MinuteKlineSession } from '@/lib/api'
 import { StockMultiDayIntradayChart } from './StockMultiDayIntradayChart'
 
@@ -31,8 +32,7 @@ it.each([5, 4])('等本地多日数据返回 %s 日后才判断是否补齐', as
     await act(async () => root.render(<QueryClientProvider client={client}>
       <StockMultiDayIntradayChart symbol={symbol} days={5} />
     </QueryClientProvider>))
-    await vi.waitFor(async () => {
-      await act(async () => {})
+    await waitForReact(() => {
       expect(host.querySelector('output')?.textContent).toBe('已展示 1 日')
     })
     expect(sync).not.toHaveBeenCalled()
@@ -40,8 +40,7 @@ it.each([5, 4])('等本地多日数据返回 %s 日后才判断是否补齐', as
     await act(async () => finishHistory({
       symbol, asset_type: 'stock', requested_days: 5, sessions: sessions.slice(-storedDays), source: 'local',
     }))
-    await vi.waitFor(async () => {
-      await act(async () => {})
+    await waitForReact(() => {
       expect(host.querySelector('output')?.textContent).toBe(`已展示 ${storedDays} 日`)
       expect(sync).toHaveBeenCalledTimes(storedDays === 5 ? 0 : 1)
     })

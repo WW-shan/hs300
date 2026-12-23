@@ -51,10 +51,37 @@ export function notifyStrategyLibraryChanged() {
   try { localStorage.setItem(CHANGE_KEY, `${Date.now()}:${Math.random()}`) } catch { /* 隐私模式下仍可手动刷新 */ }
 }
 
+export function subscribeStrategyLibraryChanges(onChange: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === CHANGE_KEY) onChange()
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
+}
+
 export async function invalidateStrategyLibrary(qc: QueryClient, includePool = true) {
   await Promise.allSettled(STRATEGY_LIBRARY_QUERY_KEYS
     .filter(key => includePool || key !== QK.strategyPool)
     .map(queryKey => qc.invalidateQueries({ queryKey })))
+}
+
+export async function invalidateScreenerResults(qc: QueryClient, refetchResults = true, target: 'all' | 'cached' | 'batch' = 'all') {
+  // 设置页单独重跑后会刷新缓存。重跑前只标记过期，避免明细缺失时并发补算。
+  const refetchType = refetchResults ? 'active' : 'none'
+  const invalidate = async (queryKey: readonly string[]) => {
+    // 首次请求尚无 data 时，直接失效会复用旧请求。日 K 末根行情与策略参数无关。
+    if (refetchResults) {
+      await qc.cancelQueries({
+        queryKey,
+        predicate: q => q.state.fetchStatus !== 'idle' && q.queryKey[1] !== 'daily-tail',
+      })
+    }
+    await qc.invalidateQueries({ queryKey, refetchType })
+  }
+  await Promise.all([
+    target !== 'batch' && invalidate(QK.screenerCachedPrefix),
+    target !== 'cached' && invalidate(['screener-batch']),
+  ])
 }
 
 /** 宿主只挂一次, 其他窗口即使停在回测/模拟盘也会更新选择器。 */
@@ -67,16 +94,17 @@ export function useStrategyLibrarySync() {
         void qc.invalidateQueries({ queryKey })
       }
     }
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === CHANGE_KEY) refresh()
-    }
+    const unsubscribe = subscribeStrategyLibraryChanges(() => {
+      refresh()
+      // 仅在收到变更通知时刷新结果。切回窗口时只校准选择器，避免重复执行批量筛选。
+      void invalidateScreenerResults(qc)
+    })
     // 桌面端口/浏览器 origin 不同的窗口没有 storage 事件, 回到窗口时校准库状态。
     const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
-    window.addEventListener('storage', onStorage)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
-      window.removeEventListener('storage', onStorage)
+      unsubscribe()
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', onVisible)
     }

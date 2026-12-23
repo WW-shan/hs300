@@ -7,14 +7,9 @@ import { toast } from '@/components/Toast'
 import { api, type MiningAvailability, type MiningBudgetProfile } from '@/lib/api'
 import { startAutoMining } from '@/lib/miningTask'
 import { QK } from '@/lib/queryKeys'
+import { klineDateRange } from '@/lib/kline'
 
 const INPUT_CLS = 'h-8 w-full rounded-input border border-border bg-surface px-2.5 text-xs text-foreground focus:border-accent focus:outline-none'
-
-function isoDaysAgo(days: number) {
-  const value = new Date()
-  value.setDate(value.getDate() - days)
-  return value.toISOString().slice(0, 10)
-}
 
 const PROFILE_ORDER: MiningBudgetProfile[] = ['exploratory', 'balanced', 'strict']
 const PROFILE_LABELS: Record<MiningBudgetProfile, string> = {
@@ -40,8 +35,8 @@ export function AutoMiningDialog({
   const [assetType, setAssetType] = useState<'stock' | 'etf'>(defaultAssetType)
   const [profile, setProfile] = useState<MiningBudgetProfile>('balanced')
   const [profileTouched, setProfileTouched] = useState(false)
-  const [start, setStart] = useState(isoDaysAgo(365 * 2))
-  const [end, setEnd] = useState(new Date().toISOString().slice(0, 10))
+  const [start, setStart] = useState(() => klineDateRange(24).start)
+  const [end, setEnd] = useState(() => klineDateRange(24).end)
 
   // 三档可用性: 数据交易日 vs 各档所需; 默认档数据不够时自动落到可用的最高档
   const availabilityArgs = {

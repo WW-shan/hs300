@@ -7,6 +7,7 @@ import { api, type ResearchCandidate, type ResearchCandidateStatus, type Scoring
 import { fmtPct } from '@/lib/format'
 import { QK } from '@/lib/queryKeys'
 import { selectableStrategies } from '@/lib/strategyLibrary'
+import { invalidateStrategyConfig } from '@/lib/strategyOverrides'
 import { StrategyOptions } from '@/components/StrategyOptions'
 
 const STATUS_OPTIONS: { value: ResearchCandidateStatus; label: string; icon: typeof Clock3 }[] = [
@@ -99,14 +100,12 @@ export function ResearchCandidatesDialog({ onClose, onLoadStrategy }: {
         },
         scoring_replace: true,
       })
-      return { strategyId: draft.strategyId, strategyName: detail.name }
+      return detail.name
     },
-    onSuccess: result => {
-      queryClient.invalidateQueries({ queryKey: QK.strategyDetail(result.strategyId) })
-      queryClient.invalidateQueries({ queryKey: ['screener-strategies'] })
-      queryClient.invalidateQueries({ queryKey: QK.strategyLinkOptions() })
+    onSuccess: async strategyName => {
+      await invalidateStrategyConfig(queryClient)
       setLinkDraft(null)
-      toast(`因子已加入「${result.strategyName}」的权重配置`, 'success')
+      toast(`因子已加入「${strategyName}」的权重配置`, 'success')
     },
     onError: error => toast(`加入失败 · ${String((error as Error).message || error)}`, 'error'),
   })
@@ -192,6 +191,7 @@ export function ResearchCandidatesDialog({ onClose, onLoadStrategy }: {
           const options = compatibleStrategies(item)
           const factorSupported = supportedFactors.has(item.source_id)
           const canLink = item.kind === 'factor' && item.status === 'validated' && factorSupported
+          const validTarget = options.some(s => s.id === linkDraft?.strategyId)
           const ic = typeof item.metrics.ic_mean === 'number' ? item.metrics.ic_mean : null
           return (
           <div key={item.id} className="border-b border-border/70 last:border-b-0">
@@ -268,12 +268,12 @@ export function ResearchCandidatesDialog({ onClose, onLoadStrategy }: {
                 <label className="block min-w-0">
                   <span className="mb-1 block text-[10px] text-muted">目标策略</span>
                   <select
-                    value={linkDraft.strategyId}
+                    value={validTarget ? linkDraft.strategyId : ''}
                     onChange={event => setLinkDraft(current => current ? { ...current, strategyId: event.target.value } : current)}
                     aria-label="目标策略"
                     className="h-8 w-full rounded-input border border-border bg-base px-2 text-xs text-secondary focus:border-accent focus:outline-none"
                   >
-                    {options.length === 0 && <option value="">没有兼容策略</option>}
+                    {!validTarget && <option value="">{options.length ? '请重新选择策略' : '没有兼容策略'}</option>}
                     <StrategyOptions strategies={options} selected={linkDraft ? [linkDraft.strategyId] : []} />
                   </select>
                 </label>
@@ -332,7 +332,7 @@ export function ResearchCandidatesDialog({ onClose, onLoadStrategy }: {
                   <button
                     type="button"
                     onClick={() => applyFactor.mutate({ candidate: item, draft: linkDraft })}
-                    disabled={!linkDraft.strategyId || applyFactor.isPending}
+                    disabled={!canLink || !validTarget || applyFactor.isPending || update.isPending}
                     className="inline-flex h-8 items-center gap-1.5 rounded-btn bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {applyFactor.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}

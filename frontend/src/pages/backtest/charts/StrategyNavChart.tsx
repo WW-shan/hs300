@@ -229,7 +229,7 @@ export function StrategyNavChart({ result }: Props) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 pb-2">
         <span className="flex items-center gap-1.5 text-[10px] text-secondary">
           <span className="w-3 h-0.5 rounded bg-[#3b82f6]" />
-          策略净值
+          {result.stats?.full_kind === 'candidate_execution' ? '样本收益曲线' : '策略净值'}
         </span>
         <span className="flex items-center gap-1.5 text-[10px] text-secondary">
           <span className="w-3 h-0.5 rounded bg-[#f04438]" />

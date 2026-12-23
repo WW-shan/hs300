@@ -118,6 +118,36 @@ it('storage 为 null 时不崩, 存储卡片降级为占位', async () => {
   expect(host.querySelector('.animate-breath-sync')).toBeNull()
 })
 
+it('数据管理工具栏可按操作换行，保留数据源入口和清除确认', async () => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.dataStatus).mockResolvedValue(busyStatus)
+  await renderPage()
+  const toolbar = host.querySelector<HTMLElement>('header [role="group"][aria-label="数据管理操作"]')
+  expect(toolbar?.classList.contains('flex-wrap')).toBe(true)
+  expect(toolbar?.classList.contains('whitespace-nowrap')).toBe(true)
+  expect([...toolbar!.querySelectorAll('button')].map(button => button.textContent)).toEqual([
+    '立即同步', '数据范围', '自检/修补', '扩展数据', '测试端点', '页面设置', '清除数据',
+  ])
+  expect(toolbar!.querySelector('a[title="切换数据源"]')?.getAttribute('href')).toContain('tab=data-sources')
+  await act(async () => toolbar!.querySelectorAll('button')[6].click())
+  expect(host.textContent).toContain('确认清除本地数据？')
+})
+
+it.each([0, 100])('财务表部分读取失败时标明统计范围，已知行数为 %i', async rows => {
+  const { api } = await import('@/lib/api')
+  vi.mocked(api.capabilities).mockResolvedValueOnce({
+    label: '测试财务源', capabilities: { financial: { batch: 50, rpm: 30, subscribe: null } },
+  })
+  const shares = { rows: 0, symbols: 0, read_error: '读取历史股本失败' }
+  vi.mocked(api.dataStatus).mockResolvedValue({
+    ...busyStatus, stats_pending: false,
+    financials: { rows, tables: { shares, metrics: { rows, symbols: rows ? 10 : 0 } } },
+  })
+  await renderPage()
+  expect(host.textContent).toContain('部分表读取失败，统计仅含可读数据')
+  expect(host.textContent).not.toContain('历史股本 · 0 条')
+})
+
 it('非 busy 的空库 (stats_pending=false + 统计 null) 判为无数据, 显示首装引导', async () => {
   const { api } = await import('@/lib/api')
   // 后端空表返回 null (而非 rows:0) — 曾被误当"未知"导致真空库引导永不出现

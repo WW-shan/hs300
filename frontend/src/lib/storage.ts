@@ -190,6 +190,7 @@ export const storage = {
     hs300AutoEnabled?: boolean
     slippage: string
     maxPositions: string
+    maxNewPositionsPerDay?: string
     maxExposure: string
     initialCapital: string
     positionSizing: 'equal' | 'score_weight' | 'policy'

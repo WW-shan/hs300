@@ -1,6 +1,7 @@
-import { useState, useMemo, useEffect, useRef, useCallback, useId, memo, type ReactNode } from 'react'
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, useId, memo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { HS300ResultScope } from './HS300ResultScope'
 import { DailyResultStaleNotice } from '@/components/data/DailyDataHealthNotice'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Play, FlaskConical, Clock, Loader2, Square, Search, Plus, X, SlidersHorizontal, BarChart3, Gauge, Zap, ListPlus, HelpCircle, ChevronRight, ChevronDown, AlertTriangle, Layers, BookmarkPlus, Download, Filter, Star, TrendingUp, CalendarRange, RefreshCw } from 'lucide-react'
@@ -21,6 +22,7 @@ import { QK } from '@/lib/queryKeys'
 import { EtfOrderSettings, validEtfOrders } from './components/EtfOrderSettings'
 import { PRO_DYNAMIC_PRICE_PROVIDER, type DailySnapshotRef, type DailySnapshotScope } from '@/lib/engineJobTypes'
 import { STRATEGY_SOURCE_BADGE_CLASSES, STRATEGY_SOURCE_LABELS } from '@/lib/strategyLibrary'
+import { buildDefaultOverrides as strategyDefaults, compositeChildren, invalidateStrategyConfig } from '@/lib/strategyOverrides'
 import { StrategyPicker } from '@/components/StrategyPicker'
 import { changeUnitHint, groupParams, visibleParams } from '@/lib/strategyParams'
 import { storage } from '@/lib/storage'
@@ -49,19 +51,12 @@ import { ConditionEditor } from '@/components/signals/ConditionEditor'
 import { WatchlistGroupMenu } from '@/components/WatchlistAddMenu'
 import { ScoringEditor } from '@/components/ScoringEditor'
 import { strategyResultCandidate } from './researchCandidates'
+import { invalidRate, isCalendarDate, scaleRate, tradingCostProblem } from './backtestInputs'
 import type { EntryFilters, ExtensionEntryCondition, MarketFilterSource } from '@/lib/entryFilterTypes'
 import { EntryFilterSettings } from './components/EntryFilterSettings'
 import { BacktestEvidencePanel } from './components/BacktestEvidencePanel'
 import { buildDailyNavItems, buildTradeKeyMap, buildTradesNavItems, type TradeNavItem } from './tradeNav'
-
-const formatDate = (date: Date) => date.toISOString().slice(0, 10)
-const monthsAgo = (months: number) => {
-  const date = new Date()
-  date.setMonth(date.getMonth() - months)
-  return formatDate(date)
-}
-const TODAY = formatDate(new Date())
-const THREE_MONTHS_AGO = monthsAgo(3)
+import { cnToday, klineDateRange } from '@/lib/kline'
 
 type QuickRangeUnit = 'month' | 'year' | 'all'
 type QuickRangeConfig = { id: string; enabled: boolean; unit: QuickRangeUnit; value: number }
@@ -212,7 +207,6 @@ const ADVANCED_TABS: { id: AdvancedSettingsTab; label: string; icon: typeof Filt
   { id: 'trading', label: '风控触发', icon: TrendingUp },
   { id: 'range', label: '回测范围', icon: CalendarRange },
 ]
-const toSignalId = (sig: string) => (sig.startsWith('signal_') || sig.startsWith('csg_')) ? sig : `signal_${sig}`
 
 /** 环境数据缺口的一键补算入口: 补算区间后自动重跑回测 */
 function RegimeRecomputeButton({ from, to, pending, onClick }: {
@@ -323,6 +317,7 @@ const normalizeStrategyOverrides = (detail: StrategyDetail, values?: Record<stri
   }
   // 叠加条件: 旧 localStorage 草稿没有该键时回填策略当前配置,
   // 保证策略页改了叠加条件后回测至少按新配置跑 (签名变化会整体重载草稿)。
+  if (next.children === undefined && detail.execution_backend === 'composite') next.children = compositeChildren(detail)
   if (next.overlay_filter === undefined) next.overlay_filter = detail.overlay_filter ?? []
   if (detail.minute_entry === 'next_minute_limit' && next.max_hold_days == null) {
     next.max_hold_days = detail.max_hold_days
@@ -331,25 +326,7 @@ const normalizeStrategyOverrides = (detail: StrategyDetail, values?: Record<stri
   if (next.take_profit_mode === undefined) next.take_profit_mode = detail.take_profit_mode === 'close' ? 'close' : 'intraday'
   return next
 }
-const buildDefaultOverrides = (detail: StrategyDetail) => normalizeStrategyOverrides(detail, {
-  basic_filter: { ...detail.basic_filter },
-  entry_signals: detail.entry_signals.map(toSignalId),
-  exit_signals: detail.exit_signals.map(toSignalId),
-  scoring: { ...detail.scoring },
-  scoring_directions: { ...(detail.scoring_directions ?? {}) },
-  scoring_replace: true,
-  overlay_filter: detail.overlay_filter ?? [],
-  stop_loss: detail.stop_loss,
-  take_profit: detail.take_profit,
-  hold_limit_up: Boolean(detail.hold_limit_up),
-  take_profit_mode: detail.take_profit_mode === 'close' ? 'close' : 'intraday',
-  trailing_stop: detail.trailing_stop,
-  trailing_take_profit_activate: detail.trailing_take_profit_activate,
-  trailing_take_profit_drawdown: detail.trailing_take_profit_drawdown,
-  score_min: null,
-  score_max: null,
-  max_hold_days: detail.max_hold_days,
-})
+const buildDefaultOverrides = (detail: StrategyDetail) => normalizeStrategyOverrides(detail, strategyDefaults(detail))
 const resolveCandidateOverrides = (detail: StrategyDetail, rawOverrides?: Record<string, any>) => {
   if (!rawOverrides) return buildDefaultOverrides(detail)
   const definedEntries = Object.entries(rawOverrides).filter(([, value]) => value !== undefined)
@@ -366,6 +343,9 @@ const resolveCandidateOverrides = (detail: StrategyDetail, rawOverrides?: Record
 
 const strategyBacktestConfigSignature = (detail: StrategyDetail) => JSON.stringify({
   execution_backend: detail.execution_backend,
+  children: compositeChildren(detail),
+  etf_orders: detail.etf_orders ?? undefined,
+  etf_exit_time: detail.etf_exit_time,
   basic_filter: detail.basic_filter,
   params: detail.params,
   params_defaults: detail.params_defaults,
@@ -604,6 +584,12 @@ function csvEsc(v: string | number | null | undefined): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+function sampleReturnMethod(etfMinute: boolean, dynamicExit: boolean) {
+  if (etfMinute) return '按每日样本等权盯市。'
+  if (dynamicExit) return ''
+  return '按退出日计算已完成交易的平均收益，再逐日复利累计。'
+}
+
 const METRIC_HELP = {
   avgReturn: {
     title: '平均收益',
@@ -627,13 +613,13 @@ const METRIC_HELP = {
   },
   totalReturn: {
     title: '总收益',
-    description: '回测期末权益相对初始资金的累计收益率。',
-    note: '已反映成交费用、滑点和约束；全量模式按每日在持候选等权盯市净值累计。',
+    description: '仓位模式按期末权益相对初始资金计算，全量模式按独立候选的样本收益累计。',
+    note: '已考虑成交费用、滑点和约束。全量模式的收益曲线仅用于评估候选。',
   },
   annualReturn: {
     title: '年化收益',
     description: '将回测期总收益按复利折算为一年的收益率。',
-    note: '短周期回测的年化结果可能被明显放大。',
+    note: '全量模式按有样本收益的日期数折算，样本较少时年化结果可能被明显放大。',
   },
   benchmarkReturn: {
     title: '同期上证',
@@ -856,7 +842,7 @@ const StrategyParamInput = memo(function StrategyParamInput({ param, value, onCh
   )
 })
 
-function StockPoolPicker({ value, onChange, assetType = 'stock' }: { value: string; onChange: (value: string) => void; assetType?: 'stock' | 'etf' }) {
+function StockPoolPicker({ value, onChange, hs300, assetType = 'stock' }: { value: string; hs300: boolean; onChange: (value: string) => void; assetType?: 'stock' | 'etf' }) {
   const symbols = useMemo(() => value.split(',').map(s => s.trim()).filter(Boolean), [value])
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -977,9 +963,8 @@ function StockPoolPicker({ value, onChange, assetType = 'stock' }: { value: stri
         </div>
         {/* 操作按钮 — 紧贴输入框右侧 */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* 当前范围 — 有范围显示个数, 无范围显示全市场 */}
           <span className={`whitespace-nowrap text-[11px] font-medium ${symbols.length === 0 ? 'text-amber-400' : 'text-accent'}`}>
-            {symbols.length === 0 ? '全市场' : `共 ${symbols.length} 只`}
+            {symbols.length === 0 ? (hs300 ? '沪深300' : '全市场') : `共 ${symbols.length} 只`}
           </span>
           <WatchlistGroupMenu
             onSelect={importFromWatchlist}
@@ -1011,7 +996,7 @@ function StockPoolPicker({ value, onChange, assetType = 'stock' }: { value: stri
       </div>
       <div className="flex flex-wrap gap-1.5">
         {symbols.length === 0 ? (
-          <span className="text-[11px] text-muted">默认全市场回测，由基础过滤和策略条件筛选。</span>
+          <span className="text-[11px] text-muted">{hs300 ? '在沪深300当前成分中筛选。' : '默认全市场回测，由基础过滤和策略条件筛选。'}</span>
         ) : symbols.map(symbol => {
           const name = symbolNames[symbol]
           return (
@@ -1041,6 +1026,10 @@ function minuteExpiryLabel(days: number | null, fill: 'open_t+1' | 'close_t') {
   return (days === 1 ? '买入次日' : '到期日') + (fill === 'open_t+1' ? '开盘' : '收盘')
 }
 
+type SubmittedBacktestContext = {
+  savedConfig: NonNullable<ReturnType<typeof storage.strategyBacktestLast.get>>
+}
+
 export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput }: {
   /** 候选方案「载入复测」: 回填保存的回测配置 (消费后由父组件清空) */
   loadCandidate?: ResearchCandidate | null
@@ -1049,11 +1038,21 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
 }) {
   const queryClient = useQueryClient()
   const customSignalNames = useSignalNames()
-  const [saved] = useState(() => storage.strategyBacktestLast.get(null))
+  const activeTask = useBacktestTask()
+  const sameSnapshot = activeTask?.snapshotId === snapshotInput?.ref.snapshot_id
+  const activeTaskContext = activeTask?.context as SubmittedBacktestContext | undefined
+  // 首次挂载可接回原任务。切策略、资产或载入候选后，只有本表单新提交的任务可以更新结果。
+  const [taskOwner, setTaskOwner] = useState<'restore' | SubmittedBacktestContext | null>('restore')
+  const ownsTask = taskOwner === 'restore' ? !loadCandidate : taskOwner !== null && taskOwner === activeTaskContext
+  const backtestTask = sameSnapshot && ownsTask ? activeTask : null
+  const reconnectedTask = !!backtestTask && !activeTaskContext
+  const [saved] = useState(() => (backtestTask && activeTaskContext?.savedConfig) ?? storage.strategyBacktestLast.get(null))
   const [selectedStrategy, setSelectedStrategy] = useState<string | null>(saved?.selectedStrategy ?? null)
   const [symbols, setSymbols] = useState(snapshotInput?.symbols.join(',') ?? saved?.symbols ?? '')
   const [assetType, setAssetType] = useState<'stock' | 'etf'>(snapshotInput ? 'stock' : saved?.assetType ?? 'stock')
+  const runGenerationRef = useRef(0)
   // HS300 动态筛选: 后端按官方当前成分过滤, symbols 只代表用户自选池
+  const [invalidCandidatePool, setInvalidCandidatePool] = useState(false)
   const [hs300Enabled, setHs300Enabled] = useState(!snapshotInput && (saved?.hs300Enabled ?? false))
   const hs300EnabledRef = useRef(hs300Enabled)
   hs300EnabledRef.current = hs300Enabled
@@ -1103,10 +1102,12 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const dynamicChoice = enginePriceViews.data?.find(choice => choice.provider_id === PRO_DYNAMIC_PRICE_PROVIDER)
   const dynamicAvailable = !enginePriceViews.isError
     && dynamicChoice?.state === 'available' && dynamicChoice.ordinary_backtest === true
-  const [start, setStart] = useState(snapshotInput?.start ?? saved?.start ?? THREE_MONTHS_AGO)
-  const [end, setEnd] = useState(snapshotInput?.end ?? saved?.end ?? TODAY)
+  const today = cnToday()
+  const monthsAgo = (months: number) => klineDateRange(months, today).start
+  const [start, setStart] = useState(snapshotInput?.start ?? saved?.start ?? monthsAgo(3))
+  const [end, setEnd] = useState(snapshotInput?.end ?? saved?.end ?? today)
   // 成交口径: 建仓/清仓可独立配置。向后兼容老 matching (派生为 entry=exit=matching)。
-  const [matching] = useState<'close_t' | 'open_t' | 'open_t+1'>(saved?.matching ?? 'open_t+1')
+  const [matching, setMatching] = useState<'close_t' | 'open_t' | 'open_t+1'>(saved?.matching ?? 'open_t+1')
   const [entryFill, setEntryFill] = useState<'close_t' | 'open_t' | 'open_t+1'>(saved?.entryFill ?? saved?.matching ?? 'open_t+1')
   const [exitFill, setExitFill] = useState<'close_t' | 'open_t+1' | 'signal_next_minute'>(
     snapshotInput && saved?.exitFill === 'signal_next_minute'
@@ -1119,6 +1120,9 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const [stampTaxSchedule, setStampTaxSchedule] = useState<'ashare_statutory' | ''>(saved?.stampTaxSchedule ?? '')
   const [slippage, setSlippage] = useState(saved?.slippage ?? '5')
   const [maxPositions, setMaxPositions] = useState(saved?.maxPositions ?? '10')
+  const manualMaxPositionsRef = useRef(saved?.maxPositions ?? '10')
+  const autoMaxPositionsStrategyRef = useRef<string | null>(null)
+  const [maxNewPositionsPerDay, setMaxNewPositionsPerDay] = useState(saved?.maxNewPositionsPerDay ?? '')
   const [maxExposure, setMaxExposure] = useState(saved?.maxExposure ?? '100')
   const [initialCapital, setInitialCapital] = useState(saved?.initialCapital ?? '1000000')
   const [positionSizing, setPositionSizing] = useState<'equal' | 'score_weight' | 'policy'>(saved?.positionSizing ?? 'equal')
@@ -1147,6 +1151,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   // undefined 沿用上次运行。null 表示载入旧方案或主动改用最新数据。
   const [candidateFilterVersion, setCandidateFilterVersion] = useState<string | null>()
   const candidatePendingRef = useRef<{
+    assetType: 'stock' | 'etf'
     strategyId: string
     params?: Record<string, any>
     overrides?: Record<string, any>
@@ -1158,7 +1163,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const { data: caps } = useCapabilities()
   const hasMinuteBatch = !!caps?.capabilities?.['kline.minute.batch']
   const toggleMinuteFill = () => {
-    if (!hasMinuteBatch) return
+    if (!hasMinuteBatch && !highGranularity) return
     if (highGranularity) {
       if (exitFill === 'signal_next_minute') setExitFill('close_t')
     }
@@ -1171,9 +1176,29 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   // 稳定回调: 配合 memo(StrategyParamInput), 单参数修改只重渲对应行
   const handleStrategyParamChange = useCallback((pid: string, v: any) => setStrategyParams(prev => ({ ...prev, [pid]: v })), [])
   const [overrides, setOverrides] = useState<Record<string, any>>(saved?.overrides ?? {})
-  // result 不从 localStorage 恢复:它是运行产物(净值/交易),大且易过时,
-  // 跨会话/拉新代码后自动渲染一个可能对应已失效策略的旧结果会造成困惑
-  // (切页不卸载组件,内存中的 result 仍保留,无需靠 localStorage 恢复)。
+  // 详情先于表单回填完成。将签名与表单一起提交到同一轮渲染，避免缓存命中时沿用上一策略的参数。
+  const [loadedStrategyKey, setLoadedStrategyKey] = useState<string | null>(null)
+  const clearStrategyConfig = useCallback(() => {
+    setTaskOwner(null)
+    setLoadedStrategyKey(null)
+    setStrategyParams({})
+    setOverrides({})
+    setSettingsOpen(false)
+  }, [])
+  const strategyDetail = useQuery({
+    queryKey: QK.strategyDetail(selectedStrategy ?? ''),
+    queryFn: () => api.strategyGet(selectedStrategy!),
+    enabled: !!selectedStrategy,
+  })
+  const currentDetail = strategyDetail.isSuccess && strategyDetail.data?.id === selectedStrategy
+    ? strategyDetail.data : undefined
+  const configSignature = useMemo(() => currentDetail && strategyBacktestConfigSignature(currentDetail), [currentDetail])
+  const configKey = currentDetail ? `${assetType}:${currentDetail.id}:${configSignature}` : null
+  const detail = loadedStrategyKey === configKey ? currentDetail : undefined
+  const detailSettled = strategyDetail.fetchStatus === 'idle'
+  const detailFailed = detailSettled && (strategyDetail.isError || (strategyDetail.isSuccess && !currentDetail))
+  const strategyReady = detailSettled && !!detail
+  // 结果只接收自当前任务，不能从上次持久化的表单恢复历史净值和交易。
   const [result, setResult] = useState<StrategyBacktestResult | null>(null)
   const hs300 = useHS300Current()
   const hs300Active = hs300Enabled && assetType === 'stock'
@@ -1188,30 +1213,39 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   // 候选方案「载入复测」：从保存的回测配置回填表单
   useEffect(() => {
     if (!loadCandidate) return
+    setResult(null)
     const cfg = (loadCandidate.config ?? {}) as Record<string, any>
-    const nextAssetType: 'stock' | 'etf' = cfg.asset_type === 'stock' || cfg.asset_type === 'etf'
-      ? cfg.asset_type
-      : assetType
-    const targetStrategyId = typeof cfg.strategy_id === 'string' && cfg.strategy_id
-      ? cfg.strategy_id
-      : selectedStrategy
-    if (targetStrategyId) setSelectedStrategy(targetStrategyId)
-    if (cfg.asset_type === 'stock' || cfg.asset_type === 'etf') setAssetType(cfg.asset_type)
+    const nextAssetType = !snapshotInput && cfg.asset_type === 'etf' ? 'etf' : 'stock'
+    const targetStrategyId = typeof cfg.strategy_id === 'string' && cfg.strategy_id.trim()
+      ? cfg.strategy_id.trim()
+      : loadCandidate.source_id
+    setSelectedStrategy(targetStrategyId || null)
+    setAssetType(nextAssetType)
     setPriceBasis(readPriceBasis(cfg.price_basis))
+    const invalid = !snapshotInput && cfg.hs300 === true && cfg.symbols != null && (
+      !Array.isArray(cfg.symbols) || cfg.symbols.length === 0
+      || cfg.symbols.some((s: unknown) => typeof s !== 'string' || !s.trim() || s.includes(','))
+    )
+    setInvalidCandidatePool(invalid)
     if (!snapshotInput) {
-      setSymbols(Array.isArray(cfg.symbols) ? cfg.symbols.join(',') : String(cfg.symbols ?? ''))
+      setSymbols(invalid ? '' : Array.isArray(cfg.symbols) ? cfg.symbols.join(',') : String(cfg.symbols ?? ''))
+      // 显式 null 表示全部历史，缺少日期字段时恢复页面默认区间。
+      const nextEnd = cfg.end ? String(cfg.end).slice(0, 10) : today
+      const defaultEnd = isCalendarDate(nextEnd) ? nextEnd : today
+      setStart(cfg.start === undefined ? klineDateRange(3, defaultEnd).start : String(cfg.start ?? '').slice(0, 10))
+      setEnd(nextEnd)
     }
-    if (cfg.start) setStart(String(cfg.start).slice(0, 10))
-    if (cfg.end) setEnd(String(cfg.end).slice(0, 10))
-    const entry = cfg.entry_fill ?? cfg.matching
-    const exit = cfg.exit_fill ?? cfg.matching
-    if (entry === 'close_t' || entry === 'open_t' || entry === 'open_t+1') setEntryFill(entry)
-    if (exit === 'close_t' || exit === 'open_t+1' || exit === 'signal_next_minute') {
-      setExitFill(exit)
+    const match = cfg.matching === 'close_t' || cfg.matching === 'open_t' ? cfg.matching : 'open_t+1'
+    const entry = cfg.entry_fill ?? match
+    const exit = cfg.exit_fill ?? match
+    setMatching(match)
+    setEntryFill(entry === 'close_t' || entry === 'open_t' ? entry : 'open_t+1')
+    setExitFill(exit === 'signal_next_minute' || exit === 'open_t+1' ? exit : 'close_t')
+    setFees(String(scaleRate(cfg.commission_pct ?? cfg.fees_pct ?? 0.0002, 4)))
+    if (nextAssetType !== 'etf') {
+      setStampTax(String(scaleRate(cfg.stamp_tax_pct ?? 0, 3)))
+      setStampTaxSchedule(cfg.stamp_tax_schedule === 'ashare_statutory' ? 'ashare_statutory' : '')
     }
-    if (cfg.commission_pct != null) setFees(String(Math.round(Number(cfg.commission_pct) * 10000)))
-    if (nextAssetType !== 'etf' && cfg.stamp_tax_pct != null) setStampTax(String(Number(cfg.stamp_tax_pct) * 1000))
-    setStampTaxSchedule(cfg.stamp_tax_schedule === 'ashare_statutory' ? 'ashare_statutory' : '')
     if ('hs300' in cfg) {
       const nextHs300 = Boolean(cfg.hs300)
       hs300AutoEnabledRef.current = false
@@ -1223,21 +1257,23 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
       preservedSavedHs300Ref.current = null
       hs300ManualForStrategyRef.current = null
     }
-    if (cfg.slippage_bps != null) setSlippage(String(cfg.slippage_bps))
-    if (cfg.max_positions != null) setMaxPositions(String(cfg.max_positions))
-    if (cfg.max_exposure_pct != null) setMaxExposure(String(Math.round(Number(cfg.max_exposure_pct) * 100)))
-    if (cfg.initial_capital != null) setInitialCapital(String(cfg.initial_capital))
-    if (cfg.position_sizing === 'equal' || cfg.position_sizing === 'score_weight' || cfg.position_sizing === 'policy') {
-      setPositionSizing(cfg.position_sizing)
-      setPositionPolicyId(typeof cfg.position_policy === 'string' ? cfg.position_policy : '')
-      setPositionPolicyParams(
-        cfg.position_policy_params && typeof cfg.position_policy_params === 'object' && !Array.isArray(cfg.position_policy_params)
-          ? (cfg.position_policy_params as Record<string, number | boolean | string>)
-          : {},
-      )
-    }
-    if (cfg.mode === 'position' || cfg.mode === 'full') setSimMode(cfg.mode)
-    if (cfg.holding_days != null) setHoldingDays(String(cfg.holding_days))
+    setSlippage(String(cfg.slippage_bps ?? 5))
+    const candidateMaxPositions = String(cfg.max_positions ?? 10)
+    manualMaxPositionsRef.current = candidateMaxPositions
+    autoMaxPositionsStrategyRef.current = null
+    setMaxPositions(candidateMaxPositions)
+    setMaxNewPositionsPerDay(String(cfg.max_new_positions_per_day ?? ''))
+    setMaxExposure(String(scaleRate(cfg.max_exposure_pct ?? 1, 2)))
+    setInitialCapital(String(cfg.initial_capital ?? 1_000_000))
+    setPositionSizing(cfg.position_sizing === 'score_weight' || cfg.position_sizing === 'policy' ? cfg.position_sizing : 'equal')
+    setPositionPolicyId(typeof cfg.position_policy === 'string' ? cfg.position_policy : '')
+    setPositionPolicyParams(
+      cfg.position_policy_params && typeof cfg.position_policy_params === 'object' && !Array.isArray(cfg.position_policy_params)
+        ? (cfg.position_policy_params as Record<string, number | boolean | string>)
+        : {},
+    )
+    setSimMode(cfg.mode === 'full' ? 'full' : 'position')
+    setHoldingDays(String(cfg.holding_days ?? 5))
     if (!snapshotInput) setHighGranularity(Boolean(cfg.minute_fill))
     setAuditFutureLeak(cfg.audit_future_leak !== false)
     const rawParams = cfg.params && typeof cfg.params === 'object' && !Array.isArray(cfg.params)
@@ -1252,35 +1288,17 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     setEntryFilters(filters)
     setCandidateFilterVersion(typeof cfg.filter_data_version === 'string' ? cfg.filter_data_version : null)
-    const alreadyLoadedSameStrategy = nextAssetType === assetType
-      && targetStrategyId === selectedStrategy
-      && !!strategyDetail.data
-      && strategyDetail.data.id === targetStrategyId
-    if (alreadyLoadedSameStrategy && strategyDetail.data) {
-      const loadedDetail = strategyDetail.data
-      if (!('hs300' in cfg)) {
-        applyStrategyHs300Default(loadedDetail, false, nextAssetType)
-      }
-      if (cfg.max_positions == null && !snapshotInput && isHs300Strategy(loadedDetail) && typeof loadedDetail.limit === 'number' && loadedDetail.limit > 0) {
-        setMaxPositions(String(loadedDetail.limit))
-      }
-      setStrategyParams(rawParams ? mergeStrategyParams(loadedDetail, rawParams) : strategyDefaultParams(loadedDetail))
-      setOverrides(resolveCandidateOverrides(loadedDetail, rawOverrides))
-      loadedStrategyRef.current = `${nextAssetType}:${loadedDetail.id}:${strategyBacktestConfigSignature(loadedDetail)}`
-      candidatePendingRef.current = null
-    } else {
-      // 跨策略切换或目标策略详情尚在拉取时，立即清除旧策略残留的 params/overrides
-      setStrategyParams(rawParams ?? {})
-      setOverrides(rawOverrides ?? {})
-      candidatePendingRef.current = targetStrategyId
-        ? {
-            strategyId: targetStrategyId,
-            params: rawParams,
-            overrides: rawOverrides,
-            hasMaxPositions: cfg.max_positions != null,
-          }
-        : null
-    }
+    // 同策略缓存命中与跨策略加载共用下方回填逻辑，防止默认配置在挂载时覆盖候选。
+    clearStrategyConfig()
+    candidatePendingRef.current = targetStrategyId
+      ? {
+          assetType: nextAssetType,
+          strategyId: targetStrategyId,
+          params: rawParams,
+          overrides: rawOverrides,
+          hasMaxPositions: cfg.max_positions != null,
+        }
+      : null
     const rf = cfg.regime_filter
     if (rf && typeof rf === 'object' && !Array.isArray(rf)) {
       setRegimeStates(Array.isArray(rf.states) ? rf.states.map(String) : [])
@@ -1290,7 +1308,8 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
       setRegimeMinScore('')
     }
     setMarketFilterSource(filters.market.length ? 'extension' : rf ? 'builtin' : 'off')
-    toast(`已载入「${loadCandidate.name}」配置，可直接复测`, 'success')
+    if (invalid) toast('候选方案股票池无效，请重新选择范围', 'error')
+    else toast(`已载入「${loadCandidate.name}」配置，可直接复测`, 'success')
     onLoadConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在切换候选时执行一次性回填
   }, [loadCandidate])
@@ -1316,7 +1335,6 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const selectedTrade = chartOverlay?.kind === 'trade' ? chartOverlay.trade : null
   const tradeNavSource = chartOverlay?.kind === 'trade' ? chartOverlay.source : null
   const picksSymbol = chartOverlay?.kind === 'symbol' ? chartOverlay.symbol : null
-  const loadedStrategyRef = useRef<string | null>(null)
 
   const strategyTimeframe = snapshotInput ? '1d' : 'all'
   const strategies = useQuery({
@@ -1332,24 +1350,18 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   // 策略失效后留着会造成"孤儿"状态:界面显示旧回测结果却无对应策略)。
   useEffect(() => {
     if (strategies.isLoading || (!snapshotInput && strategyList.length === 0)) return
+    // 载入候选的同一轮渲染中，selectedStrategy 仍可能是已删除的旧草稿策略。
+    const pending = candidatePendingRef.current
+    if (pending && (pending.assetType !== assetType || pending.strategyId !== selectedStrategy)) return
     if (selectedStrategy && !strategyList.some(st => st.id === selectedStrategy)) {
       candidatePendingRef.current = null
       setSelectedStrategy(null)
       setCandidateFilterVersion(undefined)
-      setStrategyParams({})
-      setOverrides({})
+      clearStrategyConfig()
       setResult(null)
     }
-  }, [strategies.isLoading, strategyList, selectedStrategy, snapshotInput])
+  }, [strategies.isLoading, strategyList, selectedStrategy, assetType, snapshotInput, clearStrategyConfig])
 
-  const strategyDetail = useQuery({
-    queryKey: QK.strategyDetail(selectedStrategy ?? ''),
-    queryFn: () => api.strategyGet(selectedStrategy!),
-    enabled: !!selectedStrategy,
-  })
-
-  const activeTask = useBacktestTask()
-  const backtestTask = activeTask?.snapshotId === snapshotInput?.ref.snapshot_id ? activeTask : null
   const assetSwitch = (
     <div role="group" aria-label="回测资产" className="inline-flex overflow-hidden rounded-btn border border-border">
       {(['stock', 'etf'] as const).map(t => (
@@ -1359,9 +1371,11 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             if (assetType === t) return
             candidatePendingRef.current = null
             setAssetType(t)
-            setSettingsOpen(false)
+            clearStrategyConfig()
             setSelectedStrategy(null)
+            setResult(null)
             setSymbols('')
+            setInvalidCandidatePool(false)
             hs300AutoEnabledRef.current = false
             hs300ManualForStrategyRef.current = null
             setHs300Enabled(false)
@@ -1399,25 +1413,34 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const backtestDataLabel = assetType === 'etf' ? 'ETF 指标数据' : '股票指标数据'
 
   const resetConfigFromDetail = (detail: StrategyDetail) => {
+    if (autoMaxPositionsStrategyRef.current && autoMaxPositionsStrategyRef.current !== detail.id) {
+      autoMaxPositionsStrategyRef.current = null
+      setMaxPositions(manualMaxPositionsRef.current)
+    }
     setStrategyParams(strategyDefaultParams(detail))
     setOverrides(buildDefaultOverrides(detail))
     if (!snapshotInput && isHs300Strategy(detail) && typeof detail.limit === 'number' && detail.limit > 0) {
+      autoMaxPositionsStrategyRef.current = detail.id
       setMaxPositions(String(detail.limit))
     }
   }
 
-  // 「应用到策略」: 把弹窗里当前编辑的 overrides + params 持久化为策略定义,
-  // 使所有页面加载该策略时都用这些参数(后端 save_config → 落盘 strategy_overrides/{id}.json)。
+  // 候选和草稿可能附带旧名称、显示上限等非回测字段，只提交本页可编辑的配置。
   const [applying, setApplying] = useState(false)
   const handleApplyToStrategy = async () => {
-    if (!detail || !selectedStrategy) return
+    if (!strategyReady || !detail || !selectedStrategy) return
     setApplying(true)
     try {
-      // 合并 params 进 overrides(后端 _strategy_detail 会把 params 合并进 params_defaults)
-      const payload = { ...normalizeStrategyOverrides(detail, overrides), params: strategyParams }
-      await api.strategySaveConfig(selectedStrategy, payload)
+      const editable = buildDefaultOverrides(detail)
+      const payload = Object.fromEntries(Object.entries(normalizeStrategyOverrides(detail, overrides))
+        .filter(([key]) => key !== 'children' && Object.hasOwn(editable, key)))
+      if (isEtfMinute) {
+        if (overrides.etf_orders !== undefined) payload.etf_orders = etfOrders
+        if (overrides.etf_exit_time !== undefined) payload.etf_exit_time = overrides.etf_exit_time
+      }
+      await api.strategyPatchConfig(selectedStrategy, { ...payload, params: strategyParams })
       toast('已应用到策略定义', 'success')
-      await strategyDetail.refetch()
+      await invalidateStrategyConfig(queryClient)
       setSettingsOpen(false)
     } catch (e) {
       toast(`应用失败 · ${String((e as Error)?.message || e)}`, 'error')
@@ -1433,29 +1456,27 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   }, [])
 
   useEffect(() => {
-    const detail = strategyDetail.data
-    if (!detail) return
+    if (detailFailed) setSettingsOpen(false)
+    const detail = currentDetail
+    if (!detailSettled || !detail) return
     const pending = candidatePendingRef.current
-    if (pending && pending.strategyId !== detail.id) {
-      return
-    }
-    const configSignature = strategyBacktestConfigSignature(detail)
-    const configKey = `${assetType}:${detail.id}:${configSignature}`
-    if (pending?.strategyId === detail.id) {
+    if (pending) {
+      if (pending.assetType !== assetType || pending.strategyId !== detail.id) return
       candidatePendingRef.current = null
-      loadedStrategyRef.current = configKey
+      setLoadedStrategyKey(configKey)
       if (hs300ManualForStrategyRef.current !== detail.id) {
-        applyStrategyHs300Default(detail, false, assetType)
+        applyStrategyHs300Default(detail, true, assetType)
       }
       if (!pending.hasMaxPositions && !snapshotInput && isHs300Strategy(detail) && typeof detail.limit === 'number' && detail.limit > 0) {
+        autoMaxPositionsStrategyRef.current = detail.id
         setMaxPositions(String(detail.limit))
       }
       setStrategyParams(pending.params ? mergeStrategyParams(detail, pending.params) : strategyDefaultParams(detail))
       setOverrides(resolveCandidateOverrides(detail, pending.overrides))
       return
     }
-    if (loadedStrategyRef.current === configKey) return
-    loadedStrategyRef.current = configKey
+    if (loadedStrategyKey === configKey) return
+    setLoadedStrategyKey(configKey)
     const savedKey = `${assetType}:${detail.id}`
     if (preservedSavedHs300Ref.current === savedKey) {
       preservedSavedHs300Ref.current = null
@@ -1474,58 +1495,21 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     resetConfigFromDetail(detail)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assetType, strategyDetail.data])
+  }, [assetType, currentDetail, detailSettled, detailFailed, loadCandidate])
 
-  // 当全局回测任务完成时, 把结果写入组件 (切页回来也能恢复)
+  // 全局任务结果必须匹配本次提交上下文，持久化时使用提交快照。
   useEffect(() => {
-    if (backtestTask && !backtestTask.isPending && backtestTask.result) {
-      setResult(backtestTask.result)
-      setCandidateFilterVersion(current => current === null ? undefined : current)
-      setResultTab('daily')
-      setDailyPage(0)
-      setTradePage(0)
-      if (snapshotInput) return
-      storage.strategyBacktestLast.set({
-        selectedStrategy,
-        symbols,
-        assetType,
-        priceBasis: readPriceBasis(backtestTask.result.config?.price_basis),
-        start,
-        end,
-        matching,
-        entryFill,
-        exitFill,
-        fees,
-        stampTax,
-        stampTaxSchedule,
-        hs300Enabled,
-        hs300AutoEnabled: hs300AutoEnabledRef.current,
-        slippage,
-        maxPositions,
-        maxExposure,
-        initialCapital,
-        positionSizing,
-        positionPolicyId,
-        positionPolicyParams,
-        mode: simMode,
-        holdingDays,
-        minuteFill: isMinuteStrategy ? false : highGranularity,
-        regimeStates,
-        regimeMinScore,
-        marketFilterSource,
-        entryFilters,
-        auditFutureLeak,
-        params: strategyParams,
-        overrides,
-        strategyConfigSignature: strategyDetail.data
-          ? strategyBacktestConfigSignature(strategyDetail.data)
-          : undefined,
-        result: backtestTask.result,
-      })
-    }
-  }, [backtestTask])
+    if (!backtestTask || backtestTask.isPending || !backtestTask.result) return
+    setResult(backtestTask.result)
+    setCandidateFilterVersion(current => current === null ? undefined : current)
+    setResultTab('daily')
+    setDailyPage(0)
+    setTradePage(0)
+    if (snapshotInput || !activeTaskContext) return
+    storage.strategyBacktestLast.set({ ...activeTaskContext.savedConfig, result: backtestTask.result })
+  }, [backtestTask, activeTaskContext, snapshotInput])
 
-  const isMinuteStrategy = strategyDetail.data?.execution_backend === 'minute_filter'
+  const isMinuteStrategy = detail?.execution_backend === 'minute_filter'
   const isEtfMinute = isMinuteStrategy && assetType === 'etf'
   // 分钟策略用对应资产的分钟覆盖范围，不能拿股票起点推断 ETF 可用日期。
   const { data: minuteDataStatus } = useQuery({
@@ -1540,23 +1524,24 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const minuteStartMismatch = isMinuteStrategy && !!start && !!minuteEarliest && start < minuteEarliest
   const earliestDate = isEtfMinute ? minuteEarliest ?? null : dailyEarliest
 
-  const etfNextMinute = isEtfMinute && strategyDetail.data?.minute_entry === 'next_minute_limit'
+  const etfNextMinute = isEtfMinute && detail?.minute_entry === 'next_minute_limit'
   // 联网补查仅对本次运行生效，不能从策略、历史结果或本地草稿继承。
   const [queryEtfActions, setQueryEtfActions] = useState(false)
   useEffect(() => setQueryEtfActions(false), [assetType, selectedStrategy])
-  const configuredOrders: EtfOrders = { ...(overrides.etf_orders ?? strategyDetail.data?.etf_orders) }
+  const configuredOrders: EtfOrders = { ...(overrides.etf_orders ?? detail?.etf_orders) }
   delete configuredOrders.public_actions
   const etfOrders = etfNextMinute && !configuredOrders.buy ? { ...configuredOrders, buy: { ticks: 0 } } : configuredOrders
-  const etfTimedExit = (overrides.etf_exit_time === undefined ? strategyDetail.data?.etf_exit_time : overrides.etf_exit_time) !== null
-  const etfExitTime = String(etfTimedExit ? overrides.etf_exit_time ?? strategyDetail.data?.etf_exit_time ?? '14:50' : '14:50')
-  const etfClockValid = !isEtfMinute || (etfExitTime >= '09:30' && etfExitTime <= '11:30')
-    || (etfExitTime >= '13:00' && etfExitTime <= '14:55')
-  const isMinuteLimit = isMinuteStrategy && !isEtfMinute && strategyDetail.data?.minute_entry === 'next_minute_limit'
-  const maxHoldDays = overrides.max_hold_days ?? (isMinuteLimit ? strategyDetail.data?.max_hold_days : null)
+  const etfTimedExit = (overrides.etf_exit_time === undefined ? detail?.etf_exit_time : overrides.etf_exit_time) !== null
+  const etfExitTime = String(etfTimedExit ? overrides.etf_exit_time ?? detail?.etf_exit_time ?? '14:50' : '14:50')
+  const etfClockValid = !isEtfMinute || (/^\d{2}:[0-5]\d$/.test(etfExitTime) && (
+    (etfExitTime >= '09:30' && etfExitTime <= '11:30') || (etfExitTime >= '13:00' && etfExitTime <= '14:55')
+  ))
+  const isMinuteLimit = isMinuteStrategy && !isEtfMinute && detail?.minute_entry === 'next_minute_limit'
+  const maxHoldDays = overrides.max_hold_days ?? (isMinuteLimit ? detail?.max_hold_days : null)
   const expiryOpen = maxHoldDays == null ? '到期日开盘' : `T+${maxHoldDays} 开盘`
-  const earlySealExit = strategyDetail.data?.exit_on_entry_seal && maxHoldDays > 1
-  const hasMinuteExit = isMinuteLimit && !!strategyDetail.data?.minute_exit
-  const minuteDisplay = strategyDetail.data?.minute_display
+  const earlySealExit = detail?.exit_on_entry_seal && maxHoldDays > 1
+  const hasMinuteExit = isMinuteLimit && !!detail?.minute_exit
+  const minuteDisplay = detail?.minute_display
   const minuteExpiry = minuteExpiryLabel(maxHoldDays, exitFill === 'open_t+1' ? 'open_t+1' : 'close_t')
   const selectedTerm = minuteDisplay?.options?.find(option => option.days === maxHoldDays)
   const preset = minuteDisplay?.preset
@@ -1568,7 +1553,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     ? `当天封板则 T+1 开盘退出，未封板则 ${expiryOpen}退出。`
     : `${expiryOpen}退出。`
   const minuteEntry = isEtfMinute ? (etfOrders.buy ? etfNextMinute ? '下一分钟限价' : '当日限价' : '下一有成交分钟开盘') : isMinuteLimit ? '下一分钟限价' : '信号分钟收盘'
-  const isPostAuction = strategyDetail.data?.entry_execution === 'post_auction'
+  const isPostAuction = detail?.entry_execution === 'post_auction'
   const requestedEntryFill = isPostAuction ? 'open_t' : entryFill
   const requestedExitFill = isPostAuction || isMinuteLimit ? 'open_t+1' : exitFill
   const dynamicProblem = !dynamicMode ? null
@@ -1593,20 +1578,56 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     : hasExtensionFilters && !extensionFilterAvailable ? '请清除扩展条件或选择 A 股日线策略。'
       : [...activeEntryFilters.market, ...activeEntryFilters.stocks].some(rule => !rule.value.trim())
         ? '请填写回测过滤的条件值。' : null
-  const lastFilterConfig = result?.config ?? (!snapshotInput ? saved?.result?.config : null)
+  const lastFilterConfig = (reconnectedTask ? null : result?.config) ?? (!snapshotInput ? saved?.result?.config : null)
   const previousFilterVersion = candidateFilterVersion !== null && lastFilterConfig?.strategy_id === selectedStrategy
     && (lastFilterConfig?.asset_type ?? 'stock') === assetType
     && lastFilterConfig?.snapshot?.snapshot_id === snapshotInput?.ref.snapshot_id
     ? lastFilterConfig?.filter_data_version as string | undefined : undefined
-  const useEtfPolicy = isEtfMinute && simMode === 'position' && positionSizing === 'policy'
-  const canRun = etfClockValid && (!isEtfMinute || validEtfOrders(etfOrders)) && !(useEtfPolicy && !positionPolicyId) && !(isEtfMinute && minuteStartMismatch) && !dynamicProblem && !filterProblem && !!selectedStrategy && !strategyDetail.isLoading && !backtestDataUnavailable
-    && (!snapshotInput || (!!strategyDetail.data && !isMinuteStrategy && !isPostAuction))
+  const usePolicy = simMode === 'position' && !isPostAuction && !hasMinuteExit && positionSizing === 'policy'
+  const dailyCap = simMode === 'position' && !hasMinuteExit && maxNewPositionsPerDay !== ''
+    ? Number(maxNewPositionsPerDay) : undefined
+  const validDailyCap = dailyCap === undefined || (Number.isSafeInteger(dailyCap) && dailyCap >= 0)
+  const minuteFill = !snapshotInput && !dynamicMode && !isMinuteStrategy && !isPostAuction && highGranularity
+  const validCapital = Number.isFinite(Number(initialCapital)) && Number(initialCapital) > 0
+  const validPositions = Number.isSafeInteger(Number(maxPositions)) && Number(maxPositions) > 0
+  const validExposure = String(maxExposure).trim() !== '' && Number(maxExposure) >= 0 && Number(maxExposure) <= 100
+  const validHoldingDays = Number.isSafeInteger(Number(holdingDays)) && Number(holdingDays) > 0
+  // ETF 分钟全量模拟也需要用仓位参数计算单笔预算和可买手数。
+  const needsBudget = simMode === 'position' || isEtfMinute
+  const positionProblem = !validCapital ? '初始资金必须大于 0'
+    : !validPositions ? '最大持仓数必须为正整数'
+    : !validExposure ? '最大总仓位应在 0% 到 100% 之间'
+    : isEtfMinute && Number(maxExposure) === 0 ? 'ETF 分钟策略的最大总仓位必须大于 0' : null
+  const costProblem = tradingCostProblem(fees, slippage, assetType === 'etf' || stampTaxSchedule ? undefined : stampTax)
+  const inputProblem = minuteFill && !hasMinuteBatch ? '当前数据源未提供分钟批量数据，请关闭分钟成交或切换数据源'
+    : start && !isCalendarDate(start) ? '开始日期无效，请重新选择'
+    : end && !isCalendarDate(end) ? '结束日期无效，请重新选择'
+    : start && end && start > end ? '开始日期不能晚于结束日期'
+    : simMode === 'full' && maxHoldDays == null && !validHoldingDays ? '兜底上限必须为正整数，请重新选择天数'
+    : (needsBudget && positionProblem) || costProblem
+  const canRun = !inputProblem && !invalidCandidatePool && validDailyCap && etfClockValid && (!isEtfMinute || validEtfOrders(etfOrders))
+    && !(usePolicy && !positionPolicyId) && !(isEtfMinute && minuteStartMismatch)
+    && !hs300Blocked && !(isMinuteStrategy && hs300Active)
+    && !dynamicProblem && !filterProblem && strategyReady && !backtestDataUnavailable
+    && (!snapshotInput || (!isMinuteStrategy && !isPostAuction))
   const handleRun = (force = false, useLatest = false) => {
-    if (!canRun || !selectedStrategy) return
-    const requestOverrides = detail
-      ? normalizeStrategyOverrides(detail, overrides)
-      : overrides
+    if (!canRun || !detail || !selectedStrategy) return
+    runGenerationRef.current += 1
+    const submittedContext: SubmittedBacktestContext = {
+      savedConfig: {
+        selectedStrategy, symbols, assetType, priceBasis, start, end, matching, entryFill, exitFill, fees, stampTax,
+        stampTaxSchedule, hs300Enabled, hs300AutoEnabled: hs300AutoEnabledRef.current, slippage, maxPositions,
+        maxNewPositionsPerDay, maxExposure, initialCapital, positionSizing, positionPolicyId, positionPolicyParams,
+        mode: simMode, holdingDays, minuteFill: isMinuteStrategy ? false : highGranularity, regimeStates, regimeMinScore,
+        marketFilterSource, entryFilters, auditFutureLeak, params: structuredClone(strategyParams),
+        overrides: structuredClone(overrides), strategyConfigSignature: configSignature, result: null,
+      },
+    }
+    const requestOverrides = normalizeStrategyOverrides(detail, overrides)
+    setResult(null)
+    setTaskOwner(submittedContext)
     startBacktest({
+      context: submittedContext,
       strategy_id: selectedStrategy,
       asset_type: assetType,
       price_basis: priceBasis,
@@ -1618,22 +1639,23 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
       matching,
       entry_fill: requestedEntryFill,
       exit_fill: requestedExitFill,
-      commission_pct: Number(fees) / 10000,
-      stamp_tax_pct: assetType === 'etf' ? 0 : Number(stampTax) / 1000,
+      commission_pct: scaleRate(fees, -4),
+      stamp_tax_pct: assetType === 'etf' || (stampTaxSchedule && invalidRate(stampTax, 1000)) ? 0 : scaleRate(stampTax, -3),
       stamp_tax_schedule: assetType === 'etf' || !stampTaxSchedule ? undefined : stampTaxSchedule,
       slippage_bps: Number(slippage),
-      max_positions: Number(maxPositions),
-      max_exposure_pct: Number(maxExposure) / 100,
-      initial_capital: Number(initialCapital),
-      position_sizing: (isPostAuction || hasMinuteExit || (isEtfMinute && simMode === 'full')) && positionSizing === 'policy' ? 'equal' : positionSizing,
-      ...(!isPostAuction && !hasMinuteExit && (!isEtfMinute || useEtfPolicy) && positionSizing === 'policy' && positionPolicyId
+      max_positions: validPositions ? Number(maxPositions) : 10,
+      max_new_positions_per_day: dailyCap,
+      max_exposure_pct: validExposure ? scaleRate(maxExposure, -2) : 1,
+      initial_capital: validCapital ? Number(initialCapital) : 1_000_000,
+      position_sizing: positionSizing === 'policy' && !usePolicy ? 'equal' : positionSizing,
+      ...(usePolicy
         ? { position_policy: positionPolicyId, position_policy_params: positionPolicyParams }
         : {}),
       params: strategyParams,
       overrides: isEtfMinute ? { ...requestOverrides, etf_orders: queryEtfActions ? { ...etfOrders, public_actions: true } : etfOrders, etf_exit_time: etfTimedExit ? etfExitTime : null } : requestOverrides,
       mode: simMode,
-      holding_days: Number(holdingDays) || 5,
-      minute_fill: !dynamicMode && !isMinuteStrategy && !isPostAuction && highGranularity,
+      holding_days: validHoldingDays ? Number(holdingDays) : 5,
+      minute_fill: minuteFill,
       regime_filter: useBuiltinMarketFilter
         ? {
             ...(regimeStates.length > 0 ? { states: regimeStates } : {}),
@@ -1652,6 +1674,8 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   // 环境数据缺口识别: fail-closed 报错文案中提取缺失首日, 供"一键补算并重跑"。
   // 「数据为空」变体无日期, 用回测起点兜底; 预热区间不足的变体不在此处理(文案已自说明)。
   const regimeGapStart = useMemo(() => {
+    // 重连只有服务端任务，不能用其他草稿的日期补算并重跑。
+    if (reconnectedTask) return null
     const msg = backtestTask?.error ?? result?.error ?? ''
     if (msg.includes('市场环境数据覆盖不完整') && msg.includes('请先补算')) {
       const m = msg.match(/缺少前一交易日环境[：:\s]*(\d{4}-\d{2}-\d{2})/)
@@ -1659,17 +1683,44 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     if (msg.includes('市场环境数据为空')) return start
     return null
-  }, [backtestTask?.error, result?.error, start])
+  }, [backtestTask?.error, result?.error, start, reconnectedTask])
 
+  // 补算期间改动任意回测参数、手动运行或离开页面后，迟到的补算不能启动另一场回测。
+  const regimeContextKey = useMemo(() => JSON.stringify({
+    assetType, selectedStrategy, candidate: loadCandidate?.id ?? null, snapshot: snapshotInput?.ref.snapshot_id ?? null,
+    configSignature, symbols, hs300Enabled, start, end, priceBasis, matching, entryFill, exitFill, fees, stampTax,
+    stampTaxSchedule, slippage, maxPositions, maxNewPositionsPerDay, maxExposure, initialCapital, positionSizing,
+    positionPolicyId, positionPolicyParams, simMode, holdingDays, highGranularity, regimeStates, regimeMinScore,
+    marketFilterSource, entryFilters, auditFutureLeak, strategyParams, overrides, queryEtfActions, candidateFilterVersion,
+    task: activeTask?.id ?? null,
+  }), [
+    assetType, selectedStrategy, loadCandidate?.id, snapshotInput?.ref.snapshot_id, configSignature, symbols, hs300Enabled,
+    start, end, priceBasis, matching, entryFill, exitFill, fees, stampTax, stampTaxSchedule, slippage, maxPositions,
+    maxNewPositionsPerDay, maxExposure, initialCapital, positionSizing, positionPolicyId, positionPolicyParams, simMode,
+    holdingDays, highGranularity, regimeStates, regimeMinScore, marketFilterSource, entryFilters, auditFutureLeak,
+    strategyParams, overrides, queryEtfActions, candidateFilterVersion, activeTask?.id,
+  ])
+  const regimeContextRef = useRef('')
+  useLayoutEffect(() => {
+    if (regimeContextRef.current && regimeContextRef.current !== regimeContextKey) runGenerationRef.current += 1
+    regimeContextRef.current = regimeContextKey
+  }, [regimeContextKey])
+  useEffect(() => () => { runGenerationRef.current += 1 }, [])
   const regimeRecompute = useMutation({
-    mutationFn: () => api.regimeRecompute(regimeGapStart ?? undefined, end || undefined),
-    onSuccess: data => {
+    mutationFn: (origin: { runGeneration: number; start?: string; end?: string }) =>
+      api.regimeRecompute(origin.start, origin.end),
+    onSuccess: (data, origin) => {
+      if (origin.runGeneration !== runGenerationRef.current || !canRun) return
       toast(`环境数据补算完成 (新增 ${data.computed} 天)，自动重新回测`, 'success')
       // 数据已变, 必须 force: 已失败任务的 error 同样被 5 分钟任务缓存保留,
       // 不带 force 会命中同参数旧 job 直接重放补算前的报错
       handleRun(true, true)
     },
     onError: e => toast(`环境数据补算失败 · ${String((e as Error)?.message || e)}`, 'error'),
+  })
+
+  const recomputeAndRerun = () => regimeRecompute.mutate({
+    runGeneration: runGenerationRef.current, start: regimeGapStart ?? undefined, end: end || undefined,
   })
 
   // 提取统计
@@ -1689,6 +1740,11 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     return values[values.length - 1] / values[0] - 1
   }, [result?.benchmark_curve])
 
+  const resultEtfMinute = result?.config?.minute_exit === 'etf_intraday'
+    || result?.stats?.execution_price_basis === 'raw_etf_minute'
+  const sampleCurveNote = result?.stats?.full_kind === 'candidate_execution'
+    ? '样本收益曲线仅用于评估候选质量。独立执行每个候选。' + sampleReturnMethod(resultEtfMinute, !!result.config?.minute_exit)
+    : null
   const strategyReturn = pick('total_return') as number | null
   const excessReturn = strategyReturn != null && benchmarkReturn != null
     ? strategyReturn - benchmarkReturn
@@ -1706,10 +1762,11 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
 
     const lines: string[] = []
     lines.push('# 概要', '指标,数值')
-    lines.push(`策略名称,${name}`)
-    if (result.strategy_info?.id) lines.push(`策略ID,${result.strategy_info.id}`)
+    lines.push(`策略名称,${csvEsc(name)}`)
+    if (result.strategy_info?.id) lines.push(`策略ID,${csvEsc(result.strategy_info.id)}`)
     lines.push(`回测区间,${start} ~ ${end}`)
     lines.push(`复权方式,${resultPriceBasisLabel}`)
+    if (sampleCurveNote) lines.push(`收益口径,${csvEsc(sampleCurveNote)}`)
     if (result.evidence) {
       lines.push(`回测编号,${result.run_id}`)
       lines.push(`数据版本,${result.evidence.data.sha256}`)
@@ -1734,7 +1791,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
 
     const ddMap = new Map((result.drawdown_curve ?? []).map(r => [r.date, r.value]))
     const benchMap = new Map((result.benchmark_curve ?? []).map(r => [r.date, r.close ?? r.value]))
-    const etf = result.config?.minute_exit === 'etf_intraday'
+    const etf = resultEtfMinute
     lines.push('', '# 净值曲线', 'date,equity,cash,positions,exposure,drawdown,benchmark' + (etf ? ',receivable' : ''))
     for (const r of result.equity_curve ?? []) {
       lines.push([r.date, num(r.value), num(r.cash), num(r.positions), num(r.exposure),
@@ -1787,21 +1844,22 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   }
 
   const applyRange = (months: number) => {
-    setStart(monthsAgo(months))
-    setEnd(formatDate(new Date()))
+    const range = klineDateRange(months)
+    setStart(range.start)
+    setEnd(range.end)
   }
 
   const applyAllRange = () => {
     setStart(earliestDate ?? '')
-    setEnd(formatDate(new Date()))
+    setEnd(cnToday())
   }
 
   // 进入页面/还在加载时就点了"全部": earliestDate 就绪后回填, 让 DatePicker 显示真实起始日
   useEffect(() => {
-    if (earliestDate && start === '' && end === TODAY) {
+    if (earliestDate && start === '' && end === today) {
       setStart(earliestDate)
     }
-  }, [earliestDate, start, end])
+  }, [earliestDate, start, end, today])
 
   const applyQuickRange = (range: QuickRangeConfig) => {
     if (range.unit === 'all') {
@@ -1830,8 +1888,8 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
 
   const visibleQuickRanges = quickRanges.filter(range => range.enabled)
   const matchedQuickRange = visibleQuickRanges.find(range => range.unit === 'all'
-    ? end === TODAY && (start === earliestDate || start === '')
-    : end === TODAY && start === monthsAgo(quickRangeMonths(range))
+    ? end === today && (start === earliestDate || start === '')
+    : end === today && start === monthsAgo(quickRangeMonths(range))
   )
   const rangeKey = matchedQuickRange?.id ?? 'custom'
   const rangeTitle = matchedQuickRange ? quickRangeTitle(matchedQuickRange) : '自定义区间'
@@ -1932,7 +1990,6 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     setChartOverlay({ kind: 'trade', trade: item.trade, source: tradeNavSource })
   }
 
-  const detail = strategyDetail.data
   const matrixStrategy = detail?.execution_backend === 'matrix_native'
   const compositeStrategy = detail?.source === 'composite'
   // composite 的触发器/评分由子策略决定, 只调合并参数与风控
@@ -2006,12 +2063,13 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         ? `评分 ≤${scoreMaxValue}`
         : '评分不过滤'
   const stockPoolCount = symbols.split(',').map(s => s.trim()).filter(Boolean).length
+  const stockPoolLabel = invalidCandidatePool ? '股票池无效' : hs300Active
+    ? (stockPoolCount > 0 ? '沪深300当前成分与指定的 ' + stockPoolCount + ' 只取交集' : '沪深300当前成分')
+    : stockPoolCount > 0 ? `限定 ${stockPoolCount} 只` : '全市场'
   const scoringCount = Object.keys(scoring).length
   const configChips = useMemo(() => {
     if (!detail) return [] as string[]
-    const chips: string[] = [
-      stockPoolCount > 0 ? `限定 ${stockPoolCount} 只` : '全市场',
-    ]
+    const chips: string[] = [stockPoolLabel]
     if (detail.params.length > 0) chips.push(`参数 ${detail.params.length}`)
     chips.push(basicFilter.enabled !== false ? '基础过滤开' : '基础过滤关')
     chips.push(hasMinuteExit ? '动态卖点' : `买 ${entrySignals.length} / 卖 ${exitSignals.length}`)
@@ -2026,7 +2084,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
     }
     if (maxHoldDaysValue !== '') chips.push(`最长 ${maxHoldDaysValue} 天`)
     return chips
-  }, [detail, hasMinuteExit, stockPoolCount, basicFilter.enabled, entrySignals.length, exitSignals.length, scoringCount, scoreMinValue, scoreMaxValue, scoreFilterSummary, stopLossPct, takeProfitPct, takeProfitMode, holdLimitUp, trailingStopPct, trailingTakeProfitActivatePct, trailingTakeProfitDrawdownPct, maxHoldDaysValue])
+  }, [detail, hasMinuteExit, stockPoolLabel, basicFilter.enabled, entrySignals.length, exitSignals.length, scoringCount, scoreMinValue, scoreMaxValue, scoreFilterSummary, stopLossPct, takeProfitPct, takeProfitMode, holdLimitUp, trailingStopPct, trailingTakeProfitActivatePct, trailingTakeProfitDrawdownPct, maxHoldDaysValue])
   const advancedSummary = detail
     ? [
         detail.params.length > 0 ? `参数 ${detail.params.length}` : '无策略参数',
@@ -2171,13 +2229,15 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
               <Gauge className={`h-3 w-3 ${highGranularity ? 'text-amber-400' : 'text-muted/50'}`} />
               <button
                 onClick={toggleMinuteFill}
-                disabled={!hasMinuteBatch}
+                aria-label="分钟成交"
+                aria-pressed={highGranularity}
+                disabled={!hasMinuteBatch && !highGranularity}
                 title={!hasMinuteBatch
                   ? '分钟K成交价：分钟K(批量)数据不可用'
                   : '分钟K成交：细化成交价，并为兼容的卖出信号提供下一分钟成交。'
                 }
                 className={`group relative inline-flex h-3.5 w-6 items-center rounded-full shrink-0 transition-colors duration-200 ${
-                  !hasMinuteBatch ? 'bg-elevated opacity-50 cursor-not-allowed'
+                  !hasMinuteBatch && !highGranularity ? 'bg-elevated opacity-50 cursor-not-allowed'
                   : highGranularity ? 'bg-amber-500 cursor-pointer'
                   : 'bg-elevated cursor-pointer'
                 }`}
@@ -2200,9 +2260,15 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             error={strategies.isError}
             onRetry={() => void strategies.refetch()}
             onChange={id => {
-              candidatePendingRef.current = null
               if (id !== selectedStrategy) {
+                candidatePendingRef.current = null
+                clearStrategyConfig()
+                setResult(null)
                 setCandidateFilterVersion(undefined)
+                if (autoMaxPositionsStrategyRef.current) {
+                  autoMaxPositionsStrategyRef.current = null
+                  setMaxPositions(manualMaxPositionsRef.current)
+                }
                 hs300ManualForStrategyRef.current = null
                 const preset = strategyList.find(item => item.id === id)
                 if (preset) applyStrategyHs300Default(preset, false, assetType)
@@ -2230,7 +2296,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                       <span className="mt-1 block">
                         当前单笔预算约为账户的 {targetPositionPct.toFixed(1)}%。
                         <button type="button" className="ml-1 cursor-pointer underline underline-offset-2"
-                          onClick={() => { setInitialCapital(String(preset.capital)); setMaxPositions(String(preset.positions)); setMaxExposure(String(preset.exposure)); setPositionSizing('equal') }}>
+                          onClick={() => { setInitialCapital(String(preset.capital)); manualMaxPositionsRef.current = String(preset.positions); autoMaxPositionsStrategyRef.current = null; setMaxPositions(String(preset.positions)); setMaxExposure(String(preset.exposure)); setPositionSizing('equal') }}>
                           {preset.label}
                         </button>
                       </span>
@@ -2293,7 +2359,13 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
           )}
         </div>
 
-        {selectedStrategy && strategyDetail.isLoading && (
+        {selectedStrategy && detailFailed && (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-btn border border-bear/30 bg-bear/5 px-2.5 py-2 text-xs text-bear">
+            <span>策略详情加载失败，暂时无法回测</span>
+            <button type="button" className="shrink-0 underline" onClick={() => void strategyDetail.refetch()}>重试加载策略详情</button>
+          </div>
+        )}
+        {selectedStrategy && !detailFailed && !strategyReady && (
           <div className="flex items-center gap-2 rounded-btn border border-border bg-surface px-2.5 py-2 text-xs text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
             <span>加载策略配置…</span>
@@ -2303,7 +2375,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         <button
           type="button"
           onClick={() => detail && setSettingsOpen(true)}
-          disabled={!detail || strategyDetail.isLoading}
+          disabled={!strategyReady}
           className="group w-full rounded-btn border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:border-accent/40 hover:bg-elevated/50 disabled:cursor-not-allowed disabled:opacity-55"
         >
           <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
@@ -2339,6 +2411,9 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             isRefreshing={hs300.isRefreshing}
             className="bg-surface"
           />
+        )}
+        {isMinuteStrategy && hs300Active && (
+          <div className="text-xs text-danger">分钟策略暂不支持沪深300过滤，请取消勾选或切换到日线策略。</div>
         )}
 
         <div className="rounded-btn border border-border bg-surface p-2.5">
@@ -2529,7 +2604,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         </div>
 
         {/* 资金、仓位与交易费率 */}
-        {simMode === 'position' && (
+        {needsBudget && (
           <div className="space-y-2.5 rounded-btn border border-border bg-surface p-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-foreground">资金与仓位</span>
@@ -2540,31 +2615,40 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="mb-1 block text-[11px] text-secondary">初始资金</label>
-                <input type="number" value={initialCapital} onChange={e => setInitialCapital(e.target.value)}
+                <input type="number" min={0} step="any" value={initialCapital} onChange={e => setInitialCapital(e.target.value)}
                   className={INPUT_CLS} />
               </div>
-              <div>
+              {simMode === 'position' && <div>
                 <label className="mb-1 block text-[11px] text-secondary">买入权重</label>
                 <select value={(isPostAuction || hasMinuteExit) && positionSizing === 'policy' ? 'equal' : positionSizing} onChange={e => setPositionSizing(e.target.value as any)} className={INPUT_CLS}>
                   <option value="equal">等权买入</option>
                   <option value="score_weight">评分加权</option>
                   {!isPostAuction && !hasMinuteExit && <option value="policy">自定义策略</option>}
                 </select>
-              </div>
+              </div>}
               <div>
                 <label className="mb-1 block text-[11px] text-secondary">最大持仓数</label>
-                <input type="number" value={maxPositions} onChange={e => setMaxPositions(e.target.value)}
+                <input type="number" min={1} step={1} value={maxPositions} onChange={e => { manualMaxPositionsRef.current = e.target.value; autoMaxPositionsStrategyRef.current = null; setMaxPositions(e.target.value) }}
                   className={INPUT_CLS} />
               </div>
+              {simMode === 'position' && !hasMinuteExit && (
+                <label>
+                  <span className="mb-1 block text-[11px] text-secondary">每日新开仓上限</span>
+                  <input type="number" min={0} step={1} placeholder="不限" value={maxNewPositionsPerDay}
+                    onChange={e => setMaxNewPositionsPerDay(e.target.value)} className={INPUT_CLS} />
+                  {!validDailyCap && <span className="text-xs text-danger">请输入非负整数</span>}
+                </label>
+              )}
               <div>
                 <label className="mb-1 block text-[11px] text-secondary">最大总仓位(%)</label>
-                <input type="number" min={0} max={100} value={maxExposure} onChange={e => setMaxExposure(e.target.value)}
+                <input type="number" min={0} max={100} step="any" value={maxExposure} onChange={e => setMaxExposure(e.target.value)}
                   className={INPUT_CLS} />
               </div>
             </div>
-            {!isPostAuction && !hasMinuteExit && positionSizing === 'policy' && (
+            {usePolicy && (
               <div className="space-y-2 rounded-input border border-border/70 bg-base/40 p-2">
-                {useEtfPolicy && <p className="text-[11px] text-secondary">每批信号独立分配可用预算，挂单占用资金和名额。{!positionPolicyId && '请选择仓位策略。'}</p>}
+                {isEtfMinute && <p className="text-[11px] text-secondary">每批信号独立分配可用预算，挂单占用资金和名额。</p>}
+                {!positionPolicyId && <p className="text-xs text-danger">请选择仓位策略。</p>}
                 <select
                   value={positionPolicyId}
                   onChange={e => setPositionPolicyId(e.target.value)}
@@ -2621,15 +2705,15 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label className="mb-1 block text-[10px] font-medium text-secondary">佣金 ‱</label>
-                      <input type="number" min={0} value={fees} onChange={e => setFees(e.target.value)} className={INPUT_CLS} />
+                      <input type="number" min={0} step="any" value={fees} onChange={e => setFees(e.target.value)} className={INPUT_CLS} />
                     </div>
                     <div>
                       <label className="mb-1 block text-[10px] font-medium text-secondary">印花税 ‰</label>
-                      <input type="number" min={0} disabled={assetType === 'etf' || stampTaxSchedule === 'ashare_statutory'} value={assetType === 'etf' ? '0' : stampTax} onChange={e => setStampTax(e.target.value)} className={INPUT_CLS} />
+                      <input type="number" min={0} step="any" disabled={assetType === 'etf' || stampTaxSchedule === 'ashare_statutory'} value={assetType === 'etf' ? '0' : stampTax} onChange={e => setStampTax(e.target.value)} className={INPUT_CLS} />
                     </div>
                     <div>
                       <label className="mb-1 block text-[10px] font-medium text-secondary">滑点 ‱</label>
-                      <input type="number" min={0} value={slippage} onChange={e => setSlippage(e.target.value)} className={INPUT_CLS} />
+                      <input type="number" min={0} step="any" value={slippage} onChange={e => setSlippage(e.target.value)} className={INPUT_CLS} />
                     </div>
                   </div>
                   {assetType === 'stock' && (
@@ -2652,7 +2736,9 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
         )}
         {simMode === 'full' && (
           <div className="rounded-btn border border-accent/20 bg-accent/5 px-2.5 py-2 text-[11px] leading-relaxed text-secondary">
-            <span className="font-medium text-foreground">全量模拟</span>：将每日选出的全部候选独立买入并按每日在持仓位等权盯市核算，不受资金与持仓数限制，用于评估候选与规则质量。
+            <span className="font-medium text-foreground">全量模拟</span>独立执行每个候选，用于评估候选质量。
+            {isEtfMinute && '单笔预算为初始资金乘以最大总仓位再除以最大持仓数。'}
+            {sampleReturnMethod(isEtfMinute, hasMinuteExit)}
             {snapshotInput && <p className="mt-1">区间外卖出观察最多延续到 {snapshotInput.end}。</p>}
           </div>
         )}
@@ -2667,6 +2753,19 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             </div>
           )}
 
+          {inputProblem && (
+            <div role="alert" className="text-[11px] text-danger">
+              {inputProblem}{!needsBudget && inputProblem === costProblem && '。请切换到仓位模拟修改交易费率。'}
+            </div>
+          )}
+          {invalidCandidatePool && (
+            <div className="text-[11px] text-danger">
+              指定股票池为空或格式不正确。请在回测范围中重新选择标的，或
+              <button type="button" className="underline" onClick={() => setInvalidCandidatePool(false)}>
+                {hs300Active ? '使用全部沪深300当前成分' : '使用全市场'}
+              </button>。
+            </div>
+          )}
           {hs300Blocked && (
             <div className="text-[10px] leading-4 text-warning">
               {hs300.error
@@ -2715,7 +2814,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
               <button
                 onClick={() => handleRun()}
                 title={candidateFilterVersion ? "使用载入方案的过滤数据版本" : "运行并固定当前的过滤数据版本"}
-                disabled={!canRun || hs300Blocked}
+                disabled={!canRun}
                 className="min-w-0 flex-1 inline-flex items-center justify-center gap-2 rounded-btn bg-accent px-3 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
@@ -2723,7 +2822,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
               </button>
               <button
                 onClick={() => handleRun(true)}
-                disabled={!canRun || hs300Blocked}
+                disabled={!canRun}
                 title={previousFilterVersion || candidateFilterVersion ? "使用已固定的过滤数据版本重新运行" : "重新运行本次回测"}
                 className="inline-flex shrink-0 items-center justify-center gap-1 rounded-btn border border-border bg-base px-2.5 py-2 text-xs font-medium text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:cursor-not-allowed disabled:opacity-45"
               >
@@ -2749,7 +2848,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                     ? 'bg-accent text-white shadow-sm'
                     : 'text-secondary hover:bg-elevated hover:text-foreground'
                 }`}
-                title={val === 'position' ? '受仓位/资金约束的真实账户模拟' : '全部候选独立执行，不受资金和持仓数量约束'}
+                title={val === 'position' ? '受仓位/资金约束的真实账户模拟' : '全部候选独立执行并汇总样本收益'}
               >
                 {val === 'position' ? <Play className="h-3.5 w-3.5" /> : <BarChart3 className="h-3.5 w-3.5" />}
                 {label}
@@ -2885,6 +2984,11 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
           )}
         </div>
 
+        {reconnectedTask && (
+          <p role="status" className="text-xs text-secondary">
+            已接回此前的回测。当前表单未同步原任务参数，重新运行前请核对配置。
+          </p>
+        )}
         {result?.error && (
           <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-btn px-3 py-2">
             {result.error}
@@ -2893,13 +2997,14 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                 from={regimeGapStart}
                 to={end}
                 pending={regimeRecompute.isPending || isPending}
-                onClick={() => regimeRecompute.mutate()}
+                onClick={recomputeAndRerun}
               />
             )}
           </div>
         )}
 
         {!snapshotInput && <DailyResultStaleNotice result={result} assetType={result?.config.asset_type === 'etf' ? 'etf' : 'stock'} />}
+        <HS300ResultScope result={result} />
         {backtestTask?.error && (
           <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-btn px-3 py-2">
             <div>{backtestTask.error}</div>
@@ -2911,7 +3016,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                 from={regimeGapStart}
                 to={end}
                 pending={regimeRecompute.isPending || isPending}
-                onClick={() => regimeRecompute.mutate()}
+                onClick={recomputeAndRerun}
               />
             )}
           </div>
@@ -2935,7 +3040,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                       </span>
                     )}
                     <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] text-secondary">
-                      就绪 · 待运行
+                      {strategyReady ? '就绪 · 待运行' : '正在刷新策略详情'}
                     </span>
                   </div>
                   {detail.description && (
@@ -2945,6 +3050,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
+                  disabled={!strategyReady}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-btn border border-border bg-base px-2.5 py-1.5 text-xs text-secondary transition-colors hover:border-accent/40 hover:text-accent"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -3011,7 +3117,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                     </div>
                     <div>
                       <dt className="text-[10px] text-muted">股票池</dt>
-                      <dd className="mt-0.5 text-foreground">{stockPoolCount > 0 ? `限定 ${stockPoolCount} 只` : '全市场'}</dd>
+                      <dd className="mt-0.5 text-foreground">{stockPoolLabel}</dd>
                     </div>
                     <div>
                       <dt className="text-[10px] text-muted">成交口径</dt>
@@ -3099,7 +3205,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             跨除权收益按本地因子计算，因子按除权生效日重建。
           </p>
         )}
-        {result?.config?.minute_exit === 'etf_intraday' ? (
+        {result && resultEtfMinute ? (
           <p className="text-xs leading-5 text-secondary">
             ETF 分钟回测 · 当天买卖 {result.stats?.same_day_trades ?? 0} 笔 · 期末未平仓 {result.stats?.pending_exit_positions ?? 0} 笔。
             交易记录使用未复权成交价，未平仓不计入胜率。
@@ -3114,7 +3220,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
           </p>
         ) : result?.config?.minute_exit && (
           <p className="text-xs leading-5 text-secondary">
-            动态卖点按信号和实际模拟成交分开记录。{result.config?.strategy_id === strategyDetail.data?.id && minuteDisplay?.timing_note}
+            动态卖点按信号和实际模拟成交分开记录。{result.config?.strategy_id === detail?.id && minuteDisplay?.timing_note}
             {!!result.stats?.open_positions?.length && ` 期末仍有 ${result.stats.open_positions.length} 笔持仓，仅按收盘估值，未计入平仓胜率。`}
           </p>
         )}
@@ -3224,6 +3330,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-4"
           >
+            {sampleCurveNote && <p className="text-xs leading-5 text-secondary">{sampleCurveNote}</p>}
             {/* 策略信息 */}
             {result.strategy_info && (
               <div className="rounded-card border border-border bg-surface px-4 py-3">
@@ -4135,7 +4242,10 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                     {assetSwitch}
                     <span className="text-[11px] text-muted">切换后需重新选择策略和标的</span>
                   </div>
-                  <StockPoolPicker value={symbols} onChange={setSymbols} assetType={assetType} />
+                  <StockPoolPicker value={symbols} hs300={hs300Active} assetType={assetType} onChange={value => {
+                    setSymbols(value)
+                    setInvalidCandidatePool(false)
+                  }} />
                   {assetType === 'stock' && (
                     <div className="flex flex-wrap items-center gap-2">
                       <HS300FilterToggle
@@ -4174,7 +4284,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                 <button
                   type="button"
                   onClick={handleApplyToStrategy}
-                  disabled={applying}
+                  disabled={!strategyReady || applying || !etfClockValid || (isEtfMinute && !validEtfOrders(etfOrders))}
                   className="ml-auto rounded-btn border border-emerald-500/30 bg-emerald-500/8 px-3 py-1.5 text-xs font-medium text-emerald-500 transition-colors hover:bg-emerald-500/15 disabled:opacity-50"
                 >
                   {applying ? '应用中…' : '应用到策略'}
