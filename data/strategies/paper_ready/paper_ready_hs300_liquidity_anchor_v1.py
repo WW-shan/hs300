@@ -345,6 +345,8 @@ META = {
         "不是已确认alpha。"
     ),
     "research_only": False,
+    "hs300_paper_ready": True,
+    "accepts_current_members_snapshot": True,
     "tags": ["模拟盘", "HS300", "流动性", "执行基准"],
     "asset_types": ["stock"],
     "timeframes": ["1d"],

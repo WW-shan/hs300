@@ -2163,7 +2163,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        f"- 年度中位缺失（R579 窗口）：{', '.join(f'{row['year']}={row['median_missing']:.0f}' for row in bias['yearly_median_missing_by_r579_window'])}；R579 参考为 80/74/52/32/19。",
+        f"- 年度中位缺失（R579 窗口）：{', '.join('{}={:.0f}'.format(row['year'], row['median_missing']) for row in bias['yearly_median_missing_by_r579_window'])}；R579 参考为 80/74/52/32/19。",
         f"- 方向：`{bias['direction']}`。{bias['direction_statement']}",
         "",
         "**R628 5 日 proxy（2026-10-16..2026-10-22；缺失组 vs 存在组 cum5）**",

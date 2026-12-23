@@ -107,8 +107,8 @@ def build_version(data_dir: Path | None = None, *, created_at: str | None = None
         {"kind": "prior_negative_knowledge", "path": "../docs/research-audits/2026-12-11-r663-candidate-review.md", "sha256": "sha256:80d8635aa5d01b0ad8c019d2687156a2765c3167b5d1275e08f9f778694eb5b7"},
         {"kind": "research_direction_audit", "path": "../docs/research-audits/2026-12-12-r656-r671a2-research-direction-audit.md", "sha256": "sha256:" + hashlib.sha256((ROOT / "docs/research-audits/2026-12-12-r656-r671a2-research-direction-audit.md").read_bytes()).hexdigest()},
     ]
-    for path in (Path("data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r249_low_stock_skew.json"), Path("data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r261_quality_low_lottery.json")):
-        path = ROOT / path
+    prior = data_dir / "strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence"
+    for path in (prior / "r249_low_stock_skew.json", prior / "r261_quality_low_lottery.json"):
         if not path.is_file():
             raise FileNotFoundError(f"R672 prior negative evidence missing: {path}")
         evidence.append({

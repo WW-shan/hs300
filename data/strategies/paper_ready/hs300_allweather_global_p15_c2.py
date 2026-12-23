@@ -9,7 +9,7 @@ from app.strategy.research.factor_rank_research import FactorRankResearchMatrixS
 META = {
     "id": "hs300_allweather_global_p15_c2",
     "name": "HS300 全天候六维全局优选 (2018-2026 p15/c2)",
-    "description": "基于全天候六维均衡核心信号 (uf_hs300_allweather_core) 做全截面优选排位，兼顾 2018 熊市防御、2019-2020 核心资产牛市与 2021-2026 红利质量轮动，15 仓、单行业上限 2 只。",
+    "description": "按全天候六维均衡核心信号 (uf_hs300_allweather_core) 的全局分位选股，15 仓、单行业上限 2 只。 探索性基线（exploratory current_constituent_research），使用当前成分回溯，存在幸存者偏差。2017–2020 财报为 comparative_overwrite_clamped（reconstruction_proxy），2021Q1+ 为原始披露 PIT。",
     "tags": ["HS300", "全天候", "攻守均衡", "行业分散", "PIT财报"],
     "asset_types": ["stock"],
     "timeframes": ["1d"],
@@ -44,7 +44,7 @@ BASIC_FILTER = {
 SCORING = {"uf_hs300_allweather_core": 1.0}
 DIRECTIONS = {"uf_hs300_allweather_core": "high"}
 EXECUTION_BACKEND = "matrix_native"
-MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS)
+MATRIX_STRATEGY = FactorRankResearchMatrixStrategy(SCORING, DIRECTIONS, percentile_when_unblended=True, apply_basic_filter_in_universe=True, basic_filter=BASIC_FILTER)
 ENTRY_SIGNALS = ["signal_factor_rank_entry"]
 EXIT_SIGNALS = ["signal_factor_rank_exit"]
 STOP_LOSS = -0.12

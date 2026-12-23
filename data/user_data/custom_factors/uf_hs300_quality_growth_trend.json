@@ -2,13 +2,13 @@
   "id": "uf_hs300_quality_growth_trend",
   "kind": "custom",
   "lang": "python",
-  "version": 1,
-  "label": "HS300 质量成长与风险调整趋势合成(PIT)",
+  "version": 2,
+  "label": "HS300 成长与风险调整趋势合成",
   "group": "HS300核心研究",
-  "formula": "ro=ctx.col(\"roe_latest\").fill_nan(None)\nra=ctx.col(\"roa_ttm\").fill_nan(None)\ncq=ctx.col(\"uf_cash_quality\").fill_nan(None)\nat=ctx.col(\"asset_turnover_ttm\").fill_nan(None)\nni=ctx.col(\"net_income_yoy_latest\").fill_nan(None)\nmm=ctx.col(\"momentum_60d\").fill_nan(None)\nvl=ctx.col(\"annual_vol_20d\").fill_nan(None)\nrm=pl.when(mm.is_not_null()&vl.is_not_null()&(vl>1e-8)).then(mm/vl).otherwise(None).fill_nan(None)\nr0=pl.when(ro.count().over(\"date\")>=5).then((ro.rank(\"average\").over(\"date\")-1.0)/(ro.count().over(\"date\")-1.0)).otherwise(None)\nr1=pl.when(ra.count().over(\"date\")>=5).then((ra.rank(\"average\").over(\"date\")-1.0)/(ra.count().over(\"date\")-1.0)).otherwise(None)\nr2=pl.when(cq.count().over(\"date\")>=5).then((cq.rank(\"average\").over(\"date\")-1.0)/(cq.count().over(\"date\")-1.0)).otherwise(None)\nr3=pl.when(at.count().over(\"date\")>=5).then((at.rank(\"average\").over(\"date\")-1.0)/(at.count().over(\"date\")-1.0)).otherwise(None)\nr4=pl.when(ni.count().over(\"date\")>=5).then((ni.rank(\"average\").over(\"date\")-1.0)/(ni.count().over(\"date\")-1.0)).otherwise(None)\nr5=pl.when(rm.count().over(\"date\")>=5).then((rm.rank(\"average\").over(\"date\")-1.0)/(rm.count().over(\"date\")-1.0)).otherwise(None)\nden=r0.is_not_null().cast(pl.Float64)+r1.is_not_null().cast(pl.Float64)+r2.is_not_null().cast(pl.Float64)+r3.is_not_null().cast(pl.Float64)+r4.is_not_null().cast(pl.Float64)+r5.is_not_null().cast(pl.Float64)\npl.when(den>=1.0).then(pl.sum_horizontal([r0,r1,r2,r3,r4,r5])/den*100.0).otherwise(None)",
-  "description": "全周期进攻端复合信号：对严格 PIT 口径 ROE (roe_latest)、总资产回报率 TTM (roa_ttm)、现金流质量 (ocf_ni - accrual)、非金融总资产周转率 TTM (asset_turnover_ttm)、归母净利同比增速 (net_income_yoy_latest) 与 60 日风险调整动量 (momentum_60d / annual_vol_20d) 按当日可用维度等权分位合成，量纲 0..100。",
+  "formula": "ni=pl.when(ctx.col(\"net_income_yoy_latest\").is_finite()).then(ctx.col(\"net_income_yoy_latest\"))\nrv=pl.when(ctx.col(\"revenue_yoy_latest\").is_finite()).then(ctx.col(\"revenue_yoy_latest\"))\nmm=pl.when(ctx.col(\"momentum_60d\").is_finite()).then(ctx.col(\"momentum_60d\"))\nvl=pl.when(ctx.col(\"annual_vol_20d\").is_finite()).then(ctx.col(\"annual_vol_20d\"))\nratio=pl.when(vl.is_not_null()).then(mm/pl.max_horizontal([vl,pl.lit(0.05)])).otherwise(None)\nrm=pl.when(ratio.is_finite()).then(ratio).otherwise(None)\ngrowth=pl.mean_horizontal([pl.when(ni.count().over(\"date\")>=5).then((ni.rank().over(\"date\")-1.0)/(ni.count().over(\"date\")-1.0)),pl.when(rv.count().over(\"date\")>=5).then((rv.rank().over(\"date\")-1.0)/(rv.count().over(\"date\")-1.0)),pl.when(rm.count().over(\"date\")>=5).then((rm.rank().over(\"date\")-1.0)/(rm.count().over(\"date\")-1.0))])\npl.when(growth.count().over(\"date\")>=5).then((growth.rank().over(\"date\")-1.0)/(growth.count().over(\"date\")-1.0))*100.0",
+  "description": "净利同比、营收同比与按年化波动率（下限 5%）调整的 60 日动量取当日分位数，对可用维度等权平均再排名，量纲 0..100。",
   "direction": "high",
   "status": "active",
   "created_at": "2026-12-22T00:00:00",
-  "updated_at": "2026-12-22T00:00:00"
+  "updated_at": "2026-12-23T00:00:00"
 }

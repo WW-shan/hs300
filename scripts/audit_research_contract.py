@@ -30,6 +30,23 @@ DECLARATION_AMENDMENT = RESEARCH / "research_contract_declaration_amendment.json
 SUPERSEDED_UNRUN = RESEARCH / "r804_superseded_unrun_amendment.json"
 UNRUN_DISPOSITION = RESEARCH / "r804_unrun_disposition_amendment.json"
 OUTPUT = RESEARCH / "research_contract_audit_2026-11-24.json"
+PYTHON311_RUNNER_COMPATIBILITY_ATTESTATION = (
+    "docs/research-audits/2026-12-24-python311-runner-compatibility-attestation.json"
+)
+_PYTHON311_COMPATIBILITY_HISTORICAL_RECORD = (
+    "data/factor_research/research/research_conformance_audit_2026-11-23.json"
+)
+_PYTHON311_COMPATIBILITY_PREVIOUS_HASHES = {
+    "scripts/research_r629_coverage_irreparability_and_status.py": (
+        "947116febcf7a197d55acf78fdd5779a462ba08f1caffa6112561f17c1640be6"
+    ),
+    "scripts/research_r629b_coverage_irreparability_and_status.py": (
+        "a0e04cd96037a543a33fd87a6120bf7353841d02e1dd4682918ce110f6f538d4"
+    ),
+    "scripts/research_r629c_coverage_irreparability_and_status.py": (
+        "afb4490a180f10a24cc6401ae2b0e0ae9eaf7e5079a12e3595fc754c8dff8e85"
+    ),
+}
 
 RECOVERY_ATTEMPT_ALIASES = {
     "data/factor_research/research/r676_vol_price_corr_residual_preregistration_v2.json": (
@@ -46,6 +63,89 @@ RECOVERY_ATTEMPT_ALIASES = {
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _load_python311_runner_compatibility_attestation(
+    root: Path,
+) -> dict[str, tuple[str, str]]:
+    """Load the narrowly scoped append-only R629 syntax compatibility record.
+
+    The previous hashes are immutable preregistration/conformance bindings. The
+    attestation can bridge only those exact runner paths and only when both the
+    attestation sidecar and current source bytes match.
+    """
+    path = root / PYTHON311_RUNNER_COMPATIBILITY_ATTESTATION
+    side = path.with_name(path.name + ".sha256")
+    if not path.is_file() or not side.is_file():
+        raise ValueError("Python 3.11 runner compatibility attestation or sidecar missing")
+    side_parts = side.read_text(encoding="ascii").split()
+    if side_parts != [digest(path), path.name]:
+        raise ValueError("Python 3.11 runner compatibility attestation sidecar invalid")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Python 3.11 runner compatibility attestation invalid JSON") from exc
+    expected_fields = {
+        "schema_version",
+        "recorded_at",
+        "purpose",
+        "historical_record",
+        "policy",
+        "runners",
+    }
+    if not isinstance(payload, dict) or set(payload) != expected_fields:
+        raise ValueError("Python 3.11 runner compatibility attestation fields invalid")
+    if (
+        payload.get("schema_version") != 1
+        or payload.get("historical_record") != _PYTHON311_COMPATIBILITY_HISTORICAL_RECORD
+        or not isinstance(payload.get("purpose"), str)
+        or not payload["purpose"].strip()
+        or not isinstance(payload.get("policy"), str)
+        or not payload["policy"].strip()
+        or not isinstance(payload.get("recorded_at"), str)
+        or not payload["recorded_at"].strip()
+    ):
+        raise ValueError("Python 3.11 runner compatibility attestation metadata invalid")
+    rows = payload.get("runners")
+    if not isinstance(rows, list) or len(rows) != len(_PYTHON311_COMPATIBILITY_PREVIOUS_HASHES):
+        raise ValueError("Python 3.11 runner compatibility attestation runner set invalid")
+    result: dict[str, tuple[str, str]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {
+            "path", "previous_sha256", "current_sha256", "change"
+        }:
+            raise ValueError("Python 3.11 runner compatibility attestation row invalid")
+        runner = row.get("path")
+        previous = row.get("previous_sha256")
+        current = row.get("current_sha256")
+        change = row.get("change")
+        if not isinstance(runner, str) or runner in result:
+            raise ValueError("Python 3.11 runner compatibility attestation path duplicated or invalid")
+        if runner not in _PYTHON311_COMPATIBILITY_PREVIOUS_HASHES:
+            raise ValueError("Python 3.11 runner compatibility attestation path unexpected")
+        if previous != _PYTHON311_COMPATIBILITY_PREVIOUS_HASHES[runner]:
+            raise ValueError("Python 3.11 runner compatibility attestation historical hash invalid")
+        if not _is_sha256(current) or not isinstance(change, str) or not change.strip():
+            raise ValueError("Python 3.11 runner compatibility attestation current hash invalid")
+        runner_path = root / runner
+        if not runner_path.is_file() or digest(runner_path) != current:
+            raise ValueError("Python 3.11 runner compatibility attestation current bytes mismatch")
+        result[runner] = (previous, current)
+    if set(result) != set(_PYTHON311_COMPATIBILITY_PREVIOUS_HASHES):
+        raise ValueError("Python 3.11 runner compatibility attestation runner set incomplete")
+    return result
+
+
+def _runner_hash_matches_or_is_attested(
+    root: Path, runner: str, historical_sha: str, current_sha: str
+) -> bool:
+    if historical_sha == current_sha:
+        return True
+    try:
+        compatibility = _load_python311_runner_compatibility_attestation(root)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False
+    return compatibility.get(runner) == (historical_sha, current_sha)
 
 
 def sidecar(path: Path) -> None:
@@ -564,7 +664,9 @@ def _load_prereg(
         payload = ResearchPreregistration.model_validate_json(path.read_bytes())
     except Exception as exc:  # noqa: BLE001
         return None, f"preregistration_invalid:{relative}:{exc}"
-    if payload.runner_sha256 != runner_sha:
+    if not _runner_hash_matches_or_is_attested(
+        root, payload.runner, payload.runner_sha256, runner_sha
+    ):
         return None, f"preregistration_runner_hash_mismatch:{relative}"
     return payload, None
 
@@ -668,7 +770,14 @@ def _failed_attempt_errors(
         attempted_runner_sha256 = payload.get("attempted_runner_sha256") or payload.get("runner_sha256")
         if attempted_preregistration_sha256 != digest(prereg_path):
             return True, [f"failed_attempt_preregistration_hash_mismatch:{_relative(root, path)}"]
-        if attempted_runner_sha256 != runner_sha:
+        try:
+            prereg_payload = json.loads(prereg_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            prereg_payload = {}
+        prereg_runner = prereg_payload.get("runner") if isinstance(prereg_payload, dict) else None
+        if not isinstance(prereg_runner, str) or not _runner_hash_matches_or_is_attested(
+            root, prereg_runner, attempted_runner_sha256, runner_sha
+        ):
             return True, [f"failed_attempt_runner_hash_mismatch:{_relative(root, path)}"]
         if (payload.get("impact") or {}).get("result_published") is not False:
             return True, [f"failed_attempt_result_not_false:{_relative(root, path)}"]

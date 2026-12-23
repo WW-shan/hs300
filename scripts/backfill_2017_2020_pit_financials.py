@@ -11,7 +11,7 @@ import gc
 import json
 import logging
 import os
-import resource
+import shutil
 import sys
 import tempfile
 import time
@@ -28,20 +28,27 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "backend") not in sys.path:
     sys.path.insert(0, str(ROOT / "backend"))
 
-from app.plugins.akshare.provider import (  # noqa: E402
+from app.data_quality.report_dates import report_day
+from app.factor_research.locking import FileLock
+from app.market_time import cn_today
+from app.plugins.akshare.provider import (
     _ANNOUNCEMENT_FIELDS,
     _FINANCIAL_REQUIRED_COLUMNS,
     AkShareProviderError,
+    DebtRatioLookup,
     _akshare,
     _call_akshare,
     _canonical_financial_row,
+    _disclosed_debt_ratio,
     _financial_endpoint,
     _normalize_symbol,
-    _number,
     _records,
+    _remember_debt_ratio,
 )
-from app.services.fs_utils import atomic_write_parquet  # noqa: E402
-from app.services.memory_budget import trim_native_heap  # noqa: E402
+from app.repository import replace_with_retry
+from app.services.financial_sync import financial_file_version, financial_task
+from app.services.fs_utils import atomic_write_parquet
+from app.services.memory_budget import trim_native_heap
 
 logger = logging.getLogger("backfill_2017_2020_pit_financials")
 
@@ -50,8 +57,8 @@ BACKFILL_PERIODS: tuple[date, ...] = tuple(
     for year in range(2017, 2021)
     for month, day in ((3, 31), (6, 30), (9, 30), (12, 31))
 )
-BACKFILL_PERIOD_STRINGS: frozenset[str] = frozenset(p.isoformat() for p in BACKFILL_PERIODS)
-PRESERVE_START_PERIOD = "2021-03-31"
+PRESERVE_START_PERIOD = date(2021, 3, 31)
+REPORT_KEYS = ("symbol", "period_end", "announce_date")
 
 # Process balance_sheet first so metrics can reuse its debt_to_asset_ratio without re-fetching.
 TABLE_ORDER: tuple[str, ...] = ("balance_sheet", "income", "cash_flow", "metrics")
@@ -135,6 +142,12 @@ DEFAULT_CACHE_DIR = (
 
 
 def _peak_rss_mib() -> float:
+    if sys.platform == "win32":
+        import psutil
+
+        return round(psutil.Process().memory_info().peak_wset / (1024.0 * 1024.0), 2)
+    import resource
+
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     if sys.platform == "darwin":
         return round(rss / (1024.0 * 1024.0), 2)
@@ -176,6 +189,14 @@ def _resolve_allowed_symbols(data_dir: Path) -> set[str] | None:
     for table in TABLE_ORDER:
         part_path = data_dir / "financials" / table / "part.parquet"
         if part_path.is_file():
+            # 只对可识别主键的旧表补列，避免新建全空的规范列遮住原报告期或公告日。
+            schema = pl.read_parquet_schema(part_path)
+            missing = [key for key in REPORT_KEYS if key not in schema]
+            if missing:
+                raise ValueError(f"{table} 原表缺少版本字段 {', '.join(missing)}，请先确认历史日期格式")
+            for key, dtype in schema.items():
+                if CANONICAL_SCHEMAS[table].get(key) == pl.Float64 and dtype != pl.Null and not dtype.is_numeric():
+                    raise ValueError(f"{table} 原表 {key} 不是数值列，已保留原文件")
             df = pl.read_parquet(part_path, glob=False, columns=["symbol"])
             allowed.update(str(s) for s in df["symbol"].drop_nulls().to_list())
             del df
@@ -200,7 +221,7 @@ def _symbol_accepted(symbol: str | None, allowed_symbols: set[str] | None, stric
 
 def _validate_raw_frame(frame: pl.DataFrame, table: str, period: date) -> None:
     if frame.is_empty():
-        return
+        raise AkShareProviderError(f"AkShare {table} {period} 返回空表")
     columns = set(frame.columns)
     if "股票代码" not in columns:
         raise AkShareProviderError(f"AkShare {table} {period} 响应缺少股票代码字段")
@@ -304,64 +325,122 @@ def _normalize_period_frame(
     *,
     allowed_symbols: set[str] | None,
     strict_symbol_set: bool,
-    debt_ratio_lookup: dict[str, float] | None = None,
-) -> tuple[pl.DataFrame, dict[str, float]]:
+    debt_ratio_lookup: DebtRatioLookup | None = None,
+) -> pl.DataFrame:
     """Normalize one period's raw DataFrame into canonical schema without bulk dict lists."""
     schema = CANONICAL_SCHEMAS[table]
     columns = list(schema.keys())
     col_lists: dict[str, list[Any]] = {col: [] for col in columns}
-    extracted_debt_ratio: dict[str, float] = {}
+    today = cn_today().isoformat()
 
     for raw_row in raw_frame.iter_rows(named=True):
         symbol = _normalize_symbol(raw_row.get("股票代码"))
         if not _symbol_accepted(symbol, allowed_symbols, strict_symbol_set):
             continue
         assert symbol is not None
-        if table == "balance_sheet":
-            ratio_val = _number(raw_row.get("资产负债率"))
-            if ratio_val is None:
-                assets = _number(raw_row.get("资产-总资产"))
-                liabilities = _number(raw_row.get("负债-总负债"))
-                if assets and liabilities is not None:
-                    ratio_val = liabilities / assets * 100.0
-            if ratio_val is not None:
-                extracted_debt_ratio[symbol] = ratio_val
-
         canonical = _canonical_financial_row(raw_row, table, symbol, period)
-        if canonical.get("announce_date") is None:
+        if not canonical["announce_date"] or not period.isoformat() < canonical["announce_date"] <= today:
             continue
         if table == "metrics":
-            canonical["debt_to_asset_ratio"] = (
-                debt_ratio_lookup.get(symbol) if debt_ratio_lookup is not None else None
+            canonical["debt_to_asset_ratio"] = _disclosed_debt_ratio(
+                (debt_ratio_lookup or {}).get(symbol), canonical["announce_date"],
             )
         for col in columns:
             col_lists[col].append(canonical.get(col))
 
     if not col_lists["symbol"]:
-        return pl.DataFrame(schema=schema), extracted_debt_ratio
+        return pl.DataFrame(schema=schema)
 
     df = (
         pl.DataFrame(col_lists, schema=schema)
-        .unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
+        .unique(maintain_order=True)
         .sort(["symbol", "period_end", "announce_date"], nulls_last=True, maintain_order=True)
     )
     del col_lists
-    return df, extracted_debt_ratio
+    return df
+
+
+def _debt_ratios_by_period(history: pl.DataFrame) -> dict[str, DebtRatioLookup]:
+    """Match metrics against all retained balance announcements, including prior vintages."""
+    lookup: dict[str, DebtRatioLookup] = {}
+    history = history.with_columns(report_day(c).cast(pl.String).alias(c) for c in REPORT_KEYS[1:])
+    for row in history.iter_rows(named=True):
+        _remember_debt_ratio(lookup.setdefault(row["period_end"], {}), row)
+    return lookup
+
+
+def _backfill_window() -> pl.Expr:
+    return report_day("period_end").is_in(BACKFILL_PERIODS).fill_null(False)
+
+
+def _unique_history(history: pl.DataFrame, table: str) -> pl.DataFrame:
+    """Compare calendar dates, but keep original date encodings and unparseable legacy values."""
+    dates = history.select(report_day(c).alias(c) for c in REPORT_KEYS[1:])
+    keys = dates.with_columns(history["symbol"])
+    if not keys.is_duplicated().any():
+        return history
+    comparable = history.with_columns(
+        pl.coalesce(dates[c].cast(pl.String), pl.col(c).cast(pl.String)).alias(c) for c in dates.columns
+    )
+    first = comparable.select(pl.struct(pl.all()).is_first_distinct()).to_series()
+    distinct = keys.filter(first).drop_nulls()
+    if distinct.is_duplicated().any():
+        raise RuntimeError(f"{table} 同一公告版本存在冲突，已保留原文件")
+    return history.filter(first)
+
+
+def _has_report_values(table: str, columns: list[str]) -> pl.Expr:
+    # 全空的更正公告仍须保留以撤回旧值，但不用于计算覆盖。负债率来自另一张表。
+    values = [c for c in columns if c in CANONICAL_SCHEMAS.get(table, columns) and c not in REPORT_KEYS
+              and not (table == "metrics" and c == "debt_to_asset_ratio")]
+    if not values:
+        return pl.lit(False)
+    return pl.any_horizontal(pl.col(c).cast(pl.Float64, strict=False).is_finite() for c in values)
 
 
 def _already_backfilled_periods(target_path: Path, min_rows_per_period: int = 500) -> bool:
     if not target_path.is_file():
         return False
-    periods_col = pl.read_parquet(target_path, glob=False, columns=["period_end"])
-    counts = (
-        periods_col.filter(pl.col("period_end").is_in(BACKFILL_PERIOD_STRINGS))
-        .group_by("period_end")
-        .len()
-    )
-    del periods_col
-    if counts.height < len(BACKFILL_PERIODS):
+    table = target_path.parent.name
+    schema = pl.read_parquet_schema(target_path)
+    if not set(REPORT_KEYS) <= set(schema):
         return False
-    return bool((counts["len"] >= min_rows_per_period).all())
+    history = pl.scan_parquet(target_path, glob=False).filter(_backfill_window()).collect()
+    history = _unique_history(history, table)
+    counts = (
+        history.with_columns(report_day(c).alias(c) for c in REPORT_KEYS[1:])
+        .filter(
+            (pl.col("announce_date") > pl.col("period_end"))
+            & (pl.col("announce_date") <= cn_today())
+            & pl.col("symbol").cast(pl.String).str.contains(r"^[0-9]{6}\.(SH|SZ|BJ)$")
+            & _has_report_values(table, history.columns)
+        )
+        .group_by("period_end")
+        .agg(pl.col("symbol").n_unique().alias("len"))
+    )
+    return counts.height == len(BACKFILL_PERIODS) and bool((counts["len"] >= min_rows_per_period).all())
+
+
+def _align_columns(frame: pl.DataFrame, schema: dict[str, pl.DataType]) -> pl.DataFrame:
+    return frame.select(
+        pl.col(c) if c in frame.columns else pl.lit(None, dtype=dtype).alias(c)
+        for c, dtype in schema.items()
+    )
+
+
+def _convert_period(frame: pl.DataFrame, schema: dict[str, pl.DataType], table: str, period: str) -> pl.DataFrame:
+    """Append to older integer/date layouts only if the incoming values round-trip."""
+    frame = _align_columns(frame, schema)
+    if dict(frame.schema) == schema:
+        return frame
+    converted = frame.with_columns(
+        (pl.col(c).str.replace_all("-", "") if schema[c].is_integer() else report_day(c)).alias(c)
+        for c in REPORT_KEYS[1:] if schema[c] != pl.String
+    ).cast(schema)
+    restored = converted.with_columns(report_day(c).cast(pl.String).alias(c) for c in REPORT_KEYS[1:])
+    if not restored.cast(frame.schema).equals(frame):
+        raise RuntimeError(f"{table} {period} 写入原表会损失精度，已保留原文件")
+    return converted
 
 
 def backfill_financials(
@@ -375,6 +454,70 @@ def backfill_financials(
 ) -> dict[str, Any]:
     """Backfill 2017Q1-2020Q4 into data_dir/financials/*/part.parquet cleanly."""
     data_dir = Path(data_dir).resolve()
+    if min_rows_per_period < 1:
+        raise ValueError("每季度至少需要一个有效标的")
+    root = data_dir / "financials"
+    if root.is_symlink() or any((root / t).is_symlink() or (root / t / "part.parquet").is_symlink() for t in TABLE_ORDER):
+        raise ValueError("财务回填目标不能是符号链接")
+    root.mkdir(parents=True, exist_ok=True)
+    targets = {t: root / t / "part.parquet" for t in TABLE_ORDER}
+    with financial_task(data_dir), tempfile.TemporaryDirectory(dir=root, prefix=".backfill-") as temp:
+        versions = {t: financial_file_version(path) for t, path in targets.items()}
+        stage = Path(temp)
+        summary = _prepare_tables(
+            data_dir, stage, r83_dir, cache_dir, force, max_retries, min_rows_per_period,
+        )
+        updates = {t: p for t, p in targets.items() if (stage / t).exists()}
+        if updates:
+            with FileLock(root / ".write.lock"):
+                if any(financial_file_version(p) != versions[t] for t, p in targets.items()):
+                    raise RuntimeError("准备回填期间财务表发生变更，请重试")
+                _publish_tables(stage, updates)
+    return summary
+
+
+def _publish_tables(stage: Path, targets: dict[str, Path]) -> None:
+    # 同盘准备恢复点。单文件替换始终原子，后续替换失败时按相反顺序恢复。
+    backups: dict[Path, Path | None] = {}
+    published: list[Path] = []
+    try:
+        for path in targets.values():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            backup = None
+            if path.exists():
+                backup = path.with_name(f"{stage.name}.previous")
+                try:
+                    os.link(path, backup)
+                except OSError:
+                    shutil.copy2(path, backup)
+            backups[path] = backup
+        for table, path in targets.items():
+            replace_with_retry(stage / table, path)
+            published.append(path)
+    except BaseException:
+        failures = []
+        for path in reversed(published):
+            backup = backups.pop(path)
+            try:
+                if backup is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    replace_with_retry(backup, path)
+            except OSError:
+                failures.append(str(backup or path))
+        if failures:
+            raise RuntimeError(f"回填回滚失败，请检查保留的文件 {failures}") from None
+        raise
+    finally:
+        for backup in backups.values():
+            if backup is not None:
+                backup.unlink(missing_ok=True)
+
+
+def _prepare_tables(
+    data_dir: Path, stage: Path, r83_dir: Path | None, cache_dir: Path | None,
+    force: bool, max_retries: int, min_rows_per_period: int,
+) -> dict[str, Any]:
     resolved_r83 = r83_dir.resolve() if r83_dir is not None else (data_dir / "research" / "r83_financials")
     if not resolved_r83.is_dir():
         resolved_r83 = None
@@ -382,41 +525,35 @@ def backfill_financials(
     has_instruments = (data_dir / "instruments" / "instruments.parquet").is_file()
     allowed_symbols = _resolve_allowed_symbols(data_dir)
 
-    debt_ratios_by_period: dict[str, dict[str, float]] = {}
+    debt_ratios_by_period: dict[str, DebtRatioLookup] = {}
     table_stats: dict[str, Any] = {}
 
     for table in TABLE_ORDER:
         target_path = data_dir / "financials" / table / "part.parquet"
         target_exists = target_path.is_file()
-        target_schema = (
-            dict(pl.read_parquet_schema(target_path))
-            if target_exists
-            else dict(CANONICAL_SCHEMAS[table])
-        )
-        target_columns = list(target_schema.keys())
+        existing_schema = dict(pl.read_parquet_schema(target_path)) if target_exists else {}
+        # 兼容早期只有部分字段的表。新字段在老行留空，原有扩展列和数值精度不变。
+        target_schema = existing_schema.copy()
+        for name, dtype in CANONICAL_SCHEMAS[table].items():
+            if name not in target_schema or target_schema[name] == pl.Null:
+                target_schema[name] = dtype
 
         if not force and _already_backfilled_periods(
             target_path, min_rows_per_period=min_rows_per_period
         ):
             if table == "balance_sheet":
+                optional = ("debt_to_asset_ratio", "total_assets", "total_liabilities")
                 hist_bs = (
-                    pl.scan_parquet(str(target_path))
-                    .filter(
-                        pl.col("period_end").is_in(BACKFILL_PERIOD_STRINGS)
-                        & pl.col("debt_to_asset_ratio").is_not_null()
-                    )
-                    .select(["period_end", "symbol", "debt_to_asset_ratio"])
+                    pl.scan_parquet(target_path, glob=False)
+                    .filter(_backfill_window())
+                    .select("period_end", "symbol", "announce_date", *[c for c in optional if c in existing_schema])
                     .collect()
                 )
-                for p_str, group in hist_bs.partition_by("period_end", as_dict=True).items():
-                    key = str(p_str[0] if isinstance(p_str, tuple) else p_str)
-                    debt_ratios_by_period[key] = dict(
-                        zip(group["symbol"].to_list(), group["debt_to_asset_ratio"].to_list(), strict=True)
-                    )
+                debt_ratios_by_period = _debt_ratios_by_period(hist_bs)
                 del hist_bs
             p_df = pl.read_parquet(target_path, glob=False, columns=["period_end"])
-            preserved_rows = p_df.filter(pl.col("period_end") >= PRESERVE_START_PERIOD).height
-            hist_rows = p_df.filter(pl.col("period_end") < PRESERVE_START_PERIOD).height
+            preserved_rows = p_df.filter(report_day("period_end") >= PRESERVE_START_PERIOD).height
+            hist_rows = p_df.filter(_backfill_window()).height
             total_rows = p_df.height
             del p_df
             table_stats[table] = {
@@ -442,7 +579,7 @@ def backfill_financials(
                 max_retries=max_retries,
             )
             sources_used[source_name] = sources_used.get(source_name, 0) + 1
-            period_df, extracted_ratios = _normalize_period_frame(
+            period_df = _normalize_period_frame(
                 raw_frame,
                 table,
                 period,
@@ -451,58 +588,45 @@ def backfill_financials(
                 debt_ratio_lookup=debt_ratios_by_period.get(period_iso),
             )
             del raw_frame
-            if table == "balance_sheet":
-                debt_ratios_by_period[period_iso] = extracted_ratios
-            for col, dtype in target_schema.items():
-                if col not in period_df.columns:
-                    period_df = period_df.with_columns(pl.lit(None, dtype=dtype).alias(col))
-            period_df = period_df.select(target_columns).cast(target_schema)
-            period_frames.append(period_df)
+            coverage = period_df.filter(_has_report_values(table, period_df.columns))["symbol"].n_unique()
+            if coverage < min_rows_per_period:
+                raise RuntimeError(f"{table} {period_iso} 有效标的 {coverage}，低于要求的 {min_rows_per_period}")
+            period_frames.append(_convert_period(period_df, target_schema, table, period_iso))
 
         backfill_df = (
             pl.concat(period_frames, how="vertical")
-            .unique(subset=["symbol", "period_end"], keep="last", maintain_order=True)
+            .unique(maintain_order=True)
         )
         del period_frames
         gc.collect()
 
-        if not backfill_df.is_empty():
-            min_p = str(backfill_df["period_end"].min())
-            max_p = str(backfill_df["period_end"].max())
-            if min_p < "2017-03-31" or max_p > "2020-12-31":
-                raise RuntimeError(f"{table} backfill period out of bounds: {min_p}..{max_p}")
+        if not backfill_df.select(_backfill_window().all()).item():
+            raise RuntimeError(f"{table} backfill period out of bounds")
 
-        existing_preserved = (
-            pl.read_parquet(target_path, glob=False).filter(pl.col("period_end") >= PRESERVE_START_PERIOD)
-            if target_exists
-            else pl.DataFrame(schema=target_schema)
+        existing = pl.DataFrame(schema=target_schema)
+        if target_exists:
+            existing = _align_columns(pl.read_parquet(target_path, glob=False), target_schema).cast(target_schema)
+        target_window = _backfill_window()
+        prior = existing.filter(target_window)
+        # Never discard earlier vintages, delisted names, or rows outside the requested window.
+        history = _unique_history(pl.concat([prior, backfill_df], how="vertical"), table)
+        if table == "balance_sheet":
+            debt_ratios_by_period = _debt_ratios_by_period(history)
+        combined = pl.concat([history, existing.filter(~target_window)], how="vertical").sort(
+            "symbol", report_day("period_end"), report_day("announce_date"), nulls_last=True, maintain_order=True,
         )
-
-        combined = (
-            pl.concat([backfill_df, existing_preserved], how="vertical")
-            .sort(["symbol", "period_end", "announce_date"], nulls_last=True, maintain_order=True)
-        )
-
-        # Invariant verification before touching disk: 2021-03-31+ rows must be 100% identical.
-        expected_preserved = existing_preserved.sort(
-            ["symbol", "period_end", "announce_date"], nulls_last=True, maintain_order=True
-        )
-        actual_preserved = combined.filter(pl.col("period_end") >= PRESERVE_START_PERIOD)
         if dict(combined.schema) != target_schema:
             raise RuntimeError(f"{table} schema mismatch: {combined.schema} != {target_schema}")
-        if not actual_preserved.equals(expected_preserved, null_equal=True):
-            raise RuntimeError(f"{table} invariant violation: 2021-03-31+ rows were altered")
-
-        backfill_rows = backfill_df.height
-        backfill_symbols = int(backfill_df["symbol"].n_unique()) if backfill_rows else 0
-        preserved_rows = actual_preserved.height
+        backfill_rows = history.height
+        backfill_symbols = history["symbol"].n_unique()
+        preserved_rows = existing.filter(report_day("period_end") >= PRESERVE_START_PERIOD).height
         total_rows = combined.height
-        period_min = str(combined["period_end"].min()) if total_rows else None
-        period_max = str(combined["period_end"].max()) if total_rows else None
-        del backfill_df, existing_preserved, expected_preserved, actual_preserved
+        periods = combined.select(report_day("period_end")).to_series()
+        period_min = str(periods.min())
+        period_max = str(periods.max())
+        del backfill_df, existing, prior, history, periods
 
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_parquet(combined, target_path)
+        atomic_write_parquet(combined, stage / table)
         del combined
         trim_native_heap()
 
@@ -518,7 +642,7 @@ def backfill_financials(
             "sources": sources_used,
         }
         logger.info(
-            "backfilled %s: 2017_2020=%d, 2021_plus=%d, total=%d, current_rss=%.1f MiB, peak_rss=%.1f MiB",
+            "staged %s: 2017_2020=%d, 2021_plus=%d, total=%d, current_rss=%.1f MiB, peak_rss=%.1f MiB",
             table,
             backfill_rows,
             preserved_rows,

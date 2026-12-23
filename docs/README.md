@@ -12,6 +12,7 @@
 | 自建策略、因子、信号或导入资源 | [策略指南](./strategy.md) · [导入与备份](./extension-packages.md) |
 | 分析市场阶段、挖掘因子与验证结果 | [市场环境](./market-phase.md) · [因子与策略挖掘](./mining.md) · [回测证据](./backtest-evidence.md) |
 | 用 `/goal` 接续 HS300 本地历史因子研究 | [研究目标、每轮流程与交付标准](./research-goal.md) |
+| 复核冻结研究证据，定位缺失附件和快照漂移 | [研究证据复核与本地快照](./research-reproduction.md) |
 | 研究标准化、正式证据和删除规则；查研究全史与下一步路线 | [研究标准化与证据门禁](./research-standard.md) · [全仓研究合同](../docs/superpowers/specs/2026-11-24-research-contract-design.md) · [全史与下一步路线](./research-history-and-next-steps.md) · [R578 前向前提设计](./superpowers/specs/2026-12-04-r578-forward-prerequisite-design.md) |
 | 选择前复权、后复权或动态复权，运行归档研究任务 | [策略回测](./features.md#-回测引擎backtest) · [动态复权](./engine-platform/workbench-research-jobs.md#动态复权扩展) · [引擎研究](./engine-platform/workbench-research-jobs.md) |
 

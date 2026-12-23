@@ -4,8 +4,9 @@
   "version": 1,
   "label": "收盘位置反转",
   "group": "情绪与反转",
-  "formula": "1 - ((close - low) / (high - low))",
+  "formula": "low=ctx.col(\"low\")\nspread=ctx.col(\"high\")-low\nvalue=1-(ctx.col(\"close\")-low)/spread\npl.when((spread>1e-8) & spread.is_finite() & value.is_finite()).then(value).otherwise(None)",
   "description": "收盘价在当日最低价到最高价区间的位置取反；高值表示收盘偏弱，研究中作为弱市短期反转维度。",
   "direction": "high",
-  "status": "draft"
+  "status": "draft",
+  "lang": "python"
 }

@@ -9,7 +9,7 @@ from app.strategy.research.factor_rank_research import FactorRankResearchMatrixS
 META = {
     "id": "hs300_r814a_strict_past_r775_p10_c3",
     "name": "HS300 严格历史宏观门控优选 (R814A p10/c3)",
-    "description": "采用严格过去 252 交易日滚动中位数宏观状态门控合成信号 (uf_r814a_strict_past_r775)，动态调节 E/P 价值权重并融合持股留存，10 仓、单行业上限 3 只。",
+    "description": "采用严格过去 252 交易日滚动中位数宏观状态门控合成信号 (uf_r814a_strict_past_r775)，动态调节 E/P 价值权重并融合持股留存，10 仓、单行业上限 3 只。宏观数据不可用时 E/P 增量权重为零，保留基础信号及可用的持股留存项。",
     "tags": ["HS300", "宏观门控", "多因子", "PIT", "R814A"],
     "asset_types": ["stock"],
     "timeframes": ["1d"],

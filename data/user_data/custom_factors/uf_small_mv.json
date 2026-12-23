@@ -4,10 +4,11 @@
   "version": 2,
   "label": "小市值(指数内)",
   "group": "规模",
-  "formula": "0 - log(close * volume / turnover_rate)",
+  "formula": "raw=ctx.col(\"raw_close\")\nprice=pl.when(raw.is_finite() & (raw>0)).then(raw).otherwise(ctx.col(\"close\"))\nturn=ctx.col(\"turnover_rate\")\nvol=ctx.col(\"volume\")\nvalue=-(price*vol/turn).log()\npl.when((price>0) & (vol>0) & (turn>1e-8) & value.is_finite()).then(value).otherwise(None)",
   "description": "流通市值越小越好 (由换手率反推)",
   "direction": "high",
   "status": "draft",
   "created_at": "2026-10-14T23:11:52",
-  "updated_at": "2026-10-14T23:18:21"
+  "updated_at": "2026-10-14T23:18:21",
+  "lang": "python"
 }

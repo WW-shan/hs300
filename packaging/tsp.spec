@@ -24,6 +24,7 @@ from PyInstaller.utils.hooks import (
     collect_all,
     collect_submodules,
     collect_data_files,
+    collect_dynamic_libs,
     copy_metadata,
 )
 
@@ -104,7 +105,9 @@ hiddenimports += collect_submodules("webview.platforms")
 # 还要 bottle/clr_loader/pythonnet)。显式声明为金丝雀: 构建环境缺这些包时
 # PyInstaller 直接报错, 而不是静默产出启动即崩的包 (曾因 venv 缺 proxy_tools
 # 发布过启动崩溃版本)。
-hiddenimports += ["proxy_tools", "bottle", "clr_loader", "pythonnet"]
+hiddenimports += ["proxy_tools", "bottle"]
+if sys.platform == "win32":
+    hiddenimports += ["clr_loader", "pythonnet"]
 
 # ── 系统通知后端 (winotify/plyer 按平台动态导入) ─────────────────────
 if sys.platform == "win32":
@@ -189,6 +192,8 @@ datas += [(TIERS_YAML, ".")]
 datas += [(str(ROOT / "frontend" / "package.json"), ".")]
 # 研究模板 → app/strategy/research/ (importlib 动态加载, 不能进 PYZ; 挖掘功能依赖)
 datas += [(RESEARCH_TEMPLATE, "app/strategy/research")]
+# HS300 扩展按文件路径加载原始计算脚本，保留与源码及 Docker 相同的相对路径。
+datas += [(str(ROOT / "scripts" / "build_alt_factor_data.py"), "scripts")]
 # 策略种子 → app/strategy/seeds/ (启动时按路径读取种入 custom, 不进 PYZ)
 datas += [(str(ROOT / "backend" / "app" / "strategy" / "seeds"), "app/strategy/seeds")]
 # AI 指南由 Path(__file__) 读取，必须作为数据文件落盘。
@@ -197,12 +202,14 @@ datas += [(str(ROOT / "backend" / "app" / "strategy" / "prompts"), "app/strategy
 # ── 内置数据源插件 (运行时扫 plugin.yaml + importlib 动态加载 entry) ──
 # loader._load_builtin_plugins 先按目录扫 app/plugins/<name>/plugin.yaml, 再用
 # importlib.import_module(entry) 加载 provider — PyInstaller 静态分析两条都看不到。
-# AkShare 是 HS300 日K同步的内置默认数据源; plugin.yaml + provider 模块必须进包,
-# 否则 frozen 桌面版里该插件直接不可用。akshare SDK 及其依赖 (mini-racer 等) 由
-# uv sync 装进 venv, PyInstaller 静态分析能自动收集, 无需显式 hiddenimports。
+# AkShare 导入时读取日历，查询股本时通过 importlib.resources 读取巨潮脚本。
+# Linux 的 py-mini-racer 和 macOS/Windows 的 mini-racer 共用导入名，后者另需 ICU 数据。
 AKSHARE_PLUGIN_MANIFEST = str(ROOT / "backend" / "app" / "plugins" / "akshare" / "plugin.yaml")
 datas += [(AKSHARE_PLUGIN_MANIFEST, "app/plugins/akshare")]
-hiddenimports += ["app.plugins.akshare.provider"]
+hiddenimports += ["app.plugins.akshare.provider", "akshare.data"]
+datas += collect_data_files("akshare", includes=["file_fold/calendar.json", "data/*.js"])
+binaries += collect_dynamic_libs("py_mini_racer")
+datas += collect_data_files("py_mini_racer", includes=["icudtl.dat"])
 
 # ── 排除桌面运行不需要的分析与开发依赖 ──────────────────
 excludes = [

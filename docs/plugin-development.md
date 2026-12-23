@@ -395,9 +395,11 @@ uv run --extra dev python -m ruff check app/plugins/<your_plugin>/ tests/test_<y
   - `requirements.txt` 锁定 AkShare 版本;provider 在上游调用边界增加超时和限速。真实接口连通性受当前网络/代理和上游限制影响;契约测试见 `backend/tests/test_akshare_provider.py`。
 - **`backend/app/plugins/fuyao/`** — 同花顺官方 REST 数据源(runtime: none, 纯 HTTP 零依赖)
   - 提供 `realtime`(A 股全市场快照, 分页拉取)、`daily`(股票原始日K: ≤10 只优先批量历史接口; 更大范围近端走 daily-k-10d dump, 深窗口走 daily-k 10 年全量 dump(缓存复用、10d 补尾); dump 缺口或不可用时走批量接口, 每组最多10只、按10年自动分片; 漏组或批量失败回退旧单只接口)、`adj_factor`(事件 dump + 前收盘价从本地日K dump 一次取齐、缺价标的回退单标的接口, 按交易所公式推导单事件比值, 涨跌停自检; 全市场配价从逐标的 ~13 分钟降为秒级); Key 在设置页卡片直接配置(先探后存), 或 `.env` 配 `FUYAO_API_KEY`
+  - `financial` 提供利润表、资产负债表、现金流量表和最新一期指标。按每只股票最新利润表的报告期查询指标。指标接口返回 `code=5003` 表示该期尚未披露，保留同期利润表的 `eps_basic`。报表请求失败、指标超时或限流时，该表同步失败并保留原文件。
+  - 每股净资产 `bps` 仅采用同期指标提供的值。缺失时该列及对应的 `pb_latest` 因子为空。旧版曾用实时价格除以最新市净率估算 `bps`，旧行没有估算标记。升级后同步同一公告可能出现新旧值冲突，系统会保留两个版本并提示核对。请先备份原表，再对照原始公告核验，有需要时从能提供原始公告的数据源重建历史。
   - `client.py` — httpx 客户端(X-api-key 认证 + 统一信封解包 + 分页 + 页间隔限频 + 单只/批量日K + dump 预签名下载, S3 下载不带 Key 头)
   - `provider.py` — Provider 实现(实测/文档双字段名映射、百分数→小数制、volume 股→手、上海零点戳 +8h 时区、dump 按 release 版本缓存、软失败、Key 探测)
-  - `tests/test_fuyao_provider.py`、`tests/test_fuyao_historical_batch.py` — Provider 与批量历史契约测试, 是新插件的测试范本
+  - `tests/test_fuyao_provider.py`、`tests/test_fuyao_historical_batch.py`、`tests/test_fuyao_financial.py` 覆盖 Provider、批量历史和财务契约。
 
 插件可抛出 `app.data_providers.base.ProviderRequestError` 将历史分钟请求失败传递给任务层。任务会标记为失败，正常停牌、休市或窗口内无数据仍返回空结果。
 

@@ -83,6 +83,14 @@ jobs:
       - name: 研究合同审计
         run: uv run --frozen python ../scripts/audit_research_contract.py
 
+      - name: 研究台账证据审计（只读）
+        if: hashFiles('data/factor_research/ledger/records*.jsonl') != ''
+        run: uv run --frozen python ../scripts/audit_research_ledger_evidence.py --check --tracked-only
+
+      - name: 研究资产清单审计（只读）
+        if: hashFiles('data/factor_research/research/research_asset_ledger_*.json') != ''
+        run: uv run --frozen python ../scripts/audit_research_research_assets.py --check
+
       - name: 后端全量测试
         run: uv run pytest tests -q
 

@@ -22,7 +22,7 @@ Exit code
 
 Usage
 -----
-    backend/.venv/bin/python scripts/audit_research_ledger_evidence.py
+    backend/.venv/bin/python scripts/audit_research_ledger_evidence.py --check
     backend/.venv/bin/python scripts/audit_research_ledger_evidence.py --strict
 """
 
@@ -32,9 +32,10 @@ import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -49,7 +50,11 @@ PREREG_ROOTS = (
 if str(ROOT / "backend") not in sys.path:
     sys.path.insert(0, str(ROOT / "backend"))
 
-from app.factor_research.ledger import ResearchLedger  # noqa: E402
+from app.factor_research.ledger import ResearchLedger
+from audit_research_contract import (
+    PYTHON311_RUNNER_COMPATIBILITY_ATTESTATION,
+    _load_python311_runner_compatibility_attestation,
+)
 
 # --------------------------------------------------------------------------- #
 # Dated, explicit exemptions.  Keep this table small and never key by sequence
@@ -120,14 +125,25 @@ KNOWN_HISTORICAL_GAPS: dict[str, dict[str, Any]] = {
 
 EVIDENCE_SUFFIXES = (".json", ".md", ".csv")
 
+# Only the R560F parquet is gitignored. CI can still verify its named checksum.
+CI_SIDECAR_ONLY = (
+    "lr_50b7e6d326126c3a56ed4572",
+    "factor_research/research/r560f_event_drift_confirmation_event_rows.parquet",
+)
+
+ATTESTED_RUNNER_RESEARCH_IDS = {
+    "scripts/research_r629_coverage_irreparability_and_status.py": "R629",
+    "scripts/research_r629b_coverage_irreparability_and_status.py": "R629B",
+    "scripts/research_r629c_coverage_irreparability_and_status.py": "R629C",
+}
+
 
 def _normalize_digest(value: Any) -> str:
     """Return a bare lowercase hex digest, tolerating a ``sha256:`` prefix."""
     if not isinstance(value, str):
         raise ValueError(f"digest is not a string: {value!r}")
     text = value.strip()
-    if text.startswith("sha256:"):
-        text = text[len("sha256:"):]
+    text = text.removeprefix("sha256:")
     if len(text) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in text):
         raise ValueError(f"not a sha256 hex digest: {value!r}")
     return text.lower()
@@ -143,38 +159,65 @@ def _iter_files(root: Path, pattern: str) -> Iterable[Path]:
     return sorted(p for p in root.rglob(pattern) if p.is_file())
 
 
-def _build_digest_index(paths: Iterable[Path]) -> dict[str, list[str]]:
+def _build_digest_index(
+    paths: Iterable[Path],
+    *,
+    root: Path = ROOT,
+    canonical_data_prefix: bool = False,
+) -> dict[str, list[str]]:
     index: dict[str, list[str]] = {}
     for path in paths:
         try:
             digest = _file_sha256(path)
         except OSError:
             continue
-        index.setdefault(digest, []).append(path.relative_to(ROOT).as_posix())
+        relative = path.relative_to(root).as_posix()
+        if canonical_data_prefix and not relative.startswith("data/"):
+            relative = f"data/{relative}"
+        index.setdefault(digest, []).append(relative)
     return index
 
 
-def _resolve_evidence_path(raw: str) -> Path | None:
-    """Resolve a ledger-relative path under ``data/`` and refuse escapes."""
-    candidate = (DATA / raw).resolve()
+def _build_attested_runner_index(root: Path = ROOT) -> dict[str, dict[str, str]]:
+    """Index only exact previous runner digests in the verified compatibility record."""
     try:
-        candidate.relative_to(DATA.resolve())
-    except ValueError:
+        bindings = _load_python311_runner_compatibility_attestation(root)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return {
+        historical_sha: {
+            "runner": runner,
+            "research_id": ATTESTED_RUNNER_RESEARCH_IDS[runner],
+            "current_sha256": current_sha,
+            "attestation": PYTHON311_RUNNER_COMPATIBILITY_ATTESTATION,
+        }
+        for runner, (historical_sha, current_sha) in bindings.items()
+    }
+
+
+def _resolve_evidence_path(raw: str, data_dir: Path = DATA) -> Path | None:
+    """Resolve a ledger-relative path under ``data/`` and refuse escapes."""
+    try:
+        candidate = (data_dir / raw).resolve()
+        candidate.relative_to(data_dir.resolve())
+    except (OSError, RuntimeError, ValueError):
         return None
     return candidate
 
 
-def _check_sidecar(path: Path) -> dict[str, Any]:
+def _check_sidecar(path: Path, data_dir: Path = DATA, *, expected: str | None = None) -> dict[str, Any]:
     sidecar = path.with_name(path.name + ".sha256")
+    if _resolve_evidence_path(str(sidecar), data_dir) is None:
+        return {"status": "invalid", "path": sidecar.relative_to(data_dir).as_posix()}
     if not sidecar.is_file():
-        return {"status": "missing", "path": sidecar.relative_to(DATA).as_posix()}
+        return {"status": "missing", "path": sidecar.relative_to(data_dir).as_posix()}
     try:
-        expected = _file_sha256(path)
-        recorded = sidecar.read_text(encoding="ascii").split()[0]
-    except (OSError, UnicodeDecodeError, IndexError):
-        return {"status": "unreadable", "path": sidecar.relative_to(DATA).as_posix()}
-    status = "match" if recorded.lower() == expected else "stale"
-    return {"status": status, "path": sidecar.relative_to(DATA).as_posix()}
+        expected = expected or _file_sha256(path)
+        recorded = sidecar.read_text(encoding="ascii").split()
+    except (OSError, UnicodeDecodeError):
+        return {"status": "unreadable", "path": sidecar.relative_to(data_dir).as_posix()}
+    status = "match" if recorded == [expected, path.name] else "stale"
+    return {"status": status, "path": sidecar.relative_to(data_dir).as_posix()}
 
 
 def _pick_ref_by_suffix(refs: list[dict[str, Any]], suffix: str) -> str | None:
@@ -185,17 +228,20 @@ def _pick_ref_by_suffix(refs: list[dict[str, Any]], suffix: str) -> str | None:
     return None
 
 
-def _check_fingerprint(path_text: str, recorded: Any) -> dict[str, Any]:
+def _check_fingerprint(path_text: str, recorded: Any, data_dir: Path = DATA) -> dict[str, Any]:
     """Compare one ``{path, sha256}`` fingerprint against the bytes on disk."""
-    resolved = _resolve_evidence_path(path_text)
+    try:
+        expected = _normalize_digest(recorded)
+    except ValueError as exc:
+        return {"path": path_text, "status": "invalid", "reason": str(exc)}
+    resolved = _resolve_evidence_path(path_text, data_dir)
     if resolved is None:
-        return {"path": path_text, "status": "unverifiable", "reason": "path escapes data/"}
+        return {"path": path_text, "status": "invalid", "reason": "path escapes data/"}
     if not resolved.is_file():
         return {"path": path_text, "status": "missing"}
     try:
         actual = _file_sha256(resolved)
-        expected = _normalize_digest(recorded)
-    except (OSError, ValueError) as exc:
+    except OSError as exc:
         return {"path": path_text, "status": "unverifiable", "reason": str(exc)}
     if actual == expected:
         return {"path": path_text, "status": "match", "sha256": actual}
@@ -213,6 +259,9 @@ def audit_record(
     runner_index: dict[str, list[str]],
     prereg_index: dict[str, list[str]],
     superseded_ids: set[str],
+    data_dir: Path = DATA,
+    tracked_only: bool = False,
+    attested_runner_index: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     payload = record.model_dump(mode="json")
     seq = int(payload["sequence"])
@@ -220,72 +269,105 @@ def audit_record(
     fingerprints = payload.get("input_fingerprints") or {}
     refs = payload.get("evidence_refs") or []
     ref_paths = [str(ref.get("path")) for ref in refs if ref.get("path")]
+    hard_failures = [
+        f"{path_text}:path_escapes_data_dir"
+        for path_text in ref_paths
+        if _resolve_evidence_path(path_text, data_dir) is None
+    ]
+
+    for ref in refs:
+        if "sha256" in ref:
+            try:
+                _normalize_digest(ref["sha256"])
+            except ValueError as exc:
+                hard_failures.append(f"{ref.get('path')}:sha256:{exc}")
 
     evidence: list[dict[str, Any]] = []
     evidence_failures: list[str] = []
-    if fingerprints.get("evidence_sha256"):
-        for item in fingerprints["evidence_sha256"]:
-            path_text = str(item.get("path") or "")
-            outcome = _check_fingerprint(path_text, item.get("sha256"))
-            resolved = _resolve_evidence_path(path_text)
-            if resolved is not None and resolved.is_file():
-                outcome["sidecar"] = _check_sidecar(resolved)
-                if outcome["sidecar"]["status"] != "match":
-                    evidence_failures.append(f"{path_text}:sidecar_{outcome['sidecar']['status']}")
-            evidence.append(outcome)
-            if outcome["status"] != "match":
-                evidence_failures.append(f"{path_text}:{outcome['status']}")
+    pairs: list[tuple[str, Any]] = []
+    entries = fingerprints.get("evidence_sha256", [])
+    if not isinstance(entries, list):
+        hard_failures.append("evidence_sha256:expected_list")
+    elif entries:
+        for index, item in enumerate(entries):
+            raw = item.get("path") if isinstance(item, dict) else None
+            if not isinstance(raw, str) or not raw.strip():
+                hard_failures.append(f"evidence_sha256[{index}]:invalid_path")
+                continue
+            pairs.append((raw, item.get("sha256")))
     elif ref_paths:
-        # Legacy records predate ``evidence_sha256``.  When the record still
-        # carries ``output_sha256`` / ``markdown_sha256`` we can pin the first
-        # JSON reference and the Markdown reference.  Everything else stays
-        # explicitly unverifiable instead of being guessed.
-        pairs: list[tuple[str, Any]] = []
+        # Legacy records only bind hashes when they were explicitly recorded.
         json_ref = _pick_ref_by_suffix(refs, "_result.json") or ref_paths[0]
         md_ref = _pick_ref_by_suffix(refs, ".md")
-        if fingerprints.get("output_sha256"):
+        if "output_sha256" in fingerprints:
             pairs.append((json_ref, fingerprints["output_sha256"]))
-        if fingerprints.get("markdown_sha256") and md_ref:
+        if "markdown_sha256" in fingerprints and md_ref:
             pairs.append((md_ref, fingerprints["markdown_sha256"]))
-        if pairs:
-            for path_text, recorded in pairs:
-                outcome = _check_fingerprint(path_text, recorded)
-                resolved = _resolve_evidence_path(path_text)
-                if resolved is not None and resolved.is_file():
-                    outcome["sidecar"] = _check_sidecar(resolved)
-                    if outcome["sidecar"]["status"] != "match":
-                        evidence_failures.append(
-                            f"{path_text}:sidecar_{outcome['sidecar']['status']}"
-                        )
-                evidence.append(outcome)
-                if outcome["status"] != "match":
-                    evidence_failures.append(f"{path_text}:{outcome['status']}")
-        else:
+        if not pairs:
             evidence.append({"status": "unverifiable", "reason": "legacy record without any fingerprint"})
+
+    for path_text, recorded in pairs:
+        outcome = _check_fingerprint(path_text, recorded, data_dir)
+        resolved = _resolve_evidence_path(path_text, data_dir)
+        if outcome["status"] == "invalid":
+            hard_failures.append(f"{path_text}:{outcome['reason']}")
+        elif resolved is not None and outcome["status"] in {"match", "stale"}:
+            actual = outcome.get("sha256") or outcome["current_sha256"]
+            outcome["sidecar"] = _check_sidecar(resolved, data_dir, expected=actual)
+        elif (
+            tracked_only and (record_id, path_text) == CI_SIDECAR_ONLY
+            and outcome["status"] == "missing" and resolved == data_dir / path_text
+        ):
+            outcome["sidecar"] = _check_sidecar(resolved, data_dir, expected=_normalize_digest(recorded))
+            if outcome["sidecar"]["status"] == "match":
+                outcome["status"] = "sidecar_only"
+        sidecar_status = outcome.get("sidecar", {}).get("status", "match")
+        if sidecar_status != "match":
+            evidence_failures.append(f"{path_text}:sidecar_{sidecar_status}")
+        if outcome["status"] not in {"match", "sidecar_only"}:
+            evidence_failures.append(f"{path_text}:{outcome['status']}")
+        evidence.append(outcome)
 
     # ---- auxiliary fingerprints -------------------------------------------
     runner: dict[str, Any] = {"status": "not_recorded"}
     runner_failures: list[str] = []
-    if fingerprints.get("runner_sha256"):
+    if "runner_sha256" in fingerprints:
         try:
             digest = _normalize_digest(fingerprints["runner_sha256"])
         except ValueError as exc:
-            runner = {"status": "unverifiable", "reason": str(exc)}
+            runner = {"status": "invalid", "reason": str(exc)}
+            hard_failures.append(f"runner_sha256:{exc}")
         else:
             locations = runner_index.get(digest, [])
             if locations:
                 runner = {"status": "digest_located", "sha256": digest, "locations": locations}
+            elif (
+                attested_runner_index
+                and digest in attested_runner_index
+                and fingerprints.get("research_id")
+                == attested_runner_index[digest]["research_id"]
+            ):
+                binding = attested_runner_index[digest]
+                runner = {
+                    "status": "attested_compatibility",
+                    "sha256": digest,
+                    "runner": binding["runner"],
+                    "research_id": binding["research_id"],
+                    "current_sha256": binding["current_sha256"],
+                    "attestation": binding["attestation"],
+                }
             else:
                 runner = {"status": "drift", "sha256": digest}
                 runner_failures.append("runner_sha256:drift")
 
     prereg: dict[str, Any] = {"status": "not_recorded"}
     prereg_failures: list[str] = []
-    if fingerprints.get("preregistration_sha256"):
+    if "preregistration_sha256" in fingerprints:
         try:
             digest = _normalize_digest(fingerprints["preregistration_sha256"])
         except ValueError as exc:
-            prereg = {"status": "unverifiable", "reason": str(exc)}
+            prereg = {"status": "invalid", "reason": str(exc)}
+            hard_failures.append(f"preregistration_sha256:{exc}")
         else:
             locations = prereg_index.get(digest, [])
             if locations:
@@ -297,14 +379,16 @@ def audit_record(
     # ---- in-record consistency -------------------------------------------
     consistency: list[str] = []
     evidence_by_path = {item.get("path"): item for item in evidence if item.get("path")}
-    for key, suffix in (("result_sha256", "_result.json"), ("markdown_sha256", ".md")):
-        recorded = fingerprints.get(key)
-        if not recorded:
+    for key, suffix in (("result_sha256", "_result.json"), ("markdown_sha256", ".md"), ("output_sha256", None)):
+        if key not in fingerprints:
             continue
         try:
-            expected = _normalize_digest(recorded)
+            expected = _normalize_digest(fingerprints[key])
         except ValueError:
             consistency.append(f"{key}:invalid")
+            hard_failures.append(f"{key}:invalid")
+            continue
+        if suffix is None:  # Legacy outputs do not have a uniform filename suffix.
             continue
         matching = [
             item
@@ -323,25 +407,29 @@ def audit_record(
         consistency.append(f"{key}:mismatch")
 
     statuses = {item.get("status") for item in evidence}
-    if not ref_paths:
+    if hard_failures:
+        status = "invalid"
+    elif not ref_paths and not evidence:
         status = "no_evidence_recorded"
     elif "missing" in statuses:
         status = "missing"
     elif "stale" in statuses:
         status = "stale"
-    elif not evidence and ref_paths:
-        status = "unverifiable"
-    elif evidence and statuses <= {"unverifiable"}:
+    elif (not evidence and ref_paths) or (evidence and statuses <= {"unverifiable"}):
         status = "unverifiable"
     elif runner_failures or prereg_failures:
         status = "auxiliary_drift"
-    elif consistency:
+    elif consistency or any(item.get("sidecar", {}).get("status", "match") != "match" for item in evidence):
         status = "inconsistent"
+    elif "sidecar_only" in statuses:
+        status = "sidecar_only"
     else:
         status = "ok"
 
     known_gap = KNOWN_HISTORICAL_GAPS.get(record_id)
-    if known_gap and status in (known_gap.get("matches_statuses") or set()):
+    if status == "invalid":
+        disposition = "unresolved"
+    elif known_gap and status in (known_gap.get("matches_statuses") or set()):
         disposition = "known_historical_gap"
     elif status in {"stale", "missing", "auxiliary_drift", "inconsistent"} and record_id in superseded_ids:
         disposition = "superseded"
@@ -365,10 +453,12 @@ def audit_record(
         "runner": runner,
         "preregistration": prereg,
         "consistency": consistency,
+        "hard_failures": hard_failures,
     }
 
 
-def audit(data_dir: Path = DATA) -> dict[str, Any]:
+def audit(data_dir: Path = DATA, *, tracked_only: bool = False) -> dict[str, Any]:
+    data_dir = data_dir.resolve()
     ledger = ResearchLedger(data_dir)
     ledger.verify()
     records = ledger.records()
@@ -376,8 +466,16 @@ def audit(data_dir: Path = DATA) -> dict[str, Any]:
 
     superseded_ids = {str(r.supersedes_record_id) for r in records if r.supersedes_record_id}
     runner_index = _build_digest_index(_iter_files(SCRIPTS, "*.py"))
+    attested_runner_index = (
+        _build_attested_runner_index(ROOT) if data_dir == DATA.resolve() else {}
+    )
     prereg_index = _build_digest_index(
-        path for root in PREREG_ROOTS for path in _iter_files(root, "*preregistration*.json")
+        (
+            path for root in PREREG_ROOTS
+            for path in _iter_files(data_dir / root.relative_to(DATA), "*preregistration*.json")
+        ),
+        root=data_dir,
+        canonical_data_prefix=True,
     )
 
     rows = [
@@ -386,6 +484,9 @@ def audit(data_dir: Path = DATA) -> dict[str, Any]:
             runner_index=runner_index,
             prereg_index=prereg_index,
             superseded_ids=superseded_ids,
+            data_dir=data_dir,
+            tracked_only=tracked_only,
+            attested_runner_index=attested_runner_index,
         )
         for record in records
     ]
@@ -431,7 +532,9 @@ def audit(data_dir: Path = DATA) -> dict[str, Any]:
             "disk.  Legacy records without evidence_sha256 are pinned through "
             "output_sha256 / markdown_sha256 where a reference path exists; "
             "runner and preregistration digests are located through a digest "
-            "index.  Failures are separated into superseded, known historical, "
+            "index, with the exact Python 3.11 syntax-only compatibility "
+            "attestation applied only to its three historical runner hashes.  "
+            "Failures are separated into superseded, known historical, "
             "and unresolved; only unresolved failures fail the gate."
         ),
         "ledger": {
@@ -451,22 +554,37 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="fail on known historical gaps and superseded records as well",
     )
+    parser.add_argument("--data-dir", type=Path, default=DATA, help="local data directory to verify")
     parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help="override the dated output path",
+        "--tracked-only", action="store_true",
+        help="in CI, verify the tracked R560F checksum if the gitignored parquet is absent",
     )
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("--output", type=Path, help="override the dated output path")
+    destination.add_argument("--check", action="store_true", help="print findings without writing files")
     args = parser.parse_args(argv)
+    if args.data_dir.resolve() != DATA and not (args.output or args.check):
+        parser.error("use --check or --output when auditing another data directory")
 
-    payload = audit()
-    output = args.output or RESEARCH / f"research_ledger_evidence_audit_{payload['generated_at']}.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    output.write_text(raw, encoding="utf-8")
-    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-    sidecar = output.with_name(output.name + ".sha256")
-    sidecar.write_text(f"{digest}  {output.name}\n", encoding="ascii")
+    if args.tracked_only and not args.check:
+        parser.error("--tracked-only requires --check")
+    payload = audit(args.data_dir, tracked_only=args.tracked_only)
+    output = None
+    if not args.check:
+        output = args.output or RESEARCH / f"research_ledger_evidence_audit_{payload['generated_at']}.json"
+        output = output.resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        raw = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
+        sidecar = output.with_name(output.name + ".sha256")
+        digest = hashlib.sha256(raw).hexdigest()
+        files = {output: raw, sidecar: f"{digest}  {output.name}\n".encode()}
+        for path, content in files.items():
+            if path.exists() and path.read_bytes() != content:
+                raise FileExistsError(f"refusing to overwrite existing audit: {path}")
+        for path, content in files.items():
+            if not path.exists():
+                with path.open("xb") as stream:
+                    stream.write(content)
 
     summary = payload["summary"]
     failed = bool(summary["unresolved"]) or (
@@ -475,7 +593,12 @@ def main(argv: list[str] | None = None) -> int:
     print(
         json.dumps(
             {
-                "output": output.relative_to(ROOT).as_posix(),
+                "output": (output.relative_to(ROOT) if output.is_relative_to(ROOT) else output).as_posix()
+                if output else None,
+                "evidence_failures": [
+                    failure for row in payload["records"] if row["disposition"] == "unresolved"
+                    for failure in [*row["evidence_failures"], *row.get("hard_failures", [])]
+                ],
                 "records": summary["records"],
                 "fully_ok": summary["fully_ok"],
                 "legacy_verified": summary["legacy_verified"],

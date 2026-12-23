@@ -99,9 +99,9 @@ jobs:
           "
 
       - uses: astral-sh/setup-uv@v3
-      - name: 构建仓内四份公开引擎 wheel
+      - name: 构建仓内五份公开引擎 wheel
         run: |
-          for package in tivelo-contracts tivelo-data tivelo-market-cn tivelo-extensions; do
+          for package in tivelo-contracts tivelo-data tivelo-market-cn tivelo-extensions tivelo-backtest; do
             uv build --wheel --out-dir dist/tivelo-public-wheels "packages/$package"
           done
       - uses: actions/upload-artifact@v4
@@ -185,7 +185,7 @@ jobs:
         run: >-
           uv run --no-sync python -c
           "import os, pathlib, subprocess, sys; wheels = sorted(pathlib.Path(os.environ['WHEELHOUSE']).glob('*.whl'));
-          assert len(wheels) == 4; subprocess.run(['uv', 'pip', 'install', '--python', sys.executable, '--no-deps', '--reinstall', *map(str, wheels)], check=True)"
+          assert len(wheels) == 5; subprocess.run(['uv', 'pip', 'install', '--python', sys.executable, '--no-deps', '--reinstall', *map(str, wheels)], check=True)"
 
       - name: 安装 GTK 和 WebKit (Linux)
         if: matrix.platform == 'linux'
@@ -216,7 +216,7 @@ jobs:
           fi
           uv run --no-sync pyinstaller ../packaging/tsp.spec --noconfirm
 
-      - name: 校验策略提示词并生成升级保护清单
+      - name: 校验策略提示词和 HS300 资源并生成升级保护清单
         # 清单以实际交付的程序目录为基准，macOS 的可定制文件位于 .app/Contents/Resources。
         # uv run --no-project: 跨平台用 uv 管的 Python; 版本号唯一权威 =
         # frontend/package.json (与 app/__init__._load_version 同源)。
@@ -232,15 +232,22 @@ jobs:
           import sys
           from pathlib import Path
 
+          package_root = Path(sys.argv[1])
+          for src, dst in (
+              (Path("backend/app/plugins/akshare/plugin.yaml"), package_root / "app/plugins/akshare/plugin.yaml"),
+              (Path("scripts/build_alt_factor_data.py"), package_root / "scripts/build_alt_factor_data.py"),
+          ):
+              if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+                  raise SystemExit(f"Missing or mismatched HS300 resource: {dst}")
           source = Path("backend/app/strategy/prompts")
-          packaged = Path(sys.argv[1]) / "app/strategy/prompts"
+          packaged = package_root / "app/strategy/prompts"
           if not (source / "strategy-guide-compact.md").is_file():
               raise SystemExit("Missing strategy generation guide")
           for prompt in source.glob("*.md"):
               target = packaged / prompt.name
               if not target.is_file() or target.read_bytes() != prompt.read_bytes():
                   raise SystemExit(f"Missing or mismatched strategy prompt: {target}")
-          print("Strategy prompt packaging check passed")
+          print("Strategy prompt and HS300 resource packaging checks passed")
           PY
           APP_VER=$(node -p "require('./frontend/package.json').version")
           uv run --no-project python scripts/generate_manifest.py --root "$package_root" --output "$package_root/app/upgrade_manifest.json" --version "$APP_VER"
@@ -249,19 +256,6 @@ jobs:
             codesign --force --sign - backend/dist/TSP.app
             codesign --verify --deep --strict backend/dist/TSP.app
           fi
-
-      - name: 检查 AkShare 内置插件 (全部平台)
-        # HS300 日K同步默认走内置 AkShare provider: loader 只按 plugin.yaml 扫目录 +
-        # importlib 动态加载 entry, PyInstaller 静态分析对 yaml + 动态导入看不到 —
-        # tickflow.spec 漏收 plugin.yaml 时桌面版该插件不可用, 故做兜底校验。
-        shell: bash
-        run: |
-          root="backend/dist/TickFlowStockPanel/_internal"
-          if [ ! -f "$root/app/plugins/akshare/plugin.yaml" ]; then
-            echo "PyInstaller output is missing akshare plugin manifest"
-            exit 1
-          fi
-          echo "AkShare plugin manifest present"
 
       - name: 检查 Polars 兼容内核 (仅 Windows)
         if: matrix.platform == 'windows'
@@ -367,7 +361,7 @@ jobs:
           fi
           DATA_DIR="$data_dir" TICKFLOW_ENV_FILE="$env_file" NUMBA_NUM_THREADS=4 \
             uv run --no-project --python 3.12 python - "$executable" "$report" <<'PY'
-          import hashlib, json, os, re, shutil, subprocess, sys
+          import hashlib, json, os, re, shutil, subprocess, sys, tomllib
           from pathlib import Path
           from urllib.request import urlopen
 
@@ -448,7 +442,11 @@ jobs:
           assert set(result["prices"]) == {"qfq", "hfq"}
           assert all(price["filled_orders"] > 0 for price in result["prices"].values())
           assert "daily.report" in result["workbench"]["stages"]
-          print("Packaged data engine, both free price views and the workbench run passed")
+          assert result["hs300_alt_fields"] > 0
+          lock = tomllib.loads(Path("backend/uv.lock").read_text(encoding="utf-8"))
+          [akshare_version] = [p["version"] for p in lock["package"] if p["name"] == "akshare"]
+          assert result["akshare_version"] == akshare_version
+          print("Packaged data engine, price views, workbench, AkShare and HS300 checks passed")
           if protected:
               assert (executable.parent / "data/tivelo-desktop/combinations.sqlite3").is_file()
               assert all(path.read_bytes() == content for path, content in protected.items()), "Installed upgrade changed legacy data"

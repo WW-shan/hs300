@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """R797: fetch missing pre-2026 daily Kline for R381 HS300 historical members.
 
 Per docs/research-standard.md §1.7 (user-approved historical-data
@@ -12,8 +11,9 @@ per-year ``qfq`` request is rebased year by year (it can even return negative
 prices), so prices are taken from ``hfq`` (后复权, consistent across years) and
 re-anchored to the last unadjusted close to give a qfq-equivalent series
 (``close`` equals ``raw_close`` on the last date). ``raw_close`` is the
-unadjusted close. Volume is normalised to 手 (lots): the Tencent API reports
-shares for SH boards and lots for SZ boards.
+unadjusted close. Volume is normalised to 手 (lots) using implied VWAP
+against the unadjusted close. Rows whose unit cannot be inferred from the price and amount are
+quarantined and recorded in the manifest.
 """
 
 from __future__ import annotations
@@ -76,7 +76,9 @@ def missing_symbols(snapshots: Path = SNAPSHOTS, kline_dir: Path = KLINE_DIR) ->
     return sorted(snapshot_symbols - pre_2026)
 
 
-def _normalise(frame: pl.DataFrame, symbol: str) -> pl.DataFrame:
+def _normalise(
+    frame: pl.DataFrame, symbol: str, *, keep_quarantined: bool = False,
+) -> pl.DataFrame:
     """Normalise a Tencent frame to the project's kline column contract (手, 元)."""
     out = frame.select("date", "open", "close", "high", "low", "volume", "amount").with_columns(
         pl.col("date").cast(pl.Date),
@@ -87,12 +89,32 @@ def _normalise(frame: pl.DataFrame, symbol: str) -> pl.DataFrame:
         pl.col("volume").cast(pl.Float64),
         pl.col("amount").cast(pl.Float64),
     )
-    # Tencent reports SH volume in shares and SZ volume in lots (手).
-    if symbol.endswith(".SH"):
-        out = out.with_columns((pl.col("volume") / 100.0).alias("volume"))
-    return out.with_columns(pl.lit(symbol).alias("symbol")).select(
-        "symbol", "date", "open", "high", "low", "close", "volume", "amount"
+    # amount/volume is near the nominal price for shares, or 100 times it for lots.
+    # Use raw prices even on HFQ input. Do not infer a unit from the exchange suffix.
+    if "raw_close" in frame.columns:
+        out = out.with_columns(frame["raw_close"].cast(pl.Float64))
+    nominal = pl.col("raw_close" if "raw_close" in frame.columns else "close")
+    ratio = pl.col("amount") / pl.col("volume") / nominal
+    shares = ratio.is_finite().fill_null(False) & ratio.is_between(0.5, 2.0).fill_null(False)
+    lots = ratio.is_finite().fill_null(False) & ratio.is_between(50.0, 200.0).fill_null(False)
+    zero_trade = (
+        (pl.col("volume") == 0).fill_null(False)
+        & (pl.col("amount") == 0).fill_null(False)
+        & nominal.is_finite().fill_null(False)
+        & (nominal > 0).fill_null(False)
     )
+    ambiguous = ~(shares | lots | zero_trade)
+    out = out.with_columns(
+        pl.when(shares).then(pl.col("volume") / 100.0)
+        .when(lots | zero_trade).then(pl.col("volume"))
+        .otherwise(None).cast(pl.Float64).alias("volume"),
+        ambiguous.alias("_volume_unit_ambiguous"),
+    )
+    out = out.with_columns(pl.lit(symbol).alias("symbol"))
+    columns = ["symbol", "date", "open", "high", "low", "close", "volume", "amount"]
+    if keep_quarantined:
+        return out.select(*columns, "_volume_unit_ambiguous")
+    return out.filter(~pl.col("_volume_unit_ambiguous")).select(*columns)
 
 
 def _anchor_hfq_to_qfq(hfq: pl.DataFrame, raw: pl.DataFrame) -> pl.DataFrame:
@@ -105,12 +127,15 @@ def _anchor_hfq_to_qfq(hfq: pl.DataFrame, raw: pl.DataFrame) -> pl.DataFrame:
     if valid.is_empty():
         raise ValueError("no overlapping raw close for hfq anchoring")
     anchor = float(valid["raw_close"][-1]) / float(valid["close"][-1])
+    columns = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "raw_close"]
+    if "_volume_unit_ambiguous" in merged.columns:
+        columns.append("_volume_unit_ambiguous")
     return merged.with_columns(
         (pl.col("open") * anchor).alias("open"),
         (pl.col("high") * anchor).alias("high"),
         (pl.col("low") * anchor).alias("low"),
         (pl.col("close") * anchor).alias("close"),
-    ).select("symbol", "date", "open", "high", "low", "close", "volume", "amount", "raw_close")
+    ).select(columns)
 
 
 def fetch_symbol(symbol: str, attempts: int = 4, sleep_seconds: float = 1.0) -> pl.DataFrame:
@@ -129,8 +154,14 @@ def fetch_symbol(symbol: str, attempts: int = 4, sleep_seconds: float = 1.0) -> 
             )
             if hfq is None or len(hfq) == 0:
                 return pl.DataFrame()
-            hfq_pl = _normalise(pl.from_pandas(hfq), symbol)
-            raw_pl = _normalise(pl.from_pandas(raw), symbol)
+            raw_pl = _normalise(pl.from_pandas(raw), symbol, keep_quarantined=True)
+            nominal = raw_pl.select("date", pl.col("close").alias("raw_close")).unique(
+                subset=["date"], keep="last"
+            )
+            hfq_frame = pl.from_pandas(hfq).with_columns(pl.col("date").cast(pl.Date))
+            hfq_pl = _normalise(
+                hfq_frame.join(nominal, on="date", how="left"), symbol, keep_quarantined=True,
+            )
             return _anchor_hfq_to_qfq(hfq_pl, raw_pl).sort("date")
         except Exception as exc:  # noqa: BLE001 - network/proxy errors are transient
             last_error = exc
@@ -145,6 +176,7 @@ def build(limit: int | None = None, sleep_seconds: float = 0.2) -> dict[str, Any
     failures: dict[str, str] = {}
     frames: list[pl.DataFrame] = []
     detail: dict[str, dict[str, Any]] = {}
+    volume_unit_quarantine: dict[str, dict[str, Any]] = {}
     for index, symbol in enumerate(symbols, start=1):
         try:
             frame = fetch_symbol(symbol)
@@ -155,23 +187,59 @@ def build(limit: int | None = None, sleep_seconds: float = 0.2) -> dict[str, Any
         if frame.is_empty():
             failures[symbol] = "no rows returned"
             continue
+        quarantined_rows = pl.DataFrame()
+        if "_volume_unit_ambiguous" in frame.columns:
+            quarantined_rows = frame.filter(pl.col("_volume_unit_ambiguous").fill_null(True))
+            frame = frame.filter(~pl.col("_volume_unit_ambiguous").fill_null(True)).drop(
+                "_volume_unit_ambiguous",
+            )
+        if not quarantined_rows.is_empty():
+            volume_unit_quarantine[symbol] = {
+                "rows": quarantined_rows.height,
+                "dates": sorted(str(value) for value in quarantined_rows["date"].unique().to_list()),
+            }
+        if frame.is_empty():
+            failures[symbol] = "all rows quarantined because volume unit was ambiguous"
+            print(f"[{index}/{len(symbols)}] {symbol} quarantined: ambiguous volume units", flush=True)
+            continue
         frames.append(frame)
         detail[symbol] = {
             "rows": frame.height,
             "min_date": str(frame["date"].min()),
             "max_date": str(frame["date"].max()),
+            "quarantined_volume_rows": quarantined_rows.height,
         }
-        print(f"[{index}/{len(symbols)}] {symbol} {frame.height} rows", flush=True)
+        print(
+            f"[{index}/{len(symbols)}] {symbol} {frame.height} rows, "
+            f"{quarantined_rows.height} ambiguous volume rows quarantined",
+            flush=True,
+        )
         time.sleep(sleep_seconds)
     if not frames:
-        raise RuntimeError("no symbol data fetched")
-    combined = pl.concat(frames).sort(["symbol", "date"]).unique(subset=["symbol", "date"], keep="last")
+        if not volume_unit_quarantine:
+            raise RuntimeError("no symbol data fetched")
+        combined = pl.DataFrame(schema={
+            "symbol": pl.String,
+            "date": pl.Date,
+            "open": pl.Float64,
+            "high": pl.Float64,
+            "low": pl.Float64,
+            "close": pl.Float64,
+            "volume": pl.Float64,
+            "amount": pl.Float64,
+            "raw_close": pl.Float64,
+        })
+    else:
+        combined = pl.concat(frames).sort(["symbol", "date"]).unique(
+            subset=["symbol", "date"], keep="last",
+        )
     return {
         "rows": combined,
         "symbols_requested": len(symbols),
         "symbols_fetched": len(detail),
         "failures": failures,
         "per_symbol": detail,
+        "volume_unit_quarantine": volume_unit_quarantine,
     }
 
 
@@ -192,16 +260,20 @@ def write_snapshot(result: dict[str, Any], force: bool = False) -> None:
         "symbols_requested": result["symbols_requested"],
         "symbols_fetched": result["symbols_fetched"],
         "rows": combined.height,
-        "date_min": str(combined["date"].min()),
-        "date_max": str(combined["date"].max()),
+        "date_min": str(combined["date"].min()) if not combined.is_empty() else None,
+        "date_max": str(combined["date"].max()) if not combined.is_empty() else None,
         "failures": result["failures"],
         "per_symbol": result["per_symbol"],
+        "volume_unit_quarantine": result.get("volume_unit_quarantine", {}),
+        "quarantined_volume_rows": sum(
+            int(item.get("rows", 0)) for item in result.get("volume_unit_quarantine", {}).values()
+        ),
         "sha256": _sha(PART),
         "notes": [
             "Historical-only snapshot supplement approved by user 2026-12-18 (research-standard §1.7); no forward collection.",
             "Open/high/low/close derived from Tencent hfq re-anchored to the last raw close (qfq-equivalent, anchored 2026-11-05); raw_close is unadjusted close.",
             "Tencent per-year qfq requests are rebased year by year and unreliable (can be negative); hfq is cross-year consistent.",
-            "Volume normalised to 手: Tencent reports shares for SH boards and lots for SZ boards.",
+            "Volume normalised to 手 using amount/volume versus raw_close; ambiguous unit rows are excluded and listed in volume_unit_quarantine.",
             "R381 daily_snapshots are a reconstruction proxy, not strict historical vintage.",
         ],
     }

@@ -2,6 +2,7 @@
 """Audit research runners, strategies, and factor-library assets for disposition."""
 from __future__ import annotations
 
+import argparse
 import ast
 import fnmatch
 import hashlib
@@ -14,7 +15,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RESEARCH = DATA / "factor_research" / "research"
-OUTPUT = RESEARCH / "research_asset_ledger_2026-12-23_v334.json"
+OUTPUT = RESEARCH / "research_asset_ledger_2026-12-24_v335.json"
 STRATEGY_DIRS = (
     DATA / "strategies" / "ai",
     DATA / "strategies" / "custom",
@@ -105,7 +106,10 @@ def runner_row(path: Path) -> dict[str, Any]:
         }
     text = path.read_text(encoding="utf-8")
     relative = rel(path)
-    if relative == "scripts/research_r668_revenue_growth_increment.py":
+    if relative in {
+        "scripts/research_r668_revenue_growth_increment.py",
+        "scripts/research_r670_k7_holding_period.py",
+    }:
         return {
             "kind": "runner", "path": relative, "sha256": sha(path),
             "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
@@ -355,13 +359,6 @@ def runner_row(path: Path) -> dict[str, Any]:
             "convert_or_quarantine"
         ),
     }
-    if relative == "scripts/research_r670_k7_holding_period.py":
-        return {
-            "kind": "runner", "path": relative, "sha256": sha(path),
-            "status": "diagnostic_custom_simulation", "disposition": "keep_as_negative_knowledge",
-            "project_engine": True, "project_data": True, "formal_evidence": True,
-            "external_data": False, "research_type": "diagnostic_simulation",
-        }
 
 
 def tracked_files(
@@ -498,11 +495,7 @@ def contract_amendment_row(path: Path) -> dict[str, Any]:
     }
 
 
-def main() -> int:
-    # Idempotent audit: rebuild in memory, then publish only when the immutable
-    # payload is unchanged or the output does not yet exist.  Never rewrite a
-    # historical ledger with different content.
-    existing: bytes | None = OUTPUT.read_bytes() if OUTPUT.exists() else None
+def build_payload() -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     conformance_path = RESEARCH / "research_conformance_audit_2026-11-23.json"
     conformance = json.loads(conformance_path.read_text(encoding="utf-8"))
@@ -565,22 +558,44 @@ def main() -> int:
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
         dispositions[row["disposition"]] = dispositions.get(row["disposition"], 0) + 1
-    payload = {
+    return {
         "schema_version": 1,
-        "generated_at": "2026-12-23",
+        "generated_at": "2026-12-24",
         "method": "Static inventory plus AST metadata checks. project_chain_with_formal_evidence means the runner calls a guarded project helper or direct run_with_evidence; it is not a rerun result. Custom simulations are retained as negative knowledge.",
         "counts": dict(sorted(counts.items())),
         "dispositions": dict(sorted(dispositions.items())),
         "rows": rows,
     }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="verify the ledger and sidecar without writing")
+    args = parser.parse_args(argv)
+    payload = build_payload()
     raw = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True).encode() + b"\n"
+    existing = OUTPUT.read_bytes() if OUTPUT.is_file() else None
+    if args.check:
+        checksum = OUTPUT.with_name(OUTPUT.name + ".sha256")
+        expected = f"{hashlib.sha256(raw).hexdigest()}  {OUTPUT.name}\n".encode("ascii")
+        mismatches = []
+        if existing != raw:
+            mismatches.append(OUTPUT.name)
+        if not checksum.is_file() or checksum.read_bytes() != expected:
+            mismatches.append(checksum.name)
+        print(json.dumps({"output": str(OUTPUT), "missing_or_changed": mismatches}))
+        return int(bool(mismatches))
+
+    # Never overwrite a historical ledger whose content has changed.
     if existing is not None and existing != raw:
         raise RuntimeError("research asset ledger content changed; publish a new dated version")
     if existing is None:
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
         OUTPUT.write_bytes(raw)
     sidecar(OUTPUT)
-    print(json.dumps({"output": rel(OUTPUT), "counts": counts, "dispositions": dispositions}, ensure_ascii=False))
+    print(json.dumps({
+        "output": rel(OUTPUT), "counts": payload["counts"], "dispositions": payload["dispositions"],
+    }, ensure_ascii=False))
     return 0
 
 
