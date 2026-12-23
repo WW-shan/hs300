@@ -57,8 +57,92 @@ def test_normalise_converts_sh_shares_to_lots_and_keeps_sz() -> None:
     assert out_sh.columns == [
         "symbol", "date", "open", "high", "low", "close", "volume", "amount",
     ]
-    out_sz = script._normalise(frame.with_columns(pl.lit(426_493.0).alias("volume")), "000671.SZ")
+    out_sz = script._normalise(
+        frame.with_columns(
+            pl.lit(426_493.0).alias("volume"),
+            pl.lit(500_000_000.0).alias("amount"),
+        ),
+        "000671.SZ",
+    )
     assert out_sz["volume"].to_list() == pytest.approx([426_493.0])
+
+
+@pytest.mark.parametrize("symbol", ["600837.SH", "000671.SZ"])
+def test_ambiguous_volume_unit_rows_are_quarantined_instead_of_exchange_guessed(symbol: str) -> None:
+    script = _script()
+    frame = pl.DataFrame({
+        "date": [date(2021, 1, 4)] * 4,
+        "open": [10.0] * 4,
+        "close": [10.0] * 4,
+        "high": [10.0] * 4,
+        "low": [10.0] * 4,
+        "volume": [1000.0, 1000.0, 1000.0, 1000.0],
+        "amount": [10000.0, 1000000.0, 100000.0, 0.0],
+    })
+
+    normalized = script._normalise(frame, symbol, keep_quarantined=True)
+
+    assert normalized["volume"].to_list()[:2] == [10.0, 1000.0]
+    assert normalized["_volume_unit_ambiguous"].to_list() == [False, False, True, True]
+    assert normalized.filter(pl.col("_volume_unit_ambiguous"))["volume"].null_count() == 2
+
+
+def test_build_excludes_and_records_quarantined_volume_rows(tmp_path: Path, monkeypatch) -> None:
+    script = _script()
+    monkeypatch.setattr(script, "missing_symbols", lambda: ["000671.SZ"])
+    monkeypatch.setattr(script, "sleep_seconds", 0.0, raising=False)
+    monkeypatch.setattr(script, "fetch_symbol", lambda _symbol: pl.DataFrame({
+        "symbol": ["000671.SZ", "000671.SZ"],
+        "date": [date(2021, 1, 4), date(2021, 1, 5)],
+        "open": [10.0, 10.0], "high": [10.0, 10.0], "low": [10.0, 10.0],
+        "close": [10.0, 10.0], "raw_close": [10.0, 10.0], "amount": [10000.0, 100000.0],
+        "volume": [1000.0, None], "_volume_unit_ambiguous": [False, True],
+    }))
+    output = tmp_path / "r797"
+    monkeypatch.setattr(script, "OUT_DIR", output)
+    monkeypatch.setattr(script, "PART", output / "part.parquet")
+    monkeypatch.setattr(script, "MANIFEST", output / "manifest.json")
+
+    result = script.build(sleep_seconds=0)
+    script.write_snapshot(result)
+
+    snapshot = pl.read_parquet(output / "part.parquet")
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert snapshot.height == 1
+    assert snapshot["date"].to_list() == [date(2021, 1, 4)]
+    assert manifest["volume_unit_quarantine"] == {
+        "000671.SZ": {"rows": 1, "dates": ["2021-01-05"]},
+    }
+    assert manifest["quarantined_volume_rows"] == 1
+
+
+def test_build_writes_quarantine_manifest_when_every_row_is_ambiguous(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    script = _script()
+    monkeypatch.setattr(script, "missing_symbols", lambda: ["000671.SZ"])
+    monkeypatch.setattr(script, "fetch_symbol", lambda _symbol: pl.DataFrame({
+        "symbol": ["000671.SZ"], "date": [date(2021, 1, 5)],
+        "open": [10.0], "high": [10.0], "low": [10.0], "close": [10.0],
+        "raw_close": [10.0], "amount": [100000.0], "volume": [None],
+        "_volume_unit_ambiguous": [True],
+    }))
+    output = tmp_path / "r797-empty"
+    monkeypatch.setattr(script, "OUT_DIR", output)
+    monkeypatch.setattr(script, "PART", output / "part.parquet")
+    monkeypatch.setattr(script, "MANIFEST", output / "manifest.json")
+
+    result = script.build(sleep_seconds=0)
+    script.write_snapshot(result)
+
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert pl.read_parquet(output / "part.parquet").is_empty()
+    assert manifest["rows"] == 0
+    assert manifest["date_min"] is None and manifest["date_max"] is None
+    assert manifest["failures"] == {
+        "000671.SZ": "all rows quarantined because volume unit was ambiguous",
+    }
+    assert manifest["quarantined_volume_rows"] == 1
 
 
 @pytest.mark.skipif(not (PART.is_file() and MANIFEST.is_file()), reason="R797 snapshot not materialised locally")

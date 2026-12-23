@@ -306,11 +306,9 @@ def test_r663_candidate_binding_matches_r661a_and_factor_set_v6(
     assert binding["factor_set_parent_version"] == 4
 
 
-def test_r663_factor_set_v6_branches_from_v4_without_mutating_frozen_versions() -> None:
-    from app.factor_research.sets import FactorSetStore
-
+def test_r663_factor_set_v6_branches_from_v4_without_mutating_frozen_versions(frozen_factor_store) -> None:
     data = ROOT / "data"
-    store = FactorSetStore(data)
+    store = frozen_factor_store
     v4 = store.load_version("research_ep_gated_v1", 4)
     v5 = store.load_version("research_ep_gated_v1", 5)
     v6 = store.load_version("research_ep_gated_v1", 6)

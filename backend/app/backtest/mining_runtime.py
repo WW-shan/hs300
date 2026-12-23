@@ -103,7 +103,7 @@ _WEIGHT_RUNGS: tuple[float, ...] = (0.5, 1.0, 1.5, 2.0)
 _REFINE_TOP_N = 1            # 只精调最终冠军
 _REFINE_MAX_VARIANTS = 64    # 4^(n-1), n≤4
 _REFINE_MAX_TRIALS = 96      # 精调总回测预算 (与 MiningBudget.max_trials 同量级)
-_REFINE_DEGRADATION_LIMIT = 0.2  # stage2 全窗退化超过 20% 放弃精调结果
+_REFINE_DEGRADATION_LIMIT = 0.2  # 训练期复验退化超过 20% 放弃精调结果
 
 
 class MiningRuntimeCancelledError(RuntimeError):
@@ -1454,8 +1454,8 @@ def _refine_champion_weights(
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """P2b: 对最终冠军组合做权重比率精调, 产出额外的"权重精调"候选行。
 
-    两段式: stage1 全部变体 × 各外层测试窗 (复用 run 超集矩阵) 按稳健分选优;
-    stage2 冠军变体与原权重全窗口复验, 退化超限则放弃 (宁缺毋滥)。
+    用首个留出期前的完整外层训练窗选定权重，在训练期内复验退化。
+    仅对冻结后的权重计算外层测试窗指标用于报告。
     只产出新行, 不改写原始候选 — 原始结构仍在 folds 工件中留档。
     """
     champions = [
@@ -1485,7 +1485,21 @@ def _refine_champion_weights(
     all_variants = [original_ratios, *variants[: _REFINE_MAX_VARIANTS - 1]]
 
     test_label_sets = [fold.outer.test_labels for fold in nested]
-    n_trials = len(all_variants) * len(test_label_sets) + 2  # +2 = stage2 全窗两次
+    if not test_label_sets or not all(test_label_sets):
+        return [], None
+    # 所有折共用一组权重。后续滚动训练窗可能包含前折的测试或隔离期，
+    # 因此只用首个留出期之前已经完整可用的训练窗。
+    cutoff = min(
+        (getattr(fold.outer, "purge_labels", ()) or fold.outer.test_labels)[0]
+        for fold in nested
+    )
+    train_label_sets = [
+        fold.outer.train_labels for fold in nested
+        if fold.outer.train_labels and fold.outer.train_labels[-1] < cutoff
+    ]
+    if not train_label_sets:
+        return [], None
+    n_trials = len(all_variants) * len(train_label_sets) + len(test_label_sets) + 2
     # 预算纪律 (设计 §4.2): 精调只花本 run 搜索阶段剩下的真实回测额度,
     # 不另开上限 — 搜索已耗尽预算 (balanced 96/strict 256) 时 4 因子冠军自然跳过。
     remaining = min(
@@ -1495,15 +1509,12 @@ def _refine_champion_weights(
     if n_trials > remaining:
         return [], None
 
-    fold_results: dict[tuple[float, ...], list[dict[str, Any] | None]] = {}
-    for ratios in all_variants:
-        _raise_if_cancelled(cancel_check)
+    def _evaluate_folds(ratios, label_sets) -> list[dict[str, Any] | None]:
         definition = _weighted_definition(champion, ratios)
         per_fold: list[dict[str, Any] | None] = []
-        for labels in test_label_sets:
-            evaluation = evaluator.evaluate_test(
-                _panel_for_dates(panel, labels), definition
-            )
+        for labels in label_sets:
+            _raise_if_cancelled(cancel_check)
+            evaluation = evaluator.evaluate_test(_panel_for_dates(panel, labels), definition)
             per_fold.append(
                 None
                 if evaluation.error is not None
@@ -1514,30 +1525,33 @@ def _refine_champion_weights(
                     for key in ("total_return", "sharpe", "max_drawdown", "n_trades")
                 }
             )
-        fold_results[ratios] = per_fold
+        return per_fold
 
-    def _variant_robust(ratios: tuple[float, ...]) -> float:
-        scores = [
-            fold["sharpe"] if fold is not None else None
-            for fold in fold_results[ratios]
-        ]
-        value = robust_score(scores)["score"]
-        return float(value)
-
-    best_ratios = max(all_variants, key=_variant_robust)
+    train_scores = {}
+    for ratios in all_variants:
+        training = _evaluate_folds(ratios, train_label_sets)
+        scores = [fold["sharpe"] if fold is not None else None for fold in training]
+        train_scores[ratios] = float(robust_score(scores)["score"])
+    best_ratios = max(all_variants, key=train_scores.__getitem__)
     if best_ratios == original_ratios:
         return [], None
 
-    # stage2: 全窗口复验退化 (冠军变体 vs 原权重)
+    # 撮合器按首尾日期回测。训练标签并集不连续时，改用最后一个完整训练窗，
+    # 以免复验涵盖训练窗之间的空档。
     _raise_if_cancelled(cancel_check)
-    full_labels = _date_labels(panel)
+    training_labels = set().union(*train_label_sets)
+    start, end = min(training_labels), max(training_labels)
+    if any(
+        start < label < end and label not in training_labels
+        for label in _date_labels(panel)
+    ):
+        training_labels = set(train_label_sets[-1])
+    training_panel = _panel_for_dates(panel, sorted(training_labels))
     refined_full = evaluator.evaluate_test(
-        _panel_for_dates(panel, full_labels),
+        training_panel,
         _weighted_definition(champion, best_ratios),
     )
-    original_full = evaluator.evaluate_test(
-        _panel_for_dates(panel, full_labels), champion.definition()
-    )
+    original_full = evaluator.evaluate_test(training_panel, champion.definition())
     refined_full_sharpe = (
         _finite_or_none(refined_full.metrics.get("sharpe"))
         if refined_full.error is None
@@ -1553,26 +1567,22 @@ def _refine_champion_weights(
         "factor_names": factors,
         "original_weights": original_ratios,
         "refined_weights": best_ratios,
-        "robust_before": _variant_robust(original_ratios),
-        "robust_after": _variant_robust(best_ratios),
+        "robust_before": _finite_or_none(train_scores[original_ratios]),
+        "robust_after": _finite_or_none(train_scores[best_ratios]),
         "full_window_sharpe_before": original_full_sharpe,
         "full_window_sharpe_after": refined_full_sharpe,
     }
-    if (
-        refined_full_sharpe is None
-        or (
-            original_full_sharpe is not None
-            and original_full_sharpe > 0
-            and refined_full_sharpe
-            < (1.0 - _REFINE_DEGRADATION_LIMIT) * original_full_sharpe
-        )
-    ):
-        summary["applied"] = False
-        summary["reason"] = "全窗口复验退化超过 20%, 放弃精调权重"
-        return [], summary
     if refined_full_sharpe is None:
         summary["applied"] = False
-        summary["reason"] = "精调变体全窗口回测失败"
+        summary["reason"] = "精调变体训练期回测失败"
+        return [], summary
+    if (
+        original_full_sharpe is not None
+        and original_full_sharpe > 0
+        and refined_full_sharpe < (1.0 - _REFINE_DEGRADATION_LIMIT) * original_full_sharpe
+    ):
+        summary["applied"] = False
+        summary["reason"] = "训练期复验退化超过 20%, 放弃精调权重"
         return [], summary
 
     refined_definition = _weighted_definition(champion, best_ratios)
@@ -1582,7 +1592,7 @@ def _refine_champion_weights(
         summary["reason"] = "精调结果与既有候选重复"
         return [], summary
 
-    folds = fold_results[best_ratios]
+    folds = _evaluate_folds(best_ratios, test_label_sets)
     successful = [fold for fold in folds if fold is not None]
     returns = [fold["total_return"] for fold in successful if fold["total_return"] is not None]
     sharpes = [fold["sharpe"] for fold in successful if fold["sharpe"] is not None]

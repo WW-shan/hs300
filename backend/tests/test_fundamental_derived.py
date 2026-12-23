@@ -843,3 +843,240 @@ def test_legacy_snapshot_without_improvement_columns_returns_null(
     attached = attach_fundamental_factors(panel, legacy, names)
     for name in names:
         assert attached[name].null_count() == attached.height
+
+
+def test_revisions_preserve_past_for_base_and_rolling_factors(tmp_path: Path):
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).with_columns(
+        pl.col("announce_date").alias("first_announce_date")
+    )
+    cash, income, balance = _cash_frame(), _income_frame(), _balance_frame()
+    _write_tables(tmp_path, metrics=metrics, cash=cash, income=income, balance=balance)
+    panel = _daily_panel(date(2025, 4, 14), 390)
+    names = ["roe_latest", "ocf_ni", "core_earnings_ratio", "debt_ratio_latest", "ocf_debt"]
+    before = attach_fundamental_factors(panel, load_fundamental_snapshot(tmp_path), names)
+
+    def revised(frame, when, **values):
+        amendment = frame.tail(1).with_columns(
+            pl.lit(when).alias("announce_date"), *[pl.lit(v).alias(k) for k, v in values.items()]
+        )
+        return pl.concat([amendment, frame.reverse()])
+
+    _write_tables(
+        tmp_path,
+        metrics=revised(metrics, "2026-04-20", roe=99.0, net_income=104.0, debt_to_asset_ratio=23.0),
+        cash=revised(cash, "2026-04-21", net_operating_cash_flow=66.0),
+        income=revised(income, "2026-04-22", operating_profit=42.0),
+        balance=revised(balance, "2026-04-23", total_liabilities=200.0, debt_to_asset_ratio=20.0),
+    )
+    snapshot = load_fundamental_snapshot(tmp_path)
+    after = attach_fundamental_factors(panel, snapshot, names)
+    assert after.head(372).equals(before.head(372))
+    matrices = build_fundamental_matrices(build_market_data_matrix(panel), snapshot, names)
+    for name in names:
+        np.testing.assert_allclose(matrices[name][:, 0], after[name].to_numpy(), equal_nan=True, rtol=1e-6)
+    actual = after.filter(pl.col("date").is_between(date(2026, 4, 20), date(2026, 4, 24)))
+    np.testing.assert_allclose(actual["roe_latest"], [10, 99, 99, 99, 99])
+    np.testing.assert_allclose(actual["ocf_ni"], [44/52, 44/104, 66/104, 66/104, 66/104])
+    np.testing.assert_allclose(actual["core_earnings_ratio"], [48/52, 48/52, 48/52, 42/52, 42/52])
+    np.testing.assert_allclose(actual["debt_ratio_latest"], [40, 40, 40, 40, 20])
+    np.testing.assert_allclose(actual["ocf_debt"], [44/400, 44/400, 66/400, 66/400, 66/200])
+
+
+def test_old_period_restatement_can_update_ttm_but_not_current_roe(tmp_path: Path):
+    metrics = _long_metrics_frame().head(5)
+    initial = metrics.slice(3, 1)
+    revised = initial.with_columns(
+        pl.lit("2025-05-07").alias("announce_date"),
+        (pl.col("net_income") * 2).alias("net_income"),
+        pl.lit(88.0).alias("roe"),
+    )
+    _write_tables(tmp_path, metrics=pl.concat([revised, metrics]), cash=_long_cash_frame().head(5))
+    panel = _daily_panel(date(2025, 5, 7), 2)
+    daily = attach_fundamental_factors(panel, load_fundamental_snapshot(tmp_path), ["roe_latest", "ocf_ni"])
+    assert daily["roe_latest"].to_list() == [metrics["roe"][-1]] * 2
+    assert daily["ocf_ni"][0] is not None and daily["ocf_ni"][1] < daily["ocf_ni"][0]
+
+
+def test_partial_metrics_keep_available_fields_and_null_unmapped_factors(tmp_path: Path):
+    columns = ["symbol", "period_end", "announce_date"]
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).select(*columns, "roe", "net_income")
+    _write_tables(tmp_path, metrics=metrics, cash=_cash_frame())
+    snapshot = load_fundamental_snapshot(tmp_path)
+    assert snapshot is not None
+    result = attach_fundamental_factors(
+        _daily_panel(date(2025, 5, 6), 1), snapshot, ["roe_latest", "pb_latest", "ocf_ni"],
+    )
+    assert result["roe_latest"].item() == 10.0
+    assert result["pb_latest"].item() is None
+    assert result["ocf_ni"].item() == 44 / 52
+
+
+def test_partial_balance_disclosure_cannot_be_replaced_by_metrics_date(tmp_path: Path):
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).tail(1)
+    balance = _balance_frame().tail(1).select("symbol", "period_end", "announce_date", "debt_to_asset_ratio")
+    balance = balance.with_columns(
+        pl.lit("2025-04-20").alias("announce_date"), pl.lit(35.0).alias("debt_to_asset_ratio"),
+    )
+    _write_tables(tmp_path, metrics=metrics, balance=balance)
+    result = attach_fundamental_factors(
+        _daily_panel(date(2025, 4, 20), 2), load_fundamental_snapshot(tmp_path), ["debt_ratio_latest", "roe_latest"],
+    )
+    assert result["roe_latest"].to_list() == [10.0, 10.0]
+    assert result["debt_ratio_latest"].to_list() == [None, 35.0]
+
+
+def test_null_flow_columns_and_undated_balance_rows(tmp_path: Path):
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).with_columns(pl.lit(None).alias("net_income"))
+    balance = _balance_frame().with_columns(pl.lit(None).alias("announce_date"))
+    _write_tables(tmp_path, metrics=metrics, balance=balance, cash=_cash_frame())
+    snapshot = load_fundamental_snapshot(tmp_path)
+    assert snapshot["ocf_ni"].null_count() == snapshot.height
+    attached = attach_fundamental_factors(_daily_panel(date(2025, 5, 6), 1), snapshot, ["debt_ratio_latest"])
+    assert attached["debt_ratio_latest"].item() is None
+
+
+def test_nonfinite_report_inputs_cannot_become_zero_ratios(tmp_path: Path):
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).with_columns(
+        pl.lit(np.inf).alias("bps"), pl.lit(np.nan).alias("roe"), pl.lit(3.0).alias("eps_basic"),
+    )
+    balance = _balance_frame().with_columns(
+        pl.lit(np.inf).alias("total_assets"), pl.lit(-np.inf).alias("debt_to_asset_ratio"),
+    )
+    _write_tables(tmp_path, metrics=metrics, balance=balance, cash=_cash_frame())
+    snapshot = load_fundamental_snapshot(tmp_path)
+    panel = _daily_panel(date(2025, 4, 18), 1)
+    missing = ["pb_latest", "roe_latest", "debt_ratio_latest", "roa_ttm", "accrual"]
+    names = [*missing, "ep_latest"]
+    daily = attach_fundamental_factors(panel, snapshot, names)
+    matrices = build_fundamental_matrices(build_market_data_matrix(panel), snapshot, names)
+    for name in missing:
+        assert daily[name].item() is None, name
+        assert np.isnan(matrices[name].item()), name
+    np.testing.assert_allclose([daily["ep_latest"].item(), matrices["ep_latest"].item()], 0.3)
+
+
+def test_invalid_announcement_cannot_replace_valid_version(tmp_path: Path):
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).tail(1)
+    invalid = metrics.with_columns(pl.lit("2024-12-31").alias("announce_date"), pl.lit(99.0).alias("roe"))
+    _write_tables(tmp_path, metrics=pl.concat([invalid, metrics]))
+    snapshot = load_fundamental_snapshot(tmp_path)
+    panel = _daily_panel(date(2025, 4, 16), 24)
+    daily = attach_fundamental_factors(panel, snapshot, ["roe_latest"])
+    assert daily["roe_latest"].to_list() == [10.0] * 24
+
+
+def test_lagged_balance_cannot_publish_a_period_without_current_inputs(tmp_path: Path):
+    metrics = _improvement_metrics_frame()
+    # 只有业绩表更新到半年报。其余两张表的去年同期公告不应提前清空一季报因子。
+    half_year = metrics.tail(1).with_columns(
+        pl.lit("2024-06-30").alias("period_end"), pl.lit("2024-08-29").alias("announce_date"),
+    )
+    balance = _improvement_balance_frame().with_columns(
+        pl.Series("cash_and_equivalents", [100., 110., 120., 130., 180., 170., 180., 190., 220.]),
+    )
+    amendment = balance.slice(4, 1).with_columns(
+        pl.lit("2024-05-07").alias("announce_date"), pl.lit(200.0).alias("cash_and_equivalents"),
+    )
+    _write_tables(
+        tmp_path, metrics=pl.concat([metrics, half_year]),
+        balance=pl.concat([amendment, balance]), income=_improvement_income_frame(),
+    )
+    snapshot = load_fundamental_snapshot(tmp_path)
+    panel = _daily_panel(date(2024, 5, 7), 2)
+    # 5 月 7 日修订了 2023 年一季度的现金，仅在下一交易日更新相关同比值。
+    expected = {
+        "cash_buffer_improvement_yoy": [40 / 1000, 20 / 1000],
+        "net_debt_to_equity_improvement_yoy": [40 / 600, 20 / 600],
+        "inventory_turnover_ttm": [350 / 115] * 2,
+        "receivable_turnover_ttm": [580 / 190] * 2,
+        "asset_turnover_ttm": [580 / 1000] * 2,
+        "inventory_turnover_improvement_yoy": [np.log((350 / 115) / (270 / 110))] * 2,
+        "receivable_turnover_improvement_yoy": [np.log((580 / 190) / (420 / 140))] * 2,
+        "receivable_growth_minus_revenue_growth": [np.log(220 / 160) - np.log(580 / 420)] * 2,
+        "inventory_growth_minus_cogs_growth": [np.log(130 / 100) - np.log(350 / 270)] * 2,
+    }
+    daily = attach_fundamental_factors(panel, snapshot, expected)
+    matrices = build_fundamental_matrices(build_market_data_matrix(panel), snapshot, expected)
+    for name, values in expected.items():
+        np.testing.assert_allclose(daily[name].to_numpy(), values, rtol=1e-6, err_msg=name)
+        np.testing.assert_allclose(matrices[name][:, 0], values, rtol=1e-6, err_msg=name)
+
+
+def test_staggered_disclosures_keep_previous_values_until_last_required_report(tmp_path: Path):
+    # 4 月 25 日先出年报侧表，27 日才有业绩表。次年一季报利润表在 30 日披露，但收入缺失。
+    tables = {
+        "metrics": _improvement_metrics_frame(),
+        "balance": _improvement_balance_frame(),
+        "cash": _improvement_cash_frame(),
+        "income": _improvement_income_frame().with_columns(
+            pl.when(pl.col("period_end") != "2024-03-31").then(pl.col("revenue")).alias("revenue"),
+        ),
+    }
+    expected = {
+        date(2024, 4, 26): [46 / 50, 4 / 1000, 50 / 1000, 540 / 1000, 46 / 540],
+        date(2024, 4, 29): [48 / 58, 10 / 1000, 58 / 1000, 540 / 1000, 46 / 540],
+        date(2024, 4, 30): [48 / 58, 10 / 1000, 58 / 1000, 540 / 1000, 46 / 540],
+        date(2024, 5, 6): [48 / 58, 10 / 1000, 58 / 1000, np.nan, np.nan],
+    }
+    names = ["ocf_ni", "accrual", "roa_ttm", "asset_turnover_ttm", "ocf_to_revenue_ttm"]
+    for day, values in expected.items():
+        # 每个交易日分别用完整历史和截至前一天可见的原始表重放。
+        for source in (tables, {k: v.filter(pl.col("announce_date") < day.isoformat()) for k, v in tables.items()}):
+            _write_tables(tmp_path, **source)
+            snapshot = load_fundamental_snapshot(tmp_path)
+            panel = _daily_panel(day, 1)
+            daily = attach_fundamental_factors(panel, snapshot, names)
+            matrices = build_fundamental_matrices(build_market_data_matrix(panel), snapshot, names)
+            np.testing.assert_allclose(daily.select(names).to_numpy()[0], values, err_msg=str(day))
+            np.testing.assert_allclose([matrices[name].item() for name in names], values, rtol=1e-6, err_msg=str(day))
+
+
+def test_symbol_filter_keeps_disclosures_found_only_in_side_tables(tmp_path: Path):
+    symbol = "000001.SZ"
+    balance = _balance_frame().tail(1).with_columns(pl.lit(symbol).alias("symbol"))
+    _write_tables(tmp_path, metrics=_metrics_frame(), balance=balance)
+    panel = _daily_panel(date(2025, 4, 15), 2, symbol)
+    for symbols in (None, [symbol]):
+        snapshot = load_fundamental_snapshot(tmp_path, symbols=symbols)
+        daily = attach_fundamental_factors(panel, snapshot, ["debt_ratio_latest", "roe_latest"])
+        assert daily["debt_ratio_latest"].to_list() == [None, 40.0]
+        assert daily["roe_latest"].to_list() == [None, None]
+
+
+def test_side_table_revision_keeps_all_legacy_metrics_without_periods(tmp_path: Path):
+    metrics = _metrics_frame().tail(2).drop("period_end").with_columns(
+        pl.Series("announce_date", ["2025-04-15", "2025-04-18"]), pl.Series("roe", [10.0, 12.0]),
+    )
+    balance = _balance_frame().tail(1)
+    revision = balance.with_columns(
+        pl.lit("2025-04-17").alias("announce_date"), pl.lit(35.0).alias("debt_to_asset_ratio"),
+    )
+    _write_tables(tmp_path, metrics=metrics, balance=pl.concat([revision, balance]))
+    snapshot = load_fundamental_snapshot(tmp_path)
+    panel = _daily_panel(date(2025, 4, 15), 7).filter(pl.col("date").dt.weekday() <= 5)
+    daily = attach_fundamental_factors(panel, snapshot, ["roe_latest", "debt_ratio_latest"])
+    assert daily["roe_latest"].to_list() == [None, 10.0, 10.0, 10.0, 12.0]
+    assert daily["debt_ratio_latest"].to_list() == [None, 40.0, 40.0, 35.0, 35.0]
+
+
+def test_metrics_debt_fallback_requires_an_absent_balance_file(tmp_path: Path):
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).tail(1)
+    panel = _daily_panel(date(2025, 4, 16), 1)
+    market = build_market_data_matrix(panel)
+    for case in ("absent", "no_announce_column", "corrupt"):
+        root = tmp_path / case
+        _write_tables(root, metrics=metrics)
+        if case == "no_announce_column":
+            _write_tables(root, balance=_balance_frame().tail(1).drop("announce_date"))
+        if case == "corrupt":
+            path = root / "financials/balance_sheet/part.parquet"
+            path.parent.mkdir()
+            path.write_bytes(b"invalid parquet")
+        snapshot = load_fundamental_snapshot(root)
+        names = ["roe_latest", "debt_ratio_latest"]
+        daily = attach_fundamental_factors(panel, snapshot, names)
+        matrix = build_fundamental_matrices(market, snapshot, names)
+        assert daily["roe_latest"].item() == matrix["roe_latest"].item() == 10.0
+        expected = 40.0 if case == "absent" else None
+        assert daily["debt_ratio_latest"].item() == expected, case
+        np.testing.assert_equal(matrix["debt_ratio_latest"].item(), expected if expected is not None else np.nan)

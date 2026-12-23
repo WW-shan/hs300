@@ -466,6 +466,26 @@ def _installed_interpreter():
     try:
         stdlib = Path(sysconfig.get_path("stdlib")).resolve()
         files = _tree_files(stdlib, "stdlib", skip=("site-packages", "dist-packages"))
+        # Platform Python distributions may expose interpreter artifacts via
+        # file symlinks in the stdlib tree. Hash their resolved targets while
+        # requiring them to remain within the interpreter prefix.
+        prefix = Path(sys.base_prefix).resolve()
+        for label, path in tuple(files.items()):
+            if path.is_symlink():
+                target = path.resolve(strict=True)
+                try:
+                    target.relative_to(prefix)
+                except ValueError as exc:
+                    raise TiveloError(
+                        ErrorCode.RUNTIME_MISMATCH,
+                        "Runtime file link leaves the interpreter prefix",
+                    ) from exc
+                if not target.is_file():
+                    raise TiveloError(
+                        ErrorCode.RUNTIME_MISMATCH,
+                        "Runtime file link does not target a regular file",
+                    )
+                files[label] = target
         if os.name == "nt":
             dlls = Path(sys.base_prefix) / "DLLs"
             if dlls.is_dir():

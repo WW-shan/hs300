@@ -5,7 +5,7 @@ fetch_minute_single 构造的 naive datetime 会被 _datetime_to_ms 的 .timesta
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -14,6 +14,36 @@ import polars as pl
 from app.market_time import CN_TZ
 from app.services import kline_sync
 from app.tickflow.capabilities import Cap, CapabilityLimits, CapabilitySet
+
+
+def test_daily_and_factor_sdk_windows_use_beijing_without_reinterpreting_aware_times(monkeypatch, tmp_path):
+    calls = []
+    offsets = []
+    convert = kline_sync._datetime_to_ms
+
+    def to_ms(stamp):
+        offsets.append(stamp.utcoffset())
+        return convert(stamp)
+
+    def capture(symbols, *, start_time, end_time, **kwargs):
+        calls.append((start_time, end_time))
+        return {}
+
+    monkeypatch.setattr(kline_sync, "_datetime_to_ms", to_ms)
+    monkeypatch.setattr(kline_sync, "get_client", lambda: SimpleNamespace(
+        klines=SimpleNamespace(batch=capture, ex_factors=capture),
+    ))
+    monkeypatch.setattr(kline_sync.preferences, "get_daily_data_provider", lambda: "tickflow")
+    monkeypatch.setattr(kline_sync.preferences, "get_adj_factor_provider", lambda: "tickflow")
+    start = datetime(2026, 8, 14)
+    end = datetime(2026, 8, 17, tzinfo=UTC)
+    symbols = ["600000.SH"]
+    kline_sync.sync_daily_batch(symbols, start_time=start, end_time=end)
+    capset = CapabilitySet({Cap.ADJ_FACTOR: CapabilityLimits()})
+    repo = SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path))
+    kline_sync.sync_adj_factor(symbols, repo, capset, start_time=start, end_time=end)
+    assert calls == [(convert(start.replace(tzinfo=CN_TZ)), convert(end))] * 2
+    assert offsets == [timedelta(hours=8), timedelta(0)] * 2
 
 
 def test_fetch_minute_single_window_is_beijing_wall_clock(monkeypatch):

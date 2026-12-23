@@ -3,16 +3,54 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import contextmanager
+from glob import iglob
 from pathlib import Path
 
 import duckdb
 
 from app.config import settings
-from app.parquet import parquet_glob
-from app.repository.storage import _parquet_view_sql
+from app.parquet import parquet_glob, recover_partition_publications
+from app.repository.storage import DAILY_VIEW_DIRECTORIES, _parquet_view_sql
 from app.startup_diagnostics import startup_phase
 
 logger = logging.getLogger(__name__)
+
+_FINANCIAL_TABLES = ("metrics", "income", "balance_sheet", "cash_flow", "shares")
+
+
+# 同一进程的补齐、手动同步和策略计算共享清空代次。网络取数期间不持锁。
+_reset_lock = threading.RLock()
+_reset_revisions: dict[Path, int] = {}
+
+
+class DataResetError(RuntimeError):
+    """取数或计算期间数据已被清空。"""
+
+
+def reset_revision(data_dir: Path) -> int:
+    with _reset_lock:
+        return _reset_revisions.get(data_dir.resolve(), 0)
+
+
+@contextmanager
+def data_write_guard(data_dir: Path, revision: int | None = None):
+    """使代次检查和正式写入相对清空不可分割。"""
+    with _reset_lock:
+        if revision is not None and revision != reset_revision(data_dir):
+            raise DataResetError("同步期间数据已清空，请重试")
+        yield
+
+
+def advance_reset_revision(data_dir: Path) -> None:
+    with _reset_lock:
+        _reset_revisions[data_dir.resolve()] = reset_revision(data_dir) + 1
+
+
+def _refresh_view_sql(name: str, pattern: str) -> str:
+    if next(iglob(pattern, recursive=True), None) is None:
+        return f"DROP VIEW IF EXISTS {name}"
+    return _parquet_view_sql(name, pattern)
 
 
 class DataStore:
@@ -55,8 +93,11 @@ class DataStore:
             (self.data_dir / sub).mkdir(parents=True, exist_ok=True)
 
         # 财务数据子目录
-        for sub in ("metrics", "income", "balance_sheet", "cash_flow", "shares"):
+        for sub in _FINANCIAL_TABLES:
             (self.data_dir / "financials" / sub).mkdir(parents=True, exist_ok=True)
+
+        for sub in DAILY_VIEW_DIRECTORIES.values():
+            recover_partition_publications(self.data_dir / sub)
 
         self._db_lock = threading.Lock()
         self._db = None if defer_database else self._open_database()
@@ -89,6 +130,12 @@ class DataStore:
             if self._db is not None:
                 self._db.close()
 
+    @property
+    def database_initialized(self) -> bool:
+        # 等待并发首次打开完成，避免视图注册与文件发布交错时遗漏新表。
+        with self._db_lock:
+            return self._db is not None
+
     def _migrate_legacy_data_dir(self) -> None:
         """Compatibility entry for frozen workers and callers outside desktop.main."""
         from app.services.data_dir_upgrade import recover_desktop_data
@@ -107,14 +154,11 @@ class DataStore:
             )
         }
         views["kline_enriched"] = parquet_glob(self.data_dir / "kline_daily_enriched")
-        views.update({
-            f"financials_{table}": parquet_glob(self.data_dir / "financials" / table, "*.parquet")
-            for table in ("metrics", "income", "balance_sheet", "cash_flow", "shares")
-        })
+        views.update(self._financial_views())
         for name, glob in views.items():
             try:
                 with startup_phase(logger, f"DuckDB view {name}"):
-                    db.execute(_parquet_view_sql(name, glob))
+                    db.execute(_refresh_view_sql(name, glob))
             except Exception:  # noqa: BLE001
                 # 空数据目录(首次启动)或权限问题时 DuckDB 会抛 IOException;
                 # 跨版本/平台也可能抛 CatalogException 等。空目录缺视图不影响启动
@@ -122,6 +166,16 @@ class DataStore:
                 logger.debug("view registration skipped: %s", name)
         with startup_phase(logger, "unified DuckDB views"):
             self._register_unified_views(db)
+
+    def _financial_views(self, table: str | None = None) -> dict[str, str]:
+        """启动、全量重挂与单表发布共用相同的非递归匹配范围。"""
+        views = {}
+        for name in _FINANCIAL_TABLES:
+            if table is not None and name != table:
+                continue
+            directory = self.data_dir / "financials" / name
+            views[f"financials_{name}"] = parquet_glob(directory, "*.parquet")
+        return views
 
     def _has_parquet(self, subdir: str) -> bool:
         return any((self.data_dir / subdir).rglob("*.parquet"))
@@ -202,9 +256,10 @@ class DataStore:
             "instruments_all": inst_parts,
         }
         for name, parts in unions.items():
-            if not parts:
-                continue
             try:
+                if not parts:
+                    db.execute(f"DROP VIEW IF EXISTS {name}")
+                    continue
                 db.execute(f"CREATE OR REPLACE VIEW {name} AS " + " UNION ALL BY NAME ".join(parts))
             except Exception as e:  # noqa: BLE001
                 logger.debug("unified view %s skipped: %s", name, e)

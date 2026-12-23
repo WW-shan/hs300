@@ -1,28 +1,31 @@
 """Point-in-time verification for financial factors.
 
-The audit deliberately recomputes the announcement gate from the raw financial
-snapshot instead of trusting the production attachment helper.  A factor is
-only promoted when the independently reconstructed values agree with the
-attachment path on every observed symbol/date pair.
+Base factors use raw report versions and the scalar disclosure policy. Derived
+factors check the daily attachment of existing snapshot dates and values only.
+Neither check can establish the true first disclosure of an undated revision.
 """
 from __future__ import annotations
 
-import json
+import logging
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
 from app.backtest.fundamentals import (
+    BASE_FUNDAMENTAL_FACTORS,
     FUNDAMENTAL_FACTORS,
-    _latest_effective_snapshot,
     attach_fundamental_factors,
     financial_pit_date,
     load_fundamental_snapshot,
 )
-from app.factor_research.fingerprints import sha256_file
+from app.data_quality.report_dates import report_day
+from app.factor_research.fingerprints import sha256_file, sha256_json
+from app.hs300 import current
+
+logger = logging.getLogger(__name__)
 
 BUILTIN_FINANCIAL_FACTOR_IDS = tuple(sorted(FUNDAMENTAL_FACTORS))
 DIVIDEND_FINANCIAL_FACTOR_IDS = (
@@ -66,34 +69,32 @@ BUILTIN_FINANCIAL_DIRECTIONS = {
 }
 
 
-def _as_date(value: Any) -> date | None:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    try:
-        return date.fromisoformat(str(value)[:10])
-    except (TypeError, ValueError):
-        return None
-
-
-def _member_symbols(data_dir: Path, snapshot: pl.DataFrame) -> list[str]:
-    available = set(snapshot["symbol"].drop_nulls().cast(pl.Utf8).to_list())
-    path = data_dir / "hs300" / "current_members.json"
-    if path.exists():
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            members = payload.get("members", []) if isinstance(payload, Mapping) else []
-            selected = sorted(
-                str(item["symbol"])
-                for item in members
-                if isinstance(item, Mapping) and item.get("symbol") in available
+def _audit_universe(
+    data_dir: Path, symbols: Sequence[str] | None
+) -> tuple[list[str], dict[str, Any]]:
+    if symbols is None:
+        members = current.read_cached_members(data_dir / "hs300/current_members.json")
+        if members is None:
+            raise current.CurrentMembersError(
+                "financial PIT audit requires a fresh, validated HS300 cache"
             )
-            if selected:
-                return selected
-        except (OSError, json.JSONDecodeError, TypeError):
-            pass
-    return sorted(available)
+        return sorted(members.symbols), {
+            "name": "current_hs300_financial_sample",
+            "source": members.source,
+            "as_of": members.as_of,
+            "survivorship_bias": True,
+        }
+    if (
+        isinstance(symbols, str)
+        or len(symbols) == 0
+        or any(not isinstance(s, str) or not s.strip() for s in symbols)
+    ):
+        raise ValueError("financial PIT audit requires non-empty symbols")
+    return sorted({s.strip() for s in symbols}), {
+        "name": "explicit_financial_sample",
+        "source": "explicit",
+        "survivorship_bias": None,
+    }
 
 
 def _load_daily_panel(
@@ -108,7 +109,7 @@ def _load_daily_panel(
         raise FileNotFoundError("kline_daily_enriched partitions are missing")
     panel = (
         pl.scan_parquet([str(path) for path in paths])
-        .select(["symbol", "date", "close"])
+        .select(["symbol", "date", "close", pl.col("^raw_close$")])
         .filter(
             pl.col("symbol").is_in(list(symbols))
             & (pl.col("date") >= start)
@@ -122,90 +123,187 @@ def _load_daily_panel(
     return panel
 
 
+def _raw_report_versions(
+    data_dir: Path,
+    table: str,
+    symbols: Sequence[str],
+) -> pl.DataFrame | None:
+    """Rebuild base-factor disclosure dates independently of the loaded snapshot."""
+    path = data_dir / "financials" / table / "part.parquet"
+    if table == "balance_sheet" and not path.exists():
+        return None
+    scan = pl.scan_parquet(path, glob=False)
+    schema = scan.collect_schema()
+    if table == "balance_sheet":
+        columns = {"total_assets", "total_liabilities", "total_equity", "debt_to_asset_ratio"}
+        if not {"symbol", "period_end"}.issubset(schema):
+            return None
+    else:
+        columns = {spec["column"] for spec in BASE_FUNDAMENTAL_FACTORS.values()}
+
+    def day(column: str) -> pl.Expr:
+        return report_day(column) if column in schema else pl.lit(None, dtype=pl.Date)
+
+    def value(column: str) -> pl.Expr:
+        if column not in schema:
+            return pl.lit(None, dtype=pl.Float64)
+        number = pl.col(column).cast(pl.Float64, strict=False)
+        return pl.when(number.is_finite()).then(number)
+
+    # Resolve legacy rows independently from the snapshot loader. A malformed
+    # canonical date must never be replaced by a valid alias.
+    published = day("announce_date") if "announce_date" in schema else day("ann_date")
+    if "announce_date" in schema and "ann_date" in schema:
+        published = pl.when(pl.col("announce_date").is_null()).then(day("ann_date")).otherwise(published)
+    reports = (
+        scan.filter(pl.col("symbol").is_in(list(symbols)))
+        .select(
+            "symbol",
+            day("period_end").alias("period_end"),
+            published.alias("_raw"),
+            pl.coalesce(day("first_announce_date"), day("initial_announce_date")).alias("_first"),
+            *[value(col).alias(col) for col in sorted(columns)],
+        )
+        .filter(pl.coalesce("_raw", "_first").is_not_null())
+        .unique()
+        .collect()
+    )
+    if table == "balance_sheet":
+        reports = reports.drop_nulls("period_end").with_columns(
+            pl.coalesce(
+                "debt_to_asset_ratio",
+                pl.when(pl.col("total_assets") > 0).then(
+                    100 * pl.col("total_liabilities") / pl.col("total_assets")
+                ),
+            ).alias("debt_to_asset_ratio")
+        )
+    if "period_end" not in schema:
+        return reports.with_columns(
+            pl.coalesce("_first", "_raw").alias("_day"), pl.lit(False).alias("_fallback")
+        )
+
+    # A later dated version is a revision, even when every row carries the same
+    # first announcement. An invalid date cannot supersede an observed version.
+    reports = (
+        reports.with_columns(
+            pl.when(pl.col("_raw") > pl.col("period_end"))
+            .then(pl.col("_raw"))
+            .when(pl.col("_first") > pl.col("period_end"))
+            .then(pl.col("_first"))
+            .alias("_observed")
+        )
+        .with_columns(pl.col("_observed").min().over("symbol", "period_end").alias("_earliest"))
+    )
+    days: list[date | None] = []
+    estimated: list[bool] = []
+    for period, raw, trusted, observed, earliest in reports.select(
+        "period_end", "_raw", "_first", "_observed", "_earliest"
+    ).iter_rows():
+        if period is None:
+            days.append(trusted or raw)
+            estimated.append(False)
+        elif earliest is not None and observed != earliest:
+            days.append(observed)
+            estimated.append(False)
+        else:
+            gate = financial_pit_date(period, raw, trusted)
+            days.append(gate)
+            estimated.append(gate != raw and (trusted is None or trusted <= period))
+    return reports.with_columns(
+        pl.Series("_day", days, dtype=pl.Date), pl.Series("_fallback", estimated, dtype=pl.Boolean)
+    ).drop_nulls("_day")
+
+
+def _raw_roe_versions(metrics: pl.DataFrame, balance: pl.DataFrame | None) -> pl.DataFrame:
+    """Independently replay equity and ROE disclosures within each report period."""
+    metrics = metrics.with_columns(pl.when(pl.col("bps") <= 0).then(None).otherwise(pl.col("roe")).alias("roe"))
+    if balance is None or "total_equity" not in balance.columns or balance["total_equity"].null_count() == balance.height:
+        return metrics
+    keys = ["symbol", "period_end"]
+    equity = balance.select(*keys, "_day", "total_equity")
+    # A balance revision can invalidate or restore the most recent ROE. Only
+    # metrics disclosures count towards the metrics fallback statistic.
+    return (
+        metrics.select(*keys, "_day", "_fallback", pl.struct("roe").alias("_metrics"))
+        .join(equity.with_columns(pl.struct("total_equity").alias("_balance")), on=[*keys, "_day"], how="full", coalesce=True)
+        .sort(*keys, "_day")
+        .with_columns(pl.col("_metrics", "_balance").forward_fill().over(keys))
+        .drop_nulls("_metrics")
+        .with_columns(pl.when(pl.col("_balance").struct.field("total_equity") <= 0).then(None)
+                      .otherwise(pl.col("_metrics").struct.field("roe")).alias("roe"))
+    )
+
+
 def _expected_factor_panel(
     panel: pl.DataFrame,
-    snapshot: pl.DataFrame,
+    reference: pl.DataFrame,
     factor_id: str,
 ) -> pl.DataFrame:
     spec = FUNDAMENTAL_FACTORS[factor_id]
-    announce_column = str(spec["announce_column"])
+    announce_column = (
+        "_day" if factor_id in BASE_FUNDAMENTAL_FACTORS else str(spec["announce_column"])
+    )
     source_column = str(spec["column"])
-    if announce_column not in snapshot.columns or source_column not in snapshot.columns:
+    if announce_column not in reference.columns or source_column not in reference.columns:
         raise ValueError(f"financial snapshot lacks {factor_id} source columns")
-
-    right = _latest_effective_snapshot(
-        snapshot,
-        announce_column,
-        [source_column],
-    ).select(["symbol", announce_column, source_column, "_effective"])
+    # Resolve competing periods on the publication date, then retain revisions
+    # of the latest known period only. A newly published null remains visible.
+    right = (
+        reference.select(
+            "symbol",
+            pl.col("period_end").fill_null(date.min),
+            pl.col(announce_column).alias("_day"),
+            source_column,
+        )
+        .drop_nulls("_day")
+        .sort(
+            ["symbol", "_day", "period_end"], descending=[False, False, True], maintain_order=True
+        )
+        .unique(["symbol", "_day"], keep="first", maintain_order=True)
+        .filter(pl.col("period_end") == pl.col("period_end").cum_max().over("symbol"))
+    )
     joined = panel.join_asof(
         right,
         left_on="date",
-        right_on="_effective",
+        right_on="_day",
         by="symbol",
         strategy="backward",
+        allow_exact_matches=False,
         check_sortedness=False,
     )
-    announced = pl.col(announce_column).is_not_null() & (pl.col("date") > pl.col(announce_column))
     quote = pl.col("raw_close" if "raw_close" in panel.columns else "close")
     if spec["price_ratio"]:
-        value = pl.when(pl.col(source_column) > 0).then(
-            quote / pl.col(source_column)
-        ).otherwise(None)
+        value = (
+            pl.when(pl.col(source_column) > 0).then(quote / pl.col(source_column)).otherwise(None)
+        )
     elif spec.get("inverse_price_ratio"):
-        value = pl.when(quote > 0).then(
-            pl.col(source_column) / quote
-        ).otherwise(None)
+        value = pl.when(quote > 0).then(pl.col(source_column) / quote).otherwise(None)
     else:
         value = pl.col(source_column)
-    return joined.with_columns(
-        pl.when(announced).then(value).otherwise(None).alias("_expected")
-    ).select(["symbol", "date", "_expected"])
-
-
-def _fallback_count(
-    snapshot: pl.DataFrame,
-    factor_id: str,
-) -> int:
-    spec = FUNDAMENTAL_FACTORS[factor_id]
-    announce_column = str(spec["announce_column"])
-    if announce_column not in snapshot.columns or "announce_date" not in snapshot.columns:
-        return 0
-    count = 0
-    for row in snapshot.select(["period_end", "announce_date", announce_column]).iter_rows(named=True):
-        period_end = _as_date(row["period_end"])
-        raw_announce = _as_date(row["announce_date"])
-        effective = _as_date(row[announce_column])
-        if period_end is None or effective is None:
-            continue
-        if raw_announce is None or financial_pit_date(period_end, raw_announce) != raw_announce:
-            count += 1
-    return count
+    return joined.select("symbol", "date", value.alias("_expected"))
 
 
 def _audit_builtin_factor(
     panel: pl.DataFrame,
-    snapshot: pl.DataFrame,
+    reference: pl.DataFrame,
     attached: pl.DataFrame,
     factor_id: str,
+    scope: str,
 ) -> dict[str, Any]:
-    expected = _expected_factor_panel(panel, snapshot, factor_id)
-    actual = attached.select(["symbol", "date", factor_id])
-    joined = actual.join(expected, on=["symbol", "date"], how="left")
+    expected = _expected_factor_panel(panel, reference, factor_id)
+    joined = expected.with_columns(attached[factor_id])
     both = pl.col(factor_id).is_not_null() & pl.col("_expected").is_not_null()
     mismatch = (
         (pl.col(factor_id).is_not_null() & pl.col("_expected").is_null())
         | (pl.col(factor_id).is_null() & pl.col("_expected").is_not_null())
-        | (
-            both
-            & ((pl.col(factor_id) - pl.col("_expected")).abs() > 1e-7)
-        )
+        | (both & ((pl.col(factor_id) - pl.col("_expected")).abs() > 1e-7))
     )
     bad = joined.filter(mismatch)
     non_null = joined.filter(pl.col(factor_id).is_not_null())
     first_value = non_null["date"].min() if not non_null.is_empty() else None
     symbol_count = non_null["symbol"].n_unique() if not non_null.is_empty() else 0
     mismatch_count = bad.height
+    fallback_rows = reference["_fallback"].sum() if "_fallback" in reference.columns else None
     return {
         "factor_id": factor_id,
         "status": "verified" if mismatch_count == 0 and non_null.height > 0 else "failed",
@@ -214,7 +312,9 @@ def _audit_builtin_factor(
         "non_null_rows": non_null.height,
         "symbol_count": int(symbol_count),
         "first_value_date": str(first_value) if first_value is not None else None,
-        "announcement_fallback_rows": _fallback_count(snapshot, factor_id),
+        "audit_scope": scope,
+        "announcement_fallback_rows": fallback_rows,
+        "vintage_provenance": "comparative_reconstruction_proxy" if fallback_rows else "observed_disclosure",
     }
 
 
@@ -341,22 +441,31 @@ def audit_financial_pit(
     end: date = date(2100, 12, 31),
     include_dividend: bool = True,
 ) -> dict[str, Any]:
-    """Audit financial announcement gating and return factor-level evidence."""
+    """Audit daily publication gates for an explicit sample or cached current HS300.
+
+    Fallback counts cover raw report versions for the selected symbols.
+    Derived snapshots lack per-dependency date provenance.
+    """
     data_dir = Path(data_dir)
-    snapshot = load_fundamental_snapshot(data_dir)
-    if snapshot is None or snapshot.is_empty():
-        raise FileNotFoundError("financial snapshot is empty or unavailable")
     requested = tuple(
-        dict.fromkeys(
-            factor_ids if factor_ids is not None else BUILTIN_FINANCIAL_FACTOR_IDS
-        )
+        dict.fromkeys(factor_ids if factor_ids is not None else BUILTIN_FINANCIAL_FACTOR_IDS)
     )
     unknown = sorted(set(requested) - set(FUNDAMENTAL_FACTORS))
     if unknown:
         raise ValueError(f"unsupported financial factors: {', '.join(unknown)}")
-    selected_symbols = sorted(set(symbols or _member_symbols(data_dir, snapshot)))
+    if not requested and not include_dividend:
+        raise ValueError("financial PIT audit requires at least one factor")
+    requested_symbols, universe = _audit_universe(data_dir, symbols)
+    snapshot = load_fundamental_snapshot(data_dir, symbols=requested_symbols)
+    if snapshot is None:
+        raise FileNotFoundError("financial snapshot is empty or unavailable")
+    if snapshot.is_empty():
+        raise ValueError("financial PIT audit has no financial rows for the requested symbols")
+    # The loader may omit its early filter for large explicit samples.
+    snapshot = snapshot.filter(pl.col("symbol").is_in(requested_symbols))
+    selected_symbols = sorted(snapshot["symbol"].unique().to_list())
     if not selected_symbols:
-        raise ValueError("financial PIT audit has no symbols")
+        raise ValueError("financial PIT audit has no financial rows for the requested symbols")
     panel = _load_daily_panel(
         data_dir,
         symbols=selected_symbols,
@@ -364,10 +473,36 @@ def audit_financial_pit(
         end=end,
     )
     attached = attach_fundamental_factors(panel, snapshot, requested)
-    factors = {
-        factor_id: _audit_builtin_factor(panel, snapshot, attached, factor_id)
-        for factor_id in requested
-    }
+    if not attached.select("symbol", "date").equals(panel.select("symbol", "date")):
+        raise ValueError("financial attachment changed the requested daily rows")
+    balance = None
+    if {"debt_ratio_latest", "roe_latest"}.intersection(requested) and (data_dir / "financials/balance_sheet/part.parquet").exists():
+        try:
+            balance = _raw_report_versions(data_dir, "balance_sheet", selected_symbols)
+        except (pl.exceptions.ComputeError, OSError) as exc:
+            logger.warning("Cannot verify balance-sheet disclosures: %s", exc)
+        if balance is None:
+            # An unreadable source provides no evidence for a debt ratio from metrics.
+            balance = pl.DataFrame(schema={
+                "symbol": pl.String, "period_end": pl.Date, "_day": pl.Date,
+                "debt_to_asset_ratio": pl.Float64,
+            })
+    metrics = None
+    factors = {}
+    for factor_id in requested:
+        if factor_id == "debt_ratio_latest" and balance is not None:
+            reference, scope = balance, "raw_balance_sheet"
+        elif factor_id in BASE_FUNDAMENTAL_FACTORS:
+            if metrics is None:
+                metrics = _raw_report_versions(data_dir, "metrics", selected_symbols)
+                if metrics is None:
+                    raise FileNotFoundError("financial PIT audit requires raw metrics")
+            reference, scope = metrics, "raw_metrics"
+            if factor_id == "roe_latest":
+                reference = _raw_roe_versions(metrics, balance)
+        else:
+            reference, scope = snapshot, "snapshot_attachment"
+        factors[factor_id] = _audit_builtin_factor(panel, reference, attached, factor_id, scope)
     if include_dividend:
         dividend_panel = _load_dividend_panel(
             data_dir,
@@ -382,18 +517,19 @@ def audit_financial_pit(
                 for factor_id in DIVIDEND_FINANCIAL_FACTOR_IDS
             }
         )
-    verified = sorted(
-        factor_id for factor_id, result in factors.items() if result["verified"]
-    )
+    verified = sorted(factor_id for factor_id, result in factors.items() if result["verified"])
     return {
         "schema_version": 1,
         "method_version": "financial_pit_audit_v1",
         "status": "verified" if len(verified) == len(factors) else "partial",
         "period": {"start": str(start), "end": str(end)},
         "universe": {
-            "name": "current_hs300_financial_sample",
+            **universe,
+            "requested_symbol_count": len(requested_symbols),
+            "requested_symbols_sha256": sha256_json(requested_symbols),
             "symbol_count": len(selected_symbols),
-            "survivorship_bias": True,
+            "symbols_sha256": sha256_json(selected_symbols),
+            "daily_symbol_count": panel["symbol"].n_unique(),
         },
         "inputs": _input_fingerprints(data_dir),
         "factors": factors,

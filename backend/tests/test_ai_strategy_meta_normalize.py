@@ -364,3 +364,21 @@ def test_inline_meta_full_save_path_is_valid_python():
     meta = AIStrategyGenerator._extract_meta(step2)
     assert meta.get("id") == "ai_combo"
     assert meta.get("research_only") is True
+
+
+def test_inline_meta_replaces_top_level_fields_without_touching_nested_keys():
+    import ast
+
+    from app.api.strategy import _set_meta_bool_field
+
+    raw = ('META = {"name": "中文", "params": [{\n'
+           '    "id": "n", "research_only": True}], "id": "old", "research_only": True}  # keep\n')
+    code = _normalize_strategy_meta(raw, "ai_new", "新名称")
+    code = _set_meta_bool_field(code, "research_only", False)
+    parsed = ast.parse(code).body[0].value
+    assert len(parsed.keys) == 4
+    assert ast.literal_eval(parsed) == {
+        "name": "新名称", "params": [{"id": "n", "research_only": True}],
+        "id": "ai_new", "research_only": False,
+    }
+    assert "# keep" in code

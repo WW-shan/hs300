@@ -20,7 +20,9 @@ class _Svc:
         return []
 
     def build_strategy_context(self, engine, as_of, strategy_ids, **kwargs):
-        return SimpleNamespace(as_of=as_of)
+        from app.strategy.engine import StrategyDataContext
+
+        return StrategyDataContext("stock", "1d", as_of)
 
 
 class _Engine:
@@ -77,3 +79,55 @@ def test_unfiltered_run_preset_still_updates_cache(monkeypatch, tmp_path):
 
     cached = strategy_cache.read_cache(tmp_path)
     assert cached["results"]["s1"]["total"] == 0
+
+
+def test_scoped_preset_and_batch_rank_inside_current_members_without_cache_leaks(monkeypatch, tmp_path):
+    import polars as pl
+
+    from app.hs300 import current
+    from app.services.screener import ScreenerResult
+    from app.strategy.engine import StrategyDataContext
+
+    _prepare(monkeypatch, tmp_path)
+    stocks = ["600519.SH", "600000.SH"]
+    selected = stocks[:1]
+    monkeypatch.setattr(current, "current_symbols", lambda: selected)
+    panel = pl.DataFrame({"symbol": stocks, "amount": [1, 100]})
+    ctx = StrategyDataContext("stock", "1d", date(2026, 9, 10), current=panel, history=panel)
+    monkeypatch.setattr(_Svc, "build_strategy_context", lambda *a, **k: ctx)
+    request = _request(tmp_path)
+    engine = request.app.state.strategy_engine
+    out = []
+
+    def run(sid, context, **kwargs):
+        top = context.history.sort("amount").tail(1).to_dicts()
+        out.append(top[0]["symbol"])
+        return ScreenerResult(as_of=context.as_of, strategy=sid, rows=top, total=1)
+
+    engine.run = run
+    engine.run_all = lambda context, **kw: {"s1": run("s1", context)}
+    req = screener_api.PresetRequest(strategy_id="s1", as_of=ctx.as_of, hs300=True, ensure=True)
+    for i, member in enumerate(stocks):
+        selected[:] = [member]
+        one = screener_api.run_preset(req, request)
+        assert one["rows"][0]["symbol"] == member
+        batch = screener_api.run_all(request, {
+            "strategy_ids": ["s1"], "hs300": True, "as_of": str(ctx.as_of), "ensure": True,
+        })
+        assert batch["results"]["s1"]["rows"][0]["symbol"] == member
+        assert len(out) == 2 * (i + 1)
+        assert strategy_cache.read_cache(tmp_path)["results"]["s1"]["total"] == 300
+    assert ctx.history.height == 2
+
+
+def test_non_stock_pool_and_empty_intersection_are_rejected(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+
+    from app.hs300 import current
+
+    monkeypatch.setattr(current, "current_symbols", lambda: ["600519.SH"])
+    for pool, asset_type in [(None, "etf"), (["000001.SZ"], "stock"), ([], "stock")]:
+        with pytest.raises(HTTPException) as error:
+            screener_api._scope_pool(pool, True, asset_type)
+        assert error.value.status_code == 422

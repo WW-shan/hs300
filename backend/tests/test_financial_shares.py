@@ -22,7 +22,7 @@ def test_first_share_sync_fetches_complete_history(tmp_path, monkeypatch):
     _write_instruments(tmp_path, ["600000.SH"])
     calls: list[tuple[list[str], bool]] = []
 
-    def fake_fetch(table, symbols, capset, latest_only=True):
+    def fake_fetch(table, symbols, capset, latest_only=True, *, provider_name=None):
         assert table == "shares"
         calls.append((symbols, latest_only))
         return pl.DataFrame({
@@ -52,7 +52,7 @@ def test_incremental_share_sync_updates_existing_and_backfills_new_symbols(tmp_p
     }).write_parquet(path)
     calls: list[tuple[list[str], bool]] = []
 
-    def fake_fetch(table, symbols, capset, latest_only=True):
+    def fake_fetch(table, symbols, capset, latest_only=True, *, provider_name=None):
         assert table == "shares"
         calls.append((symbols, latest_only))
         if latest_only:
@@ -121,6 +121,7 @@ def test_historical_turnover_uses_only_available_share_capital(monkeypatch):
             date(2026, 7, 18),
         ],
         "volume": [10_000.0] * 5,
+        "turnover_rate": [9.9] * 5,
     })
     instruments = pl.DataFrame({
         "symbol": ["600000.SH"],
@@ -198,3 +199,17 @@ def test_turnover_keeps_stored_value_when_share_capital_missing(monkeypatch):
     result = pipeline.compute_limit_signals(bars, instruments, needed={"turnover_rate"})
 
     assert result["turnover_rate"].to_list() == pytest.approx([3.2, 0.5])
+
+
+def test_invalid_share_capital_or_volume_cannot_erase_stored_turnover():
+    bars = pl.DataFrame({
+        "symbol": ["A", "B", "C", "D"],
+        "date": [date(2024, 4, 15)] * 4,
+        "volume": [100.0, 100.0, float("nan"), 100.0],
+        "turnover_rate": [3.2, 3.3, 3.4, float("inf")],
+    })
+    instruments = bars.select("symbol").with_columns(
+        pl.Series("float_shares", [float("inf"), float("nan"), 2e6, 0.0]),
+    )
+    result = pipeline.compute_limit_signals(bars, instruments, needed={"turnover_rate"})
+    assert result["turnover_rate"].to_list() == [3.2, 3.3, 3.4, None]

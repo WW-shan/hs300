@@ -130,3 +130,54 @@ def test_list_and_detail_share_daily_preparation_and_notify_every_window(tmp_pat
         assert second.result(3).height == 1
     assert len(calls) == 1
     assert all("daily" in sub.pop()["data_updated"] for sub in subscribers)
+
+
+@pytest.mark.parametrize("route", ["detail", "watchlist"])
+def test_daily_preparation_must_not_repopulate_after_reset(tmp_path, monkeypatch, route):
+    from contextlib import closing
+
+    from app.repository.store import advance_reset_revision
+
+    day = date(2026, 11, 5)
+    symbols = ["000001.SZ", "000002.SZ"]
+    ensure = daily_bootstrap.ensure_history
+    calls = []
+
+    def reset_before_prepare(*args, **kwargs):
+        # 已完成 API 的本地读取和代次复核，在补齐开始前发生清空。
+        if not calls:
+            advance_reset_revision(tmp_path)
+        calls.append(args[2])
+        return ensure(*args, **kwargs)
+
+    def fetch(requested, *_args, **_kwargs):
+        yield pl.DataFrame({
+            "symbol": requested, "date": [day], "open": [10.0], "high": [11.0], "low": [9.0],
+            "close": [10.0], "volume": [100.0], "amount": [1000.0],
+        })
+
+    def factors(symbol, **kwargs):
+        return pl.DataFrame({"symbol": [symbol], "trade_date": [day], "ex_factor": [1.05]})
+
+    monkeypatch.setattr(daily_bootstrap, "ensure_history", reset_before_prepare)
+    monkeypatch.setattr(kline_sync, "iter_daily_frames", fetch)
+    monkeypatch.setattr(kline_sync, "fetch_adj_factor_single", factors)
+    monkeypatch.setattr(daily_bootstrap, "compute_enriched", lambda frame, **kw: frame)
+    capset = CapabilitySet()
+    updated = Mock()
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        monkeypatch.setattr(repo, "remember_prepared_daily", Mock())
+        if route == "detail":
+            state = SimpleNamespace(repo=repo, capabilities=capset, quote_service=SimpleNamespace(notify_data_updated=updated))
+            request = SimpleNamespace(app=SimpleNamespace(state=state), headers={})
+            with pytest.raises(kline.HTTPException) as error:
+                kline.get_daily(request, symbols[0], 120, str(day), str(day), None)
+            assert error.value.status_code == 409
+        else:
+            results = daily_bootstrap.prepare(repo, capset, symbols, day, on_updated=updated)
+            assert [row["status"] for row in results] == ["failed", "failed"]
+        assert calls
+        assert not list(tmp_path.rglob("*.parquet"))
+        repo.remember_prepared_daily.assert_not_called()
+        updated.assert_not_called()

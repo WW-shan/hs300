@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from app.definitions import JsonDefinitionStore
+from app.enriched_generation import EnrichedGenerationUnavailableError
 from app.services import daily_health
 from app.services.shared_work import SharedWork, WorkBusyError
 from app.strategy import config as strategy_config
@@ -33,12 +34,27 @@ def hard_identity(repo, engine, asset_type: str) -> tuple:
     )
 
 
+def enriched_version(repo, asset_type: str, as_of: date) -> str | None:
+    """版本只覆盖实际读取的历史。发布中不可用，旧仓库没有版本时不复用缓存。"""
+    try:
+        getter = getattr(repo, "get_enriched_generation_snapshot", None)
+        if callable(getter):
+            snapshot = getter(asset_type)
+            version = snapshot.through(as_of) if snapshot is not None else None
+        else:
+            getter = getattr(repo, "get_matrix_data_generation", None)
+            version = getter(asset_type) if callable(getter) else None
+    except daily_health.DailyIntegrityError:
+        raise
+    except EnrichedGenerationUnavailableError as exc:
+        raise WorkBusyError("日线指标数据暂不可用，请稍后重试") from exc
+    return version if isinstance(version, str) and version else None
+
+
 def source_version(repo, asset_type: str, timeframe: str, as_of: date) -> object:
     daily_health.assert_usable(Path(repo.store.data_dir), asset_type, end=as_of)
     if timeframe == "1d":
-        getter = getattr(repo, "get_enriched_generation_snapshot", None)
-        if callable(getter):
-            return getter(asset_type).through(as_of)
+        return enriched_version(repo, asset_type, as_of)
     folder = {"stock": "kline_minute", "etf": "kline_etf_minute", "index": "kline_index_minute"}[asset_type]
     partition = Path(repo.store.data_dir) / folder / f"date={as_of}"
     return tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in sorted(partition.glob("*.parquet")))

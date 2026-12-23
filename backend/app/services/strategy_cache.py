@@ -23,6 +23,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from app.repository.store import data_write_guard
+
 
 def _json_default(obj: Any) -> Any:
     """处理 date/datetime 等 JSON 不认识的类型。"""
@@ -99,6 +101,26 @@ def clear_cache(data_dir: Path) -> None:
         path.with_name(path.name + ".tmp").unlink(missing_ok=True)
 
 
+def invalidate_results(data_dir: Path, strategy_ids: set[str]) -> None:
+    """配置修改后仅移除相关策略的命中及曾命中，保留已发给读者的快照。"""
+    path = _cache_path(data_dir)
+    with _file_lock:
+        old = _read_cache_unlocked(data_dir)
+        keys = ("results", "today_ever_matched", "today_ever_rows")
+        if not old or all(strategy_ids.isdisjoint(old.get(key) or {}) for key in keys):
+            return
+        payload = {**old, "updated_at": int(time.time() * 1000)}
+        for key in keys:
+            payload[key] = {k: v for k, v in (old.get(key) or {}).items() if k not in strategy_ids}
+        try:
+            _publish_locked(path, payload)
+        except OSError:
+            # 配置已落盘。若更新失败，不能继续发布旧参数的结果。
+            _memory_cache.pop(str(path), None)
+            path.unlink(missing_ok=True)
+            logger.warning("策略缓存局部失效失败，已丢弃过期快照", exc_info=True)
+
+
 def _read_cache_unlocked(data_dir: Path) -> dict | None:
     """实际读取逻辑 (不持锁)。供 read_cache 与 write_cache 复用, 避免重入死锁。
 
@@ -145,6 +167,7 @@ def write_cache(
     as_of: str,
     results: dict[str, Any],
     *,
+    revision: int | None = None,
     validate: Callable[[], None] | None = None,
     strict: bool = False,
 ) -> None:
@@ -157,7 +180,7 @@ def write_cache(
     path.parent.mkdir(parents=True, exist_ok=True)
 
     # 整个 read-modify-write 持锁: 避免并发 write 丢更新, 也避免与 read_cache 撕裂
-    with _file_lock:
+    with data_write_guard(data_dir, revision), _file_lock:
         if validate is not None:
             validate()
         _write_cache_locked(path, data_dir, as_of, results, strict=strict)
@@ -177,10 +200,7 @@ def _write_cache_locked(
     old_as_of = old.get("as_of") if old else None
     old_ever_rows: dict[str, dict[str, dict]] = old.get("today_ever_rows", {}) if old else {}
 
-    if old_as_of == as_of:
-        merged_results = {**(old.get("results") or {}), **results}
-    else:
-        merged_results = results
+    merged_results = {**(old.get("results") or {}), **results} if old_as_of == as_of else results
 
     # 当前命中的行数据 → symbol 映射
     current_row_maps: dict[str, dict[str, dict]] = {}
@@ -218,14 +238,7 @@ def _write_cache_locked(
         "updated_at": int(time.time() * 1000),
     }
     try:
-        # 原子写: 先写临时文件再 os.replace, 避免读侧读到半写的 JSON
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, default=_json_default), encoding="utf-8")
-        os.replace(tmp, path)
-        # 写入成功 → 用新指纹直填镜像, 轮询方 (2s 一次的 /cached-summary) 免付重读。
-        # payload 即刚序列化到磁盘的内容, 镜像与磁盘天然一致。
-        st = path.stat()
-        _memory_cache[str(path)] = (st.st_mtime_ns, st.st_size, payload)
+        _publish_locked(path, payload)
         total_rows = sum(len(r.get("rows", [])) for r in merged_results.values())
         total_ever = sum(len(v) for v in today_ever_matched.values())
         logger.info("策略缓存已写入: %s, %d 策略, %d 命中, %d 曾命中", as_of, len(merged_results), total_rows, total_ever)
@@ -233,3 +246,12 @@ def _write_cache_locked(
         logger.warning("写入策略缓存失败: %s", e)
         if strict:
             raise
+
+
+def _publish_locked(path: Path, payload: dict) -> None:
+    """在 _file_lock 下原子发布文件和内存镜像。"""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, default=_json_default), encoding="utf-8")
+    os.replace(tmp, path)
+    st = path.stat()
+    _memory_cache[str(path)] = (st.st_mtime_ns, st.st_size, payload)

@@ -136,7 +136,7 @@ def test_matrix_storage_fields_resolve_with_etf_instruments(tmp_path):
     assert "total_shares" not in build_fields
 
     _parquet_fields, matrix_fields, vector_fields = _resolve_matrix_storage_fields(
-        _etf_dataset(tmp_path), build_fields, _etf_instruments(),
+        _etf_dataset(tmp_path), build_fields, _etf_instruments(), history=pl.DataFrame(),
     )
     assert "total_shares" not in matrix_fields + vector_fields
     assert vector_fields == []
@@ -150,6 +150,7 @@ def test_share_fields_still_unavailable_without_sanitization(tmp_path):
             _etf_dataset(tmp_path),
             frozenset({"name", "total_shares", "float_shares"}),
             _etf_instruments(),
+            history=pl.DataFrame(),
         )
 
 
@@ -185,6 +186,7 @@ def test_etf_turnover_rate_degrades_to_nan_without_float_shares(tmp_path):
         dataset,
         frozenset({"close", "turnover_rate"}),
         _etf_instruments(),
+        history=pl.DataFrame(),
     )
     assert "turnover_rate" in matrix_fields
     assert vector_fields == []  # 无股本可派生
@@ -208,6 +210,8 @@ def test_etf_turnover_rate_degrades_to_nan_without_float_shares(tmp_path):
         seen,
         parquet_fields=parquet_fields,
         vector_fields=vector_fields,
+        history=pl.DataFrame(),
+        actual_dates=[date(2024, 1, 2), date(2024, 1, 3)],
     )
     assert names == ["沪深300ETF", "中证500ETF"]
     assert np.isnan(fields["turnover_rate"]).all()  # 降级为 NaN 列
@@ -233,6 +237,7 @@ def test_stock_turnover_rate_still_derived_when_float_shares_present(tmp_path):
         dataset,
         frozenset({"close", "turnover_rate", "float_shares"}),
         stock_inst,
+        history=pl.DataFrame(),
     )
     assert "turnover_rate" in matrix_fields
     assert vector_fields == ["float_shares"]  # 有股本 -> 走派生
@@ -255,6 +260,8 @@ def test_stock_turnover_rate_still_derived_when_float_shares_present(tmp_path):
         seen,
         parquet_fields=parquet_fields,
         vector_fields=vector_fields,
+        history=pl.DataFrame(),
+        actual_dates=[date(2024, 1, 2), date(2024, 1, 3)],
     )
     # volume(手)*10000/float_shares: 100*10000/1e6 = 1.0
     assert np.isfinite(fields["turnover_rate"]).all()

@@ -173,7 +173,7 @@ class MatcherConfig:
     position_policy_compute: Callable[..., object] | None = None
     position_policy_params: dict | None = None
     # 分钟K精确成交: 次日执行可用成交日分钟K细化，收盘确认的信号保留收盘价
-    # (有参考线→穿越价, 无参考线→VWAP)。数据缺失时降级为日K口径。
+    # (有参考线→穿越价, 无参考线→VWAP)。整日分区异常应报错，单个标的无记录时保留日K口径。
     minute_fill: bool = False
     # 回测资产类型: 分钟K按资产类型分开存储, 精确成交据此路由分钟分区 (不凭代码格式猜测)。
     asset_type: str = "stock"
@@ -181,6 +181,9 @@ class MatcherConfig:
     stamp_tax_schedule: str | None = None
     hold_limit_up: bool = False
     take_profit_mode: Literal["intraday", "close"] = "intraday"
+
+    industry_by_symbol: dict[str, str] | None = None
+    max_industry_positions: int = 0
 
     def __post_init__(self) -> None:
         if not isinstance(self.hold_limit_up, bool):
@@ -222,6 +225,39 @@ def _sell_cost_pct_for_date(config: MatcherConfig, trade_date: date | str) -> fl
         + ashare_statutory_stamp_tax_pct(trade_date)
         + config.slippage_bps / 10000.0
     )
+
+
+def _one_price(prices, asset_type: str, scale: float = 1.0) -> bool:
+    tick = (0.001 if asset_type == "etf" else 0.01) * scale
+    # Allow float32 rounding of both endpoints of a single exchange tick.
+    return max(prices) - min(prices) <= tick + np.finfo(np.float32).eps * max(prices)
+
+
+def _affordable_lots(allocation: float, lot_cost: float) -> int:
+    # Bridge a one-ULP rounding error at an integer boundary. The final
+    # debit in cents is still checked against cash and exposure capacity.
+    return int(np.nextafter(allocation / lot_cost, np.inf))
+
+
+def _industry_selection(config, held_symbols, candidates, symbol_of, slots):
+    industries = config.industry_by_symbol
+    cap = config.max_industry_positions
+    if not industries or cap <= 0:
+        return candidates[:slots]
+    counts: dict[str, int] = {}
+    for symbol in held_symbols:
+        industry = industries.get(symbol, "unclassified")
+        counts[industry] = counts.get(industry, 0) + 1
+    selected = []
+    for item in candidates:
+        industry = industries.get(symbol_of(item), "unclassified")
+        if counts.get(industry, 0) >= cap:
+            continue
+        counts[industry] = counts.get(industry, 0) + 1
+        selected.append(item)
+        if len(selected) == slots:
+            break
+    return selected
 
 
 def _portfolio_risk_fill(
@@ -275,7 +311,8 @@ class TradeRecord:
     pnl_pct: float
     duration: int
     exit_reason: str  # "signal" | "stop_loss" | "take_profit" | "trailing_stop" | "trailing_take_profit" | "max_hold" | "end"
-    # 同一阶段内的退出优先级为 pending_exit(历史挂单) > 风控 > signal(卖点) > max_hold(到期) > end
+    # 历史挂单优先。组合开盘先执行可成交的计划卖单，剩余仓位再检查跳空风控。
+    # 同时受阻时只登记一次，按风控、卖点、到期、期末的顺序归因。
     name: str = ""
     shares: float = 0.0
     lots: float = 0.0
@@ -291,6 +328,7 @@ class TradeRecord:
     # 仅当该腿由信号触发时填充, 止损/止盈/到期等非信号退出时 exit_signal_id 为 None。
     entry_signal_id: str | None = None
     exit_signal_id: str | None = None
+    settlement_status: Literal["executed", "unexecuted_terminal"] = "executed"
 
 
 @dataclass
@@ -331,6 +369,67 @@ def _resolve_signal_id(panel: pl.DataFrame, idx: int, signal_ids: list[str] | No
         except (IndexError, TypeError):
             continue
     return None
+
+
+class MinuteFillDataError(ValueError):
+    """A required market-wide minute partition is missing or unusable."""
+
+
+class _MatrixFillMinutes:
+    """Batch signal days and load unplanned exit days once for all candidate symbols."""
+
+    def __init__(self, load: Callable, matrix: MarketMatrix, config: MatcherConfig):
+        self._load = load
+        self._asset_type = config.asset_type
+        self._raw_prices = matrix.price_scale is not None
+        self._days: set[str] = set()
+        self._rows: dict[tuple[str, str], np.ndarray] = {}
+        self._errors: dict[str, str] = {}
+        self._symbols = [matrix.symbols[int(a)] for a in np.flatnonzero(matrix.entry.any(axis=0))]
+        dates: set[str] = set()
+        if config.refines_daily_fill("buy"):
+            dates.update(matrix.timestamp_labels[int(t)][:10] for t in np.flatnonzero(matrix.entry.any(axis=1)))
+        if config.refines_daily_fill("sell") or config.exit_fill == "signal_next_minute":
+            dates.update(matrix.timestamp_labels[int(t)][:10] for t in np.flatnonzero(matrix.exit.any(axis=1)))
+        if self._symbols:
+            # Bound retries to one partition batch when an unused day is unavailable.
+            ordered = sorted(dates)
+            for start in range(0, len(ordered), 50):
+                self._read(set(ordered[start:start + 50]))
+
+    def _read(self, dates: set[str]) -> None:
+        try:
+            loaded = self._load(self._symbols, dates, self._asset_type, raw_prices=self._raw_prices)
+        except MinuteFillDataError as exc:
+            # A failed batch may include unused signals or suspended symbols.
+            # Retry only the days actually needed, and defer failure until the order can fill.
+            if len(dates) == 1:
+                day, = dates
+                self._errors[day] = str(exc)
+                self._days.add(day)
+            return
+        self._rows.update((key, rows) for key, rows in loaded.items() if rows is not None and len(rows))
+        self._days.update(dates)
+
+    def intraday(self, key: tuple[str, str]) -> bool:
+        day = key[1]
+        if day not in self._days:
+            self._read({day})
+        # A broken partition must not move a scheduled intraday exit to the open.
+        # A risk override or blocked order may still preempt the scheduled execution.
+        return day in self._errors or key in self._rows
+
+    def get(self, key: tuple[str, str]) -> np.ndarray | None:
+        self.intraday(key)
+        if key[1] in self._errors:
+            raise MinuteFillDataError(self._errors[key[1]])
+        rows = self._rows.get(key)
+        # Only validate a symbol which actually needs a price. Other candidates may be suspended.
+        if rows is not None and rows.ndim == 2 and rows.shape[1] >= 4:
+            prices = rows[:, :4]
+            if not np.isfinite(prices).all() or (prices <= 0).any():
+                raise MinuteFillDataError(f"{key[1]} {key[0]} 分钟K价格无效，请同步或修复数据。")
+        return rows
 
 
 class LegacySimulator:
@@ -570,41 +669,17 @@ class LegacySimulator:
             "pending_exit": 0,
         }
 
-        minute_cache: dict = {}
-        if config.minute_fill:
-            trigger_times, trigger_assets = np.nonzero(matrix.entry | matrix.exit)
-            dates = {matrix.timestamp_labels[int(t)][:10] for t in trigger_times}
-            symbols = {matrix.symbols[int(a)] for a in trigger_assets}
-            if dates and symbols:
-                loaded = self._minute_data(
-                    list(symbols),
-                    dates,
-                    config.asset_type,
-                    raw_prices=matrix.price_scale is not None,
-                )
-                minute_cache = {
-                    key: value
-                    for key, value in loaded.items()
-                    if value is not None and len(value) > 0
-                }
+        minute_cache = (
+            _MatrixFillMinutes(self._minute_data, matrix, config)
+            if config.minute_fill and (config.entry_fill == "open_t+1" or config.exit_fill != "close_t")
+            else None
+        )
 
         def _count(key: str) -> None:
             execution_stats[key] = execution_stats.get(key, 0) + 1
 
         def _valid_price(value) -> bool:
             return bool(np.isfinite(value) and value > 0)
-
-        def _present(time_id: int, asset_id: int) -> bool:
-            return bool(
-                np.isfinite(
-                    [
-                        matrix.open[time_id, asset_id],
-                        matrix.high[time_id, asset_id],
-                        matrix.low[time_id, asset_id],
-                        matrix.close[time_id, asset_id],
-                    ]
-                ).any()
-            )
 
         def _signal_id(code: int, ids: tuple[str, ...]) -> str | None:
             return ids[code] if 0 <= code < len(ids) else None
@@ -630,7 +705,7 @@ class LegacySimulator:
             return precise * scale if precise is not None else daily_price
 
         def _minute_trigger_price(time_id: int, asset_id: int) -> float | None:
-            if not config.minute_fill or not minute_cache:
+            if not minute_cache:
                 return None
             rows = minute_cache.get(
                 (matrix.symbols[asset_id], matrix.timestamp_labels[time_id][:10])
@@ -656,9 +731,7 @@ class LegacySimulator:
             ]
             if not all(_valid_price(value) for value in prices):
                 return False
-            same = max(prices) - min(prices) <= max(
-                abs(prices[3]) * 1e-4, 0.01 * matrix.scale_at(time_id, asset_id)
-            )
+            same = _one_price(prices, config.asset_type, matrix.scale_at(time_id, asset_id))
             flags = matrix.limit_up_locked if direction == "up" else matrix.limit_down_locked
             return bool(flags[time_id, asset_id]) and same
 
@@ -707,46 +780,6 @@ class LegacySimulator:
                 return False, "sell_limit_down"
             return True, ""
 
-        def _risk_exit(pos: dict, time_id: int, asset_id: int) -> tuple[str | None, float | None]:
-            if pos.get("pending_exit_reason") or pos["entry_time"] == time_id:
-                return None, None
-            entry_price = float(pos["entry_price"])
-            open_price = float(matrix.open[time_id, asset_id])
-            low_price = float(matrix.low[time_id, asset_id])
-            high_price = float(matrix.high[time_id, asset_id])
-            peak_price = float(pos["max_high"])
-            lines: list[tuple[float, str]] = []
-            if config.stop_loss_pct is not None:
-                lines.append((entry_price * (1 - abs(config.stop_loss_pct)), "stop_loss"))
-            if config.trailing_stop_pct is not None:
-                lines.append((peak_price * (1 - abs(config.trailing_stop_pct)), "trailing_stop"))
-            activate = config.trailing_take_profit_activate_pct
-            drawdown = config.trailing_take_profit_drawdown_pct
-            if activate is not None and drawdown is not None and peak_price > entry_price:
-                if peak_price / entry_price - 1 >= abs(float(activate)):
-                    lines.append((peak_price * (1 - abs(float(drawdown))), "trailing_take_profit"))
-            valid_lines = [(line, reason) for line, reason in lines if _valid_price(line)]
-            if valid_lines:
-                stop_price, reason = max(valid_lines, key=lambda item: item[0])
-                if _valid_price(open_price) and open_price <= stop_price:
-                    return reason, open_price
-                if _valid_price(low_price) and low_price <= stop_price:
-                    return reason, stop_price
-            if config.take_profit_pct is not None and not (
-                config.hold_limit_up and bool(matrix.limit_up_locked[time_id, asset_id])
-            ):
-                take_profit = entry_price * (1 + abs(float(config.take_profit_pct)))
-                if config.take_profit_mode == "close":
-                    close_price = float(matrix.close[time_id, asset_id])
-                    if _valid_price(close_price) and close_price >= take_profit:
-                        return "take_profit", close_price
-                else:
-                    if _valid_price(open_price) and open_price >= take_profit:
-                        return "take_profit", open_price
-                    if _valid_price(high_price) and high_price >= take_profit:
-                        return "take_profit", take_profit
-            return None, None
-
         def _try_close(
             pos: dict,
             time_id: int,
@@ -762,7 +795,11 @@ class LegacySimulator:
                 else None
             )
             minute_trigger = config.exit_fill == "signal_next_minute" and reason == "signal"
-            if not force and minute_trigger and override is None:
+            if (
+                not force and minute_trigger and override is None
+                and matrix.tradable[time_id, asset_id]
+                and not _one_price_limit(time_id, asset_id, "down")
+            ):
                 if pos.get("pending_exit_next_open"):
                     open_price = float(matrix.open[time_id, asset_id])
                     override = open_price if _valid_price(open_price) else None
@@ -779,7 +816,7 @@ class LegacySimulator:
                         _count("sell_minute_trigger_fallback")
                         return False
             if force:
-                # 期末强制记录: 已无未来数据可等, 跳过可卖性闸门按末日价格落账
+                # 仅按最后可得价格估值，不产生卖出成交。
                 ok, blocked = True, ""
             else:
                 ok, blocked = _can_sell(time_id, asset_id, override)
@@ -794,11 +831,14 @@ class LegacySimulator:
                 pos["blocked_exit_days"] += 1
                 _count(blocked)
                 return False
-            exit_price = (
-                float(override)
-                if override is not None
-                else _refill(time_id, asset_id, "sell", float(exit_prices[time_id, asset_id]))
-            )
+            price_time = time_id
+            if force:
+                price_time = pos["mark_time"]
+                exit_price = pos["mark_price"]
+            elif override is not None:
+                exit_price = float(override)
+            else:
+                exit_price = _refill(time_id, asset_id, "sell", float(exit_prices[time_id, asset_id]))
             shares = 100.0
             entry_scale = matrix.scale_at(pos["entry_time"], asset_id)
             entry_value = round(shares * (pos["entry_price"] / entry_scale) * (1 + buy_cost_pct), 2)
@@ -807,6 +847,8 @@ class LegacySimulator:
                 if config.stamp_tax_schedule is not None
                 else sell_cost_pct
             )
+            if force:
+                effective_sell_cost_pct = 0.0
             exit_value = round(
                 (shares / entry_scale) * exit_price * (1 - effective_sell_cost_pct), 2
             )
@@ -818,10 +860,11 @@ class LegacySimulator:
                     entry_date=pos["entry_date"],
                     exit_date=matrix.timestamp_labels[time_id][:10],
                     entry_price=round(float(pos["entry_price"]) / entry_scale, 4),
-                    exit_price=round(exit_price / matrix.scale_at(time_id, asset_id), 4),
+                    exit_price=round(exit_price / matrix.scale_at(price_time, asset_id), 4),
                     pnl_pct=round(float(pnl_amount / entry_value), 6) if entry_value > 0 else 0.0,
                     duration=int(pos["hold_days"]),
                     exit_reason=reason,
+                    settlement_status="unexecuted_terminal" if force else "executed",
                     shares=shares,
                     lots=1.0,
                     entry_value=round(float(entry_value), 2),
@@ -869,11 +912,7 @@ class LegacySimulator:
             if config.score_max is not None and score > config.score_max:
                 _count("buy_score_filter")
                 continue
-            future_times = [
-                future
-                for future in range(time_id + 1, matrix.shape[0])
-                if _present(future, asset_id)
-            ]
+            future_times = range(time_id + 1, matrix.shape[0])
             if not future_times:
                 _count("sell_no_future")
                 continue
@@ -912,49 +951,66 @@ class LegacySimulator:
                 "pending_exit_next_open": False,
                 "blocked_exit_days": 0,
             }
+            pos["mark_price"] = entry_price
+            pos["mark_time"] = time_id
             closed = False
             for future in future_times:
                 pos["hold_days"] += 1
                 date_text = matrix.timestamp_labels[future][:10]
-                reason, override = _risk_exit(pos, future, asset_id)
-                if reason and _try_close(pos, future, asset_id, reason, date_text, override):
-                    closed = True
-                    break
-                if config.hold_limit_up and bool(matrix.limit_up_locked[future, asset_id]):
-                    high_price = float(matrix.high[future, asset_id])
-                    if _valid_price(high_price):
-                        pos["max_high"] = max(float(pos["max_high"]), high_price)
-                    continue
-                reason = None
-                signal_date = date_text
-                if pos.get("pending_exit_reason"):
-                    reason = str(pos["pending_exit_reason"])
-                    signal_date = str(pos.get("pending_exit_signal_date") or date_text)
-                elif matrix.exit[future, asset_id]:
-                    reason = "signal"
-                    signal_date = _signal_date(
-                        int(matrix.exit_signal_time[future, asset_id]), date_text
+                close = float(matrix.close[future, asset_id])
+                if _valid_price(close):
+                    pos["mark_price"] = close
+                    pos["mark_time"] = future
+                pending = pos.get("pending_exit_reason")
+                reason = pending
+                signal_date = str(pos.get("pending_exit_signal_date") or date_text)
+                if not pending:
+                    if matrix.exit[future, asset_id]:
+                        reason = "signal"
+                        signal_date = _signal_date(int(matrix.exit_signal_time[future, asset_id]), date_text)
+                    elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
+                        reason = "max_hold"
+                at_open = pos.get("pending_exit_next_open") or (
+                    config.exit_fill == "open_t+1" and not (
+                        minute_cache is not None
+                        and (reason or future == future_times[-1])
+                        and matrix.tradable[future, asset_id]
+                        and minute_cache.intraday((matrix.symbols[asset_id], date_text))
                     )
-                elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
-                    reason = "max_hold"
-                elif future == future_times[-1]:
-                    reason = "end"
-                if reason and _try_close(pos, future, asset_id, reason, signal_date):
-                    closed = True
+                )
+                # Missing bars still carry scheduled exits. Attempt a blocked
+                # sale only once per market session and retain its source date.
+                high = float(matrix.high[future, asset_id])
+                for opening in (True, False):
+                    locked = not opening and bool(matrix.limit_up_locked[future, asset_id])
+                    if not pending and matrix.tradable[future, asset_id]:
+                        low = float(matrix.open[future, asset_id] if opening else matrix.low[future, asset_id])
+                        risk = _portfolio_risk_fill(
+                            config, pos, low, low if opening else high, opening=opening,
+                            close=None if opening else close, limit_up_locked=locked,
+                        )
+                        if risk:
+                            closed = _try_close(pos, future, asset_id, risk[0], date_text, risk[1])
+                            break
+                    if locked and config.hold_limit_up and not pending:
+                        break
+                    if reason and opening == at_open:
+                        closed = _try_close(pos, future, asset_id, reason, signal_date)
+                        break
+                    if not opening and future == future_times[-1]:
+                        closed = _try_close(pos, future, asset_id, "end", date_text)
+                if closed:
                     break
-                high_price = float(matrix.high[future, asset_id])
-                if _valid_price(high_price):
-                    pos["max_high"] = max(float(pos["max_high"]), high_price)
-            if not closed and future_times:
+                if _valid_price(high):
+                    pos["max_high"] = max(float(pos["max_high"]), high)
+            if not closed:
                 last_time = future_times[-1]
-                # 尾部仍被递延(封板/停牌)的持仓不再静默丢弃: 期末已无未来数据
-                # 可等, 按末日价格强制记录平仓, blocked_exit_days>0 保留"曾受阻"。
                 _try_close(
                     pos,
                     last_time,
                     asset_id,
                     str(pos.get("pending_exit_reason") or "end"),
-                    matrix.timestamp_labels[last_time][:10],
+                    str(pos.get("pending_exit_signal_date") or matrix.timestamp_labels[last_time][:10]),
                     force=True,
                 )
 
@@ -1060,7 +1116,7 @@ class LegacySimulator:
                     _trigger_dates.add(self._date_str(panel_dates[_idx]))
                     _trigger_symbols.add(str(panel_symbols[_idx]))
             if _trigger_dates and _trigger_symbols:
-                _loaded = self._minute_data(list(_trigger_symbols), _trigger_dates, "stock")
+                _loaded = self._minute_data(list(_trigger_symbols), _trigger_dates, config.asset_type)
                 for _key, _marr in _loaded.items():
                     if _marr is not None and len(_marr) > 0:
                         minute_cache[_key] = _marr
@@ -1170,13 +1226,7 @@ class LegacySimulator:
             valid_bar = any(_valid_price(x) for x in (o, h, low_price, c))
             if not valid_bar:
                 return True
-            if has_volume and float(volumes[idx] or 0) <= 0:
-                same_price = max(o, h, low_price, c) - min(o, h, low_price, c) <= max(
-                    abs(c) * 1e-4, 0.01
-                )
-                if same_price:
-                    return True
-            return False
+            return has_volume and not _valid_price(volumes[idx])
 
         def _is_one_price_limit(idx: int, direction: str) -> bool:
             if _is_suspended(idx):
@@ -1187,9 +1237,7 @@ class LegacySimulator:
             c = float(close_prices[idx])
             if not all(_valid_price(x) for x in (o, h, low_price, c)):
                 return False
-            same_price = max(o, h, low_price, c) - min(o, h, low_price, c) <= max(
-                abs(c) * 1e-4, 0.01
-            )
+            same_price = _one_price((o, h, low_price, c), config.asset_type)
             if direction == "up":
                 return bool(limit_up_flags[idx]) and same_price
             return bool(limit_down_flags[idx]) and same_price
@@ -1302,7 +1350,9 @@ class LegacySimulator:
                 _count(block_reason)
                 return False
 
-            if exit_price_override is not None:
+            if force:
+                exit_price = pos["mark_price"]
+            elif exit_price_override is not None:
                 exit_price = float(exit_price_override)
             else:
                 exit_price = _refill_price(idx, "sell", float(exit_prices[idx]))
@@ -1313,6 +1363,8 @@ class LegacySimulator:
                 if config.stamp_tax_schedule is not None
                 else sell_cost_pct
             )
+            if force:
+                effective_sell_cost_pct = 0.0
             exit_value = round(shares * exit_price * (1 - effective_sell_cost_pct), 2)
             pnl_amount = round(exit_value - entry_value, 2)
             pnl_pct = pnl_amount / entry_value if entry_value > 0 else 0.0
@@ -1327,6 +1379,7 @@ class LegacySimulator:
                     pnl_pct=round(float(pnl_pct), 6),
                     duration=int(pos["hold_days"]),
                     exit_reason=reason,
+                    settlement_status="unexecuted_terminal" if force else "executed",
                     shares=shares,
                     lots=1.0,
                     position_pct=0.0,
@@ -1407,12 +1460,16 @@ class LegacySimulator:
             if config.entry_fill != "close_t" and _valid_price(hi):
                 pos["max_high"] = max(float(pos["max_high"]), hi)
 
+            pos["mark_price"] = entry_price
             closed = False
             last_idx = entry_idx
             for idx in rows[start_pos + 1 :]:
                 last_idx = idx
                 pos["hold_days"] = int(pos["hold_days"]) + 1
                 d_str = self._date_str(panel_dates[idx])
+
+                if _valid_price(close_prices[idx]):
+                    pos["mark_price"] = float(close_prices[idx])
 
                 def _scheduled_reason(pos, idx, rows, d_str) -> tuple[str | None, str]:
                     if pos.get("pending_exit_reason"):
@@ -1434,11 +1491,10 @@ class LegacySimulator:
                 # 统一退出顺序: 风控(止损/移动止损/止盈)先于计划出场 (signal/max_hold/end)。
                 # 无论 entry/exit 口径如何, 风控都是保护性离场, 必须最高优先级。
                 reason, override_price = _risk_exit(pos, idx)
-                if reason and _try_close(pos, idx, reason, d_str, override_price):
-                    closed = True
-                    break
-                reason, signal_date = _scheduled_reason(pos, idx, rows, d_str)
-                if reason and _try_close(pos, idx, reason, signal_date):
+                signal_date = d_str
+                if not reason:
+                    reason, signal_date = _scheduled_reason(pos, idx, rows, d_str)
+                if reason and _try_close(pos, idx, reason, signal_date, override_price):
                     closed = True
                     break
 
@@ -1450,13 +1506,12 @@ class LegacySimulator:
                 if last_idx == entry_idx:
                     _count("sell_no_future")
                 else:
-                    # 尾部仍被递延(封板/停牌)的持仓不再静默丢弃: 期末已无未来数据
-                    # 可等, 按末日价格强制记录平仓, blocked_exit_days>0 保留"曾受阻"。
+                    # 受阻仓位仅保留期末估值与原始退出意图。
                     _try_close(
                         pos,
                         last_idx,
                         str(pos.get("pending_exit_reason") or "end"),
-                        self._date_str(panel_dates[last_idx]),
+                        str(pos.get("pending_exit_signal_date") or self._date_str(panel_dates[last_idx])),
                         force=True,
                     )
 
@@ -1510,12 +1565,16 @@ class LegacySimulator:
 
         # 无参考线 → VWAP (成交额/成交量), 退化到收盘价
         if volumes is not None and amounts is not None:
-            total_vol = float(np.nansum(volumes))
-            total_amt = float(np.nansum(amounts))
-            if total_vol > 0 and total_amt > 0:
-                # volume 单位是手 (1 手 = 100 股), amount 是元 — 与 scoring/
-                # intraday_features/matrix 的 VWAP 同口径; 缺 x100 会放大 100 倍 (#387)
-                return total_amt / (total_vol * 100.0)
+            # 只有量额同时缺失或同为零的空记录可以跳过。单边缺失时分别求和会扭曲成交价。
+            empty = (np.isnan(volumes) & np.isnan(amounts)) | ((volumes == 0) & (amounts == 0))
+            traded = (volumes > 0) & (amounts > 0)
+            if (empty | traded).all() and traded.any():
+                # volume 以手计，amount 以元计。异常量额或溢出沿用分钟收盘价。
+                with np.errstate(over="ignore", invalid="ignore", divide="ignore", under="ignore"):
+                    shares = volumes[traded].sum() * 100.0
+                    vwap = amounts[traded].sum() / shares
+                if np.isfinite(vwap) and vwap > 0:
+                    return float(vwap)
 
         return float(closes[-1]) if np.isfinite(closes[-1]) else None
 
@@ -1631,23 +1690,11 @@ class LegacySimulator:
             "pending_exit": 0,
         }
 
-        minute_cache: dict = {}
-        if config.minute_fill:
-            trigger_times, trigger_assets = np.nonzero(matrix.entry | matrix.exit)
-            trigger_dates = {matrix.timestamp_labels[int(t)][:10] for t in trigger_times}
-            trigger_symbols = {matrix.symbols[int(a)] for a in trigger_assets}
-            if trigger_dates and trigger_symbols:
-                loaded = self._minute_data(
-                    list(trigger_symbols),
-                    trigger_dates,
-                    config.asset_type,
-                    raw_prices=matrix.price_scale is not None,
-                )
-                minute_cache = {
-                    key: value
-                    for key, value in loaded.items()
-                    if value is not None and len(value) > 0
-                }
+        minute_cache = (
+            _MatrixFillMinutes(self._minute_data, matrix, config)
+            if config.minute_fill and (config.entry_fill == "open_t+1" or config.exit_fill != "close_t")
+            else None
+        )
 
         def _count(key: str) -> None:
             execution_stats[key] = execution_stats.get(key, 0) + 1
@@ -1687,7 +1734,7 @@ class LegacySimulator:
             return precise * scale if precise is not None else daily_price
 
         def _minute_trigger_price(time_id: int, asset_id: int) -> float | None:
-            if not config.minute_fill or not minute_cache:
+            if not minute_cache:
                 return None
             key = (matrix.symbols[asset_id], matrix.timestamp_labels[time_id][:10])
             minute_rows = minute_cache.get(key)
@@ -1712,9 +1759,7 @@ class LegacySimulator:
             )
             if not all(_valid_price(value) for value in prices):
                 return False
-            same_price = max(prices) - min(prices) <= max(
-                abs(prices[3]) * 1e-4, 0.01 * matrix.scale_at(time_id, asset_id)
-            )
+            same_price = _one_price(prices, config.asset_type, matrix.scale_at(time_id, asset_id))
             flag = matrix.limit_up_locked if direction == "up" else matrix.limit_down_locked
             return bool(flag[time_id, asset_id]) and same_price
 
@@ -1854,7 +1899,11 @@ class LegacySimulator:
                 else None
             )
             minute_trigger = config.exit_fill == "signal_next_minute" and reason == "signal"
-            if minute_trigger and override is None:
+            if (
+                minute_trigger and override is None
+                and matrix.tradable[time_id, asset_id]
+                and not _one_price_limit(time_id, asset_id, "down")
+            ):
                 pos = positions[asset_id]
                 if pos.get("pending_exit_next_open"):
                     override = float(matrix.open[time_id, asset_id])
@@ -1889,17 +1938,24 @@ class LegacySimulator:
                 at_open = pos.get("pending_exit_next_open") or (
                     config.exit_fill == "open_t+1"
                     and not (
-                        config.refines_daily_fill("sell")
-                        and (matrix.symbols[asset_id], date_text) in minute_cache
+                        minute_cache is not None
+                        and matrix.tradable[time_id, asset_id]
+                        and (
+                            pos.get("pending_exit_reason") or matrix.exit[time_id, asset_id]
+                            or (config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days)
+                            or time_id == time_count - 1
+                        )
+                        and minute_cache.intraday((matrix.symbols[asset_id], date_text))
                     )
                 )
                 hold_locked = (
-                    config.hold_limit_up
+                    not opening
+                    and config.hold_limit_up
                     and bool(matrix.limit_up_locked[time_id, asset_id])
                     and not pos.get("pending_exit_reason")
                     and time_id < time_count - 1
                 )
-                if opening and at_open and not hold_locked:
+                if opening and at_open:
                     scheduled_reason = ""
                     scheduled_signal_date = date_text
                     if pos.get("pending_exit_reason"):
@@ -1912,7 +1968,12 @@ class LegacySimulator:
                         )
                     elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
                         scheduled_reason = "max_hold"
-                    if scheduled_reason:
+                    # 一字跌停时计划单无法成交，仍持仓。先检查当日开盘风控，
+                    # 下面统一记录一次受阻原因，历史挂单的原因和日期保持不变。
+                    if scheduled_reason and not (
+                        matrix.limit_down_locked[time_id, asset_id]
+                        and _one_price_limit(time_id, asset_id, "down")
+                    ):
                         attempted.add(asset_id)
                         _try_sell(time_id, asset_id, scheduled_reason, scheduled_signal_date, sold_today)
                         continue
@@ -1931,7 +1992,7 @@ class LegacySimulator:
                         high,
                         opening=opening,
                         close=close_val,
-                        limit_up_locked=bool(matrix.limit_up_locked[time_id, asset_id]),
+                        limit_up_locked=not opening and bool(matrix.limit_up_locked[time_id, asset_id]),
                     )
                     if risk:
                         attempted.add(asset_id)
@@ -2020,8 +2081,10 @@ class LegacySimulator:
                     slots = min(slots, max(int(config.max_new_positions_per_day), 0))
                 if slots <= 0:
                     execution_stats["buy_no_slot"] += len(candidates)
-                elif candidates:
-                    selected = candidates[:slots]
+                elif selected := _industry_selection(
+                    config, (matrix.symbols[a] for a in positions), candidates,
+                    lambda item: matrix.symbols[item[0]], slots,
+                ):
                     market_value_before = _market_value()
                     equity_before = cash + market_value_before
                     target_value = equity_before * max_exposure_pct / max_positions
@@ -2085,16 +2148,12 @@ class LegacySimulator:
                             )
                             scale = matrix.scale_at(time_id, asset_id)
                             fill_price = entry_price / scale
-                            if (
-                                matrix.price_scale is not None
-                                and not config.refines_daily_fill("buy")
-                                and matrix.entry_price is None
-                            ):
+                            if not config.refines_daily_fill("buy") and matrix.entry_price is None:
                                 # The daily matrix stores float32. Restore the exchange tick
                                 # before flooring a cash allocation exactly equal to one lot.
                                 fill_price = round(fill_price, 3)
                             lot_cost = fill_price * 100 * (1 + buy_cost_pct)
-                            lots = np.floor(allocation / lot_cost)
+                            lots = _affordable_lots(allocation, lot_cost)
                             shares = lots * 100 / scale
                             entry_value = round(lots * lot_cost, 2)
                             if shares <= 0:
@@ -2389,15 +2448,7 @@ class LegacySimulator:
                     trigger_dates.add(self._date_str(panel_dates[idx]))
                     trigger_symbols.add(str(panel_symbols[idx]))
             if trigger_dates and trigger_symbols:
-                asset_type = (
-                    "etf"
-                    if all(
-                        str(s).endswith(".SH") and str(s).startswith("5")
-                        for s in list(trigger_symbols)[:5]
-                    )
-                    else "stock"
-                )
-                loaded = self._minute_data(list(trigger_symbols), trigger_dates, asset_type)
+                loaded = self._minute_data(list(trigger_symbols), trigger_dates, config.asset_type)
                 for key, marr in loaded.items():
                     if marr is not None and len(marr) > 0:
                         minute_cache[key] = marr
@@ -2480,13 +2531,7 @@ class LegacySimulator:
             valid_bar = any(_valid_price(x) for x in (o, h, low_price, c))
             if not valid_bar:
                 return True
-            if has_volume and float(volumes[idx] or 0) <= 0:
-                same_price = max(o, h, low_price, c) - min(o, h, low_price, c) <= max(
-                    abs(c) * 1e-4, 0.01
-                )
-                if same_price:
-                    return True
-            return False
+            return has_volume and not _valid_price(volumes[idx])
 
         def _is_one_price_limit(idx: int, direction: str) -> bool:
             if _is_suspended(idx):
@@ -2497,9 +2542,7 @@ class LegacySimulator:
             c = float(close_prices[idx])
             if not all(_valid_price(x) for x in (o, h, low_price, c)):
                 return False
-            same_price = max(o, h, low_price, c) - min(o, h, low_price, c) <= max(
-                abs(c) * 1e-4, 0.01
-            )
+            same_price = _one_price((o, h, low_price, c), config.asset_type)
             if direction == "up":
                 return bool(limit_up_flags[idx]) and same_price
             return bool(limit_down_flags[idx]) and same_price
@@ -2657,7 +2700,9 @@ class LegacySimulator:
                         scheduled_signal_date = exit_events[d_str][sym][0]
                     elif config.max_hold_days is not None and pos["hold_days"] >= config.max_hold_days:
                         scheduled_reason = "max_hold"
-                    if scheduled_reason:
+                    if scheduled_reason and not (
+                        idx is not None and limit_down_flags[idx] and _is_one_price_limit(idx, "down")
+                    ):
                         attempted.add(sym)
                         _try_sell(sym, idx, scheduled_reason, scheduled_signal_date, sold_today)
                         continue
@@ -2725,11 +2770,15 @@ class LegacySimulator:
             candidates.sort(key=lambda x: x[2], reverse=config.score_descending)
 
             slots = max_positions - len(positions)
+            if config.max_new_positions_per_day is not None:
+                slots = min(slots, max(int(config.max_new_positions_per_day), 0))
             if slots <= 0:
                 execution_stats["buy_no_slot"] += len(candidates)
                 return
 
-            selected = candidates[:slots]
+            selected = _industry_selection(config, positions, candidates, lambda item: item[1], slots)
+            if not selected:
+                return
             market_value_before = _market_value()
             account_equity_before_buy = cash + market_value_before
             if account_equity_before_buy <= 0 or max_exposure_pct <= 0:
@@ -2791,7 +2840,7 @@ class LegacySimulator:
                     _count("buy_exposure")
                     continue
                 entry_price = _refill_price(idx, "buy", float(entry_prices[idx]))
-                shares = np.floor(allocation / (entry_price * (1 + buy_cost_pct)) / 100) * 100
+                shares = _affordable_lots(allocation, entry_price * 100 * (1 + buy_cost_pct)) * 100
                 entry_value = round(shares * entry_price * (1 + buy_cost_pct), 2)
                 if shares <= 0:
                     _count("buy_lot_size")
@@ -3223,12 +3272,14 @@ class LegacySimulator:
 
         pnls = np.array([t.pnl_pct for t in trades], dtype=float) if trades else np.array([], dtype=float)
         durations = np.array([t.duration for t in trades], dtype=float) if trades else np.array([], dtype=float)
-        wins = pnls[pnls > 0]
-        losses = pnls[pnls <= 0]
+        executed = [t for t in trades if t.settlement_status == "executed"]
+        realized = np.array([t.pnl_pct for t in executed], dtype=float)
+        wins = realized[realized > 0]
+        losses = realized[realized <= 0]
         avg_win = float(np.mean(wins)) if len(wins) else 0.0
         avg_loss = abs(float(np.mean(losses))) if len(losses) else 0.0
 
-        # 按退出日聚合已实现样本收益, 构造“样本收益曲线”。它不是账户净值。
+        # 按退出日或期末估值日聚合样本收益, 构造“样本收益曲线”。它不是账户净值。
         if daily_portfolio is not None:
             daily_points = [
                 (str(d_str)[:10], float(avg_ret), int(pos_count))
@@ -3288,12 +3339,13 @@ class LegacySimulator:
             "mode": "full",
             "full_kind": "candidate_execution",
             "n_candidates": int(n_candidates),
-            "n_trades": int(len(trades)),
+            "n_trades": len(executed),
+            "n_unexecuted_terminal": len(trades) - len(executed),
             "n_days": int(n_days),
             "avg_daily_candidates": round(float(len(trades) / max(n_days, 1)), 1),
             "avg_return": round(float(np.mean(pnls)), 4) if len(pnls) else 0.0,
             "median_return": round(float(np.median(pnls)), 4) if len(pnls) else 0.0,
-            "win_rate": round(float(len(wins) / len(pnls)), 4) if len(pnls) else 0.0,
+            "win_rate": round(float(len(wins) / len(executed)), 4) if executed else 0.0,
             "profit_factor": round(float(avg_win / avg_loss), 2) if avg_loss > 0 else None,
             "best": round(float(np.max(pnls)), 4) if len(pnls) else 0.0,
             "worst": round(float(np.min(pnls)), 4) if len(pnls) else 0.0,
@@ -3331,7 +3383,7 @@ class LegacySimulator:
             drawdown_curve=drawdown_curve if options.include_curves else [],
             trades=trades if options.include_trades else [],
             per_symbol_stats=(
-                LegacySimulator._calc_per_symbol(trades) if options.include_per_symbol_stats else []
+                LegacySimulator._calc_per_symbol(executed) if options.include_per_symbol_stats else []
             ),
             stats=stats,
         )

@@ -233,16 +233,30 @@ def test_every_authoritative_runner_declares_a_research_type_mapping() -> None:
 
 def test_every_conformance_runner_hash_matches_current_bytes() -> None:
     import hashlib
+    import importlib.util
     import json
+    import sys
 
     path = ROOT / "data/factor_research/research/research_conformance_audit_2026-11-23.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
+    audit_path = ROOT / "scripts/audit_research_contract.py"
+    spec = importlib.util.spec_from_file_location("research_hash_compatibility_audit", audit_path)
+    assert spec is not None and spec.loader is not None
+    audit = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = audit
+    spec.loader.exec_module(audit)
+    attested = audit._load_python311_runner_compatibility_attestation(ROOT)
     mismatches = []
     for row in payload["runners"]:
         runner = ROOT / row["runner"]
         actual = hashlib.sha256(runner.read_bytes()).hexdigest()
-        if row["sha256"] != actual:
-            mismatches.append((row["runner"], row["sha256"], actual))
+        compatibility = attested.get(row["runner"])
+        expected_current = row["sha256"]
+        if compatibility is not None:
+            previous, expected_current = compatibility
+            assert previous == row["sha256"]
+        if expected_current != actual:
+            mismatches.append((row["runner"], expected_current, actual))
 
     assert mismatches == [], f"conformance runner hashes drifted: {mismatches[:10]}"
 
@@ -417,19 +431,10 @@ def test_syntax_error_never_becomes_formal_evidence(tmp_path: Path) -> None:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     runner = tmp_path / "research_unparsed.py"
-    runner.write_text(
-        "NOTE = 'run_with_evidence'\n"
-        "BROKEN = f'{\"nested\"[\"x\"]}'\n",
-        encoding="utf-8",
-    )
-    try:
-        ast.parse(runner.read_text(encoding="utf-8"))
-    except SyntaxError:
-        pass
-    else:
-        pytest.skip("requires a parser without nested-f-string support")
-    with pytest.raises(RuntimeError, match="cannot parse"):
+    runner.write_text("NOTE = 'run_with_evidence'\nBROKEN = (\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="cannot parse") as error:
         module.classify(runner, None)
+    assert isinstance(error.value.__cause__, SyntaxError)
 
 
 def test_conformance_recognizes_guarded_formal_run_wrapper() -> None:

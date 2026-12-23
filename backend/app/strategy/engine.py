@@ -141,12 +141,14 @@ def _parse_composite_children(raw: Any) -> CompositeSpec:
             raise ValueError(f"composite children[{i}] duplicate strategy_id {cid!r}")
         seen.add(cid)
         weight = item.get("weight", 1.0)
+        if isinstance(weight, bool):
+            raise ValueError(f"composite children[{i}] weight must be a number")
         try:
             weight = float(weight)
-        except (TypeError, ValueError) as e:
+        except (TypeError, ValueError, OverflowError) as e:
             raise ValueError(f"composite children[{i}] weight must be a number") from e
-        if weight < 0:
-            raise ValueError(f"composite children[{i}] weight must be >= 0")
+        if not np.isfinite(weight) or weight < 0:
+            raise ValueError(f"composite children[{i}] weight must be finite and >= 0")
         children.append(CompositeChild(strategy_id=cid, weight=weight))
     return CompositeSpec(children=tuple(children))
 
@@ -168,6 +170,34 @@ class StrategyDataContext:
     # enriched 数据换代号 (repo.get_matrix_data_generation, 详见 enriched_generation):
     # 装配方填入, 消费方用作共享矩阵缓存的失效指纹 — 数据重建换代号变, 缓存自动失效。
     data_generation: str | None = None
+    # 名单变化不会改变行情换代号。限定范围后，缓存还必须区分参与排名的股票集合。
+    scope_symbols: tuple[str, ...] | None = None
+
+
+def scope_strategy_context(
+    context: StrategyDataContext, symbols: list[str] | None,
+) -> StrategyDataContext:
+    """在排名和信号计算前限定横截面，保留原始上下文供其它策略复用。"""
+    if symbols is None:
+        return context
+
+    scope = set(symbols)
+    if context.scope_symbols is not None:
+        scope.intersection_update(context.scope_symbols)
+    scoped_symbols = tuple(sorted(scope))
+    if scoped_symbols == context.scope_symbols:
+        return context
+
+    def select(frame: pl.DataFrame | None) -> pl.DataFrame | None:
+        if frame is None or frame.is_empty():
+            return frame
+        return frame.filter(pl.col("symbol").is_in(scoped_symbols)) if scoped_symbols else frame.clear()
+
+    return replace(
+        context, current=select(context.current), history=select(context.history),
+        daily_history=select(context.daily_history), market=None, cache_key=None,
+        scope_symbols=scoped_symbols,
+    )
 
 
 @dataclass(frozen=True)
@@ -413,7 +443,7 @@ class StrategyEngine:
         parent_timeframes = list(strategy.meta.get("timeframes", ["1d"]))
         for child in children:
             child_def = candidates.get(child.strategy_id)
-            if child_def is None:
+            if child_def is None or (child_def.meta.get("research_only") and not strategy.meta.get("research_only")):
                 return f"composite strategy {sid} 引用的子策略 {child.strategy_id!r} 不存在"
             if child_def.execution_backend == "composite":
                 return (
@@ -438,7 +468,7 @@ class StrategyEngine:
     def _validate_file(path: Path) -> tuple[str, frozenset[str]]:
         """校验策略及同目录依赖，返回源码和可导入的依赖名称。"""
         # 纵深防御: 执行前再跑一次 AST 安全校验, 防止策略文件被直接篡改
-        # 绕过 API 校验后, 在 exec_module 时执行恶意代码。
+        # 绕过 API 校验后, 在加载时执行恶意代码。
         dependency_paths = [
             candidate
             for candidate in path.parent.glob("_*.py")
@@ -465,7 +495,7 @@ class StrategyEngine:
         except SyntaxError as e:
             raise ValueError(f"策略语法错误: 第 {e.lineno} 行, {e.msg}") from e
         except (OSError, UnicodeDecodeError) as e:
-            # fail-closed: 文件读不到/读不懂时不得放行到 exec_module,
+            # fail-closed: 文件读不到/读不懂时不得放行加载,
             # 否则异常输入即可让校验静默跳过 (GH #475 同类逃逸)。
             raise ValueError(f"策略安全校验失败: {e}") from e
         return code, dependency_names
@@ -473,7 +503,7 @@ class StrategyEngine:
     @staticmethod
     def _load_file(path: Path) -> StrategyDef:
         """从 Python 文件加载策略定义"""
-        _, dependency_names = StrategyEngine._validate_file(path)
+        code, dependency_names = StrategyEngine._validate_file(path)
 
         spec = importlib.util.spec_from_file_location(path.stem, path)
         if spec is None or spec.loader is None:
@@ -487,7 +517,9 @@ class StrategyEngine:
             try:
                 for dependency_name in dependency_names:
                     sys.modules.pop(dependency_name, None)
-                spec.loader.exec_module(mod)
+                # CPython 的时间戳字节码缓存可能命中同一秒内等长的旧版策略。
+                # 直接执行刚读取并通过校验的源码，保留模块名和文件位置。
+                exec(compile(code, str(path), "exec", dont_inherit=True), mod.__dict__)
             except Exception:
                 if previous_module is None:
                     sys.modules.pop(spec.name, None)
@@ -723,6 +755,36 @@ class StrategyEngine:
             self._shared_matrix_cache.clear()
         return True
 
+    def resolve_composite_children(
+        self, strategy: StrategyDef, overrides: dict,
+    ) -> tuple[CompositeChild, ...]:
+        """覆盖配置与源码声明使用相同的结构、引用和兼容性检查。"""
+        if strategy.composite is None:
+            raise ValueError("仅叠加策略支持 children")
+        if "children" not in overrides:
+            return strategy.composite.children
+        spec = _parse_composite_children(overrides["children"])
+        error = self._validate_composite_references(
+            strategy.meta["id"], replace(strategy, composite=spec), self._strategies,
+        )
+        if error:
+            raise ValueError(error)
+        return spec.children
+
+    def child_overrides(self, child_id: str, shared_basic_filter: dict | None = None) -> dict:
+        """读取子策略配置，保持加载器缺失或异常时使用默认值的行为。"""
+        overrides: dict = {}
+        if self._override_loader is not None:
+            try:
+                loaded = self._override_loader(child_id)
+                if isinstance(loaded, dict):
+                    overrides = dict(loaded)
+            except Exception:
+                logger.warning("子策略 %s 配置加载失败，使用默认配置", child_id, exc_info=True)
+        if shared_basic_filter:
+            overrides["basic_filter"] = shared_basic_filter
+        return overrides
+
     def find_dependents(self, strategy_id: str) -> list[str]:
         """返回引用了 strategy_id 作为子策略的所有 composite 策略 id。
 
@@ -830,14 +892,15 @@ class StrategyEngine:
                     self._matrix_history_bars(strategy, params),
                 )
             elif strategy.execution_backend == "composite":
-                # composite 预热 = 各子策略预热的 max。
-                # 子策略已通过加载期校验(非嵌套叶子), 这里展开一层即可。
-                if strategy.composite is None:
-                    continue
-                child_ids = [c.strategy_id for c in strategy.composite.children]
+                children = self.resolve_composite_children(strategy, overrides)
+                child_ids = [c.strategy_id for c in children]
+                child_configs = {
+                    cid: overrides_map[cid] if cid in overrides_map else self.child_overrides(cid)
+                    for cid in child_ids
+                }
                 required = max(
                     required,
-                    self.required_history_bars(child_ids, params_map=params_map),
+                    self.required_history_bars(child_ids, params_map=params_map, overrides_map=child_configs),
                 )
             elif strategy.filter_history_fn:
                 # lookback_days 优先取自解析后的参数(默认值/保存覆盖/本次调用),
@@ -855,6 +918,20 @@ class StrategyEngine:
                     lookback = max(lookback, int(param_lookback))
                 required = max(required, lookback)
         return required
+
+    def _matrix_inputs(self, selected: list[tuple[str, StrategyDef]], params_map: dict, overrides_map: dict):
+        """独立策略和叠加策略可以使用不同配置。共享矩阵须覆盖两者的字段并集。"""
+        for sid, strategy in selected:
+            overrides = overrides_map.get(sid) or {}
+            if strategy.execution_backend == "matrix_native":
+                yield strategy, self.resolve_params(strategy, params_map.get(sid), overrides), overrides
+            elif strategy.execution_backend == "composite":
+                for child in self.resolve_composite_children(strategy, overrides):
+                    definition = self.get(child.strategy_id)
+                    if definition.execution_backend != "matrix_native":
+                        continue
+                    saved = self.child_overrides(child.strategy_id, overrides.get("basic_filter"))
+                    yield definition, self.resolve_params(definition, overrides=saved), saved
 
     def prepare_realtime_matrix(
         self,
@@ -876,45 +953,30 @@ class StrategyEngine:
         overrides_map = overrides_map or {}
         field_columns: set[str] = set()
         max_warmup = 1
-        matrix_ids: list[str] = []
-        for strategy_id in strategy_ids:
-            strategy = self.get(strategy_id)
+        selected = [(sid, self.get(sid)) for sid in strategy_ids]
+        for _, strategy in selected:
             self.validate_context(strategy, context)
-            if strategy.execution_backend != "matrix_native":
-                continue
-            params = self.resolve_params(
-                strategy,
-                params_map.get(strategy_id),
-                overrides_map.get(strategy_id),
-            )
-            matrix_ids.append(strategy_id)
+        has_matrix = False
+        for strategy, params, overrides in self._matrix_inputs(selected, params_map, overrides_map):
+            has_matrix = True
             max_warmup = max(
                 max_warmup,
                 self._matrix_history_bars(strategy, params),
-                scoring_warmup_bars(
-                    effective_scoring(
-                        strategy.meta.get("scoring"),
-                        overrides_map.get(strategy_id),
-                    )
-                ),
+                scoring_warmup_bars(effective_scoring(strategy.meta.get("scoring"), overrides)),
             )
-            field_columns.update(
-                self._matrix_field_columns(
-                    strategy,
-                    overrides_map.get(strategy_id),
-                    params,
-                )
-            )
-        if not matrix_ids:
+            field_columns.update(self._matrix_field_columns(strategy, overrides, params))
+        if not has_matrix:
             return None
 
         timestamp_col = "datetime" if "datetime" in current.columns else "date"
         if timestamp_col not in current.columns:
             raise ValueError("realtime matrix current data requires date or datetime")
-        latest_value = current[timestamp_col].max()
+        stamps = current[timestamp_col]
+        latest_value = stamps.max()
         as_of = latest_value.date() if hasattr(latest_value, "date") else latest_value
-        if not isinstance(as_of, date):
-            raise ValueError("realtime matrix timestamp cannot be converted to date")
+        # 首建与更新都只能把本次交易日的同一时刻视为实时成交价。
+        if stamps.null_count() or stamps.min() != latest_value or as_of != context.as_of:
+            raise ValueError("realtime matrix current must contain one timestamp on the requested date")
         symbols = tuple(current["symbol"].cast(pl.Utf8).unique().sort().to_list())
         ext_gen = None
         if any(str(c).startswith("ext_") for c in field_columns):
@@ -924,16 +986,23 @@ class StrategyEngine:
         fingerprint = (
             context.asset_type,
             context.timeframe,
+            context.as_of,  # 跨日重新读取完成态历史和复权价格
             context.data_generation,
             tuple(sorted(field_columns)),
             max_warmup,
             symbols,
+            context.scope_symbols,
             ext_gen,
         )
 
         with self._realtime_matrix_lock:
             cache_key = context.cache_key or f"{context.asset_type}:{context.timeframe}"
             entry = self._realtime_matrices.get(cache_key)
+            if entry is not None:
+                # 不允许乱序推送借由重建分支覆盖更新的快照。
+                timestamp_ms = stamps.head(1).cast(pl.Datetime("ms")).cast(pl.Int64).item()
+                if timestamp_ms < entry.buffer.market.timestamps[-1]:
+                    raise ValueError("realtime matrix current is older than the cached snapshot")
             if entry is not None and entry.fingerprint == fingerprint:
                 try:
                     entry.buffer.update(current)
@@ -952,8 +1021,9 @@ class StrategyEngine:
             if history_col in history.columns:
                 current_value = latest_value if history_col == timestamp_col else as_of
                 stamps = history[history_col]
-                if stamps.null_count() or current_value in stamps:
-                    history = history.filter(pl.col(history_col) != current_value)
+                if stamps.null_count() or stamps.max() >= current_value:
+                    history = history.filter(pl.col(history_col) < current_value)
+            current = RealtimeMarketDataMatrix.with_live_price(current, field_columns)
             panel = pl.concat([history, current], how="diagonal_relaxed")
             previous_builds = entry.buffer.build_count if entry is not None else 0
             buffer = RealtimeMarketDataMatrix(
@@ -1008,10 +1078,34 @@ class StrategyEngine:
         as_of = context.as_of
         overrides = overrides or {}
         params = self.resolve_params(s, params, overrides)
+        if s.meta.get("hs300_paper_ready") and pool is None and "current_members_snapshot" not in params:
+            # 矩阵与 filter_history 共用当前成分。显式股票池也用于评估调出持仓的卖点。
+            root = self._user_data_dir()
+            if root is not None:
+                path = root / "hs300" / "current_members.json"
+                if path.exists():
+                    from app.hs300.current import CACHE_TTL_SECONDS, _is_fresh, _read_cache
+
+                    members = _read_cache(path)
+                    if members is None:
+                        raise ValueError("当前沪深300成分缓存无效，请刷新当前成分")
+                    # 历史研究不回填未来名单，仍按策略约定处理其历史快照。
+                    if as_of >= date.fromisoformat(members.as_of):
+                        if not _is_fresh(members.fetched_at, CACHE_TTL_SECONDS):
+                            raise ValueError("当前沪深300成分缓存已过期，请刷新当前成分")
+                        params = {**params, "current_members_snapshot": members.to_dict()}
         if s.meta.get("entry_execution") == "post_auction":
             from app.market_time import cn_now
             from app.strategy_library import required_adapter
 
+            # 竞价适配器独立取数，不会读取已经裁剪的 current/history。
+            if context.scope_symbols is not None:
+                scope = set(context.scope_symbols)
+                if pool:
+                    scope.intersection_update(pool)
+                if not scope:
+                    return StrategyResult(as_of=as_of, strategy_id=strategy_id)
+                pool = list(scope)
             opening = required_adapter(s).opening()
             basic = opening.order_basic_filter(s, overrides)
             now = cn_now()
@@ -1110,34 +1204,17 @@ class StrategyEngine:
                     (name for name in ("last_datetime", "datetime") if name in df.columns),
                     None,
                 )
-                if (
-                    "symbol" in df.columns
-                    and "symbol" in history.columns
-                    and "raw_close" in history.columns
-                    and "datetime" in history.columns
-                ):
-                    minute_prices = history.select(
-                        "symbol",
-                        "datetime",
-                        "raw_close",
-                    )
-                    if time_column is not None:
-                        if time_column != "datetime":
-                            minute_prices = minute_prices.rename({"datetime": time_column})
-                        minute_prices = minute_prices.unique(
-                            subset=["symbol", time_column], keep="last"
+                if "raw_close" in history.columns:
+                    if time_column and "symbol" in df.columns and {"datetime", "symbol"} <= set(history.columns):
+                        keys = ["symbol", time_column]
+                        minute_prices = history.select("symbol", pl.col("datetime").alias(time_column), "raw_close")
+                        minute_prices = minute_prices.join(df.select(keys), on=keys, how="semi").unique(
+                            subset=keys, keep="last",
                         )
-                        df = df.join(
-                            minute_prices,
-                            on=["symbol", time_column],
-                            how="left",
-                        )
+                        df = df.join(minute_prices, on=keys, how="left", maintain_order="left")
                     else:
-                        minute_prices = (
-                            minute_prices.group_by("symbol")
-                            .agg(pl.col("raw_close").last())
-                        )
-                        df = df.join(minute_prices, on="symbol", how="left")
+                        # 缺失触发时间时不能用当日后续分钟代替。
+                        df = df.with_columns(pl.lit(None, dtype=pl.Float64).alias("raw_close"))
                 elif "close" in df.columns:
                     df = df.with_columns(pl.col("close").alias("raw_close"))
             # 基础过滤/展示列 (name/total_shares/change_pct 等) 来自 enriched 快照,
@@ -1480,26 +1557,19 @@ class StrategyEngine:
         """
         params_map = params_map or {}
         overrides_map = overrides_map or {}
-        matrix_strats = [
-            (sid, strategy)
-            for sid, strategy in selected
-            if strategy.execution_backend == "matrix_native"
-        ]
         history = context.history
-        if not matrix_strats or history is None or history.is_empty():
+        if history is None or history.is_empty():
             return None
 
         from app.backtest.matrix import build_market_data_matrix
 
         field_columns: set[str] = set()
-        for sid, strategy in matrix_strats:
-            field_columns.update(
-                self._matrix_field_columns(
-                    strategy,
-                    overrides_map.get(sid),
-                    params_map.get(sid),
-                )
-            )
+        has_matrix = False
+        for strategy, params, overrides in self._matrix_inputs(selected, params_map, overrides_map):
+            has_matrix = True
+            field_columns.update(self._matrix_field_columns(strategy, overrides, params))
+        if not has_matrix:
+            return None
 
         # 纯函数缓存: 矩阵只由 (history 窗口, 字段并集) 决定且数组只读, 同指纹
         # 直接复用。指纹含 enriched generation (数据换代自动失效) + 窗口范围
@@ -1521,6 +1591,7 @@ class StrategyEngine:
             fingerprint = (
                 context.asset_type,
                 str(context.as_of),
+                context.scope_symbols,
                 tuple(sorted(field_columns)),
                 window,
                 generation,
@@ -1583,6 +1654,8 @@ class StrategyEngine:
         basic_filter = dict(strategy.basic_filter or {})
         if (overrides or {}).get("basic_filter"):
             basic_filter.update(overrides["basic_filter"])
+        if basic_filter.get("price_min") is not None or basic_filter.get("price_max") is not None:
+            fields.add("raw_close")
         for prefix, field_name in (
             ("market_cap", "total_shares"),
             ("float_cap", "float_shares"),
@@ -1725,7 +1798,7 @@ class StrategyEngine:
                     str(row["symbol"]): str(row["industry_l1"])
                     for row in industry_frame.iter_rows(named=True)
                 }
-        effective_pool: list[str] | None = list(pool) if pool else None
+        effective_pool: list[str] | None = list(pool) if pool is not None else None
         if "current_members_snapshot" in params:
             snap = params.get("current_members_snapshot")
             if not isinstance(snap, Mapping):
@@ -1767,61 +1840,11 @@ class StrategyEngine:
         if effective_pool is not None:
             pool_set = set(effective_pool)
             if strategy.meta.get("hs300_paper_ready"):
-                keep_idx = np.fromiter(
-                    (idx for idx, symbol in enumerate(market.symbols) if symbol in pool_set),
-                    dtype=np.int64,
-                )
-                if keep_idx.size == 0:
+                from app.backtest.matrix import select_market_symbols
+
+                if pool_set.isdisjoint(market.symbols):
                     return StrategyResult(as_of=as_of, strategy_id=strategy_id)
-                if keep_idx.size < len(market.symbols):
-                    from types import MappingProxyType
-
-                    from app.backtest.matrix import MarketDataMatrix, _make_read_only
-
-                    sliced_fields: dict[str, np.ndarray] = {}
-                    for fname, fvals in market.fields.items():
-                        sliced_arr = (
-                            np.ascontiguousarray(fvals[keep_idx])
-                            if fname in market.vector_fields and fvals.ndim == 1
-                            else np.ascontiguousarray(fvals[:, keep_idx])
-                        )
-                        _make_read_only(sliced_arr)
-                        sliced_fields[fname] = sliced_arr
-                    sliced_core = {
-                        attr: np.ascontiguousarray(getattr(market, attr)[:, keep_idx])
-                        for attr in (
-                            "open",
-                            "high",
-                            "low",
-                            "close",
-                            "volume",
-                            "tradable",
-                            "limit_up_locked",
-                            "limit_down_locked",
-                        )
-                    }
-                    _make_read_only(*sliced_core.values())
-                    market = MarketDataMatrix(
-                        timestamps=market.timestamps,
-                        timestamp_labels=market.timestamp_labels,
-                        session_ids=market.session_ids,
-                        symbols=tuple(market.symbols[int(i)] for i in keep_idx),
-                        names=tuple(market.names[int(i)] for i in keep_idx),
-                        open=sliced_core["open"],
-                        high=sliced_core["high"],
-                        low=sliced_core["low"],
-                        close=sliced_core["close"],
-                        volume=sliced_core["volume"],
-                        tradable=sliced_core["tradable"],
-                        limit_up_locked=sliced_core["limit_up_locked"],
-                        limit_down_locked=sliced_core["limit_down_locked"],
-                        fields=MappingProxyType(sliced_fields),
-                        cache_status="memory",
-                        cache_path=None,
-                        cache_lease=None,
-                        vector_fields=market.vector_fields,
-                        cache_timing_ms=market.cache_timing_ms,
-                    )
+                market = select_market_symbols(market, effective_pool)
             else:
                 asset_mask = np.fromiter(
                     (symbol in pool_set for symbol in market.symbols),
@@ -1989,17 +2012,8 @@ class StrategyEngine:
         """
         from app.strategy import composite as composite_mod
 
-        assert strategy.composite is not None
         overrides = overrides or {}
-
-        # 权重: override.children 优先(META 固化值的轻量覆盖), 否则用 META 声明。
-        override_children = overrides.get("children")
-        if isinstance(override_children, list) and override_children:
-            spec = _parse_composite_children(override_children)
-            children = spec.children
-        else:
-            children = strategy.composite.children
-
+        children = self.resolve_composite_children(strategy, overrides)
         child_ids = [c.strategy_id for c in children]
         child_weights = [c.weight for c in children]
         merge_mode = str(params.get("merge_mode") or "union")
@@ -2009,24 +2023,12 @@ class StrategyEngine:
         # 再叠加 composite 统一的 basic_filter(计划 §3.3, 保证候选池一致)。
         # 这样 composite 内跑子策略与单独跑子策略使用同一口径。
         shared_basic_filter = overrides.get("basic_filter")
-        overrides_map: dict[str, dict] = {}
-        for cid in child_ids:
-            child_override: dict = {}
-            if self._override_loader is not None:
-                try:
-                    loaded = self._override_loader(cid)
-                    if isinstance(loaded, dict):
-                        child_override = dict(loaded)
-                except Exception:  # noqa: BLE001
-                    pass
-            if shared_basic_filter:
-                child_override["basic_filter"] = shared_basic_filter
-            overrides_map[cid] = child_override
+        overrides_map = {cid: self.child_overrides(cid, shared_basic_filter) for cid in child_ids}
 
         # 共享 context 跑所有子策略。run_all 内部对 matrix_native 子策略会
         # 合并 field_columns 构建超集矩阵, 一次加载。
         child_results = self.run_all(
-            context,
+            scope_strategy_context(context, pool or None),
             params_map={},
             overrides_map=overrides_map,
             strategy_ids=child_ids,
@@ -2116,11 +2118,17 @@ class StrategyEngine:
     def _basic_filter_expr(df: pl.DataFrame, bf: dict) -> pl.Expr | None:
         """构建基础过滤表达式。回测可复用为买入候选 mask，不删除行情行。"""
         exprs: list[pl.Expr] = []
-        if bf.get("price_min") is not None:
-            exprs.append(pl.col("close") >= bf["price_min"])
-        if bf.get("price_max") is not None:
-            exprs.append(pl.col("close") <= bf["price_max"])
         cap_price = pl.col("raw_close") if "raw_close" in df.columns else None
+        if bf.get("price_min") is not None or bf.get("price_max") is not None:
+            # Once a nominal quote column is present, an invalid value is
+            # missing data. Falling back to adjusted close would leak a
+            # different price basis into daily and minute filters.
+            price = cap_price if cap_price is not None else pl.col("close")
+            exprs.append(price.is_finite() & (price > 0))
+            if bf.get("price_min") is not None:
+                exprs.append(price >= bf["price_min"])
+            if bf.get("price_max") is not None:
+                exprs.append(price <= bf["price_max"])
         for prefix, share_field in (("market_cap", "total_shares"), ("float_cap", "float_shares")):
             for bound, compare in (("min", "ge"), ("max", "le")):
                 threshold = bf.get(f"{prefix}_{bound}")

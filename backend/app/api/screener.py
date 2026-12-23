@@ -7,7 +7,10 @@ import glob as _glob
 import logging
 import math
 import os
+import sys
+import threading
 import time
+from collections import OrderedDict
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from typing import Any, Literal
@@ -20,12 +23,14 @@ from app.db_safe import quote_ident
 from app.market_time import cn_today
 from app.price_limits import daily_candle_events
 from app.repository import enriched_partition_dates
+from app.repository.store import reset_revision
 from app.services import screener_work, strategy_cache, strategy_pool, strategy_run_queue
 from app.services.daily_health import DailyIntegrityError
 from app.services.screener import ScreenerService
 from app.services.shared_work import WorkBusyError
 from app.services.trading_day import announced_weekday_closures
 from app.strategy import config as strategy_config
+from app.strategy.engine import scope_strategy_context
 
 logger = logging.getLogger(__name__)
 
@@ -63,23 +68,22 @@ class PresetRequest(BaseModel):
     ensure: bool = False
 
 
-def _scope_pool(pool: list[str] | None, hs300: bool) -> list[str] | None:
-    """把调用方 pool 与官方当前 HS300 名单取交集; hs300=False 时原样返回。"""
+def _scope_pool(pool: list[str] | None, hs300: bool, asset_type: str = "stock") -> list[str] | None:
+    """把调用方 pool 与官方当前 HS300 名单取交集。"""
     if not hs300:
         return pool
-    from app.hs300.current import CurrentMembersError, current_symbols
+    if asset_type != "stock":
+        raise HTTPException(status_code=422, detail="沪深300过滤仅支持股票")
+    from app.hs300.current import CurrentMembersError, current_symbols, intersect_members
 
     try:
-        current = set(current_symbols())
+        members = current_symbols()
     except CurrentMembersError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    if not pool:
-        return sorted(current)
-    scoped = sorted(current & {str(symbol).strip() for symbol in pool if str(symbol).strip()})
-    if not scoped:
-        raise HTTPException(status_code=422, detail="指定股票池与当前沪深300无交集")
-    return scoped
-
+    try:
+        return intersect_members(pool, members)
+    except CurrentMembersError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _safe(result_dict: dict) -> dict:
@@ -112,7 +116,7 @@ def _coverage_warnings(
             if scoped_pool is not None:
                 return cw(as_of, required_bars=required, scoped_pool=scoped_pool)
             return cw(as_of, required_bars=required)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.debug("coverage warnings unavailable", exc_info=True)
     return []
 
@@ -150,7 +154,59 @@ def _safe_ext_value(value: Any) -> Any:
 # parquet 被重写 (mtime 变化) 时自动失效重算。仅缓存基于 config 的快照/时序路径,
 # 无 config 的 DuckDB view 回退路径不缓存 (少见)。
 # 键含目标日期: 同一扩展列的「结果日分区」与「最新分区」是两个独立映射, 不可混用。
-_ext_value_map_cache: dict[tuple[str, str, str, str, bool], tuple[Any, dict[str, Any]]] = {}
+class _ExtValueMapCache:
+    def __init__(self, max_entries: int = 64, max_bytes: int = 64 * 1024 * 1024):
+        self._entries: OrderedDict[tuple, tuple[tuple, dict[str, Any], int]] = OrderedDict()
+        self._max_entries = max_entries
+        self._max_bytes = max_bytes
+        self._bytes = 0
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _size(value: Any) -> int:
+        pending, seen, size = [value], set(), 0
+        while pending:
+            item = pending.pop()
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            size += sys.getsizeof(item)
+            if isinstance(item, dict):
+                pending.extend(item.keys())
+                pending.extend(item.values())
+            elif isinstance(item, (list, tuple)):
+                pending.extend(item)
+        return size
+
+    def get(self, key: tuple, signature: tuple) -> dict[str, Any] | None:
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None or entry[0] != signature:
+                return None
+            self._entries.move_to_end(key)
+            return entry[1]
+
+    def put(self, key: tuple, signature: tuple, values: dict[str, Any]) -> None:
+        size = self._size((key, signature, values))
+        with self._lock:
+            old = self._entries.pop(key, None)
+            if old is not None:
+                self._bytes -= old[2]
+            if size > self._max_bytes:
+                return
+            self._entries[key] = (signature, values, size)
+            self._bytes += size
+            while len(self._entries) > self._max_entries or self._bytes > self._max_bytes:
+                _, (_, _, evicted_size) = self._entries.popitem(last=False)
+                self._bytes -= evicted_size
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+            self._bytes = 0
+
+
+_ext_value_map_cache = _ExtValueMapCache()
 
 
 def _ext_parquet_signature(cfg, data_dir) -> tuple | None:
@@ -205,14 +261,14 @@ def _load_ext_value_maps(
         if want_date:
             value_maps[out_col] = {}
         cfg = configs.get(config_id)
-        cache_key = (config_id, field_name, want_date or "", at or "", historical)
+        cache_key = (str(data_dir), config_id, field_name, want_date or "", at or "", historical)
         sig = _ext_parquet_signature(cfg, data_dir) if cfg else None
         try:
             if cfg:
                 # 命中缓存 (文件签名一致) → 复用, 免去磁盘重读
-                cached = _ext_value_map_cache.get(cache_key)
-                if cached is not None and sig is not None and cached[0] == sig:
-                    value_maps[out_col] = cached[1]
+                cached = _ext_value_map_cache.get(cache_key, sig) if sig is not None else None
+                if cached is not None:
+                    value_maps[out_col] = cached
                     continue
                 if want_date and cfg.mode == "timeseries":
                     # 与结果同日的历史分区: 展示口径 == 过滤口径
@@ -248,7 +304,7 @@ def _load_ext_value_maps(
             }
             value_maps[out_col] = vmap
             if cfg and sig is not None:
-                _ext_value_map_cache[cache_key] = (sig, vmap)
+                _ext_value_map_cache.put(cache_key, sig, vmap)
         except Exception as e:  # noqa: BLE001
             logger.debug("screener ext column join skipped for %s.%s: %s", config_id, field_name, e)
 
@@ -360,7 +416,7 @@ def _live_quote_overlay(
         return {}, None
     try:
         frame, cache_date = loader()
-    except Exception:  # noqa: BLE001 — 展示层增强绝不打断缓存读取
+    except Exception:
         logger.debug("live quote overlay unavailable", exc_info=True)
         return {}, None
     if frame is None or frame.is_empty() or cache_date is None:
@@ -477,7 +533,9 @@ def _cached_with_live_quotes(
     return payload
 
 
-def _update_cache_strategy(data_dir, as_of: str, strategy_id: str, safe_data: dict, *, validate=None) -> None:
+def _update_cache_strategy(
+    data_dir, as_of: str, strategy_id: str, safe_data: dict, *, revision: int | None = None, validate=None,
+) -> None:
     """单跑后更新缓存中该策略的结果，保持缓存与最新计算一致。"""
     from app.services import strategy_cache
     cached = strategy_cache.read_cache(data_dir)
@@ -498,7 +556,7 @@ def _update_cache_strategy(data_dir, as_of: str, strategy_id: str, safe_data: di
         # strategies read before a concurrent writer published a newer result.
         try:
             strategy_cache.write_cache(data_dir, as_of, {strategy_id: results[strategy_id]},
-                                       validate=validate, strict=validate is not None)
+                                       revision=revision, validate=validate, strict=validate is not None)
         except OSError as exc:
             raise WorkBusyError("策略结果暂时无法保存，请稍后重试") from exc
 
@@ -577,11 +635,11 @@ def run_custom(req: CustomRequest, request: Request):
     if not as_of:
         raise HTTPException(status_code=400,
                             detail="无可用数据日期 — enriched 表为空,请先运行盘后管道")
-    scoped_pool = _scope_pool(req.pool, req.hs300)
+    scoped_pool = _scope_pool(req.pool, req.hs300, req.asset_type)
     identity = screener_work.hard_identity(repo, None, req.asset_type)
     key = (str(as_of), identity,
            screener_work.source_version(repo, req.asset_type, "1d", as_of),
-           screener_work.digest(req.model_dump()))
+           screener_work.digest(req.model_dump()), tuple(scoped_pool or ()))
 
     def compute():
         from app.services.heavy_job_limiter import shared_heavy_job_limiter
@@ -610,6 +668,7 @@ def run_custom(req: CustomRequest, request: Request):
 @router.post("/run_preset")
 def run_preset(req: PresetRequest, request: Request):
     repo = request.app.state.repo
+    revision = reset_revision(repo.store.data_dir)
     svc = ScreenerService(repo, asset_type=req.asset_type)
     as_of = req.as_of or _latest_run_date(svc, req.timeframe)
     if not as_of:
@@ -626,15 +685,17 @@ def run_preset(req: PresetRequest, request: Request):
     if not engine:
         raise HTTPException(status_code=404, detail=f"策略引擎未初始化或策略 {req.strategy_id} 不存在")
 
-    scoped_pool = _scope_pool(req.pool, req.hs300)
     try:
         if not engine.has(req.strategy_id):
             raise ValueError(f"unknown strategy: {req.strategy_id}")
-        if engine.get(req.strategy_id).meta.get("research_only"):
+        meta = engine.get(req.strategy_id).meta
+        if meta.get("research_only"):
             raise ValueError(f"unknown strategy: {req.strategy_id}")
+        implicit_hs300 = req.pool is None and meta.get("hs300_paper_ready") is True
+        scoped_pool = _scope_pool(req.pool, req.hs300 or implicit_hs300, req.asset_type)
         params = dict(overrides.get("params") or {})
         key = (str(as_of), identity, screener_work.source_version(repo, req.asset_type, req.timeframe, as_of),
-               screener_work.digest(req.model_dump(exclude={"ensure"})))
+               screener_work.digest(req.model_dump(exclude={"ensure"})), tuple(scoped_pool or ()), revision)
 
         def compute():
             _admit_submission(request)
@@ -645,7 +706,7 @@ def run_preset(req: PresetRequest, request: Request):
                 )
                 result = engine.run(
                     req.strategy_id,
-                    context,
+                    scope_strategy_context(context, scoped_pool),
                     pool=scoped_pool,
                     params=params,
                     overrides=overrides or None,
@@ -674,9 +735,9 @@ def run_preset(req: PresetRequest, request: Request):
             safe_data["warnings"] = warnings
         screener_work.assert_current(repo, engine, req.asset_type, identity)
         # /cached 是股票全市场日线缓存: ETF 或 pool 作用域过滤 (如 HS300 成分池) 不得覆盖全市场结果。
-        if req.asset_type == "stock" and not scoped_pool:
+        if req.asset_type == "stock" and scoped_pool is None:
             _update_cache_strategy(
-                data_dir, str(as_of), req.strategy_id, safe_data,
+                data_dir, str(as_of), req.strategy_id, safe_data, revision=revision,
                 validate=lambda: screener_work.assert_current(repo, engine, "stock", identity),
             )
 
@@ -963,6 +1024,7 @@ def _run_all_progressive(
     t_total: float,
     ensure: bool = False,
     on_submit=None,
+    revision: int,
 ) -> dict:
     """run_all 渐进式执行: 快策略随响应先返回, 慢策略后台算完逐个落缓存。
 
@@ -972,7 +1034,7 @@ def _run_all_progressive(
     data_dir = repo.store.data_dir
     identity = screener_work.identity_for_inputs(repo, engine, asset_type, overrides_map)
     version = screener_work.source_version(repo, asset_type, timeframe, as_of)
-    key = (asset_type, timeframe, str(as_of), tuple(sorted(all_ids)), identity)
+    key = (asset_type, timeframe, str(as_of), tuple(sorted(all_ids)), identity, revision)
     ordered_ids = strategy_run_queue.order_strategy_ids(
         all_ids, strategy_run_queue.load_run_timings(data_dir)
     )
@@ -1019,10 +1081,10 @@ def _run_all_progressive(
                             "computed_at": int(time.time() * 1000)}
 
                 payload = copy.deepcopy(screener_work.batch_results.run(
-                    (identity, asset_type, timeframe, str(as_of), sid, version),
+                    (identity, asset_type, timeframe, str(as_of), sid, version, revision),
                     compute, ttl_s=6 if ensure else 0,
                 ))
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.warning("run_all: 策略 %s 执行失败, 跳过: %s", sid, e, exc_info=True)
                 handle.fail_one(sid, str(e))
                 continue
@@ -1042,13 +1104,13 @@ def _run_all_progressive(
             if timeframe == "1d" and asset_type == "stock":
                 try:
                     strategy_cache.write_cache(
-                        data_dir, str(as_of), {sid: payload},
+                        data_dir, str(as_of), {sid: payload}, revision=revision,
                         validate=lambda: screener_work.assert_current(repo, engine, asset_type, identity),
                         strict=True,
                     )
                 except WorkBusyError:
                     raise
-                except Exception:  # noqa: BLE001 -- failed publication must not report availability
+                except Exception:
                     logger.warning("run_all 渐进写入缓存失败: %s", sid, exc_info=True)
                     all_results.pop(sid, None)
                     handle.fail_one(sid, "策略结果暂时无法保存，请稍后重试")
@@ -1059,7 +1121,7 @@ def _run_all_progressive(
             screener_work.assert_current(repo, engine, asset_type, identity)
             with contextlib.suppress(Exception):
                 strategy_cache.write_cache(
-                    data_dir, str(as_of), all_results,
+                    data_dir, str(as_of), all_results, revision=revision,
                     validate=lambda: screener_work.assert_current(repo, engine, asset_type, identity),
                 )
         strategy_run_queue.record_run_timings(data_dir, elapsed_map)
@@ -1104,8 +1166,15 @@ def run_all(request: Request, body: dict | None = None):
 
     body = body or {}
     repo = request.app.state.repo
+    revision = reset_revision(repo.store.data_dir)
     asset_type = str(body.get("asset_type") or "stock")
     timeframe = str(body.get("timeframe") or "1d")
+    if not isinstance(body.get("hs300", False), bool):
+        raise HTTPException(status_code=422, detail="hs300 必须为布尔值")
+    pool = body.get("pool")
+    if pool is not None and (not isinstance(pool, list) or any(not isinstance(s, str) for s in pool)):
+        raise HTTPException(status_code=422, detail="pool 必须为股票代码列表")
+    scoped_pool = _scope_pool(pool, body.get("hs300", False), asset_type)
     svc = ScreenerService(repo, asset_type=asset_type)
     engine = getattr(request.app.state, "strategy_engine", None)
     if engine is None:
@@ -1160,6 +1229,14 @@ def run_all(request: Request, body: dict | None = None):
     if not all_ids:
         return {"as_of": str(as_of), "results": {}}
 
+    implicit_ids = {
+        sid for sid in all_ids
+        if scoped_pool is None and engine.get(sid).meta.get("hs300_paper_ready") is True
+    }
+    hs300_pool = _scope_pool(None, True, asset_type) if implicit_ids else None
+    pools = {sid: hs300_pool if sid in implicit_ids else scoped_pool for sid in all_ids}
+    scope_key = tuple((sid, tuple(pools[sid]) if pools[sid] is not None else None) for sid in sorted(all_ids))
+
     # 批量预加载所有 override 配置
     t0 = time.perf_counter()
     all_overrides = strategy_config.list_overrides(data_dir)
@@ -1176,7 +1253,8 @@ def run_all(request: Request, body: dict | None = None):
     # 日线与分钟都启用: 分钟策略结果不落盘, 后台算完经 handle 快照合入
     # cached-summary (见 get_cached_summary) — 请求不再整段占用线程等计算。
     first_return_s = settings.strategy_run_all_first_return_s
-    if body.get("summary_only") and first_return_s > 0:
+    # 渐进任务会写入全市场缓存，限定名单的批次只通过本次响应返回。
+    if body.get("summary_only") and first_return_s > 0 and scoped_pool is None and not implicit_ids:
         progressive = _run_all_progressive(
             repo=repo,
             engine=engine,
@@ -1191,6 +1269,7 @@ def run_all(request: Request, body: dict | None = None):
             t_total=t_total,
             ensure=body.get("ensure") is True,
             on_submit=lambda: _admit_submission(request),
+            revision=revision,
         )
         if skipped_unknown:
             progressive["skipped_unknown"] = skipped_unknown
@@ -1204,13 +1283,22 @@ def run_all(request: Request, body: dict | None = None):
         with strategy_run_queue.MANAGER.execution():
             context = svc.build_strategy_context(engine, as_of, all_ids, timeframe=timeframe,
                                                  params_map=params_map, overrides_map=overrides_map)
-            result = engine.run_all(context, params_map=params_map, overrides_map=overrides_map, strategy_ids=all_ids)
+            result = {}
+            for ids, selected_pool in (
+                ([sid for sid in all_ids if sid not in implicit_ids], scoped_pool),
+                ([sid for sid in all_ids if sid in implicit_ids], hs300_pool),
+            ):
+                if ids:
+                    result.update(engine.run_all(
+                        scope_strategy_context(context, selected_pool), params_map=params_map,
+                        overrides_map=overrides_map, strategy_ids=ids,
+                    ))
             screener_work.assert_current(repo, engine, asset_type, identity)
             return result
 
     try:
         engine_results = screener_work.full_batch_work.run(
-            (identity, asset_type, timeframe, str(as_of), tuple(sorted(all_ids)), version), compute,
+            (identity, asset_type, timeframe, str(as_of), tuple(sorted(all_ids)), version, scope_key, revision), compute,
             ttl_s=6 if body.get("ensure") is True else 0,
         )
     except ValueError as e:
@@ -1227,7 +1315,7 @@ def run_all(request: Request, body: dict | None = None):
         if timeframe == "1d":
             w = _coverage_warnings(
                 svc, as_of, engine=engine, strategy_ids=[sid],
-                params_map=params_map, overrides_map=overrides_map, scoped_pool=None,
+                params_map=params_map, overrides_map=overrides_map, scoped_pool=pools[sid],
             )
             if w:
                 results[sid]["warnings"] = w
@@ -1236,9 +1324,10 @@ def run_all(request: Request, body: dict | None = None):
     logger.info("run_all: total took %.1fms (%d strategies)", elapsed, len(all_ids))
 
     # 写入策略缓存 (供页面秒加载); 分钟周期结果不落盘 (日线语义缓存)
-    if results and timeframe == "1d" and asset_type == "stock":
+    cache_results = {sid: result for sid, result in results.items() if pools[sid] is None}
+    if cache_results and timeframe == "1d" and asset_type == "stock":
         try:
-            strategy_cache.write_cache(data_dir, str(as_of), results,
+            strategy_cache.write_cache(data_dir, str(as_of), cache_results, revision=revision,
                                        validate=lambda: screener_work.assert_current(repo, engine, asset_type, identity),
                                        strict=True)
         except WorkBusyError:

@@ -65,6 +65,53 @@ def test_fees_min_commission_and_stamp_tax_sell_only():
     assert paper.buy_fee(10000, 10.0, 0.001) == 100.0
 
 
+@pytest.mark.parametrize(("schedule", "sold", "expected_fee"), [
+    ("ashare_statutory", date(2023, 8, 25), 15.0),
+    ("ashare_statutory", date(2023, 8, 28), 10.0),
+    (None, date(2023, 8, 28), 25.0),
+])
+def test_stock_sell_stamp_tax_uses_actual_fill_date_even_after_postponement(
+    tmp_path, monkeypatch, schedule, sold, expected_fee,
+):
+    # 8 月 24 日发出卖单，8 月 25 日无行情的个股顺延至法定减半日成交。
+    bought = date(2023, 8, 23)
+    _freeze(monkeypatch, bought)
+    paper.create_account(tmp_path, 100_000, stamp_tax_pct=0.002, slippage_bps=0)
+    _write_daily(tmp_path, [(day, 10.0, 10.0) for day in (
+        date(2023, 8, 22), bought, date(2023, 8, 24), sold,
+    )])
+    assert paper.create_order(tmp_path, SYM, "buy", qty=1_000, order_type="next_open")[0]
+    assert paper.settle_day(tmp_path, bought.isoformat())["filled"] == 1
+    _freeze(monkeypatch, date(2023, 8, 24), hour=16)
+    order, err = paper.create_order(
+        tmp_path, SYM, "sell", qty=1_000, order_type="next_open", stamp_tax_schedule=schedule,
+    )
+    assert not err
+    if sold.day == 28:
+        assert paper.settle_day(tmp_path, "2023-08-25")["filled"] == 0
+        assert paper.get_order(tmp_path, order["id"])["postponed"] == 1
+    _freeze(monkeypatch, sold, hour=16)
+    assert paper.settle_day(tmp_path, sold.isoformat())["filled"] == 1
+    buy, sell = paper.load_fills(tmp_path)
+    assert buy["fee"] == 5.0 and sell["fee"] == expected_fee
+    paper.update_settings(tmp_path, stamp_tax_pct=0.003)
+    paper.rebuild_positions(tmp_path)
+    assert paper.get_account(tmp_path)["cash"] == 100_000 - 5.0 - expected_fee
+    assert paper.load_fills(tmp_path) == [buy, sell]
+
+
+@pytest.mark.parametrize(("symbol", "side", "schedule"), [
+    (SYM, "buy", "ashare_statutory"),
+    ("510300.SH", "sell", "ashare_statutory"),
+    (SYM, "sell", "unknown"),
+])
+def test_only_stock_sales_can_use_the_known_tax_schedule(tmp_path, symbol, side, schedule):
+    _cap_account(tmp_path)
+    order, err = paper.create_order(tmp_path, symbol, side, qty=100, stamp_tax_schedule=schedule)
+    assert order is None and "印花税" in err
+    assert not paper.load_orders(tmp_path)
+
+
 def test_slippage_direction_adverse():
     assert paper.apply_slippage(10.0, "buy", 5) > 10.0
     assert paper.apply_slippage(10.0, "sell", 5) < 10.0

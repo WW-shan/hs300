@@ -78,7 +78,7 @@ def test_intraday_timestamps_share_daily_session_id():
     assert matrix.session_ids.tolist() == [0, 0, 1]
 
 
-def test_tradable_matches_legacy_suspension_rules():
+def test_tradable_distinguishes_zero_and_omitted_volume():
     panel = pl.DataFrame([
         _row("A", 0, 10, volume=100),
         _row("B", 0, 10, volume=0),
@@ -87,7 +87,9 @@ def test_tradable_matches_legacy_suspension_rules():
     ])
     matrix = build_market_matrix(panel, None, None)
     tradable = dict(zip(matrix.symbols, matrix.tradable[0].tolist()))
-    assert tradable == {"A": 1, "B": 0, "C": 1, "D": 0}
+    assert tradable == {"A": 1, "B": 0, "C": 0, "D": 0}
+    synthetic = build_market_matrix(panel.drop("volume"), None, None)
+    assert synthetic.tradable[0].tolist() == [1, 1, 1, 0]
 
 
 def test_open_t_plus_one_keeps_legacy_next_asset_bar_semantics():

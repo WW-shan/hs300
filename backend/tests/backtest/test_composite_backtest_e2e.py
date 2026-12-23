@@ -101,6 +101,79 @@ def composite_setup(tmp_path):
     return svc, comp_dir
 
 
+@pytest.mark.parametrize("children", [[], [{"strategy_id": "ma_golden_cross", "weight": "Infinity"}]])
+def test_composite_backtest_rejects_invalid_overrides(composite_setup, children):
+    svc, _ = composite_setup
+    result = svc.run(StrategyBacktestConfig(
+        strategy_id="custom_e2e_blend", symbols=None,
+        start=date(2025, 2, 1), end=date(2025, 5, 1),
+        overrides={"children": children},
+    ))
+    assert result.error and "children" in result.error
+    assert not result.trades
+
+
+def test_composite_backtest_reports_effective_children(composite_setup):
+    svc, _ = composite_setup
+    result = svc.run(StrategyBacktestConfig(
+        strategy_id="custom_e2e_blend", symbols=None,
+        start=date(2025, 2, 1), end=date(2025, 5, 1),
+        overrides={"children": [{"strategy_id": "macd_golden", "weight": 0.75}], "basic_filter": {"enabled": False}},
+    ))
+    assert result.error is None
+    assert result.strategy_info["composite_children"] == [{"id": "macd_golden", "weight": 0.75}]
+
+
+def test_composite_backtest_applies_saved_child_overlay_before_merge(composite_setup):
+    svc, _ = composite_setup
+    cfg = StrategyBacktestConfig(
+        strategy_id="custom_e2e_blend", symbols=None,
+        start=date(2025, 2, 1), end=date(2025, 5, 1),
+        overrides={"basic_filter": {"enabled": False}},
+    )
+    assert svc.run(cfg).trades
+    svc.strategy_engine._override_loader = lambda sid: {
+        "overlay_filter": [{"left": "close", "op": ">", "right": 9999}],
+    }
+    result = svc.run(cfg)
+    assert result.error == "在指定区间内未产生买入信号"
+    assert not result.trades
+
+
+def test_composite_backtest_child_filter_leaves_sibling_entries(composite_setup):
+    svc, _ = composite_setup
+    svc.strategy_engine._override_loader = lambda sid: {
+        "overlay_filter": [{"left": "close", "op": ">", "right": 9999}],
+    } if sid == "ma_golden_cross" else {}
+    cfg = StrategyBacktestConfig(
+        strategy_id="custom_e2e_blend", symbols=None,
+        start=date(2025, 2, 1), end=date(2025, 5, 1),
+        mode="full", holding_days=10, overrides={"basic_filter": {"enabled": False}},
+    )
+    both = svc.run(cfg)
+    cfg.overrides = {**cfg.overrides, "children": [{"strategy_id": "macd_golden"}]}
+    sibling = svc.run(cfg)
+    assert both.error is None and sibling.error is None
+    assert sibling.trades
+    assert [(t["symbol"], t["entry_date"]) for t in both.trades] == [
+        (t["symbol"], t["entry_date"]) for t in sibling.trades
+    ]
+
+
+def test_filter_entries_is_read_only_and_preserves_exit_signals():
+    from app.backtest.matrix import make_signal_matrix
+    from app.backtest.strategy import _filter_entries
+
+    shape = (2, 1)
+    signals = make_signal_matrix(shape, entry=np.ones(shape), exit=np.ones(shape))
+    filtered = _filter_entries(signals, np.array([[False], [True]]))
+    assert filtered.entry.tolist() == [[0], [1]]
+    assert not filtered.entry.flags.writeable
+    assert signals.entry.tolist() == [[1], [1]]
+    assert filtered.exit is signals.exit
+    assert filtered.exit.tolist() == [[1], [1]]
+
+
 def test_composite_backtest_position_mode(composite_setup):
     """position 模式: composite 回测产出交易、净值曲线和归因。"""
     svc, _ = composite_setup

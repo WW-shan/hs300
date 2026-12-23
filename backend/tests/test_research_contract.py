@@ -691,10 +691,16 @@ def test_descriptive_failed_attempt_does_not_scan_recovery_suffixes(
     research = tmp_path / "research"
     research.mkdir()
     prereg = research / "r666_state_preregistration.json"
-    prereg.write_text("{}", encoding="utf-8")
+    runner = tmp_path / "scripts/r666_state_fixture.py"
+    runner.parent.mkdir(parents=True, exist_ok=True)
+    runner.write_text("RUNNER_VERSION = 1\n", encoding="utf-8")
+    active_runner_hash = hashlib.sha256(runner.read_bytes()).hexdigest()
+    prereg.write_text(
+        json.dumps({"runner": module._relative(tmp_path, runner)}), encoding="utf-8"
+    )
     prereg_hash = hashlib.sha256(prereg.read_bytes()).hexdigest()
-    for name, runner_hash in (
-        ("r666_state_attempt.json", "a" * 64),
+    for name, attempted_runner_hash in (
+        ("r666_state_attempt.json", active_runner_hash),
         ("r666b_attempt1_failure.json", "c" * 64),
     ):
         path = research / name
@@ -704,7 +710,7 @@ def test_descriptive_failed_attempt_does_not_scan_recovery_suffixes(
                     "status": "attempt_1_failed_before_result_publication",
                     "attempted_preregistration": module._relative(tmp_path, prereg),
                     "attempted_preregistration_sha256": prereg_hash,
-                    "attempted_runner_sha256": runner_hash,
+                    "attempted_runner_sha256": attempted_runner_hash,
                     "impact": {"result_published": False},
                 }
             ),
@@ -716,7 +722,7 @@ def test_descriptive_failed_attempt_does_not_scan_recovery_suffixes(
         )
 
     matched, errors = module._failed_attempt_errors(
-        tmp_path, module._relative(tmp_path, prereg), "a" * 64
+        tmp_path, module._relative(tmp_path, prereg), active_runner_hash
     )
 
     assert matched is True
@@ -1367,7 +1373,14 @@ def _fixture_failed_attempt(
     )
     research = tmp_path / "data/factor_research/research"
     prereg_path = research / "r-audit_event_drift_preregistration.json"
-    prereg_raw = json.dumps({"schema_version": 1}, sort_keys=True) + "\n"
+    prereg_raw = json.dumps(
+        {
+            "schema_version": 1,
+            "runner": module._relative(tmp_path, runner),
+            "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
+        },
+        sort_keys=True,
+    ) + "\n"
     prereg_path.write_text(prereg_raw, encoding="utf-8")
     prereg_path.with_name(prereg_path.name + ".sha256").write_text(
         hashlib.sha256(prereg_raw.encode()).hexdigest() + "  " + prereg_path.name + "\n",

@@ -290,6 +290,7 @@ def test_api_validate_overlay_filter_backend_gate() -> None:
 
     for backend in ("composite", "minute_filter"):
         strategy = SimpleNamespace(execution_backend=backend)
+        _validate_overlay_filter(strategy, {"overlay_filter": []})
         with pytest.raises(Exception, match="暂不支持"):
             _validate_overlay_filter(strategy, {
                 "overlay_filter": [{"left": "close", "op": "<", "right": 100}]})
@@ -376,6 +377,22 @@ def test_backtest_overlay_matrix_mask_nan_is_not_equal() -> None:
     assert err is not None and "absent" in err
 
 
+def test_overlay_reads_matrix_core_prices_on_both_sides() -> None:
+    from app.backtest.matrix import build_market_data_matrix
+    from app.backtest.strategy import StrategyBacktestService
+
+    panel = pl.DataFrame({
+        "symbol": ["000001.SZ", "600000.SH"], "date": [date(2026, 1, 5)] * 2,
+        "open": [10., 12.], "close": [11., 11.], "high": [12., 12.], "low": [10., 10.], "volume": [5., 5.],
+    })
+    market = build_market_data_matrix(panel, field_columns={"close", "open"})
+    mask, err = StrategyBacktestService._overlay_matrix_mask(
+        market, [{"left": "close", "op": ">", "right": "field:open"}],
+    )
+    assert err is None
+    assert mask.tolist() == [[True, False]]
+
+
 def test_backtest_overlay_matrix_mask_day_offset() -> None:
     """matrix 路径偏移: 沿时间轴回看 N 行, 越界前置 NaN → 不命中。"""
     from app.backtest.strategy import StrategyBacktestService
@@ -407,6 +424,23 @@ def test_backtest_overlay_matrix_mask_shift_constant_right() -> None:
     assert err is None
     # t1: 前1日=8 → 不命中; t2: 前1日=12 > 10 → 命中
     assert mask.tolist() == [[False], [False], [True]]
+
+
+@pytest.mark.parametrize("backend", ["matrix_native", "polars_expr"])
+def test_overlay_resolves_fundamental_dependencies(backend) -> None:
+    from app.backtest.strategy import StrategyDependencyResolver
+
+    strategy = SimpleNamespace(
+        execution_backend=backend, required_features=frozenset(), filter_history_fn=None,
+        filter_fn=None, filter_backtest_fn=None, lookback_days=1,
+        matrix_strategy=SimpleNamespace(required_fields=lambda: {"close"}, required_warmup_bars=lambda _: 20),
+        meta={"scoring": {}, "order_by": "score"},
+    )
+    plan = StrategyDependencyResolver().resolve(
+        strategy, params={}, basic_filter={}, entry_signals=[], exit_signals=[],
+        overrides={"overlay_filter": [{"left": "roe_latest", "op": ">", "right": 1}]},
+    )
+    assert "roe_latest" in plan.fundamental_columns
 
 
 def test_backtest_matrix_resolver_includes_overlay_fields() -> None:

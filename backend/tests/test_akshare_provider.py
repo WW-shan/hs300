@@ -245,7 +245,7 @@ def test_financial_metrics_use_report_and_announcement_dates(monkeypatch):
             )
 
     monkeypatch.setattr(provider_mod, "_akshare", lambda: FakeAkShare)
-    monkeypatch.setattr(provider_mod, "_today_cn", lambda: date(2026, 10, 1))
+    monkeypatch.setattr(provider_mod, "_today_cn", lambda: date(2026, 9, 30))
     monkeypatch.setattr(
         provider_mod,
         "_current_hs300_symbols",
@@ -289,9 +289,9 @@ def test_financial_history_covers_2017_q1_through_safe_current_report(monkeypatc
     periods = provider_mod._financial_report_periods(date(2026, 10, 1))
 
     assert periods[0] == date(2017, 3, 31)
-    assert periods[-1] == date(2026, 6, 30)
-    assert len(periods) == 38
-    assert provider_mod._latest_report_period(date(2026, 10, 1)) == date(2026, 6, 30)
+    assert periods[-1] == date(2026, 9, 30)
+    assert len(periods) == 39
+    assert provider_mod._latest_closed_report_period(date(2026, 10, 1)) == date(2026, 6, 30)
 
 
 def test_financials_use_notice_date_not_report_period_as_pit_date(monkeypatch):
@@ -698,6 +698,61 @@ def test_empty_cninfo_share_history_is_not_reported_as_a_provider_failure(monkey
     ]
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_restated_shares_remain_available_at_each_announcement(monkeypatch, reverse):
+    from app.share_capital import apply_historical_float_shares
+
+    provider = _module()
+    rows = [
+        {"证券代码": "600000", "变动日期": "2024-03-31", "公告日期": d,
+         "总股本": 500.0, "已流通股份": value}
+        for d, value in [("2024-04-15", 100.0), ("2024-06-20", 200.0)]
+    ]
+
+    class Fake:
+        @staticmethod
+        def stock_share_change_cninfo(**kwargs):
+            ordered = rows[::-1] if reverse else rows
+            return pl.DataFrame([*ordered, ordered[-1]])
+
+    monkeypatch.setattr(provider, "_akshare", lambda: Fake)
+    source = provider.AkShareProvider(hs300_only=False)
+    shares = source.get_financials("shares", ["600000.SH"], latest_only=False)
+    assert shares["announce_date"].to_list() == ["2024-04-15", "2024-06-20"]
+    market = pl.DataFrame({
+        "symbol": ["600000.SH"] * 3,
+        "date": [date(2024, 3, 29), date(2024, 5, 6), date(2024, 7, 1)],
+        "float_shares": [3e6] * 3,
+    })
+    resolved = apply_historical_float_shares(market, shares, today=date(2025, 1, 1))
+    assert resolved["float_shares"].to_list() == [3e6, 1e6, 2e6]
+    assert source.get_financials("shares", ["600000.SH"], latest_only=True).equals(shares.tail(1))
+    rows.append({**rows[-1], "已流通股份": 250.0})
+    latest = source.get_financials("shares", ["600000.SH"], latest_only=True)
+    assert sorted(latest["float_shares"].to_list()) == [2e6, 2.5e6]
+
+
+@pytest.mark.parametrize("day", ["2024-04-28junk", "2024-04-28T25:00:00", "2024-W12-1", "2024011"])
+def test_partial_or_ambiguous_provider_dates_do_not_publish_a_financial_version(day):
+    module = _module()
+    row = module._canonical_financial_row({"公告日期": day}, "income", "600000.SH", date(2024, 3, 31))
+    assert row["announce_date"] is None
+
+
+@pytest.mark.parametrize("day", ["20240428", "2024-04-28", "2024-04-28T21:01:12.999+08:00", "2024-04-28 00:00"])
+def test_complete_provider_dates_preserve_the_local_day(day):
+    assert _module()._iso_date(day) == "2024-04-28"
+
+
+def test_nat_is_not_an_announcement_date():
+    provider = _module()
+    assert provider._iso_date(pd.NaT) is None
+    row = provider._canonical_financial_row(
+        {"最新公告日期": pd.NaT, "公告日期": "2024-04-20"}, "metrics", "600000.SH", date(2024, 3, 31),
+    )
+    assert row["announce_date"] == "2024-04-20"
+
+
 def _load_backfill_module():
     import importlib.util
 
@@ -880,7 +935,7 @@ def test_backfill_2017_2020_preserves_2021_plus_and_unlocks_pit_factors(tmp_path
     monkeypatch.setattr(backfill_mod, "_call_akshare", lambda fn, **kw: fn(**kw))
 
     cache_dir = tmp_path / "cache"
-    summary = backfill_mod.backfill_financials(data_dir, cache_dir=cache_dir)
+    summary = backfill_mod.backfill_financials(data_dir, cache_dir=cache_dir, min_rows_per_period=1)
     assert len(yjbb_calls) == 16
     for tbl in backfill_mod.TABLE_ORDER:
         out = pl.read_parquet(data_dir / "financials" / tbl / "part.parquet")
@@ -935,6 +990,7 @@ def test_backfill_2017_2020_preserves_2021_plus_and_unlocks_pit_factors(tmp_path
         r83_dir=r83_dir,
         cache_dir=cache_dir,
         force=True,
+        min_rows_per_period=1,
     )
     assert yjbb_calls == []
     assert summary_rerun["tables"]["metrics"]["sources"] == {"cache": 16}
@@ -954,7 +1010,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
                 "股票代码": "000001",
                 "资产-总资产": 10000.0,
                 "负债-总负债": 8000.0,
-                "公告日期": "2020-04-20",
+                "公告日期": f"{int(date[:4]) + 1}-04-20",
             }])
 
         @staticmethod
@@ -967,7 +1023,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
                 "营业总收入": 2000.0,
                 "营业利润": 600.0,
                 "利润总额": 610.0,
-                "公告日期": "2020-04-20",
+                "公告日期": f"{int(date[:4]) + 1}-04-20",
             }])
 
         @staticmethod
@@ -976,7 +1032,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
             return pd.DataFrame([{
                 "股票代码": "000001",
                 "经营性现金流-现金流量净额": 700.0,
-                "公告日期": "2020-04-20",
+                "公告日期": f"{int(date[:4]) + 1}-04-20",
             }])
 
         @staticmethod
@@ -995,7 +1051,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
                 "每股净资产": 15.0,
                 "净资产收益率": 8.0,
                 "销售毛利率": 30.0,
-                "最新公告日期": "2020-04-20",
+                "最新公告日期": f"{int(date[:4]) + 1}-04-20",
             }])
 
     monkeypatch.setattr(backfill_mod, "_akshare", lambda: FakeAkShare)
@@ -1003,7 +1059,7 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
     monkeypatch.setattr(backfill_mod.time, "sleep", lambda _: None)
 
     cache_dir = tmp_path / "remote_cache"
-    summary = backfill_mod.backfill_financials(data_dir, cache_dir=cache_dir)
+    summary = backfill_mod.backfill_financials(data_dir, cache_dir=cache_dir, min_rows_per_period=1)
     assert flaky_attempts["count"] == 1
     for tbl in backfill_mod.TABLE_ORDER:
         assert summary["tables"][tbl]["sources"] == {"akshare": 16}
@@ -1026,3 +1082,415 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
     assert calls == []
     for tbl in backfill_mod.TABLE_ORDER:
         assert noop_summary["tables"][tbl]["status"] == "already_backfilled_noop"
+
+
+def _quarterly_inputs(module, root, monkeypatch):
+    from datetime import timedelta
+
+    def load(table, period, **kwargs):
+        raw = dict.fromkeys(module._FINANCIAL_REQUIRED_COLUMNS[table], 1.0)
+        raw.update({"股票代码": "600000", "公告日期": (period + timedelta(days=22)).isoformat()})
+        return pl.DataFrame([raw]), "fixture"
+
+    monkeypatch.setattr(module, "_load_raw_period_frame", load)
+    originals = {}
+    for table in module.TABLE_ORDER:
+        path = root / "financials" / table / "part.parquet"
+        path.parent.mkdir(parents=True)
+        pl.DataFrame([
+            {"symbol": "600000.SH", "period_end": "2016-12-31", "announce_date": "2017-03-30"},
+            {"symbol": "600000.SH", "period_end": "2017-03-31", "announce_date": "2017-04-04"},
+            {"symbol": "600001.SH", "period_end": "2018-09-30", "announce_date": "2018-10-12"},
+        ], schema=module.CANONICAL_SCHEMAS[table]).write_parquet(path)
+        originals[path] = path.read_bytes()
+    return originals, load
+
+
+@pytest.mark.parametrize("problem", ["empty", "undated", "future", "low_coverage", "provider_error"])
+def test_incomplete_last_table_leaves_every_financial_file_untouched(tmp_path, monkeypatch, problem):
+    module = _load_backfill_module()
+    originals, load = _quarterly_inputs(module, tmp_path, monkeypatch)
+
+    def incomplete(table, period, **kwargs):
+        frame, source = load(table, period, **kwargs)
+        if table == "metrics" and period == date(2019, 6, 30):
+            if problem == "provider_error":
+                raise RuntimeError("provider unavailable")
+            if problem == "empty":
+                frame = frame.clear()
+            if problem == "undated":
+                frame = frame.with_columns(pl.lit(None).alias("公告日期"))
+            if problem == "future":
+                frame = frame.with_columns(pl.lit("2999-01-01").alias("公告日期"))
+        elif problem == "low_coverage":
+            frame = pl.concat([frame, frame.with_columns(pl.lit("600001").alias("股票代码"))])
+        return frame, source
+
+    monkeypatch.setattr(module, "_load_raw_period_frame", incomplete)
+    with pytest.raises(RuntimeError, match=r"metrics.*2019-06-30|provider unavailable"):
+        module.backfill_financials(tmp_path, min_rows_per_period=2 if problem == "low_coverage" else 1)
+    assert {path: path.read_bytes() for path in originals} == originals
+
+
+def test_backfill_keeps_out_of_range_missing_symbols_and_announcement_versions(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    for _ in range(2):
+        module.backfill_financials(tmp_path, min_rows_per_period=1, force=True)
+        for path in originals:
+            frame = pl.read_parquet(path)
+            assert frame.height == 19
+            assert frame.filter(pl.col("period_end") == "2017-03-31")["announce_date"].to_list() == [
+                "2017-04-04", "2017-04-22",
+            ]
+            assert frame.filter(pl.col("symbol") == "600001.SH")["period_end"].item() == "2018-09-30"
+            assert frame["period_end"].min() == "2016-12-31"
+
+
+@pytest.mark.parametrize("ratio_column", [True, False])
+def test_retained_balance_is_available_before_a_later_restatement(tmp_path, monkeypatch, ratio_column):
+    module = _load_backfill_module()
+    _, load = _quarterly_inputs(module, tmp_path, monkeypatch)
+    path = tmp_path / "financials/balance_sheet/part.parquet"
+    balance = pl.read_parquet(path).with_columns(
+        pl.lit(100.0).alias("total_assets"), pl.lit(35.0).alias("total_liabilities"),
+    )
+    if not ratio_column:
+        balance = balance.drop("debt_to_asset_ratio")
+    balance.write_parquet(path)
+
+    def between_disclosures(table, period, **kwargs):
+        frame, source = load(table, period, **kwargs)
+        if table == "metrics" and period == date(2017, 3, 31):
+            frame = frame.with_columns(pl.lit("2017-04-15").alias("公告日期"))
+        return frame, source
+
+    monkeypatch.setattr(module, "_load_raw_period_frame", between_disclosures)
+    module.backfill_financials(tmp_path, force=True, cache_dir=None, min_rows_per_period=1)
+    metrics_path = tmp_path / "financials/metrics/part.parquet"
+    first = pl.read_parquet(metrics_path)
+    metrics_path.unlink()
+    summary = module.backfill_financials(tmp_path, cache_dir=None, min_rows_per_period=1)
+    assert summary["tables"]["balance_sheet"]["status"] == "already_backfilled_noop"
+    for metrics in (first, pl.read_parquet(metrics_path)):
+        assert metrics.filter(pl.col("announce_date") == "2017-04-15")["debt_to_asset_ratio"].item() == 35.0
+
+
+@pytest.mark.parametrize("bad_day", ["NaT", "2017-04-31", "2999-01-01", "2017043", "2017-4-3"])
+def test_invalid_backfill_disclosures_do_not_count_towards_coverage(tmp_path, bad_day):
+    module = _load_backfill_module()
+    path = tmp_path / "history.parquet"
+    pl.DataFrame({
+        "symbol": ["600000.SH"] * 16,
+        "period_end": [p.isoformat() for p in module.BACKFILL_PERIODS],
+        "announce_date": [bad_day, *(["2021-05-01"] * 15)],
+        "net_income": [1.0] * 16,
+    }).write_parquet(path)
+    assert not module._already_backfilled_periods(path, min_rows_per_period=1)
+
+
+@pytest.mark.parametrize("encoding", ["compact_period", "compact_announcement", "timestamp", "date", "integer"])
+def test_backfill_compares_announcement_versions_by_calendar_day(tmp_path, monkeypatch, encoding):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    path = tmp_path / "financials/metrics/part.parquet"
+    row = pl.read_parquet(path).slice(1, 1).with_columns(
+        pl.lit("2017-04-22").alias("announce_date"), pl.lit(9.0).alias("roe"),
+    )
+    dates = pl.col("period_end", "announce_date")
+    expression = {
+        "compact_period": pl.col("period_end").str.replace_all("-", ""),
+        "compact_announcement": pl.col("announce_date").str.replace_all("-", ""),
+        "timestamp": pl.lit("2017-04-22T13:00:00+08:00").alias("announce_date"),
+        "date": dates.str.to_date(),
+        "integer": dates.str.replace_all("-", "").cast(pl.Int32),
+    }[encoding]
+    row.with_columns(expression).write_parquet(path)
+    originals[path] = path.read_bytes()
+    with pytest.raises(RuntimeError, match=r"metrics.*公告版本.*冲突"):
+        module.backfill_financials(tmp_path, cache_dir=None, min_rows_per_period=1)
+    assert {p: p.read_bytes() for p in originals} == originals
+
+
+@pytest.mark.parametrize("encoding", ["compact", "integer", "date"])
+def test_backfill_equivalent_legacy_days_are_idempotent(tmp_path, monkeypatch, encoding):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    module.backfill_financials(tmp_path, min_rows_per_period=1)
+    for path in originals:
+        dates = pl.col("period_end", "announce_date")
+        compact = dates.str.replace_all("-", "")
+        expr = {"compact": compact, "integer": compact.cast(pl.Int32), "date": dates.str.to_date()}[encoding]
+        pl.read_parquet(path).with_columns(expr).write_parquet(path)
+    paths = {p: p.read_bytes() for p in originals}
+    summary = module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert all(t["status"] == "already_backfilled_noop" for t in summary["tables"].values())
+    assert all(t["rows_2017_2020"] == 18 for t in summary["tables"].values())
+    assert {p: p.read_bytes() for p in originals} == paths
+    # 只有重建指标表时仍须用旧日期格式的资产负债表，且不修改原表。
+    metrics = tmp_path / "financials/metrics/part.parquet"
+    metrics.unlink()
+    module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert pl.read_parquet(metrics)["debt_to_asset_ratio"].drop_nulls().to_list() == [100.0] * 16
+    module.backfill_financials(tmp_path, min_rows_per_period=1, force=True)
+    for p in originals:
+        assert pl.read_parquet(p).height == (16 if p == metrics else 19)
+
+
+def test_backfill_does_not_skip_conflicting_complete_history(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    module.backfill_financials(tmp_path, min_rows_per_period=1)
+    path = tmp_path / "financials/metrics/part.parquet"
+    rows = pl.read_parquet(path)
+    row = rows.filter(pl.col("announce_date") == "2017-04-22").with_columns(
+        pl.lit("20170422").alias("announce_date"), pl.lit(9.0).alias("roe"),
+    )
+    pl.concat([rows, row]).write_parquet(path)
+    before = {p: p.read_bytes() for p in originals}
+    with pytest.raises(RuntimeError, match=r"metrics.*公告版本.*冲突"):
+        module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert {p: p.read_bytes() for p in originals} == before
+
+
+@pytest.mark.parametrize("key, alias", [("symbol", "code"), ("period_end", "report_date"), ("announce_date", "ann_date")])
+def test_backfill_never_shadows_unrecognized_legacy_keys(tmp_path, monkeypatch, key, alias):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    path = tmp_path / "financials/metrics/part.parquet"
+    pl.read_parquet(path).rename({key: alias}).write_parquet(path)
+    originals[path] = path.read_bytes()
+    monkeypatch.setattr(module, "_load_raw_period_frame", lambda *a, **kw: pytest.fail("应先检查原表主键"))
+    with pytest.raises(ValueError, match=f"metrics.*{key}"):
+        module.backfill_financials(tmp_path, force=True, min_rows_per_period=1)
+    assert {p: p.read_bytes() for p in originals} == originals
+
+
+def test_backfill_grows_legacy_schema_without_losing_original_values(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    _quarterly_inputs(module, tmp_path, monkeypatch)
+    path = tmp_path / "financials/metrics/part.parquet"
+    before = pl.DataFrame({
+        "symbol": ["600000.SH"], "period_end": ["20211231"], "announce_date": ["20220422"],
+        "other_value": [2**60 + 1], "bps": [None],
+    })
+    before.write_parquet(path)
+    summary = module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert summary["tables"]["metrics"]["rows_2021_plus"] == 1
+    after = pl.read_parquet(path)
+    assert set(module.CANONICAL_SCHEMAS["metrics"]) <= set(after.columns)
+    assert after.filter(pl.col("period_end") == "20211231").select(before.columns).to_dicts() == before.to_dicts()
+    assert after["roe"].drop_nulls().to_list() == after["bps"].drop_nulls().to_list() == [1.0] * 16
+
+
+@pytest.mark.parametrize("table_name", ["metrics", "income", "balance_sheet", "cash_flow"])
+def test_backfill_requires_actual_report_values_for_coverage(tmp_path, monkeypatch, table_name):
+    module = _load_backfill_module()
+    originals, load = _quarterly_inputs(module, tmp_path, monkeypatch)
+
+    def empty_report(table, period, **kwargs):
+        frame, source = load(table, period, **kwargs)
+        if table == table_name and period == date(2020, 12, 31):
+            frame = frame.with_columns(pl.lit(None).alias(c) for c in module._FINANCIAL_REQUIRED_COLUMNS[table])
+        return frame, source
+
+    monkeypatch.setattr(module, "_load_raw_period_frame", empty_report)
+    with pytest.raises(RuntimeError, match=f"{table_name}.*2020-12-31"):
+        module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert {p: p.read_bytes() for p in originals} == originals
+    path = tmp_path / "financials" / table_name / "part.parquet"
+    # 日期齐全、正文全空的存量表同样不能用作跳过依据。
+    pl.DataFrame([{
+        "symbol": "600000.SH", "period_end": p.isoformat(), "announce_date": "2021-05-01",
+    } for p in module.BACKFILL_PERIODS], schema=module.CANONICAL_SCHEMAS[table_name]).write_parquet(path)
+    assert not module._already_backfilled_periods(path, min_rows_per_period=1)
+
+
+def test_backfill_refuses_to_publish_numeric_amounts_as_text(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    path = tmp_path / "financials/income/part.parquet"
+    pl.read_parquet(path).cast({"net_income": pl.String}).write_parquet(path)
+    originals[path] = path.read_bytes()
+    with pytest.raises(ValueError, match=r"income.*net_income"):
+        module.backfill_financials(tmp_path, cache_dir=None, min_rows_per_period=1)
+    assert {p: p.read_bytes() for p in originals} == originals
+
+
+def test_lossy_backfill_cast_does_not_truncate_financial_values(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    originals, load = _quarterly_inputs(module, tmp_path, monkeypatch)
+    path = tmp_path / "financials/income/part.parquet"
+    pl.read_parquet(path).cast({"net_income": pl.Int64}).write_parquet(path)
+    originals[path] = path.read_bytes()
+
+    def fractional(table, period, **kwargs):
+        frame, source = load(table, period, **kwargs)
+        if table == "income":
+            frame = frame.with_columns(pl.lit(1.5).alias("净利润"))
+        return frame, source
+
+    monkeypatch.setattr(module, "_load_raw_period_frame", fractional)
+    with pytest.raises(RuntimeError, match=r"income.*精度"):
+        module.backfill_financials(tmp_path, cache_dir=None, min_rows_per_period=1)
+    assert {path: path.read_bytes() for path in originals} == originals
+
+
+def test_late_publication_failure_restores_all_backfill_targets(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    originals, _ = _quarterly_inputs(module, tmp_path, monkeypatch)
+    replace = Path.replace
+
+    def fail_last(self, target):
+        if target == tmp_path / "financials" / "metrics" / "part.parquet":
+            raise OSError("publication error")
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_last)
+    with pytest.raises(OSError, match="publication error"):
+        module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert {path: path.read_bytes() for path in originals} == originals
+
+
+def test_backfill_does_not_replace_a_concurrent_sync(tmp_path, monkeypatch):
+    module = _load_backfill_module()
+    originals, load = _quarterly_inputs(module, tmp_path, monkeypatch)
+    first = next(iter(originals))
+
+    def concurrent(table, period, **kwargs):
+        if table == "metrics" and period == date(2020, 12, 31):
+            pl.read_parquet(first).head(1).write_parquet(first)
+            originals[first] = first.read_bytes()
+        return load(table, period, **kwargs)
+
+    monkeypatch.setattr(module, "_load_raw_period_frame", concurrent)
+    with pytest.raises(RuntimeError, match="变更"):
+        module.backfill_financials(tmp_path, min_rows_per_period=1)
+    assert {path: path.read_bytes() for path in originals} == originals
+
+
+def test_backfill_registration_protects_staged_tables_against_clear(tmp_path, monkeypatch):
+    from app.factor_research.locking import FileLock
+    from app.services.financial_sync import FinancialTaskBusyError, financial_task
+
+    module = _load_backfill_module()
+
+    def prepare(root, stage, *_args):
+        (stage / "metrics").write_bytes(b"staged")
+        with FileLock(root / "financials/.write.lock"):
+            pass
+        with pytest.raises(FinancialTaskBusyError, match="回填"), financial_task(root, clearing=True):
+            pytest.fail("清空不应删除准备中的回填结果")
+        assert (stage / "metrics").exists()
+        raise RuntimeError("prepare failed")
+
+    monkeypatch.setattr(module, "_prepare_tables", prepare)
+    with pytest.raises(RuntimeError, match="prepare failed"):
+        module.backfill_financials(tmp_path, cache_dir=None)
+    with financial_task(tmp_path, clearing=True), pytest.raises(FinancialTaskBusyError, match="清空"):
+        module.backfill_financials(tmp_path, cache_dir=None)
+
+
+@pytest.mark.parametrize("balance_date", [None, "2026-09-01"])
+def test_financial_metrics_never_include_undisclosed_debt(monkeypatch, balance_date):
+    provider = _module()
+
+    class Fake:
+        @staticmethod
+        def stock_yjbb_em(**kwargs):
+            row = dict.fromkeys(provider._FINANCIAL_REQUIRED_COLUMNS["metrics"], 1.0)
+            return pl.DataFrame([{**row, "股票代码": "600000", "最新公告日期": d} for d in ("2026-07-14", "2026-08-15")])
+
+        @staticmethod
+        def stock_zcfz_em(**kwargs):
+            return pl.DataFrame([{"股票代码": "600000", "资产-总资产": 100, "负债-总负债": 25, "公告日期": balance_date}])
+
+    monkeypatch.setattr(provider, "_akshare", lambda: Fake)
+    monkeypatch.setattr(provider, "_today_cn", lambda: date(2026, 9, 30))
+    result = provider.AkShareProvider().get_financials("metrics", ["600000.SH"], latest_only=True)
+    assert result["debt_to_asset_ratio"].to_list() == [None, None]
+    assert result["announce_date"].to_list() == ["2026-07-14", "2026-08-15"]
+    assert result.schema["net_income"] == pl.Float64
+
+
+def test_withdrawn_debt_ratio_does_not_reuse_an_older_version(monkeypatch):
+    provider = _module()
+    metrics = dict.fromkeys(provider._FINANCIAL_REQUIRED_COLUMNS["metrics"], 1.0)
+    raw_metrics = pl.DataFrame([
+        {**metrics, "股票代码": "600000", "公告日期": day}
+        for day in ("2026-07-15", "2026-08-25")
+    ])
+    raw_balance = pl.DataFrame([
+        {"股票代码": "600000", "公告日期": "2026-08-15", "资产-总资产": None, "负债-总负债": None},
+        {"股票代码": "600000", "公告日期": "2026-07-01", "资产-总资产": 100, "负债-总负债": 35},
+    ])
+
+    class Fake:
+        stock_yjbb_em = staticmethod(lambda **kw: raw_metrics)
+        stock_zcfz_em = staticmethod(lambda **kw: raw_balance)
+
+    monkeypatch.setattr(provider, "_akshare", lambda: Fake)
+    monkeypatch.setattr(provider, "_today_cn", lambda: date(2026, 9, 30))
+    actual = provider.AkShareProvider().get_financials("metrics", ["600000.SH"], latest_only=True)
+    assert actual["debt_to_asset_ratio"].to_list() == [35.0, None]
+    backfill = _load_backfill_module()
+    kwargs = {"allowed_symbols": None, "strict_symbol_set": False}
+    period = date(2026, 6, 30)
+    balance = backfill._normalize_period_frame(raw_balance, "balance_sheet", period, **kwargs)
+    lookup = backfill._debt_ratios_by_period(balance)[period.isoformat()]
+    history = backfill._normalize_period_frame(
+        raw_metrics, "metrics", period, debt_ratio_lookup=lookup, **kwargs,
+    )
+    assert history["debt_to_asset_ratio"].to_list() == [35.0, None]
+
+
+def test_annual_and_first_quarter_are_both_fetched_after_joint_deadline(monkeypatch):
+    provider = _module()
+    assert provider._latest_closed_report_period(date(2026, 1, 2)) == date(2025, 9, 30)
+    assert provider._latest_closed_report_period(date(2026, 4, 30)) == date(2025, 9, 30)
+    monkeypatch.setattr(provider, "_today_cn", lambda: date(2026, 5, 1))
+
+    class Fake:
+        @staticmethod
+        def stock_xjll_em(**kwargs):
+            return pl.DataFrame([{"股票代码": "600000", "经营性现金流-现金流量净额": 14, "公告日期": "2026-04-20"}])
+
+    monkeypatch.setattr(provider, "_akshare", lambda: Fake)
+    result = provider.AkShareProvider().get_financials("cash_flow", ["600000.SH"], latest_only=True)
+    assert result["period_end"].to_list() == ["2025-12-31", "2026-03-31"]
+
+
+@pytest.mark.parametrize("missing", ["metrics", "balance_sheet"])
+def test_missing_market_quarter_cannot_publish_a_partial_financial_history(monkeypatch, missing):
+    provider = _module()
+    monkeypatch.setattr(provider, "_today_cn", lambda: date(2026, 5, 1))
+
+    def response(table, quarter):
+        if table == missing and quarter == "20260331":
+            return pl.DataFrame()
+        fields = dict.fromkeys(provider._FINANCIAL_REQUIRED_COLUMNS[table], 1.0)
+        return pl.DataFrame([{**fields, "股票代码": "600000", "公告日期": "2026-04-20"}])
+
+    class Fake:
+        stock_yjbb_em = staticmethod(lambda date: response("metrics", date))
+        stock_zcfz_em = staticmethod(lambda date: response("balance_sheet", date))
+
+    monkeypatch.setattr(provider, "_akshare", lambda: Fake)
+    source = provider.AkShareProvider()
+    with pytest.raises(provider.AkShareProviderError, match=f"{missing} 2026-03-31"):
+        source.get_financials("metrics", ["600000.SH"], latest_only=True)
+    # A valid whole-market response with no reports for the requested symbol is legitimate.
+    missing = None
+    assert source.get_financials("metrics", ["600001.SH"], latest_only=True).is_empty()
+
+
+def test_reject_same_day_debt_ratio_conflict_even_if_one_value_is_missing():
+    provider = _module()
+    disclosed = {
+        "symbol": "600000.SH", "period_end": "2024-03-31", "announce_date": "2024-04-20",
+        "debt_to_asset_ratio": 30.0,
+    }
+    lookup = {}
+    provider._remember_debt_ratio(lookup, disclosed)
+    with pytest.raises(provider.AkShareProviderError, match="版本冲突"):
+        provider._remember_debt_ratio(lookup, {**disclosed, "debt_to_asset_ratio": None})

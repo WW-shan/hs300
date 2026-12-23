@@ -16,9 +16,9 @@ from typing import Any, ClassVar
 import polars as pl
 
 from app.custom.hs300_alt.builder import (
-    ALT_CONFIG_ID,
     COLLECTOR_ID,
     DEFAULT_LOOKBACK_BARS,
+    _alt_timeseries_dir,
     _resolve_enriched_dates,
     alt_fields,
     ensure_hs300_alt_config,
@@ -76,12 +76,28 @@ class HS300AltCollector(ExtCollector):
     }
 
     def collect(self, context: ExtCollectorContext) -> ExtCollectorResult:
+        if context.is_test:
+            day = context.target_date.isoformat()
+            path = _alt_timeseries_dir(context.data_dir) / f"date={day}" / "part.parquet"
+            if not path.is_file():
+                return ExtCollectorResult(skipped_reason=f"{day} 暂无已生成的另类因子分区，预览不会触发同步")
+            frame = pl.read_parquet(path, glob=False)
+            # 原始研究分区可能含 NaN 或无穷值，JSON 预览以空值表示。
+            frame = frame.with_columns(
+                pl.when(pl.col(name).is_finite()).then(pl.col(name)).otherwise(None).alias(name)
+                for name, dtype in frame.schema.items() if dtype.is_float()
+            )
+            return ExtCollectorResult(
+                rows=tuple(frame.to_dicts()),
+                message=f"预览 {day} 已有另类因子分区，共 {frame.height} 行",
+            )
+
         params = context.params or {}
         try:
             lookback_bars = max(70, int(params.get("lookback_bars", DEFAULT_LOOKBACK_BARS)))
         except (TypeError, ValueError):
             lookback_bars = DEFAULT_LOOKBACK_BARS
-        refresh_online = bool(params.get("refresh_online", True)) and not context.is_test
+        refresh_online = bool(params.get("refresh_online", True))
 
         enriched_dates = _resolve_enriched_dates(context.data_dir)
         if not enriched_dates:
@@ -95,7 +111,7 @@ class HS300AltCollector(ExtCollector):
             # 同时跳过非交易日分区写入，防止污染时序表。
             summary = sync_hs300_alt_incremental(
                 context.data_dir,
-                target_date=None,
+                target_date=context.target_date,
                 force_target_date=False,
                 refresh_online=refresh_online,
                 lookback_bars=lookback_bars,
@@ -114,29 +130,12 @@ class HS300AltCollector(ExtCollector):
         summary = sync_hs300_alt_incremental(
             context.data_dir,
             target_date=context.target_date,
-            force_target_date=not context.is_test,
+            force_target_date=True,
             refresh_online=refresh_online,
             lookback_bars=lookback_bars,
         )
-        v9_live_part = (
-            context.data_dir
-            / "ext_data"
-            / "alt_hs300_v9_live"
-            / "timeseries"
-            / f"date={context.target_date.isoformat()}"
-            / "part.parquet"
-        )
         part_path = (
-            v9_live_part
-            if v9_live_part.is_file()
-            else (
-                context.data_dir
-                / "ext_data"
-                / ALT_CONFIG_ID
-                / "timeseries"
-                / f"date={context.target_date.isoformat()}"
-                / "part.parquet"
-            )
+            _alt_timeseries_dir(context.data_dir) / f"date={context.target_date.isoformat()}" / "part.parquet"
         )
         if not part_path.is_file():
             return ExtCollectorResult(
@@ -147,8 +146,10 @@ class HS300AltCollector(ExtCollector):
 
         df = pl.read_parquet(part_path)
         rows = tuple(df.to_dicts())
+        extra_count = len(summary.get("research_extra_symbols") or ())
+        coverage = f"（含额外研究样本 {extra_count} 只）" if extra_count else ""
         msg = (
-            f"已同步 HS300 v9 PIT 另类因子 {len(rows)} 只 @ {context.target_date.isoformat()}"
+            f"已同步 HS300 v9 PIT 另类因子 {len(rows)} 只{coverage} @ {context.target_date.isoformat()}"
             f" (累计补齐 {summary.get('written_days', 0)} 个交易日)"
         )
         return ExtCollectorResult(

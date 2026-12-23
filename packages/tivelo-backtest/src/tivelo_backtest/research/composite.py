@@ -56,12 +56,14 @@ def parse_composite_children(raw: Any) -> CompositeSpec:
             raise ValueError(f"composite children[{i}] duplicate strategy_id {cid!r}")
         seen.add(cid)
         weight = item.get("weight", 1.0)
+        if isinstance(weight, bool):
+            raise ValueError(f"composite children[{i}] weight must be a number")
         try:
             weight = float(weight)
-        except (TypeError, ValueError) as e:
+        except (TypeError, ValueError, OverflowError) as e:
             raise ValueError(f"composite children[{i}] weight must be a number") from e
-        if weight < 0:
-            raise ValueError(f"composite children[{i}] weight must be >= 0")
+        if not np.isfinite(weight) or weight < 0:
+            raise ValueError(f"composite children[{i}] weight must be finite and >= 0")
         children.append(CompositeChild(strategy_id=cid, weight=weight))
     return CompositeSpec(children=tuple(children))
 
@@ -91,6 +93,72 @@ def _hold_masks_from_entries(entries: list[np.ndarray], max_hold: int) -> list[n
     return masks
 
 
+def _normalized_ranks(values: np.ndarray) -> np.ndarray:
+    """只在有分的命中项间排名。并列取平均名次，缺分或无法排名时取中性分。"""
+    n = values.size
+    if n <= 1:
+        return np.full(n, _NEUTRAL_NORM)
+    finite = np.isfinite(values)
+    if not finite.all():
+        norm = np.full(n, _NEUTRAL_NORM)
+        norm[finite] = _normalized_ranks(values[finite])
+        return norm
+    order = np.argsort(-values, kind="stable")
+    ordered = values[order]
+    ties = ordered[1:] == ordered[:-1]
+    if ties.any():
+        bounds = np.concatenate(([0], np.flatnonzero(~ties) + 1, [n]))
+        ranks = np.repeat((bounds[:-1] + bounds[1:] - 1) / 2, np.diff(bounds))
+    else:
+        ranks = np.arange(n, dtype=np.float64)
+    norm = np.empty(n, dtype=np.float64)
+    norm[order] = 1 - ranks / (n - 1)
+    return norm
+
+
+def merge_entry_scores(
+    entries: list[np.ndarray],
+    scores: list[np.ndarray],
+    weights: list[float],
+    merge_mode: str,
+    min_confirm: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """选股与回测共用。各子先按当日全部命中项排名，再对入围标的分别加权。"""
+    shape = entries[0].shape
+    if merge_mode == "intersect":
+        required = min_confirm if min_confirm and min_confirm > 0 else len(entries)
+        merged_entry = np.sum(entries, axis=0, dtype=np.int32) >= required
+    else:
+        merged_entry = np.logical_or.reduce(entries)
+
+    # 常规正权重可直接累加。只在零权重或可能溢出、下溢时才按各自命中项缩放。
+    limits = np.finfo(np.float64)
+    max_weight = None
+    if any(w < limits.tiny or w >= limits.max / len(entries) for w in weights):
+        max_weight = np.zeros(shape, dtype=np.float64)
+        for hits, weight in zip(entries, weights, strict=True):
+            np.maximum(max_weight, weight, out=max_weight, where=hits)
+
+    # 逐个子策略累加，不分配 (子策略数, 日期数, 标的数) 的浮点矩阵。
+    blended = np.zeros(shape, dtype=np.float64)
+    weight_sum = np.zeros(shape, dtype=np.float64)
+    for hits, raw, weight in zip(entries, scores, weights, strict=True):
+        raw = np.asarray(raw)
+        relative = hits * float(weight)
+        if max_weight is not None:
+            # 本标的命中项权重全为零时，各自按 1 计，退化为等权。
+            relative = np.divide(relative, max_weight, out=hits.astype(float), where=max_weight > 0)
+        weight_sum += relative
+        for t in np.flatnonzero(hits.any(axis=1)):
+            idx = np.flatnonzero(hits[t])
+            relative[t, idx] *= _normalized_ranks(np.asarray(raw[t, idx], dtype=np.float64))
+        blended += relative
+    np.divide(blended, weight_sum, out=blended, where=merged_entry)
+    blended[~merged_entry] = 0.0
+    blended *= 100
+    return merged_entry, blended
+
+
 def merge_signal_matrices(
     shape: tuple[int, int],
     sigs: list[SignalMatrix],
@@ -110,20 +178,14 @@ def merge_signal_matrices(
 
     返回合并后的 SignalMatrix。
     """
-    n_times, n_assets = shape
     n_children = len(sigs)
     if n_children == 0:
         return make_signal_matrix(shape)
 
-    # ── entry ──
     entries = [np.asarray(s.entry, dtype=bool) for s in sigs]
-    entry_stack = np.stack(entries, axis=0)  # (n_children, n_times, n_assets)
-    if merge_mode == "intersect":
-        effective_min = max(min_confirm, 1) if min_confirm and min_confirm > 0 else n_children
-        confirm_count = entry_stack.sum(axis=0)  # (n_times, n_assets)
-        merged_entry = confirm_count >= effective_min
-    else:  # union
-        merged_entry = entry_stack.any(axis=0)
+    merged_entry, merged_score = merge_entry_scores(
+        entries, [s.score for s in sigs], [w for _, w in children], merge_mode, min_confirm,
+    )
 
     # ── exit 来源投影 ──
     # 每个子策略的 exit 仅在自己持仓窗口内生效, 不串平其他子的仓位。
@@ -132,45 +194,6 @@ def merge_signal_matrices(
     for i, s in enumerate(sigs):
         child_exit = np.asarray(s.exit, dtype=bool)
         merged_exit |= child_exit & hold_masks[i]
-
-    # ── score 标准化排名加权 ──
-    # 对每个 (time, asset), 在命中的子策略间按权重加权各自的内部排名归一值。
-    weights = np.array([w for _, w in children], dtype=np.float64)
-    # 预计算每个子策略、每个 time 上 asset 的排名归一。
-    norm_scores = np.zeros((n_children, n_times, n_assets), dtype=np.float64)
-    for i, s in enumerate(sigs):
-        raw = np.asarray(s.score, dtype=np.float64)
-        for t in range(n_times):
-            row = raw[t]
-            hit = entries[i][t]
-            if not hit.any():
-                continue
-            hit_idx = np.flatnonzero(hit)
-            hit_vals = row[hit_idx]
-            finite = np.isfinite(hit_vals)
-            if not finite.any():
-                norm_scores[i, t, hit_idx[finite]] = _NEUTRAL_NORM
-                continue
-            valid_idx = hit_idx[finite]
-            valid_vals = hit_vals[finite]
-            n = len(valid_idx)
-            if n <= 1:
-                norm_scores[i, t, valid_idx] = _NEUTRAL_NORM
-                continue
-            # 降序排名: 最优=1, 最差=0。
-            order = np.argsort(-valid_vals, kind="stable")
-            ranks = np.empty(n, dtype=np.float64)
-            ranks[order] = np.arange(1, n + 1, dtype=np.float64)
-            normalized = 1 - (ranks - 1) / (n - 1)
-            norm_scores[i, t, valid_idx] = normalized
-
-    hit_mask = entry_stack  # (n_children, n_times, n_assets)
-    hit_weights = np.where(hit_mask, weights.reshape(-1, 1, 1), 0.0)
-    weight_sum = hit_weights.sum(axis=0)  # (n_times, n_assets)
-    blended = (norm_scores * hit_weights).sum(axis=0)
-    safe_sum = np.where(weight_sum > 0, weight_sum, 1.0)
-    merged_score = np.where(merged_entry, blended / safe_sum, 0.0) * 100
-    merged_score = np.nan_to_num(merged_score, nan=0.0, posinf=0.0, neginf=0.0)
 
     # ── entry_signal_code: 来源标记 ──
     # code = 命中的第一个子策略索引; -1 表示无命中。归因用。

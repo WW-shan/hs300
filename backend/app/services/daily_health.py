@@ -84,7 +84,10 @@ def record_issues(root: Path, issues) -> None:
         _save(root, old, [*entries, *found.values()])
 
 
-def record_scan(root: Path, issues, *, assets: list[str], start: date, end: date) -> None:
+def record_scan(root: Path, issues, *, assets: list[str], start: date, end: date,
+                removed_symbols: list[str] | None = None) -> None:
+    if removed_symbols and (len(assets) != 1 or start != end):
+        raise ValueError("仅允许登记单类资产单日已确认的非交易记录")
     found = _issue_entries(issues)
     with _LOCK:
         old = snapshot(root)
@@ -96,6 +99,12 @@ def record_scan(root: Path, issues, *, assets: list[str], start: date, end: date
             entry = dict(entry)
             if entry["asset_type"] in assets and start.isoformat() <= entry["day"] <= end.isoformat():
                 entry["needs_raw"] = False
+                # 原始行已清理。即使重算被中断，重试时也只清理已确认的对应指标行。
+                if removed_symbols:
+                    if entry["symbol"] is None:
+                        entry["removed_symbols"] = removed_symbols
+                    elif entry["symbol"] in removed_symbols:
+                        entry["removed_symbols"] = [entry["symbol"]]
             entries.append(entry)
         entries.extend(found.values())
         _save(root, old, entries)

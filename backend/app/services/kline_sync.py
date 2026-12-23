@@ -11,11 +11,12 @@ import contextlib
 import hashlib
 import json
 import logging
+import os
 import shutil
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
@@ -25,7 +26,7 @@ import polars as pl
 
 from app import watchdog
 from app.data_providers.base import AssetType, ProviderRequestError
-from app.data_providers.capability_set import Cap, CapabilitySet
+from app.data_providers.capability_set import Cap, CapabilitySet, has_native_capability
 from app.data_providers.minute_normalizer import (
     CANONICAL_MINUTE_COLS as CANONICAL_MINUTE_COLS,
 )
@@ -38,11 +39,13 @@ from app.data_providers.minute_normalizer import (
 )
 from app.data_providers.minute_stream import iter_minute_frames
 from app.data_providers.rate_limits import chunked, resolve_limit, sleep_between_batches
+from app.factor_research.locking import FileLock, atomic_write_text
 from app.indicators.pipeline import filter_halt_days
 from app.market_time import CN_TZ, cn_now, cn_today
-from app.parquet import parquet_glob, scan_daily_parquet
+from app.parquet import parquet_glob
 from app.repository import KlineRepository, replace_with_retry
 from app.repository.minute_mixin import MINUTE_KEYS, merge_minute_rows
+from app.repository.store import data_write_guard, reset_revision
 from app.services import minute_adjust, preferences
 from app.services.minute_coverage import MinuteAudit
 from app.services.shared_work import SharedWork, WorkBusyError
@@ -145,7 +148,7 @@ def _instruments_symbol_index(data_dir) -> dict[str, list[str]] | None:
         return None
     try:
         symbols = pl.read_parquet(path, glob=False, columns=["symbol"])["symbol"].drop_nulls().to_list()
-    except Exception as e:
+    except (OSError, pl.exceptions.PolarsError) as e:
         logger.warning("instruments 维表读取失败, 裸符号无法补全后缀: %s", e)
         return None
     index: dict[str, list[str]] = {}
@@ -205,6 +208,43 @@ def _normalize_bare_symbols(
     return out, resolved, skipped
 
 
+def resolve_stock_universe(
+    data_root: Path, watchlist: Iterable[str], *, repo: KlineRepository | None = None, include_etf: bool = False,
+) -> list[str]:
+    """盘后与手动历史扩展共用股票范围。仅分钟同步允许同时加入自选 ETF。"""
+    base = set(watchlist)
+    if os.environ.get("HS300_PIPELINE_UNIVERSE_ONLY") == "1":
+        from app.hs300.current import load_current_members
+
+        # 官方名单不可用时中止，避免受限部署意外同步全市场。
+        members = load_current_members(
+            cache_path=data_root / "hs300" / "current_members.json", background_refresh=False,
+        )
+        base.update(members.symbols)
+    else:
+        path = data_root / "instruments" / "instruments.parquet"
+        if path.exists():
+            try:
+                inst = pl.read_parquet(path, glob=False, columns=["symbol"])
+                base.update(inst["symbol"].drop_nulls().to_list())
+            except (OSError, pl.exceptions.PolarsError) as exc:
+                logger.warning("instruments 维表读取失败, 标的池仅剩自选: %s", exc)
+        else:
+            logger.warning("instruments 维表缺失, 标的池仅剩自选 %d 只", len(base))
+    if repo is not None:
+        base.difference_update(repo.get_index_symbol_set())
+        if not include_etf:
+            base.difference_update(repo.get_etf_symbol_set())
+    return sorted(base)
+
+
+def _daily_failure_kwargs(provider, failed_out: list[str] | None) -> dict:
+    """只有声明支持逐标的失败明细的插件才接收出参，旧插件签名保持不变。"""
+    if failed_out is not None and getattr(provider, "supports_daily_failed_out", False) is True:
+        return {"failed_out": failed_out}
+    return {}
+
+
 def sync_daily_batch(symbols: list[str],
                      count: int | None = None,
                      batch_size: int | None = None,
@@ -223,29 +263,17 @@ def sync_daily_batch(symbols: list[str],
     failed_out: 可选出参。拉取失败的分块标的会追加进该 list, 供上层判定「部分失败」
                 而非静默当成功(某分块断网 → 这些标的本轮未更新, 保持旧数据)。
     """
-    selected_provider = provider_name or preferences.get_daily_data_provider()
+    selected_provider = preferences.get_daily_data_provider() if provider_name is None else provider_name
     if selected_provider != "tickflow":
-        from app.data_providers import custom as custom_sources
-
-        if custom_sources.provider_has_dataset(selected_provider, "daily"):
-            provider = custom_sources.get_provider(selected_provider)
-            supports_asset_type = getattr(provider, "supports_asset_type", None)
-            # Preserve existing non-stock routing unless a plugin explicitly supports it.
-            supports_requested_asset = asset_type == "stock" or (
-                callable(supports_asset_type)
-                and supports_asset_type("daily", asset_type)
+        provider = _selected_custom_daily_provider(selected_provider, asset_type, explicit=provider_name is not None)
+        if provider is not None:
+            end = end_time or cn_now().replace(tzinfo=None)
+            start = start_time or (end - timedelta(days=count or 365))
+            frame = provider.get_daily(
+                symbols, start_time=start, end_time=end, asset_type=asset_type,
+                on_chunk_done=on_chunk_done, **_daily_failure_kwargs(provider, failed_out),
             )
-            if supports_requested_asset:
-                end = end_time or datetime.now()
-                start = start_time or (end - timedelta(days=count or 365))
-                frame = provider.get_daily(
-                    symbols,
-                    start_time=start,
-                    end_time=end,
-                    asset_type=asset_type,
-                    on_chunk_done=on_chunk_done,
-                )
-                return _normalize_daily(frame) if not frame.is_empty() else pl.DataFrame()
+            return _normalize_daily(frame) if not frame.is_empty() else pl.DataFrame()
 
     tf = get_client()
     out: list[pl.DataFrame] = []
@@ -256,15 +284,15 @@ def sync_daily_batch(symbols: list[str],
         sleep_between_batches(i, rpm)
         try:
             if start_time and end_time:
-                raw = _sdk_call_with_deadline(lambda: tf.klines.batch(
+                raw = _sdk_call_with_deadline(lambda chunk=chunk: tf.klines.batch(
                     chunk, period="1d", adjust="none",
-                    start_time=_datetime_to_ms(start_time),
-                    end_time=_datetime_to_ms(end_time),
+                    start_time=_datetime_to_ms(_as_beijing(start_time)),
+                    end_time=_datetime_to_ms(_as_beijing(end_time)),
                     count=10000,
                     as_dataframe=False, show_progress=False,
                 ))
             else:
-                raw = _sdk_call_with_deadline(lambda: tf.klines.batch(
+                raw = _sdk_call_with_deadline(lambda chunk=chunk: tf.klines.batch(
                     chunk, period="1d", count=count or 250, adjust="none",
                     as_dataframe=False, show_progress=False))
         except SDKCallTimeoutError as e:
@@ -313,7 +341,10 @@ def iter_custom_daily_frames(provider, symbols, *, asset_type="stock", **kwargs)
     if callable(stream):
         yield from stream(symbols, **kwargs)
     else:
-        frame = provider.get_daily(symbols, **kwargs)
+        failures: list[str] = []
+        frame = provider.get_daily(symbols, **kwargs, **_daily_failure_kwargs(provider, failures))
+        if failures:
+            raise ProviderRequestError(f"日K获取失败，涉及 {len(failures)} 只标的")
         if not frame.is_empty():
             yield frame
 
@@ -324,7 +355,7 @@ class DailySourceUnavailableError(ProviderRequestError):
 
 def daily_batch_available(capset: CapabilitySet) -> bool:
     """日K路由与盘后任务共用同一能力判定，含纯自定义源部署。"""
-    if capset.has(Cap.KLINE_DAILY_BATCH):
+    if has_native_capability(capset, Cap.KLINE_DAILY_BATCH):
         return True
     from app.data_providers import custom
 
@@ -332,29 +363,36 @@ def daily_batch_available(capset: CapabilitySet) -> bool:
     return provider != "tickflow" and custom.provider_has_dataset(provider, "daily")
 
 
-def _selected_custom_daily_provider(name: str, asset_type: str = "stock"):
+def _selected_custom_daily_provider(name: str, asset_type: str = "stock", *, explicit: bool = True):
     from app.data_providers import custom
 
-    if not custom.provider_has_dataset(name, "daily"):
-        if asset_type != "stock":
-            logger.warning("日K源 %s 未提供 daily 能力，%s 回退 TickFlow", name, asset_type)
-            return None
-        raise DailySourceUnavailableError(f"日K数据源 {name} 未提供日线数据，请检查数据源配置")
-    return custom.get_provider(name)
+    if custom.provider_has_dataset(name, "daily"):
+        provider = custom.get_provider(name)
+        supports = getattr(provider, "supports_asset_type", None)
+        if supports("daily", asset_type) if callable(supports) else asset_type == "stock":
+            return provider
+    if not explicit and asset_type != "stock":
+        logger.warning("日K源 %s 不支持 %s，回退 TickFlow", name, asset_type)
+        return None
+    raise DailySourceUnavailableError(f"日K数据源 {name} 未提供日线数据 ({asset_type})，请检查数据源配置")
 
 
 def iter_daily_frames(
     symbols: list[str], capset: CapabilitySet, *,
     start_time: datetime, end_time: datetime, asset_type: str = "stock", on_chunk_done=None,
-    history: bool = False,
+    history: bool = False, provider_name: str | None = None,
 ):
     """只取标准日K帧, 不写正式数据、不计算指标; 调用方决定校验和发布边界。"""
     if asset_type not in {"stock", "etf", "index"}:
         raise ValueError("不支持的日K资产类型")
-    provider_name = preferences.get_daily_data_provider()
+    explicit = provider_name is not None
+    if provider_name is None:
+        provider_name = preferences.get_daily_data_provider()
     logger.info("日K修补取数: provider=%s asset=%s symbols=%d start=%s end=%s",
                 provider_name, asset_type, len(symbols), start_time.isoformat(), end_time.isoformat())
-    provider = _selected_custom_daily_provider(provider_name, asset_type) if provider_name != "tickflow" else None
+    provider = None
+    if provider_name != "tickflow":
+        provider = _selected_custom_daily_provider(provider_name, asset_type, explicit=explicit)
     if provider is not None:
         found = False
         for frame in iter_custom_daily_frames(
@@ -365,10 +403,10 @@ def iter_daily_frames(
                 found = True
                 yield frame
         # 指定历史范围可能完全早于上市，不应因空区间而换源。
-        if found or history or asset_type == "stock":
+        if found or history or explicit or asset_type == "stock":
             return
         logger.warning("日K源 %s 未返回 %s 数据, 修补回退 TickFlow", provider_name, asset_type)
-    if not capset.has(Cap.KLINE_DAILY_BATCH):
+    if not has_native_capability(capset, Cap.KLINE_DAILY_BATCH):
         raise DailySourceUnavailableError("当前日K数据源不可用, 请检查数据源配置")
     limit = resolve_limit(capset, Cap.KLINE_DAILY_BATCH, default_batch=100)
     failures: list[str] = []
@@ -377,7 +415,7 @@ def iter_daily_frames(
         if history:
             sleep_between_batches(number - 1, limit.rpm)
         frame = sync_daily_batch(
-            group, start_time=start_time, end_time=end_time,
+            group, start_time=start_time, end_time=end_time, asset_type=asset_type, provider_name="tickflow",
             batch_size=limit.batch, rpm=None if history else limit.rpm,
             on_chunk_done=None if history else on_chunk_done, failed_out=failures,
         )
@@ -430,9 +468,22 @@ def sync_and_persist_daily_batch(
                 zero_row_out.extend(zero)
         return written
 
+    revision = reset_revision(repo.store.data_dir)
     original = list(symbols)
     symbols, resolved, skipped_bare = _normalize_bare_symbols(symbols, repo.store.data_dir)
     requested = symbols
+    requested_set = set(requested)
+
+    def _record_symbols(frame: pl.DataFrame) -> None:
+        if frame.is_empty():
+            return
+        if "symbol" not in frame.columns:
+            raise ProviderRequestError("日K数据源未返回标的代码")
+        returned = set(frame["symbol"].cast(pl.Utf8).unique().to_list())
+        if not returned <= requested_set:
+            raise ProviderRequestError("日K数据源返回了未请求的股票标的")
+        seen.update(returned)
+
     # 完整符号 → 调用方原始写法: 0 行回报用用户输入的形式, 裸符号也能对上
     orig_by_full: dict[str, str] = {}
     for orig in original:
@@ -441,10 +492,10 @@ def sync_and_persist_daily_batch(
     if not symbols:
         return _finalize(0)
 
-    selected_provider = provider_name or preferences.get_daily_data_provider()
+    selected_provider = preferences.get_daily_data_provider() if provider_name is None else provider_name
     if selected_provider != "tickflow":
         provider = _selected_custom_daily_provider(selected_provider)
-        end_time = end_date or datetime.now()
+        end_time = end_date or cn_now().replace(tzinfo=None)
         days = count or 365
         start_time = start_date or (end_time - timedelta(days=days))
         iter_daily = getattr(provider, "iter_daily", None)
@@ -452,8 +503,7 @@ def sync_and_persist_daily_batch(
 
             def _tracking_chunks(chunks):
                 for df in chunks:
-                    if not df.is_empty() and "symbol" in df.columns:
-                        seen.update(df["symbol"].cast(pl.Utf8).unique().to_list())
+                    _record_symbols(df)
                     yield df
 
             return _finalize(_persist_daily_chunks(
@@ -463,24 +513,25 @@ def sync_and_persist_daily_batch(
                     end_time=end_time,
                     on_chunk_done=on_chunk_done,
                 )),
-                repo,
+                repo, revision=revision,
             ))
         df = provider.get_daily(
             symbols,
             start_time=start_time,
             end_time=end_time,
             on_chunk_done=on_chunk_done,
+            **_daily_failure_kwargs(provider, failed_syms if failed_out is not None else None),
         )
         if df.is_empty():
             return _finalize(0)
-        if "symbol" in df.columns:
-            seen.update(df["symbol"].cast(pl.Utf8).unique().to_list())
-        repo.append_daily(df)
-        d = repo.store.data_dir
-        repo.refresh_view("kline_daily", parquet_glob(d / "kline_daily"))
+        _record_symbols(df)
+        with data_write_guard(repo.store.data_dir, revision):
+            repo.append_daily(df)
+            d = repo.store.data_dir
+            repo.refresh_view("kline_daily", parquet_glob(d / "kline_daily"))
         return _finalize(df.height)
 
-    if not capset.has(Cap.KLINE_DAILY_BATCH):
+    if not has_native_capability(capset, Cap.KLINE_DAILY_BATCH):
         _log_cap_unavailable("daily", "日K同步")
         return _finalize(0)
 
@@ -491,7 +542,7 @@ def sync_and_persist_daily_batch(
         # TickFlow's count-based API instead of being widened to the 1-year default.
         start_time = end_time = None
     else:
-        end_time = end_date or datetime.now()
+        end_time = end_date or cn_now().replace(tzinfo=None)
         start_time = start_date or (end_time - timedelta(days=365))
 
     from app.services.memory_budget import is_low_memory_budget
@@ -512,49 +563,47 @@ def sync_and_persist_daily_batch(
 
                 part_df = sync_daily_batch(
                     sub, count=count, batch_size=limit.batch, rpm=limit.rpm,
+                    provider_name=selected_provider, asset_type="stock",
                     start_time=start_time, end_time=end_time,
                     on_chunk_done=_sub_progress,
                     failed_out=failed_syms,
                 )
                 done_chunks += sub_total
                 if not part_df.is_empty():
-                    if "symbol" in part_df.columns:
-                        seen.update(part_df["symbol"].cast(pl.Utf8).unique().to_list())
+                    _record_symbols(part_df)
                     yield part_df
 
-        written_rows = _persist_daily_chunks(_iter_low_mem_batches(), repo)
-        if written_rows:
-            d = repo.store.data_dir
-            repo.refresh_view("kline_daily", parquet_glob(d / "kline_daily"))
-        return _finalize(written_rows)
+        return _finalize(_persist_daily_chunks(_iter_low_mem_batches(), repo, revision=revision))
 
     df = sync_daily_batch(
         symbols, count=count, batch_size=limit.batch, rpm=limit.rpm,
+        provider_name=selected_provider, asset_type="stock",
         start_time=start_time, end_time=end_time,
         on_chunk_done=on_chunk_done,
         failed_out=failed_syms,
     )
 
-    if not df.is_empty() and "symbol" in df.columns:
-        seen.update(df["symbol"].cast(pl.Utf8).unique().to_list())
-
     if df.is_empty():
         return _finalize(0)
 
-    repo.append_daily(df)
+    _record_symbols(df)
+    with data_write_guard(repo.store.data_dir, revision):
+        repo.append_daily(df)
 
-    d = repo.store.data_dir
-    repo.refresh_view("kline_daily", parquet_glob(d / "kline_daily"))
+        d = repo.store.data_dir
+        repo.refresh_view("kline_daily", parquet_glob(d / "kline_daily"))
 
     return _finalize(df.height)
 
 
 def _persist_daily_chunks(
-    chunks, repo: KlineRepository, *, asset_type: str = "stock",
+    chunks, repo: KlineRepository, *, asset_type: str = "stock", revision: int | None = None,
     before_publish: Callable[[], None] | None = None,
     on_month_done: Callable[[int, int], None] | None = None,
 ) -> int:
     """先把流式 provider 结果写入私有 staging,完整取数后再提交正式分区。"""
+    if revision is None:
+        revision = reset_revision(repo.store.data_dir)
     staging_base = repo.store.data_dir / ".daily_sync_staging"
     _sweep_stale_daily_staging(staging_base)
     root = staging_base / uuid.uuid4().hex
@@ -585,23 +634,15 @@ def _persist_daily_chunks(
                 .collect(engine="streaming")
                 .sort("date", maintain_order=True)
             )
-            for incoming in incoming_month.partition_by("date"):
-                if asset_type != "stock":
-                    # ETF 分区由仓库做原子合并，不触碰股票流式写入的临时文件。
-                    repo.append_daily_asset(asset_type, incoming.unique(subset=["symbol", "date"], keep="last"))
-                    continue
-                dt = incoming["date"][0]
-                ds = dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
-                target_dir = repo.store.data_dir / "kline_daily" / f"date={ds}"
-                existing = sorted(target_dir.glob("*.parquet"))
-                if existing:
-                    # 当天分区可能混有实时快照的 quote_ts 列，按存储 schema 合并。
-                    base = scan_daily_parquet(existing, glob=False).collect(engine="streaming")
-                    incoming = pl.concat([base, incoming], how="diagonal_relaxed")
-                merged = incoming.unique(subset=["symbol", "date"], keep="last")
-                repo.append_daily(merged)
-                for part in target_dir.glob("part-stream-*.parquet"):
-                    part.unlink(missing_ok=True)
+            with data_write_guard(repo.store.data_dir, revision):
+                for incoming in incoming_month.partition_by("date"):
+                    if asset_type != "stock":
+                        # ETF 分区由仓库做原子合并，不触碰股票流式写入的临时文件。
+                        repo.append_daily_asset(asset_type, incoming.unique(subset=["symbol", "date"], keep="last"))
+                        continue
+                    # 仓库在分区锁下核对版本后合并并清理旧分片。预读再回传会覆盖
+                    # 并发更新的其他股票，内容未变时另行删分片还会丢失原数据。
+                    repo.append_daily(incoming)
             if on_month_done:
                 on_month_done(number, len(months))
             del incoming_month
@@ -609,6 +650,9 @@ def _persist_daily_chunks(
 
             if is_low_memory_budget():
                 trim_native_heap()
+        if written and asset_type == "stock":
+            with data_write_guard(repo.store.data_dir, revision):
+                repo.refresh_view("kline_daily", parquet_glob(repo.store.data_dir / "kline_daily"))
     finally:
         shutil.rmtree(root, ignore_errors=True)
         with contextlib.suppress(OSError):
@@ -630,21 +674,33 @@ def _sweep_stale_daily_staging(staging_base, max_age_s: int = 24 * 60 * 60) -> N
             logger.warning("failed to clean stale daily staging: %s", run_dir)
 
 
+def daily_quotes_for_date(frame: pl.DataFrame, day: date) -> pl.DataFrame:
+    """只用当日快照生成日 K。停牌股的最后一笔行情可能是旧日真实 OHLCV。"""
+    if "quote_ts" in frame.columns:
+        start = int(datetime.combine(day, clock_time.min, tzinfo=CN_TZ).timestamp() * 1000)
+        # 无时间戳的源保留原行为。毫秒时间戳按北京日界判断。
+        frame = frame.filter(
+            pl.col("quote_ts").is_null()
+            | pl.col("quote_ts").is_between(start, start + 86_400_000, closed="left")
+        )
+    # 在用 close 填充零值前排除停牌或尚无集合竞价的记录。
+    return filter_halt_days(frame.with_columns(pl.lit(day).cast(pl.Date).alias("date")))
+
+
 def sync_daily_by_quotes(repo: KlineRepository) -> int:
     """用实时行情接口拉全市场当日数据,覆写 kline_daily 今天分区。
 
     一个请求覆盖 ~5500 只股票,比 batch K-line 快几个数量级。
     返回写入的行数。
     """
-    from datetime import date as _date
-
     from app.tickflow.client import get_client
 
+    revision = reset_revision(repo.store.data_dir)
     tf = get_client()
     try:
         resp = tf.quotes.get_by_universes(universes=["CN_Equity_A"])
     except Exception as e:
-        logger.warning("get_by_universes failed: %s", e)
+        logger.warning("get_by_universes failed: %s", e, exc_info=True)
         return 0
 
     if not resp:
@@ -653,7 +709,6 @@ def sync_daily_by_quotes(repo: KlineRepository) -> int:
 
     records = []
     for q in resp:
-        ext = q.get("ext") or {}
         records.append({
             "symbol": q.get("symbol"),
             "open": q.get("open"),
@@ -672,15 +727,13 @@ def sync_daily_by_quotes(repo: KlineRepository) -> int:
         return 0
     df = df.with_columns(pl.col("quote_ts").cast(pl.Int64, strict=False))
 
-    # 分区日期用北京交易日 (与 quote_service._build_daily 的 cn_today 一致),
-    # 避免 UTC 服务器在盘中把日分区写成服务器本地日期。
     today = cn_today()
-    daily_df = df.with_columns(pl.lit(today).cast(pl.Date).alias("date"))
+    daily_df = daily_quotes_for_date(df, today)
+    if daily_df.is_empty():
+        return 0
 
-    # 过滤停牌 (open/high 为 0; close 可能被填充为前收盘价, 不能用全零判断)
-    daily_df = filter_halt_days(daily_df)
-
-    repo.flush_live_daily(daily_df)
+    with data_write_guard(repo.store.data_dir, revision):
+        repo.flush_live_daily(daily_df)
     logger.info("sync_daily_by_quotes: %d symbols flushed for %s", daily_df.height, today)
     return daily_df.height
 
@@ -726,22 +779,23 @@ def _normalize_adj_factor(raw) -> pl.DataFrame:
             df = df.with_columns(
                 _timestamp_to_beijing_datetime(pl.col("trade_date")).dt.date().alias("trade_date")
             )
+        elif df.schema["trade_date"] == pl.String:
+            from app.data_quality.report_dates import report_day
+
+            df = df.with_columns(report_day("trade_date").alias("trade_date"))
         else:
             df = df.with_columns(pl.col("trade_date").cast(pl.Date, strict=False))
     if "ex_factor" in df.columns:
         df = df.with_columns(pl.col("ex_factor").cast(pl.Float64, strict=False))
-    if not all(c in df.columns for c in ("symbol", "trade_date", "ex_factor")):
-        return pl.DataFrame()
-    # 明细列存在则透传 (缺省不影响规范三列); drop_nulls 只作用于规范三列 ——
-    # 明细列合法可为 null (如纯送转事件的 dividend)。
+    required = ["symbol", "trade_date", "ex_factor"]
+    if any(c not in df.columns or df[c].null_count() for c in required):
+        raise ProviderRequestError("除权因子缺少有效的标的、日期或因子，已保留原数据")
+    # 事件明细合法可为 null（如纯送转事件的 dividend）。
     df = df.with_columns([
         pl.col(c).cast(pl.Float64, strict=False)
         for c in ADJ_DETAIL_COLS if c in df.columns
     ])
-    cols = ["symbol", "trade_date", "ex_factor"] + [
-        c for c in ADJ_DETAIL_COLS if c in df.columns
-    ]
-    return df.select(cols).drop_nulls(subset=["symbol", "trade_date", "ex_factor"])
+    return df.select(required + [c for c in ADJ_DETAIL_COLS if c in df.columns])
 
 
 def _align_adj_factor_frame(df: pl.DataFrame) -> pl.DataFrame:
@@ -762,14 +816,68 @@ def _align_adj_factor_frame(df: pl.DataFrame) -> pl.DataFrame:
 _factor_write_lock = threading.Lock()
 
 
+def _pending_adjustments(path: Path, metadata: dict[str, str]) -> tuple[str, list[str]]:
+    batch = metadata.get("stock_adjustment_batch")
+    if not batch:
+        return "", []
+    with contextlib.suppress(FileNotFoundError):
+        if (path.parent / ".enriched-batch").read_text(encoding="utf-8") == batch:
+            return "", []
+    try:
+        symbols = json.loads(metadata.get("stock_adjustment_symbols", "null"))
+    except (ValueError, RecursionError):
+        symbols = None
+    if isinstance(symbols, list) and symbols and all(isinstance(s, str) and s.strip() for s in symbols):
+        return batch, symbols
+
+    # 批次已发布但清单损坏，不能跳过尚未复权的股票。只在此时从因子表恢复范围。
+    logger.warning("除权待重算清单缺失或损坏，将重算本地因子表中的所有股票")
+    stored = pl.read_parquet(path, columns=["symbol"], glob=False)["symbol"]
+    return batch, stored.drop_nulls().unique().sort().to_list()
+
+
+def pending_stock_adjustments(data_dir: Path) -> tuple[str, list[str]]:
+    """正常批次只读因子表的文件尾。因子已发布、历史行情尚未刷新时，重试仍须重算。"""
+    path = data_dir / "adj_factor" / "all.parquet"
+    if not path.exists():
+        return "", []
+    return _pending_adjustments(path, pl.read_parquet_metadata(path))
+
+
+def mark_stock_adjustments_rebuilt(data_dir: Path, batch: str) -> None:
+    """确认已刷新视图的批次。并发补齐发布了更新批次时，留待下次处理。"""
+    folder = data_dir / "adj_factor"
+    with _factor_write_lock, FileLock(folder / ".write.lock"):
+        current, _ = pending_stock_adjustments(data_dir)
+        if current == batch:
+            atomic_write_text(folder / ".enriched-batch", batch)
+
+
+def _adjustment_metadata(
+    out: Path, changed: list[str], metadata: dict[str, str] | None,
+) -> dict[str, str] | None:
+    """待重算股票和因子随同一个 Parquet 原子发布。仅回填明细时保留原批次。"""
+    if out.parent.name != "adj_factor":
+        return metadata
+    stored = pl.read_parquet_metadata(out) if out.exists() else {}
+    stored.pop("ARROW:schema", None)  # 由 Parquet writer 按最新列生成
+    if changed:
+        _, pending = _pending_adjustments(out, stored)
+        stored["stock_adjustment_batch"] = uuid.uuid4().hex
+        stored["stock_adjustment_symbols"] = json.dumps(sorted(set(pending).union(changed)))
+    return {**stored, **(metadata or {})}
+
+
 def _merge_adj_factor_store(
     out: Path, new_data: pl.DataFrame, *, metadata: dict[str, str] | None = None,
     missing_only: bool = False,
 ) -> tuple[int, list[str]]:
     if new_data.is_empty():
         return 0, []
-    if out.parent.name != "adj_factor_etf":
-        return _write_merged_factors(out, new_data, metadata=metadata)
+    etf = out.parent.name == "adj_factor_etf"
+    label = "ETF" if etf else "股票"
+    if out.is_symlink() or out.parent.is_symlink():
+        raise ValueError(f"{label} 因子路径不能是符号链接")
     new_data = _align_adj_factor_frame(new_data)
     keys = ["symbol", "trade_date"]
     invalid = (
@@ -777,17 +885,15 @@ def _merge_adj_factor_store(
         | ~pl.col("ex_factor").is_finite() | (pl.col("ex_factor") <= 0)
     )
     if new_data.filter(invalid.fill_null(True)).height:
-        raise ProviderRequestError("ETF 除权因子无效，已保留原数据")
+        raise ProviderRequestError(f"{label} 除权因子无效，已保留原数据")
     if new_data.group_by(keys).agg(pl.col("ex_factor").n_unique()).filter(pl.col("ex_factor") > 1).height:
-        raise ProviderRequestError("ETF 同日除权因子冲突，已保留原数据")
+        raise ProviderRequestError(f"{label} 同日除权因子冲突，已保留原数据")
     new_data = new_data.unique(subset=keys, keep="last")
     # 单只按需补齐可并发。只串行化小因子表的读改写，不持锁取数或扫描日K。
-    with _factor_write_lock:
-        if out.is_symlink() or out.parent.is_symlink():
-            raise ValueError("ETF 因子路径不能是符号链接")
+    with _factor_write_lock, FileLock(out.parent / ".write.lock"):
         if out.exists():
             # 单只或离线补齐不能覆盖整批的增量范围，也不能替整批推进进度。
-            if metadata is None:
+            if etf and metadata is None:
                 metadata = {k: v for k, v in pl.read_parquet_metadata(out).items() if k.startswith("etf_")}
             if missing_only:
                 stored = pl.read_parquet(out, columns=keys, glob=False).with_columns(pl.col("trade_date").cast(pl.Date))
@@ -811,10 +917,11 @@ def _write_merged_factors(
     enriched 局部重算因此不会被明细回填触发全市场重算。
     """
     out.parent.mkdir(parents=True, exist_ok=True)
-    new_data = _align_adj_factor_frame(new_data)
     if not out.exists():
+        changed_symbols = sorted(new_data["symbol"].unique().to_list())
+        metadata = _adjustment_metadata(out, changed_symbols, metadata)
         _atomic_write_parquet(new_data.sort(["symbol", "trade_date"]), out, metadata=metadata)
-        return new_data.height, sorted(new_data["symbol"].unique().to_list())
+        return new_data.height, changed_symbols
     existing = pl.read_parquet(out, glob=False)
     if out.parent.name == "adj_factor_etf":
         existing = existing.with_columns(pl.col("trade_date").cast(pl.Date), pl.col("ex_factor").cast(pl.Float64))
@@ -832,8 +939,20 @@ def _write_merged_factors(
     merged = pl.concat([existing, new_data], how="diagonal").unique(
         subset=["symbol", "trade_date"], keep="last",
     ).sort(["symbol", "trade_date"])
+    # 只有内容完全相同且没有新的覆盖元数据时才能省略写入。明细回填仍须发布。
+    if metadata is None and not changed_symbols and existing.equals(merged):
+        return 0, []
+    metadata = _adjustment_metadata(out, changed_symbols, metadata)
     _atomic_write_parquet(merged, out, metadata=metadata)
     return merged.height - before, changed_symbols
+
+
+def _check_factor_symbols(frame: pl.DataFrame, symbols: list[str], asset_type: str) -> None:
+    if not frame.is_empty() and (
+        "symbol" not in frame.columns or not frame["symbol"].is_in(symbols).fill_null(False).all()
+    ):
+        label = "ETF" if asset_type == "etf" else "股票"
+        raise ProviderRequestError(f"除权因子源返回了未请求的 {label} 标的")
 
 
 def sync_adj_factor(symbols: list[str], repo: KlineRepository,
@@ -853,6 +972,14 @@ def sync_adj_factor(symbols: list[str], repo: KlineRepository,
     if not symbols:
         return 0, []
 
+    root = repo.store.data_dir
+    revision = reset_revision(root)
+    factor_dir = "adj_factor_etf" if asset_type == "etf" else "adj_factor"
+
+    def publish(frame: pl.DataFrame) -> tuple[int, list[str]]:
+        with data_write_guard(root, revision):
+            return _merge_adj_factor_store(root / factor_dir / "all.parquet", frame, metadata=metadata)
+
     provider_name = preferences.get_adj_factor_provider()
     partial = pl.DataFrame()
     if provider_name != "tickflow":
@@ -865,6 +992,7 @@ def sync_adj_factor(symbols: list[str], repo: KlineRepository,
                 end_time=end_time,
                 asset_type=asset_type,
                 on_chunk_done=on_chunk_done,
+                **custom_sources.requested_scope_kwargs(provider),
             )
             if new_data.is_empty():
                 # 扶摇等自定义源对 ETF 直接空返回, 与「该 ETF 无除权」无法区分;
@@ -877,21 +1005,15 @@ def sync_adj_factor(symbols: list[str], repo: KlineRepository,
                 else:
                     return 0, []
             else:
-                if asset_type == "etf" and not new_data["symbol"].is_in(symbols).all():
-                    raise ProviderRequestError("除权因子源返回了未请求的 ETF 标的")
+                _check_factor_symbols(new_data, symbols, asset_type)
                 missing = sorted(set(symbols) - set(new_data["symbol"])) if asset_type == "etf" else []
                 if not missing or not capset.has_native(Cap.ADJ_FACTOR):
-                    factor_dir = "adj_factor_etf" if asset_type == "etf" else "adj_factor"
-                    return _merge_adj_factor_store(
-                        repo.store.data_dir / factor_dir / "all.parquet", new_data, metadata=metadata,
-                    )
+                    return publish(new_data)
                 # 部分返回与整批为空同样处理。兜底失败时整批不发布。
                 partial, symbols = new_data, missing
         # 自定义源未配置 adj_factor → 回退 TickFlow
 
-    if not capset.has(Cap.ADJ_FACTOR) or (
-        asset_type == "etf" and provider_name != "tickflow" and not capset.has_native(Cap.ADJ_FACTOR)
-    ):
+    if not capset.has_native(Cap.ADJ_FACTOR):
         _log_cap_unavailable("adj_factor", "除权因子同步")
         return 0, []
 
@@ -907,9 +1029,9 @@ def sync_adj_factor(symbols: list[str], repo: KlineRepository,
     # 构建 SDK 参数 (False: _normalize_adj_factor 的 dict 分支原生支持)
     sdk_kwargs: dict = {"as_dataframe": False, "batch_size": limit.batch, "show_progress": False}
     if start_time:
-        sdk_kwargs["start_time"] = _datetime_to_ms(start_time)
+        sdk_kwargs["start_time"] = _datetime_to_ms(_as_beijing(start_time))
     if end_time:
-        sdk_kwargs["end_time"] = _datetime_to_ms(end_time)
+        sdk_kwargs["end_time"] = _datetime_to_ms(_as_beijing(end_time))
 
     chunks = chunked(symbols, limit.batch)
     all_dfs: list[pl.DataFrame] = [partial] if not partial.is_empty() else []
@@ -921,10 +1043,11 @@ def sync_adj_factor(symbols: list[str], repo: KlineRepository,
             raw = _sdk_call_with_deadline(lambda chunk=chunk: tf.klines.ex_factors(chunk, **sdk_kwargs))
             normalized = _normalize_adj_factor(raw)
             if not normalized.is_empty():
-                if asset_type == "etf" and not normalized["symbol"].is_in(chunk).all():
-                    raise ProviderRequestError("除权因子源返回了未请求的 ETF 标的")
+                _check_factor_symbols(normalized, chunk, asset_type)
                 all_dfs.append(normalized)
             logger.debug("adj_factor chunk %d/%d: %d symbols", i + 1, len(chunks), len(chunk))
+        except ProviderRequestError:
+            raise
         except SDKCallTimeoutError as e:
             # on_chunk_done 在 try 外, 成败都会走到 → 心跳/取消检查点不缺
             logger.warning("adj_factor chunk %d/%d timed out: %s", i + 1, len(chunks), e)
@@ -936,24 +1059,19 @@ def sync_adj_factor(symbols: list[str], repo: KlineRepository,
         if on_chunk_done:
             on_chunk_done(i + 1, len(chunks))
 
-    # 部分失败可见化: 失败分块的标的不在 affected 里 → enriched 不会重算它们,
-    # 它们会保持**旧的前复权价**直到下次成功同步。聚合一条 WARNING 让其可见。
+    # 批次失败不能发布部分因子或推进覆盖范围，否则漏掉的批次将不再补查。
     if failed_syms:
-        logger.warning("adj_factor 同步部分失败: %d/%d 标的未获取复权因子, 将保持旧复权价 (样例: %s)",
-                       len(failed_syms), len(symbols), failed_syms[:10])
-        # ETF 按整个请求记录覆盖范围。部分失败不能发布新进度，否则漏掉的批次将不再补查。
-        if asset_type == "etf":
-            raise ProviderRequestError(f"ETF 复权因子获取失败，涉及 {len(failed_syms)} 只标的")
+        label = "ETF" if asset_type == "etf" else "股票"
+        logger.warning("%s 复权因子同步失败: %d/%d 标的未获取，已保留原数据 (样例: %s)",
+                       label, len(failed_syms), len(symbols), failed_syms[:10])
+        raise ProviderRequestError(f"{label} 复权因子获取失败，涉及 {len(failed_syms)} 只标的")
 
     if not all_dfs:
         return 0, []
 
     new_data = pl.concat(all_dfs, how="diagonal_relaxed") if len(all_dfs) > 1 else all_dfs[0]
 
-    factor_dir = "adj_factor_etf" if asset_type == "etf" else "adj_factor"
-    added, affected = _merge_adj_factor_store(
-        repo.store.data_dir / factor_dir / "all.parquet", new_data, metadata=metadata,
-    )
+    added, affected = publish(new_data)
     logger.info("adj_factor merged: +%d new rows, %d changed symbols, %d fetched / %d symbols",
                 added, len(affected), new_data.height, len(symbols))
     return added, affected
@@ -1298,7 +1416,7 @@ def intraday_monitor_support(capset: CapabilitySet | None) -> dict[str, object]:
         (Cap.INTRADAY_BATCH, "intraday_batch"),
         (Cap.KLINE_MINUTE_BATCH, "minute_batch"),
     ):
-        if capset.has(cap):
+        if capset.has_native(cap):
             limits = capset.limits(cap)
             return {
                 "available": True, "source": source,
@@ -1309,7 +1427,7 @@ def intraday_monitor_support(capset: CapabilitySet | None) -> dict[str, object]:
         (Cap.INTRADAY, "intraday_single"),
         (Cap.KLINE_MINUTE_BY_SYMBOL, "minute_single"),
     ):
-        if capset.has(cap):
+        if capset.has_native(cap):
             return {
                 "available": True, "source": source, "max_symbols": 1,
                 "reason": "当前权限仅支持单标的分时监控",
@@ -1390,7 +1508,9 @@ def fetch_intraday_full_market_burst(
     """
     if not symbols:
         return (pl.DataFrame(), 0)
-    limits = capset.limits(Cap.INTRADAY_BATCH) if capset and capset.has(Cap.INTRADAY_BATCH) else None
+    if capset is not None and not capset.has_native(Cap.INTRADAY_BATCH):
+        return (pl.DataFrame(), 0)
+    limits = capset.limits(Cap.INTRADAY_BATCH) if capset else None
     batch_size = max(1, int(limits.batch) if limits and limits.batch else 200)
     chunks = list(chunked(symbols, batch_size))
     if not chunks:
@@ -1411,6 +1531,7 @@ def fetch_intraday_full_market_burst(
             seg = _normalize_minute(_compact_klines_to_df(raw))
             return ([seg] if not seg.is_empty() else [], None)
         except Exception as e:
+            logger.debug("分钟行情批量拉取失败，共 %s 只", len(chunk), exc_info=True)
             return ([], e)
 
     frames: list[pl.DataFrame] = []
@@ -1469,7 +1590,7 @@ def fetch_intraday_universe_increment(
     try:
         raw = tf.klines.intraday_universe(universe, count=count, as_dataframe=False)
     except Exception as e:
-        logger.warning("intraday universe fetch failed (%s): %s", universe, e)
+        logger.warning("intraday universe fetch failed (%s): %s", universe, e, exc_info=True)
         return (pl.DataFrame(), 0)
     seg = _compact_klines_to_df(raw)
     if seg.is_empty():
@@ -1614,7 +1735,7 @@ def _fetch_minute_single(
         # 见 sync_minute_batch 同分支注释: df 在此必非 None。
         return df if df is not None else pl.DataFrame()
 
-    if not capset.has(Cap.KLINE_MINUTE_BY_SYMBOL):
+    if not capset.has_native(Cap.KLINE_MINUTE_BY_SYMBOL):
         return pl.DataFrame()
 
     # 单股也使用分钟批量端点，和同步任务共用数据源的请求预算与历史窗口。
@@ -1633,6 +1754,7 @@ def _fetch_minute_single(
 
 def fetch_adj_factor_single(
     symbol: str, *, asset_type: AssetType = "stock", capset: CapabilitySet | None = None, strict: bool = False,
+    start_time: datetime | None = None,
 ) -> pl.DataFrame:
     """按已配置的数据源获取单标的除权因子，不写入本地。
 
@@ -1644,28 +1766,32 @@ def fetch_adj_factor_single(
         from app.data_providers import custom
 
         if custom.provider_has_dataset(provider_name, "adj_factor"):
-            frame = custom.get_provider(provider_name).get_adj_factors(
-                [symbol], start_time=None, end_time=None, asset_type=asset_type,
+            provider = custom.get_provider(provider_name)
+            frame = provider.get_adj_factors(
+                [symbol], start_time=start_time, end_time=None, asset_type=asset_type,
+                **custom.requested_scope_kwargs(provider),
             )
             if not frame.is_empty() or asset_type != "etf":
+                _check_factor_symbols(frame, [symbol], asset_type)
                 return frame
-    if capset is not None and (not capset.has(Cap.ADJ_FACTOR) or (
-        asset_type == "etf" and provider_name != "tickflow" and not capset.has_native(Cap.ADJ_FACTOR)
-    )):
+    if capset is not None and not capset.has_native(Cap.ADJ_FACTOR):
         return pl.DataFrame()
     tf = get_client()
     try:
-        raw = tf.klines.ex_factors([symbol], as_dataframe=False, show_progress=False)
+        window = {"start_time": _datetime_to_ms(_as_beijing(start_time))} if start_time else {}
+        raw = tf.klines.ex_factors([symbol], as_dataframe=False, show_progress=False, **window)
     except Exception as e:
         logger.warning("fetch_adj_factor_single(%s) failed: %s", symbol, e)
         if strict:
             raise ProviderRequestError("复权因子获取失败") from e
         return pl.DataFrame()
-    return _normalize_adj_factor(raw)
+    frame = _normalize_adj_factor(raw)
+    _check_factor_symbols(frame, [symbol], asset_type)
+    return frame
 
 
 def _as_beijing(d: datetime) -> datetime:
-    """落盘的分钟 datetime 是北京墙钟 naive, 带上北京时区再交给取数窗口。
+    """本地 K 线和除权窗口使用北京墙钟，向 SDK 传毫秒前先补时区。
 
     naive 值经 _datetime_to_ms 会被 .timestamp() 按服务器本地时区解释, 与同
     窗口另一端的服务器本地时间混用后整体错位 (UTC 容器上错 8 小时)。
@@ -1819,7 +1945,7 @@ def sync_and_persist_minute(
             minute_provider, resolve_err,
         )
         return 0
-    if fallback and not capset.has(Cap.KLINE_MINUTE_BATCH):
+    if fallback and not capset.has_native(Cap.KLINE_MINUTE_BATCH):
         return 0
 
     # 迁移:旧版 _normalize_minute 未转换 timestamp→datetime,导致全部 datetime 为 null
@@ -2026,7 +2152,7 @@ def reload_minute_day(
 
     source = minute_source_stamp()
     _, tickflow, error = _resolve_minute_provider(source.provider)
-    if error is not None or (tickflow and not capset.has(Cap.KLINE_MINUTE_BATCH)):
+    if error is not None or (tickflow and not capset.has_native(Cap.KLINE_MINUTE_BATCH)):
         raise ProviderRequestError("当前分钟数据源不可用，请检查数据源配置")
     data_dir = repo.store.data_dir
     raw_basis = minute_adjust.minute_basis_is_raw(data_dir)

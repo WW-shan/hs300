@@ -37,6 +37,25 @@ def test_spec_declares_builtin_plugin_fuyao():
     assert "app/plugins/fuyao" in SPEC_CODE
 
 
+def test_spec_includes_hs300_dynamic_resources():
+    assert '"app/plugins/akshare"' in SPEC_CODE
+    assert '"app.plugins.akshare.provider"' in SPEC_CODE
+    assert '(str(ROOT / "scripts" / "build_alt_factor_data.py"), "scripts")' in SPEC_CODE
+
+
+def test_spec_includes_akshare_javascript_runtime():
+    assert '"akshare.data"' in SPEC_CODE
+    assert 'collect_data_files("akshare", includes=["file_fold/calendar.json", "data/*.js"])' in SPEC_CODE
+    assert 'collect_dynamic_libs("py_mini_racer")' in SPEC_CODE
+    assert 'collect_data_files("py_mini_racer", includes=["icudtl.dat"])' in SPEC_CODE
+
+
+def test_release_verifies_installed_akshare_version():
+    workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert 'assert result["akshare_version"] == ' in workflow
+    assert 'assert result["hs300_alt_fields"] > 0' in workflow
+
+
 def test_installer_launches_desktop_only_once():
     """重复 postinstall 条目会同时拉起两个桌面后端。"""
     text = (REPO_ROOT / "packaging" / "tsp.iss").read_text(encoding="utf-8")

@@ -11,14 +11,22 @@ import logging
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
 import polars as pl
 
-from app.parquet import parquet_glob, scan_enriched_parquet
+from app.parquet import (
+    date_partition_dirs,
+    parquet_glob,
+    read_parquet_partition,
+    scan_enriched_parquet,
+)
 from app.repository import KlineRepository
+from app.services.screener_work import enriched_version
+from app.services.shared_work import WorkBusyError
 
 logger = logging.getLogger(__name__)
 
@@ -31,23 +39,18 @@ MIN_INDICATOR_WARMUP_DAYS = 30
 def enriched_history_days(data_dir, asset_type: str = "stock", as_of: date | None = None) -> int:
     """本地 enriched 在 as_of 及之前覆盖的交易日数 (#303)。
 
-    按 date=* 分区目录名计数 (目录列举 O(天数)), 不读 parquet 内容 —
-    只做数据充足性提示, 不进入指标计算路径。
+    仅统计已发布的日期分区，不读 Parquet 内容。空目录与写入中的临时文件均不计入。
     """
     from app.repository import enriched_dirname
 
     root = Path(data_dir) / enriched_dirname(asset_type)
-    if not root.exists():
-        return 0
-    days = [d.name[5:] for d in root.glob("date=*") if d.is_dir() and len(d.name) > 5]
-    if as_of is not None:
-        as_of_s = as_of.isoformat()
-        days = [d for d in days if d <= as_of_s]
-    return len(days)
+    return len(date_partition_dirs(root, end=as_of))
 
 
 # ── 进程级历史数据缓存 (避免 run_all 每次重新扫描 parquet + 计算指标) ──
-_history_cache: dict[tuple[str, date, int, bool], tuple[float, pl.DataFrame]] = {}
+_history_cache: dict[tuple[str, Path, date, int, bool, tuple[str, ...] | None], tuple[float, str, pl.DataFrame]] = {}
+_history_lock = threading.Lock()
+_history_epoch = 0
 _HISTORY_CACHE_TTL = 120.0  # 秒
 
 # load_prior_consecutive 最多回看多少个已存在的日分区 (缺列时继续往前找的上限)
@@ -136,6 +139,8 @@ class ScreenerService:
         self.asset_type = asset_type
         from app.repository import enriched_dirname
         self._enriched_dirname = enriched_dirname(asset_type)
+        # 每次筛选请求新建服务。同一批策略共用日期统计，避免按策略重复遍历全部分区。
+        self._coverage_days: dict[date, int] = {}
 
     @staticmethod
     def clear_history_cache(asset_type: str | None = None) -> None:
@@ -143,12 +148,12 @@ class ScreenerService:
 
         清除数据后调用, 避免内存里的旧历史窗口残留导致策略/看板仍命中旧数据。
         """
-        if asset_type is None:
-            _history_cache.clear()
-        else:
+        global _history_epoch
+        with _history_lock:
+            _history_epoch += 1
             for key in list(_history_cache):
-                if key[0] == asset_type:
-                    _history_cache.pop(key, None)
+                if asset_type is None or key[0] == asset_type:
+                    del _history_cache[key]
         if asset_type is None or asset_type == "stock":
             with _history_join_lock:
                 _history_join_cache.clear()
@@ -188,7 +193,12 @@ class ScreenerService:
         # 优先使用 repo 最新日缓存
         cache, cache_date = self.repo.get_enriched_latest_asset(self.asset_type)
         if cache is not None and not cache.is_empty() and cache_date == target_date:
-            return _join_instruments(cache, self.repo.get_instruments_asset(self.asset_type))
+            cache_check = getattr(self.repo, "is_enriched_latest_cache_complete", None)
+            if not callable(cache_check) or cache_check(self.asset_type, cache, cache_date):
+                return _join_instruments(cache, self.repo.get_instruments_asset(self.asset_type))
+            # 失效 generation 只允许 pending quote 覆盖。先重建全市场指标，
+            # 再把该目标日的缓存行覆盖回去，避免返回仅部分标的有指标的拼接帧。
+            return self._compute_enriched_full(cache, target_date)
 
         # 尝试从 repo 级预计算历史缓存中提取目标日期 (仅 stock: 该缓存为股票专用)
         if self.asset_type == "stock":
@@ -201,14 +211,10 @@ class ScreenerService:
 
         # 历史日期: 从 parquet 读取 14 列, 即时计算指标 (慢路径)
         enriched_dir = self.repo.store.data_dir / self._enriched_dirname
-        ds = target_date.isoformat()
-        target_parquet = enriched_dir / f"date={ds}" / "part.parquet"
-
-        if not target_parquet.exists():
-            return pl.DataFrame()
-
         try:
-            df = pl.read_parquet(target_parquet, glob=False)
+            df = self._filter_enriched_quarantine(
+                read_parquet_partition(enriched_dir / f"date={target_date.isoformat()}")
+            )
         except Exception as e:  # noqa: BLE001
             logger.warning("load_enriched_for_date failed: %s", e)
             return pl.DataFrame()
@@ -233,13 +239,9 @@ class ScreenerService:
 
         返回列: symbol, prev_consec。找不到前一交易日时返回空 DataFrame。
         """
-        enriched_dir = self.repo.store.data_dir / self._enriched_dirname
-        for candidate in self._prior_partition_dates(as_of, _PRIOR_PARTITION_SCAN):
-            target_parquet = enriched_dir / f"date={candidate.isoformat()}" / "part.parquet"
-            if not target_parquet.exists():
-                continue
+        for candidate, files in self._prior_partition_files(as_of, _PRIOR_PARTITION_SCAN):
             try:
-                lf = pl.scan_parquet(target_parquet, glob=False)
+                lf = pl.scan_parquet(files, glob=False)
                 cols = lf.collect_schema().names()
             except Exception as e:  # noqa: BLE001
                 logger.warning("load_prior_consecutive scan failed for %s: %s", candidate, e)
@@ -257,31 +259,23 @@ class ScreenerService:
                 return pl.DataFrame()
         return pl.DataFrame()
 
-    def _prior_partition_dates(self, as_of: date, limit: int) -> list[date]:
-        """enriched 目录里早于 as_of 的分区日期, 由近到远最多 limit 个。
-
-        枚举分区目录而不是按自然日回看固定天数: 春节长假连着调休周末,
-        相邻两个交易日能隔 10~11 个自然日 (如 2024-02-08 → 2024-02-19),
-        固定窗口会整段落空。与 auction_benchmark._prev_trading_day
-        「本地日K分区日期 = 已知交易日集合」同口径。
-        """
+    def _prior_partition_files(self, as_of: date, limit: int) -> Iterator[tuple[date, list[Path]]]:
+        """按交易日倒序寻找已发布分区，长假和未写完的目录均不占用回溯名额。"""
         enriched_dir = self.repo.store.data_dir / self._enriched_dirname
-        days: list[date] = []
-        try:
-            entries = list(enriched_dir.iterdir())
-        except OSError:
-            return []
-        for part in entries:
-            if not part.name.startswith("date="):
-                continue
+        # ISO 日期按目录名即可排序，按需访问最近几个交易日的文件。
+        for part in sorted(enriched_dir.glob("date=????-??-??"), reverse=True):
             try:
                 day = date.fromisoformat(part.name[5:])
             except ValueError:
                 continue
-            if day < as_of:
-                days.append(day)
-        days.sort(reverse=True)
-        return days[:limit]
+            if day >= as_of:
+                continue
+            files = sorted(p for p in part.glob("*.parquet") if p.is_file())
+            if files:
+                yield day, files
+                limit -= 1
+                if limit <= 0:
+                    break
 
     def _compute_enriched_full(self, df_target: pl.DataFrame, target_date: date) -> pl.DataFrame:
         """从 14 列基础数据即时计算完整 enriched (含全部指标和信号)。
@@ -329,6 +323,13 @@ class ScreenerService:
 
         if df_hist.is_empty():
             df_hist = df_target
+        elif not df_target.is_empty():
+            target_columns = [column for column in read_cols if column in df_target.columns]
+            target_rows = df_target.filter(pl.col("date") == target_date).select(target_columns)
+            df_hist = pl.concat(
+                [df_hist.filter(pl.col("date") < target_date), target_rows],
+                how="diagonal_relaxed",
+            ).unique(["symbol", "date"], keep="last", maintain_order=True)
 
         # 计算指标
         df_full = compute_indicators(df_hist)
@@ -355,13 +356,17 @@ class ScreenerService:
 
         return _join_instruments(df_result, instruments)
 
-    def _load_enriched_history(self, target_date: date, lookback_days: int, *, include_target: bool = True) -> pl.DataFrame:
+    def _load_enriched_history(
+        self, target_date: date, lookback_days: int, *, include_target: bool = True,
+        symbols: Collection[str] | None = None,
+    ) -> pl.DataFrame:
         """读取目标日期之前的基础行情数据, 供历史窗口策略使用。
 
         优先从 repo 内存缓存获取 (启动时已预计算), 命中时 0ms。
         缓存 miss 时走 scan_parquet + compute_indicators 慢路径。
         """
         self._assert_integrity(target_date, enriched_only=True)
+        scope = tuple(sorted(set(symbols))) if symbols is not None else None
         # 优先级 1: repo 级预计算缓存 (启动时 _refresh_enriched 已计算完整历史; 仅 stock)
         t0 = time.perf_counter()
         if self.asset_type == "stock":
@@ -370,6 +375,8 @@ class ScreenerService:
                 else self.repo.get_enriched_history(target_date, lookback_days, include_target=False)
             )
             if cached is not None and not cached.is_empty():
+                if scope is not None:
+                    cached = cached.filter(pl.col("symbol").is_in(scope))
                 # JOIN instruments (repo 缓存不含 name 等列)
                 instruments = self.repo.get_instruments_asset(self.asset_type)
                 if instruments is not None and not instruments.is_empty() and "name" not in cached.columns:
@@ -380,15 +387,20 @@ class ScreenerService:
                 return cached
 
         # 优先级 2: 进程级 history_cache (之前的 TTL 缓存)
-        cache_key = (self.asset_type, target_date, lookback_days, include_target)
+        # 监控另行追加当日快照，盘中刷价不应使截至昨日的历史窗口失效。
+        cutoff = target_date if include_target else target_date - timedelta(days=1)
+        version = enriched_version(self.repo, self.asset_type, cutoff)
+        root = Path(self.repo.store.data_dir).resolve()
+        cache_key = (self.asset_type, root, target_date, lookback_days, include_target, scope)
         now = time.monotonic()
-        ttl_cached = _history_cache.get(cache_key)
-        if ttl_cached is not None:
-            ts, cached_df = ttl_cached
-            if now - ts < _HISTORY_CACHE_TTL:
-                logger.debug("history TTL cache hit: %s lookback=%d", target_date, lookback_days)
-                return cached_df
-            del _history_cache[cache_key]
+        with _history_lock:
+            epoch = _history_epoch
+            ttl_cached = _history_cache.get(cache_key)
+            if ttl_cached is not None:
+                ts, cached_version, cached_df = ttl_cached
+                if cached_version == version and now - ts < _HISTORY_CACHE_TTL:
+                    return cached_df
+                del _history_cache[cache_key]
 
         # 优先级 3: scan_parquet + compute_indicators (慢路径, ~5s)
         logger.warning("_load_enriched_history cache miss, computing indicators (%s, %d)...",
@@ -400,7 +412,8 @@ class ScreenerService:
         )
 
         warmup = 60
-        start = target_date - timedelta(days=min((lookback_days + warmup) * 2, 180))
+        span_days = min(max(int((lookback_days + warmup) * 1.8) + 30, 180), 1500)
+        start = target_date - timedelta(days=span_days)
 
         enriched_dir = self.repo.store.data_dir / self._enriched_dirname
         # 同 _compute_enriched_full: 换手率/连板存储列随行透传 (#187/#622)
@@ -411,9 +424,11 @@ class ScreenerService:
         try:
             lf = (
                 scan_enriched_parquet(parquet_glob(enriched_dir))
-                .filter((pl.col("date") >= start) & (pl.col("date") <= target_date))
+                .filter((pl.col("date") >= start) & (pl.col("date") <= cutoff))
                 .sort(["symbol", "date"])
             )
+            if scope is not None:
+                lf = lf.filter(pl.col("symbol").is_in(scope))
             if self.asset_type == "stock":
                 from app.data_quality.kline_partitions import non_trading_day_filter
 
@@ -450,14 +465,11 @@ class ScreenerService:
         # 不能用 timedelta(days=N) (自然日), 否则周末/节假日会让窗口偏少, 与回测不一致。
         if "date" in df_full.columns:
             trading_dates = df_full["date"].unique().sort()
-            if len(trading_dates) > lookback_days:
-                lookback_start = trading_dates[-(lookback_days + 1)]
-            else:
-                lookback_start = trading_dates[0]
-            in_window = pl.col("date") >= lookback_start
-            if not include_target:
-                in_window &= pl.col("date") < target_date
-            df_full = df_full.filter(in_window)
+            window = lookback_days + int(include_target and trading_dates[-1] == target_date)
+            if window <= 0:
+                return df_full.clear()
+            if len(trading_dates) > window:
+                df_full = df_full.filter(pl.col("date") >= trading_dates[-window])
 
         df_full = df_full.sort(["symbol", "date"])
 
@@ -467,24 +479,32 @@ class ScreenerService:
 
         from app.services.memory_budget import is_low_memory_budget, trim_native_heap
 
-        if is_low_memory_budget():
+        low_memory = is_low_memory_budget()
+        if low_memory:
             df_full = df_full.rechunk().shrink_to_fit()
-            _history_cache.clear()
-            if df_full.estimated_size() <= 32 * 1024 * 1024:
-                _history_cache[cache_key] = (now, df_full)
             trim_native_heap()
-            return df_full
 
-        _history_cache[cache_key] = (now, df_full)
-        # TTL 先清一轮; 仍超上限时按最旧无条件淘汰 — 否则两分钟内出现 >10 个
-        # 不同 (asset_type, date, lookback) 键时全部新鲜、零逐出, 数 GB 宽帧驻留
-        if len(_history_cache) > 10:
-            expired = [k for k, (ts, _) in _history_cache.items() if now - ts > _HISTORY_CACHE_TTL]
-            for k in expired:
-                del _history_cache[k]
-            while len(_history_cache) > 10:
-                oldest = min(_history_cache, key=lambda k: _history_cache[k][0])
-                del _history_cache[oldest]
+        if version is None:
+            return df_full
+        if enriched_version(self.repo, self.asset_type, cutoff) != version:
+            raise WorkBusyError("计算期间日线指标数据已更新，请重试")
+
+        cacheable = not low_memory or df_full.estimated_size() <= 32 * 1024 * 1024
+        with _history_lock:
+            # 手动清缓存也可能只更新维表，不能让清理前开始的计算再写回。
+            if epoch != _history_epoch:
+                return df_full
+            if low_memory:
+                _history_cache.clear()
+            if cacheable:
+                _history_cache[cache_key] = (now, version, df_full)
+            if len(_history_cache) > 10:
+                for key, (ts, _, _) in list(_history_cache.items()):
+                    if now - ts >= _HISTORY_CACHE_TTL:
+                        del _history_cache[key]
+                while len(_history_cache) > 10:
+                    oldest = min(_history_cache, key=lambda k: _history_cache[k][0])
+                    del _history_cache[oldest]
 
         return df_full
 
@@ -508,7 +528,10 @@ class ScreenerService:
             return ScreenerResult(as_of=as_of, strategy=None)
 
         # 从即时计算获取完整 enriched 数据
+        version = enriched_version(self.repo, self.asset_type, as_of)
         df = self._load_enriched_for_date(as_of)
+        if version is not None and enriched_version(self.repo, self.asset_type, as_of) != version:
+            raise WorkBusyError("读取行情期间日线指标数据已更新，请重试")
         if df.is_empty():
             return ScreenerResult(as_of=as_of, strategy=None)
 
@@ -579,13 +602,20 @@ class ScreenerService:
         current: pl.DataFrame | None = None,
         market=None,
         cache_key: str | None = None,
+        scoped_pool: Collection[str] | None = None,
     ):
         """按调用方要求装配标准策略数据上下文，不解释策略公式。"""
         from app.strategy.engine import StrategyDataContext
 
         self._assert_integrity(as_of)
+        data_generation = enriched_version(self.repo, self.asset_type, as_of) if timeframe == "1d" else None
         if current is None:
             current = self._load_enriched_for_date(as_of)
+        history_kwargs = {}
+        if scoped_pool is not None:
+            history_kwargs["symbols"] = scoped_pool
+            if not current.is_empty():
+                current = current.filter(pl.col("symbol").is_in(scoped_pool))
         if timeframe == "1m":
             # 分钟策略数据源是本地当日分钟K分区 (单分区文件直读), 与日线
             # enriched 历史窗口无关, 不走 required_history_bars 日线路径。
@@ -595,8 +625,11 @@ class ScreenerService:
             daily_history = None
             if engine is not None:
                 daily_bars = engine.minute_daily_history_bars(strategy_ids)
+                # 与逐日回放一致，T 日分钟信号只能引用 T-1 截面及其之前的 N 根日线。
+                prior = self._load_enriched_history(as_of, daily_bars + 1, include_target=False, **history_kwargs)
+                current = prior if prior.is_empty() else prior.filter(pl.col("date") == prior["date"].max())
                 if daily_bars > 0:
-                    daily_history = self._load_enriched_history(as_of, daily_bars)
+                    daily_history = prior
             return StrategyDataContext(
                 asset_type=self.asset_type,
                 timeframe=timeframe,
@@ -614,13 +647,10 @@ class ScreenerService:
         )
         history = None
         if history_bars > 1:
-            history = self._load_enriched_history(as_of, history_bars)
-        # enriched 换代号: 供 engine.build_shared_matrix 的矩阵缓存做失效指纹
-        # (取不到时 None → 缓存 fail-closed 不启用)
-        try:
-            data_generation = self.repo.get_matrix_data_generation(self.asset_type)
-        except Exception:  # noqa: BLE001
-            data_generation = None
+            history = self._load_enriched_history(as_of, history_bars, **history_kwargs)
+        # 当前截面与历史窗口必须属于同一次发布，避免共享矩阵带着新版本缓存旧价格。
+        if data_generation is not None and enriched_version(self.repo, self.asset_type, as_of) != data_generation:
+            raise WorkBusyError("读取行情期间日线指标数据已更新，请重试")
         return StrategyDataContext(
             asset_type=self.asset_type,
             timeframe=timeframe,
@@ -641,7 +671,8 @@ class ScreenerService:
             symbols = current["symbol"].cast(pl.Utf8).unique().to_list()
         if not symbols:
             return pl.DataFrame()
-        df = self.repo.get_minute_by_dates(symbols, [as_of])
+        reader = getattr(self.repo, "get_strategy_minutes", None)
+        df = reader(symbols, as_of, self.asset_type) if callable(reader) else self.repo.get_minute_by_dates(symbols, [as_of])
         if df.is_empty():
             raise ValueError(f"{as_of} 暂无分钟K数据，请在「数据 → 分钟K」中同步该交易日")
         return df
@@ -680,7 +711,9 @@ class ScreenerService:
         available 为 0 时 enriched 为空, 上层 latest_date 已 400, 不重复提示。
         """
         data_dir = self.repo.store.data_dir
-        available = enriched_history_days(data_dir, self.asset_type, as_of)
+        if as_of not in self._coverage_days:
+            self._coverage_days[as_of] = enriched_history_days(data_dir, self.asset_type, as_of)
+        available = self._coverage_days[as_of]
         need = required_bars if required_bars and required_bars > 0 else MIN_INDICATOR_WARMUP_DAYS
         warnings: list[str] = []
         if available > 0 and available < need:
@@ -695,13 +728,16 @@ class ScreenerService:
             return warnings
 
         enriched_dir = Path(data_dir) / self._enriched_dirname
-        start = as_of - timedelta(days=150)
+        history_required = max(60, required_bars or 0)
+        span_days = max(150, int(history_required * 1.8) + 30)
+        start = as_of - timedelta(days=span_days)
         try:
             from app.data_quality.kline_partitions import non_trading_day_filter
 
             lf = scan_enriched_parquet(parquet_glob(enriched_dir)).filter(
                 (pl.col("date") >= start)
                 & (pl.col("date") <= as_of)
+                & pl.col("symbol").is_in(symbols)
                 & non_trading_day_filter("kline_daily_enriched")
             )
             coverage = self._filter_enriched_quarantine(
@@ -729,7 +765,6 @@ class ScreenerService:
                 f"当前股票池有 {len(missing)} 只标的缺少 {as_of.isoformat()} 日线数据，未参与本次筛选"
             )
 
-        history_required = max(60, required_bars or 0)
         short_history = sum(
             1
             for symbol in set(symbols) & present_symbols
@@ -737,6 +772,6 @@ class ScreenerService:
         )
         if short_history:
             warnings.append(
-                f"当前股票池有 {short_history} 只标的近 150 天历史不足 {history_required} 根日线，指标可能未充分预热"
+                f"当前股票池有 {short_history} 只标的近 {span_days} 天历史不足 {history_required} 根日线，指标可能未充分预热"
             )
         return warnings

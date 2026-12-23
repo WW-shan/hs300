@@ -283,12 +283,46 @@ def test_intraday_minute_refinement_cannot_fund_opening_buy():
     assert a.exit_price == 9.6
 
 
-def test_locked_gap_blocks_replacement_and_defers_once():
-    result = _rotation(opening=9, high=9, locked=True, signal=True)
+@pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
+@pytest.mark.parametrize("signal", [True, False])
+def test_locked_gap_blocks_replacement_and_defers_once(path, signal):
+    result = _rotation(opening=9, high=9, locked=True, signal=signal, path=path)
     (a,) = result.trades
     assert a.exit_reason == "stop_loss" and a.blocked_exit_days == 1
     assert a.exit_signal_date == str(DAYS[2]) and a.exit_date == str(DAYS[3])
     assert result.stats["execution"]["sell_limit_down"] == 1
+    assert a.exit_price == 11 and a.exit_signal_id is None
+
+
+@pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
+@pytest.mark.parametrize("params, reason", [({"signal": True}, "signal"), ({"max_hold_days": 1}, "max_hold")])
+def test_executable_open_order_precedes_gap_risk(path, params, reason):
+    a, b = _rotation(path=path, opening=9, **params).trades
+    assert (a.exit_reason, a.exit_price, a.blocked_exit_days) == (reason, 9, 0)
+    assert a.exit_date == b.entry_date == str(DAYS[2])
+
+
+@pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
+def test_already_pending_signal_survives_a_later_locked_stop(path):
+    frame = panel().with_columns(
+        pl.when(pl.col("date") == DAYS[3]).then(9.0).otherwise(pl.col(field)).alias(field)
+        for field in ("open", "high", "low", "close")
+    ).with_columns(pl.col("date").is_in(DAYS[2:4]).alias("signal_limit_down"))
+    result = getattr(LegacySimulator(), path)(
+        frame, frame["date"] == DAYS[0], frame["date"] == DAYS[1], config(stop_loss_pct=0.1)
+    )
+    (trade,) = result.trades
+    assert (trade.exit_reason, trade.exit_signal_date) == ("signal", str(DAYS[1]))
+    assert trade.blocked_exit_days == result.stats["execution"]["sell_limit_down"] == 2
+    assert trade.exit_date == str(DAYS[4])
+
+
+@pytest.mark.parametrize("path", ["simulate_independent_candidates", "simulate_independent_candidates_legacy"])
+def test_independent_locked_risk_counts_each_day_once(path):
+    result = _rotation(path=path, opening=9, high=9, locked=True, signal=True)
+    a = next(trade for trade in result.trades if trade.symbol == "600001.SH")
+    assert (a.exit_reason, a.exit_signal_date, a.exit_date) == ("stop_loss", str(DAYS[2]), str(DAYS[3]))
+    assert a.blocked_exit_days == result.stats["execution"]["sell_limit_down"] == 1
 
 
 @pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
@@ -301,6 +335,14 @@ def test_opening_gap_only_releases_net_proceeds_after_costs(path):
     a, b = result.trades
     assert (a.entry_value, a.exit_value, b.entry_value) == (9018, 8067.6, 8016)
     assert result.equity_curve[2]["cash"] == 997.6
+
+
+@pytest.mark.parametrize("path", ["simulate_independent_candidates", "simulate_independent_candidates_legacy"])
+def test_independent_terminal_record_retains_original_blocked_signal_date(path):
+    frame = panel().with_columns((pl.col("date") >= DAYS[3]).alias("signal_limit_down"))
+    (trade,) = getattr(LegacySimulator(), path)(frame, *signals(), config()).trades
+    assert (trade.exit_reason, trade.exit_signal_date) == ("signal", str(DAYS[2]))
+    assert (trade.blocked_exit_days, trade.exit_date) == (3, str(DAYS[-1]))
 
 
 def test_missing_minutes_keep_daily_opening_fill_for_prior_signal():
@@ -480,11 +522,26 @@ def test_position_policy_context_and_legacy_fallback_are_preserved():
     assert result.stats["execution"]["position_policy_fallback"] == 1
 
 
-def test_minutes_are_injected_once_with_explicit_asset_type():
+@pytest.mark.parametrize(
+    "path",
+    [
+        "simulate_portfolio",
+        "simulate_portfolio_legacy",
+        "simulate_independent_candidates",
+        "simulate_independent_candidates_legacy",
+    ],
+)
+@pytest.mark.parametrize(
+    "symbol,asset", [("159919.SZ", "etf"), ("600001.SH", "etf"), ("510300.SH", "stock")]
+)
+def test_minutes_are_injected_once_with_explicit_asset_type(path, symbol, asset):
     calls = []
 
     def minutes(symbols, dates, asset_type):
         calls.append((set(symbols), dates, asset_type))
+        # Only the configured partition has bars, even when the symbol suggests otherwise.
+        if asset_type != asset:
+            return {}
         # Legacy minute payload: volume is in 100-share lots, amount is currency.
         return {
             (symbol, day): np.array([[price, price, price, price, 100, price * 10_000]])
@@ -493,11 +550,11 @@ def test_minutes_are_injected_once_with_explicit_asset_type():
             for price in [10.5 if day == "2025-01-03" else 11.5]
         }
 
-    (trade,) = run(
-        simulator=LegacySimulator(minute_loader=minutes), minute_fill=True, asset_type="etf"
+    (trade,) = getattr(LegacySimulator(minute_loader=minutes), path)(
+        panel((symbol,)), *signals(), config(minute_fill=True, asset_type=asset)
     ).trades
-    assert calls == [({"600001.SH"}, {"2025-01-03", "2025-01-07"}, "etf")]
     assert (trade.entry_price, trade.exit_price) == (10.5, 11.5)
+    assert calls == [({symbol}, {"2025-01-03", "2025-01-07"}, asset)]
 
 
 def test_cancelled_legacy_run_produces_no_trades():
@@ -528,3 +585,12 @@ def test_shared_arrays_can_be_reused_across_trials_without_mutation():
     }
     with pytest.raises(ValueError, match="read-only"):
         prepared.close[0, 0] = 999
+
+
+@pytest.mark.parametrize("path", ["simulate_portfolio", "simulate_portfolio_legacy"])
+@pytest.mark.parametrize("daily_limit, expected", [(None, 2), (1, 1), (0, 0)])
+def test_portfolio_entry_limit_is_respected_on_both_paths(path, daily_limit, expected):
+    result = getattr(LegacySimulator(), path)(
+        panel(("A", "B")), *signals(2), config(max_positions=2, max_new_positions_per_day=daily_limit)
+    )
+    assert len(result.trades) == expected

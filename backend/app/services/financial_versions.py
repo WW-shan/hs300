@@ -4,19 +4,12 @@ from datetime import date
 
 import polars as pl
 
+from app.data_quality.report_dates import report_day, with_announcement_date
 from app.market_time import cn_today
 
 
 class ReportConflictError(ValueError):
     """同一期最新公告出现不同内容，不允许按物理行序猜测。"""
-
-
-def report_day(column: str) -> pl.Expr:
-    text = pl.col(column).cast(pl.String)
-    return pl.coalesce(
-        text.str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False),
-        text.str.to_date("%Y%m%d", strict=False),
-    )
 
 
 def select_reports(
@@ -26,16 +19,14 @@ def select_reports(
     if df.is_empty():
         return df
     period = next((k for k in ("period_end", "report_date", "end_date", "date") if k in df.columns), None)
-    announced = next((k for k in ("announce_date", "ann_date") if k in df.columns), None)
     if not period:
         return df.clear()
     cutoff = min(as_of or cn_today(), cn_today())
-    rows = df.filter(pl.col("symbol") == symbol).unique()
+    rows = with_announcement_date(df.filter(pl.col("symbol") == symbol))
+    announced = "announce_date" in rows.columns
     rows = rows.with_columns(report_day(period).alias("_period")).filter(pl.col("_period") <= cutoff)
     if announced:
-        rows = rows.with_columns(report_day(announced).alias("_published")).filter(
-            pl.col("_published") <= cutoff
-        )
+        rows = rows.with_columns(report_day("announce_date").alias("_published")).filter(pl.col("_published") <= cutoff)
     elif as_of is not None:
         # 无公告日的旧表只允许用于当前摘要，不能回推过去已经公开。
         return df.clear()
@@ -43,6 +34,8 @@ def select_reports(
         rows = rows.with_columns(pl.lit(None, dtype=pl.Date).alias("_published"))
     if rows.is_empty():
         return df.clear()
+    # 日期格式不同的同一份旧公告只算一次，保留其余所有字段判断真实版本冲突。
+    rows = rows.unique(subset=[c for c in rows.columns if c not in (period, "announce_date", "ann_date")], maintain_order=True)
     rows = rows.with_columns(pl.len().over("_period").alias("versions_available"))
     if announced:
         rows = rows.filter(pl.col("_published") == pl.col("_published").max().over("_period"))

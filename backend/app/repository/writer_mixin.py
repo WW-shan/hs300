@@ -2,14 +2,52 @@
 from __future__ import annotations
 
 import logging
+import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
 
-from app.enriched_generation import EnrichedPublication
+from app.enriched_generation import (
+    EnrichedGenerationUnavailableError,
+    EnrichedPublication,
+    get_enriched_generation,
+)
+from app.parquet import (
+    ENRICHED_STORAGE_SCHEMA,
+    partition_files,
+    read_parquet_partition,
+    replace_partition_file,
+)
 from app.repository.storage import enriched_dirname, replace_with_retry
 
 logger = logging.getLogger(__name__)
+
+
+class _PartitionChangedError(RuntimeError):
+    """分区在合并快照和取得发布权之间被其他写入方更新。"""
+
+
+def _last_daily_quotes(frame: pl.DataFrame) -> pl.DataFrame:
+    """同批重复行情也遵循 upsert 的最后一行优先规则。"""
+    return frame.unique(subset=["symbol", "date"], keep="last").sort(["symbol", "date"])
+
+
+def _matches_published_quotes(frame: pl.DataFrame, stored: pl.DataFrame, *, merge: bool) -> bool:
+    """只比较存储列。两侧已按 symbol、date 去重排序，合并可只覆盖分区子集。"""
+    if merge and stored.height > frame.height:
+        stored = stored.filter(pl.col("symbol").is_in(frame["symbol"].to_list()))
+    if frame.height != stored.height:
+        return False
+    # 旧库缺列等同于全空列。只取交集会漏掉另一侧新补的行情时间戳等有效值。
+    cached_cols = ENRICHED_STORAGE_SCHEMA.keys() & frame.columns
+    stored_cols = ENRICHED_STORAGE_SCHEMA.keys() & stored.columns
+    for name in cached_cols ^ stored_cols:
+        column = frame[name] if name in cached_cols else stored[name]
+        if column.null_count() != len(column):
+            return False
+    columns = [name for name in stored.columns if name in cached_cols]
+    return frame.select(columns).equals(stored.select(columns))
 
 
 class WriterMixin:
@@ -111,7 +149,7 @@ class WriterMixin:
         self._refresh_etf_instruments()
 
     @staticmethod
-    def _atomic_write_parquet(df: pl.DataFrame, out: Path) -> None:
+    def _atomic_write_parquet(df: pl.DataFrame, out: Path, *, daily_partition: bool = False) -> None:
         """先写临时文件再原子替换, 避免进程中断留下损坏的 parquet。
 
         直接 write_parquet(out) 在进程被 kill (dev.sh 清端口用 kill -9)
@@ -119,9 +157,15 @@ class WriterMixin:
         临时文件后缀 .tmp 不匹配 *.parquet glob, 不会被扫描误读。
         Windows 下目标正被并发读取时由 replace_with_retry 短退避穿过。
         """
-        tmp = out.with_name(out.name + ".tmp")
-        df.write_parquet(tmp)
-        replace_with_retry(tmp, out)
+        tmp = out.with_name(f".{out.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            df.write_parquet(tmp)
+            if daily_partition:
+                replace_partition_file(tmp, out, replace=replace_with_retry)
+            else:
+                replace_with_retry(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def _write_daily_partition(self, df: pl.DataFrame, table: str) -> None:
         """按 date 分区写入 parquet，每个日期一个文件，支持 merge-upsert。"""
@@ -129,6 +173,7 @@ class WriterMixin:
         generation_asset = {
             "kline_daily_enriched": "stock",
             "kline_etf_enriched": "etf",
+            "kline_index_enriched": "index",
         }.get(table)
         # recover=True: 外部进程残留的僵死 publishing 标记不应阻塞实时/管道
         # enriched 落盘, 首次写入即接管自愈; 活进程的发布仍会抛错保护竞态。
@@ -153,15 +198,6 @@ class WriterMixin:
             return None
         return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
 
-    @staticmethod
-    def _read_partition_snapshot(path: Path) -> pl.DataFrame:
-        """从固定文件句柄读取分区，避免原子替换期间混读不同 inode。"""
-        try:
-            with path.open("rb") as snapshot:
-                return pl.read_parquet(snapshot)
-        except FileNotFoundError:
-            return pl.DataFrame()
-
     def _optimistic_upsert_partition(
         self,
         out: Path,
@@ -169,7 +205,7 @@ class WriterMixin:
         publication: EnrichedPublication | None,
         *,
         retries: int = 3,
-    ) -> None:
+    ) -> tuple[pl.DataFrame, str | None]:
         """单分区 merge-upsert: polars 读/合并/排序在 _write_lock 外, 锁内只做
         指纹校验 + 原子替换 + commit。
 
@@ -179,29 +215,60 @@ class WriterMixin:
         重试耗尽退回锁内直读直写 (正确性优先, 牺牲隔离性)。
         """
         def _merge(existing: pl.DataFrame) -> pl.DataFrame:
-            if existing.is_empty():
-                return incoming.sort(["symbol", "date"])
-            return pl.concat([existing, incoming], how="diagonal_relaxed").unique(
-                subset=["symbol", "date"], keep="last"
-            ).sort(["symbol", "date"])
+            rows = incoming if existing.is_empty() else pl.concat([existing, incoming], how="diagonal_relaxed")
+            return _last_daily_quotes(rows)
+
+        def _fingerprints():
+            return {p: self._partition_fingerprint(p) for p in partition_files(out.parent)}
+
+        def _validate_fingerprints(expected) -> None:
+            if _fingerprints() != expected:
+                raise _PartitionChangedError
 
         for _ in range(retries):
-            base_fp = self._partition_fingerprint(out)
-            existing = (
-                pl.DataFrame()
-                if base_fp is None
-                else self._read_partition_snapshot(out)
-            )
+            base_fp = _fingerprints()
+            try:
+                existing = read_parquet_partition(out.parent, files=base_fp)
+            except FileNotFoundError:
+                continue  # 并发写刚刚合并了多个分片
             merged = _merge(existing)
-            with self._write_lock:
-                if self._partition_fingerprint(out) != base_fp:
-                    continue  # 基底被并发写入者改过, 出锁重读重算
-                self._write_partition_locked(out, merged, existing, publication)
-            return
+            has_single_canonical_file = list(base_fp) == [out]
+            unchanged = not existing.is_empty() and existing.equals(merged) and has_single_canonical_file
+            temporary = None
+            if not unchanged:
+                temporary = (
+                    publication.prepare_parquet(merged, out)
+                    if publication is not None
+                    else self._prepare_parquet_file(merged, out)
+                )
+            try:
+                with self._write_lock:
+                    if _fingerprints() != base_fp:
+                        continue  # 基底被并发写入者改过, 出锁重读重算
+                    # 指标流水线不持有仓库写锁。编码临时文件期间，它仍可提交新分区，
+                    # 所以取得发布权后必须再核对一次合并基底。
+                    try:
+                        version = self._write_partition_locked(
+                            out, merged, existing, publication, temporary_file=temporary,
+                            before_replace=lambda expected=base_fp: _validate_fingerprints(expected),
+                        )
+                    except _PartitionChangedError:
+                        continue
+                return merged, version
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
         # 乐观重试耗尽 (罕见: 高频并发写同一分区): 退回锁内全量模式保证正确性
         with self._write_lock:
-            existing = self._read_partition_snapshot(out)
-            self._write_partition_locked(out, _merge(existing), existing, publication)
+            if publication is not None:
+                publication.begin()
+            try:
+                existing = read_parquet_partition(out.parent)
+                merged = _merge(existing)
+                return merged, self._write_partition_locked(out, merged, existing, publication)
+            finally:
+                if publication is not None:
+                    publication.abandon()
 
     def _write_partition_locked(
         self,
@@ -209,25 +276,48 @@ class WriterMixin:
         merged: pl.DataFrame,
         existing: pl.DataFrame,
         publication: EnrichedPublication | None,
-    ) -> None:
+        *,
+        temporary_file: Path | None = None,
+        before_replace: Callable[[], None] | None = None,
+    ) -> str | None:
         """锁内的纯文件阶段: 无变化跳过; 否则原子替换 + 提交 generation。"""
-        if not existing.is_empty() and existing.equals(merged):
+        # 即使行情未变化，也要完成上一次中断的分片合并。
+        if not existing.is_empty() and existing.equals(merged) and partition_files(out.parent) == [out]:
             if publication is not None:
                 publication.commit()  # 未写入时为无害空提交
-            return
+            return None
         if publication is None:
-            self._atomic_write_parquet(merged, out)
+            if temporary_file is None:
+                temporary_file = self._prepare_parquet_file(merged, out)
+            replace_partition_file(temporary_file, out, replace=replace_with_retry)
+            return None
         else:
             # 写/提交失败必须结束发布会话, 否则一次瞬时失败会把 publishing
             # 标记挂到心跳超时, 期间所有读写都报"正在发布"。abandon 按是否
             # 已有分区落盘决定: 未写入 → 恢复 ready; 已写入 → 保持 fail-closed
             # (磁盘可能已换新内容, 不能沿用旧 generation 放行缓存)。
             try:
-                publication.write_parquet(merged, out)
-                publication.commit()
+                if temporary_file is None:
+                    publication.write_parquet(merged, out, before_replace=before_replace)
+                else:
+                    publication.publish_prepared_parquet(
+                        temporary_file, out, merged, before_replace=before_replace,
+                    )
+                return publication.commit()
             except BaseException:
                 publication.abandon()
                 raise
+
+    @staticmethod
+    def _prepare_parquet_file(df: pl.DataFrame, out: Path) -> Path:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        temporary = out.with_name(f".{out.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            df.write_parquet(temporary)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+        return temporary
 
     def merge_live_daily_asset(self, asset_type: str, df: pl.DataFrame) -> None:
         """按 symbol 合并当天指定资产日K分区。用于少量自选实时，不覆盖全市场。"""
@@ -270,26 +360,37 @@ class WriterMixin:
         if df.is_empty() or "date" not in df.columns:
             return
         dt = df["date"][0]
-        if asset_type == "stock":
-            existing_cache = self._enriched_cache if self._enriched_cache_date == dt else pl.DataFrame()
-        elif asset_type == "etf":
-            existing_cache = self._etf_enriched_cache if self._etf_enriched_cache_date == dt else pl.DataFrame()
-        elif asset_type == "index":
-            existing_cache = self._index_enriched_cache if self._index_enriched_cache_date == dt else pl.DataFrame()
-        else:
+        if asset_type not in {"stock", "etf", "index"}:
             return
 
+        snapshot = self._latest_snapshot(asset_type)
+        existing_cache, cache_date = self._cached_latest(asset_type, snapshot)
         cache_df = self._with_instrument_metadata(asset_type, df)
         merged_cache = cache_df
-        if existing_cache is not None and not existing_cache.is_empty():
-            merged_cache = pl.concat([existing_cache, cache_df], how="diagonal_relaxed").unique(
-                subset=["symbol", "date"], keep="last"
-            )
-        merged_cache = merged_cache.sort(["symbol"])
+        generation, pending = None, None
+        if cache_date == dt and existing_cache is not None and not existing_cache.is_empty():
+            merged_cache = pl.concat([existing_cache, cache_df], how="diagonal_relaxed")
+            if not persist and snapshot.generation is not None and existing_cache is snapshot.frame:
+                # 只有新报价能跨磁盘版本使用。多次轮询可能分别更新不同的自选标的。
+                generation = snapshot.generation
+                pending = cache_df if snapshot.pending is None else pl.concat(
+                    [snapshot.pending, cache_df], how="diagonal_relaxed",
+                )
+                pending = _last_daily_quotes(pending)
+        merged_cache = _last_daily_quotes(merged_cache)
 
         if persist:
-            self.persist_live_enriched_asset(asset_type, df, merge=True)
-        self._set_live_enriched_cache(asset_type, dt, merged_cache)
+            stored, generation = self._persist_live_partition(asset_type, df, merge=True)
+            if not _matches_published_quotes(merged_cache, stored, merge=False):
+                # merge=True 只适用于确认本次写入的行情子集。用它验证整张
+                # latest 快照会漏掉磁盘新增标的或把并发修订行排除在比较外，
+                # 进而把不完整/过期缓存绑定到新 generation。无法证明整帧一致时
+                # 清空快照，让后续读取从完整分区重新构建。
+                self._set_latest_cache(asset_type, None, None, generation, snapshot.frame)
+                return
+        elif pending is None:
+            pending = merged_cache
+        self._set_latest_cache(asset_type, merged_cache, dt, generation, snapshot.frame, pending=pending)
 
     def flush_live_daily(self, df: pl.DataFrame) -> None:
         """覆写当天 kline_daily 分区 (实时行情落盘, 非merge)。"""
@@ -314,9 +415,9 @@ class WriterMixin:
         out = base / f"date={ds}" / "part.parquet"
         out.parent.mkdir(parents=True, exist_ok=True)
         # 覆写语义: 排序在锁外, 锁内只做原子替换。
-        df_sorted = df.sort(["symbol", "date"])
+        df_sorted = _last_daily_quotes(df)
         with self._write_lock:
-            self._atomic_write_parquet(df_sorted, out)
+            self._atomic_write_parquet(df_sorted, out, daily_partition=True)
 
     def flush_live_enriched(self, df: pl.DataFrame) -> None:
         """覆写当天 kline_daily_enriched 分区 (实时 enriched 落盘, 非merge)。
@@ -329,45 +430,60 @@ class WriterMixin:
         """覆写当天指定资产 enriched 分区 (实时 enriched 落盘, 非merge)。"""
         if df.is_empty() or "date" not in df.columns or asset_type not in {"stock", "etf", "index"}:
             return
-        cache_df = self._with_instrument_metadata(asset_type, df).sort(["symbol"])
-        if persist:
-            self.persist_live_enriched_asset(asset_type, df, merge=False)
-        self._set_live_enriched_cache(asset_type, df["date"][0], cache_df)
-
-    def _set_live_enriched_cache(self, asset_type: str, dt, df: pl.DataFrame) -> None:
-        if asset_type == "stock":
-            self._enriched_cache = df
-            self._enriched_cache_date = dt
-        elif asset_type == "etf":
-            self._etf_enriched_cache = df
-            self._etf_enriched_cache_date = dt
-        elif asset_type == "index":
-            self._index_enriched_cache = df
-            self._index_enriched_cache_date = dt
+        previous = self._latest_snapshot(asset_type).frame
+        cache_df = _last_daily_quotes(self._with_instrument_metadata(asset_type, df))
+        generation = self._persist_live_partition(asset_type, df, merge=False)[1] if persist else None
+        self._set_latest_cache(
+            asset_type, cache_df, df["date"][0], generation, previous, pending=None if persist else cache_df,
+        )
 
     def persist_live_enriched_asset(self, asset_type: str, df: pl.DataFrame, *, merge: bool) -> None:
-        """发布盘中快照到磁盘，内存可能已有更新的行情，不能回写缓存。"""
+        """异步落盘只确认内容一致的原帧，不替换更新的盘中报价。"""
         if df.is_empty() or "date" not in df.columns or asset_type not in {"stock", "etf", "index"}:
             return
+        frame, day, _, pending = self._latest_snapshot(asset_type)
+        stored, generation = self._persist_live_partition(asset_type, df, merge=merge)
+        if frame is None or pending is None or day != df["date"][0]:
+            return
+        if _matches_published_quotes(frame, stored, merge=False):
+            self._set_latest_cache(asset_type, frame, day, generation, frame)
+        elif _matches_published_quotes(pending, stored, merge=merge):
+            # 冷缓存时整帧就是待写报价，也可能仅覆盖分区的一部分。写盘后
+            # 使局部快照失效，避免遗漏其他标的或覆盖之后的行情修正。
+            self._set_latest_cache(asset_type, None, None, generation, frame)
 
+    def _persist_live_partition(
+        self, asset_type: str, df: pl.DataFrame, *, merge: bool,
+    ) -> tuple[pl.DataFrame, str]:
         from app.indicators.pipeline import ENRICHED_STORAGE_COLS
+
         storage_cols = [c for c in ENRICHED_STORAGE_COLS if c in df.columns]
-        df_storage = df.select(storage_cols).sort(["symbol"])
+        df_storage = df.select(storage_cols)
         base = self.store.data_dir / enriched_dirname(asset_type)
         dt = df["date"][0]
         ds = dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
         out = base / f"date={ds}" / "part.parquet"
         out.parent.mkdir(parents=True, exist_ok=True)
-        publication = (
-            EnrichedPublication(self.store.data_dir, asset_type, recover=True)
-            if asset_type in {"stock", "etf"}
-            else None
-        )
+        publication = EnrichedPublication(self.store.data_dir, asset_type, recover=True)
+        # 幂等写入不会提交新版本。读基底前为无标记的旧库初始化版本，避免把
+        # 已落盘的相同行情永久当作待写盘报价，也不能事后认领并发修订的版本。
+        try:
+            before = get_enriched_generation(self.store.data_dir, asset_type)
+        except EnrichedGenerationUnavailableError:
+            before = None
         if merge:
-            self._optimistic_upsert_partition(out, df_storage, publication)
-            return
-        # 覆写语义: 读旧内容只为跳过无变化的写, 读在锁外 (误判最多造成一次
-        # 冗余覆写, 不影响正确性); 锁内只做替换 + commit。
-        existing = self._read_partition_snapshot(out)
-        with self._write_lock:
-            self._write_partition_locked(out, df_storage, existing, publication)
+            stored, version = self._optimistic_upsert_partition(out, df_storage, publication)
+        else:
+            stored = _last_daily_quotes(df_storage)
+            # 覆写时读旧内容只为跳过无变化的写。重活放在锁外。
+            try:
+                existing = read_parquet_partition(out.parent)
+            except FileNotFoundError:
+                existing = pl.DataFrame()  # 并发合并旧分片，完整行情仍按覆盖语义写入
+            with self._write_lock:
+                version = self._write_partition_locked(out, stored, existing, publication)
+        confirmed = version or before
+        if confirmed is None:
+            # 读到相同内容时另一个发布尚未结束，调用方保留待写项，稍后重试。
+            raise EnrichedGenerationUnavailableError("cannot confirm live quotes during publication")
+        return stored, confirmed

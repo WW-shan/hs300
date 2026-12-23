@@ -11,6 +11,7 @@ from pathlib import Path
 from types import CodeType
 
 from app import definitions
+from app.backtest.entry_inputs import EntryFilters
 from app.backtest.strategy import StrategyBacktestConfig
 from app.services.resource_bundle import collect_resources
 from app.strategy import config as strategy_config
@@ -131,6 +132,22 @@ def minute_execution(strategy):
     return resolve(strategy) if resolve else None
 
 
+def requires_current_members(strategy, strategy_id: str) -> bool:
+    """专用策略除入场范围外还要求注入完整、有效的当前名单。"""
+    path = getattr(strategy, "file_path", None)
+    meta = getattr(strategy, "meta", {})
+    return bool(
+        strategy_id.startswith("paper_ready_hs300_")
+        or (path and path.parent.name == "paper_ready" and path.suffix == ".py")
+        or meta.get("hs300_paper_ready")
+        or meta.get("accepts_current_members_snapshot")
+        or any(
+            isinstance(item, dict) and item.get("id") == "accepts_current_members_snapshot"
+            for item in meta.get("params", [])
+        )
+    )
+
+
 def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = None) -> dict:
     raw = source.get("config")
     current = raw is None
@@ -170,6 +187,7 @@ def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = N
     ):
         raise ValueError("当前跟单仅支持 A 股日线策略")
     valid = {f.name for f in fields(StrategyBacktestConfig)} | {
+        "hs300_scope",
         "score_min",
         "score_max",
         "timing_mode",
@@ -179,6 +197,26 @@ def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = N
         raise ValueError("不支持的回测配置字段: " + ", ".join(sorted(set(raw) - valid)))
     if raw.get("asset_type", "stock") != "stock" or raw.get("timeframe", "1d") != "1d":
         raise ValueError("当前跟单仅支持 A 股日线")
+    hs300 = raw.get("hs300", False)
+    if not isinstance(hs300, bool):
+        raise ValueError("hs300 必须为布尔值")
+    hs300_scope = "current_official" if hs300 else None
+    if raw.get("hs300_scope", hs300_scope) != hs300_scope:
+        raise ValueError("回测报告 hs300_scope 与 hs300 开关不一致")
+    if raw.get("price_basis", "qfq") != "qfq" or raw.get("snapshot") is not None:
+        raise ValueError("模拟盘仅支持本地日线前复权信号，无法复用其他复权方式或归档快照")
+    stamp_tax_schedule = raw.get("stamp_tax_schedule")
+    if stamp_tax_schedule not in (None, "ashare_statutory"):
+        raise ValueError("印花税仅支持固定税率或 ashare_statutory 法定税率")
+    if raw.get("entry_execution") == "post_auction" or s.meta.get("entry_execution") == "post_auction":
+        raise ValueError("模拟盘暂不支持集合竞价后限价入场")
+    if raw.get("entry_filters") is not None:
+        try:
+            filters = EntryFilters.model_validate(raw["entry_filters"])
+        except ValueError as exc:
+            raise ValueError("回测扩展入场过滤格式错误") from exc
+        if filters.enabled:
+            raise ValueError("模拟盘暂不支持扩展入场过滤")
     if (
         raw.get("mode", "position") != "position"
         or raw.get("minute_fill")
@@ -229,6 +267,11 @@ def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = N
             if key == "max_hold_days" and int(value) != value:
                 raise ValueError("最大持有天数必须是整数")
         overrides[key] = value
+    if info.get("hold_limit_up", overrides.get("hold_limit_up", s.hold_limit_up)):
+        raise ValueError("模拟盘暂不支持涨停锁仓")
+    take_profit_mode = info.get("take_profit_mode", overrides.get("take_profit_mode", s.take_profit_mode))
+    if overrides["take_profit"] is not None and take_profit_mode == "close":
+        raise ValueError("模拟盘暂不支持仅在收盘时触发止盈")
     activate = overrides["trailing_take_profit_activate"]
     drawdown = overrides["trailing_take_profit_drawdown"]
     if (activate is None) != (drawdown is None) or (activate and drawdown > activate):
@@ -251,13 +294,18 @@ def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = N
     number(max_positions, "最大持仓数", 1, MAX_POSITION_SYMBOLS)
     if int(max_positions) != max_positions:
         raise ValueError("最大持仓数必须是整数")
+    daily_cap = raw.get("max_new_positions_per_day")
+    if daily_cap is not None and (type(daily_cap) is not int or daily_cap < 0):
+        raise ValueError("单日新开仓上限必须为非负整数")
     symbols = raw.get("symbols")
     if symbols is not None and (
         not isinstance(symbols, list)
         or not symbols
-        or any(not isinstance(v, str) or not v for v in symbols)
+        or any(not isinstance(v, str) or not v.strip() or "," in v for v in symbols)
     ):
-        raise ValueError("股票池需为空值（全市场）或非空代码列表")
+        raise ValueError("股票池需为非空代码列表，使用默认范围时请省略 symbols")
+    if symbols is not None:
+        symbols = [symbol.strip() for symbol in symbols]
     fees = {
         "commission_pct": raw.get("commission_pct"),
         "stamp_tax_pct": raw.get("stamp_tax_pct"),
@@ -303,13 +351,18 @@ def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = N
         "params": params,
         "overrides": overrides,
         "symbols": symbols,
+        "hs300": hs300,
+        "hs300_scope": hs300_scope,
+        "requires_current_members": requires_current_members(s, sid),
         "asset_type": "stock",
         "timeframe": "1d",
         "entry_fill": "open_t+1",
         "exit_fill": "open_t+1",
         "fees": fees,
+        "stamp_tax_schedule": stamp_tax_schedule,
         "initial_capital": number(raw.get("initial_capital", 1_000_000), "初始资金", 1, 1e12),
         "max_positions": int(max_positions),
+        "max_new_positions_per_day": daily_cap,
         "max_exposure_pct": number(raw.get("max_exposure_pct", 1.0), "最大敞口", 0, 1),
         "position_sizing": raw.get("position_sizing", "equal"),
         "dependencies": dependencies,

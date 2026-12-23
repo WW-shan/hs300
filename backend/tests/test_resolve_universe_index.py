@@ -106,3 +106,52 @@ def test_refresh_index_preserves_legacy_etf_before_separate_source_fetch(repo):
     }))
     assert repo.resolve_asset_type("510300.SH") == "etf"
     assert repo.get_name_map(["510300.SH"])["510300.SH"] == "基金"
+
+
+def test_hs300_only_cannot_expand_to_all_instruments_on_outage(repo, tmp_path, monkeypatch):
+    from app.hs300 import current
+    from app.services import extend_history
+    from app.tickflow import pools
+
+    _write_instruments(tmp_path, ["000001.SZ"])
+    monkeypatch.setattr(daily_pipeline.settings, "data_dir", tmp_path)
+    monkeypatch.setenv("HS300_PIPELINE_UNIVERSE_ONLY", "1")
+    monkeypatch.setattr(daily_pipeline, "get_pool", lambda name: [])
+    monkeypatch.setattr(pools, "get_pool", lambda name: [])
+
+    def fail(**kwargs):
+        raise current.CurrentMembersError("unavailable")
+
+    monkeypatch.setattr(current, "load_current_members", fail)
+    with pytest.raises(current.CurrentMembersError):
+        daily_pipeline._resolve_universe(_Capset(), repo)
+    with pytest.raises(current.CurrentMembersError):
+        extend_history._resolve_universe(_Capset(), repo)
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+def test_history_and_pipeline_share_repo_universe(repo, tmp_path, monkeypatch, restricted):
+    from types import SimpleNamespace
+
+    from app.hs300 import current
+    from app.services import extend_history
+    from app.tickflow import pools
+
+    _write_instruments(tmp_path, ["000001.SZ"])
+    monkeypatch.setattr(daily_pipeline.settings, "data_dir", tmp_path / "other")
+    monkeypatch.setenv("HS300_PIPELINE_UNIVERSE_ONLY", "1" if restricted else "0")
+    for module in (pools, daily_pipeline):
+        monkeypatch.setattr(module, "get_pool", lambda name: ["600000.SH", "510300.SH", "000001.SH"])
+    monkeypatch.setattr(repo, "get_index_symbol_set", lambda: {"000001.SH"})
+    monkeypatch.setattr(repo, "get_etf_symbol_set", lambda: {"510300.SH"})
+
+    def members(*, cache_path, background_refresh):
+        assert restricted
+        assert cache_path == tmp_path / "hs300" / "current_members.json"
+        assert not background_refresh
+        return SimpleNamespace(symbols=["600519.SH"])
+
+    monkeypatch.setattr(current, "load_current_members", members)
+    expected = ["600000.SH", "600519.SH"] if restricted else ["000001.SZ", "600000.SH"]
+    assert daily_pipeline._resolve_universe(_Capset(), repo) == expected
+    assert extend_history._resolve_universe(_Capset(), repo) == expected

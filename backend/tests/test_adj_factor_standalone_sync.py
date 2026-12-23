@@ -9,6 +9,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from types import SimpleNamespace
 
+import polars as pl
+import pytest
+
 from app.jobs import daily_pipeline
 from app.services import kline_sync
 
@@ -47,15 +50,18 @@ def _patch_common(monkeypatch, tmp_path, *, written=2, affected=("600519.SH",),
 
     captured_recompute: dict = {}
 
-    def fake_run_pipeline(data_dir=None, symbols=None, new_dates_only=False, on_batch_done=None):
+    def fake_run_pipeline(data_dir=None, symbols=None, new_dates_only=False, on_batch_done=None, *, rebuilt_symbols):
         captured_recompute["symbols"] = symbols
+        rebuilt_symbols.update(symbols)
         return 7
 
     monkeypatch.setattr(daily_pipeline, "run_pipeline", fake_run_pipeline)
     monkeypatch.setattr(daily_pipeline._prefs, "get_adj_factor_provider", lambda: provider)
 
     if with_enriched:
-        (tmp_path / "kline_daily_enriched" / "date=2026-01-05").mkdir(parents=True)
+        part = tmp_path / "kline_daily_enriched" / "date=2026-01-05" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        pl.DataFrame({"symbol": ["600519.SH"], "date": [date(2026, 1, 5)]}).write_parquet(part)
     return captured_sync, captured_recompute, invalidated, refreshed
 
 
@@ -132,3 +138,42 @@ def test_no_capability_returns_skipped(monkeypatch, tmp_path):
 
     assert result["skipped_stages"] == ["sync_adj"]
     assert result["adj_factor_symbols"] == 0
+
+
+@pytest.mark.parametrize("failure", ["all", "partial", "missing_factor", "bad_date", "bad_factor"])
+def test_native_stock_factor_failure_preserves_published_batch(tmp_path, monkeypatch, failure):
+    from app.data_providers.base import ProviderRequestError
+    from app.data_providers.capability_set import Cap, CapabilityLimits, CapabilitySet
+
+    symbols = ["000001.SZ", "600000.SH"]
+    path = tmp_path / "adj_factor/all.parquet"
+    existing = pl.DataFrame({"symbol": [symbols[0]], "trade_date": [date(2026, 1, 5)], "ex_factor": [1.05]})
+    kline_sync._merge_adj_factor_store(path, existing)
+    before = path.read_bytes()
+
+    def fetch(chunk, **kwargs):
+        event = {"trade_date": "2026-01-05", "ex_factor": 1.1}
+        if failure == "all" or (failure == "partial" and chunk == symbols[1:]):
+            raise TimeoutError("offline")
+        rows = [event]
+        if chunk == symbols[1:]:
+            if failure == "missing_factor":
+                rows = [{"trade_date": "2026-01-06"}]
+            elif failure == "bad_date":
+                rows.append({**event, "trade_date": "bad-date"})
+            elif failure == "bad_factor":
+                rows.append({"trade_date": "2026-01-06", "ex_factor": None})
+        return {chunk[0]: rows}
+
+    monkeypatch.setattr(kline_sync, "get_client", lambda: SimpleNamespace(klines=SimpleNamespace(ex_factors=fetch)))
+    monkeypatch.setattr(daily_pipeline._prefs, "get_adj_factor_provider", lambda: "tickflow")
+    monkeypatch.setattr(daily_pipeline, "_resolve_universe", lambda *a: symbols)
+    monkeypatch.setattr(daily_pipeline, "_invalidate", lambda *a: None)
+    repo = _repo(tmp_path)
+    repo.refresh_view = lambda *a: True
+    capset = CapabilitySet({Cap.ADJ_FACTOR: CapabilityLimits(batch=1)})
+    stages = []
+    with pytest.raises(ProviderRequestError, match="因子"):
+        daily_pipeline.run_adj_factor_sync(repo, capset, lambda stage, *a, **kw: stages.append(stage))
+    assert "done" not in stages
+    assert path.read_bytes() == before

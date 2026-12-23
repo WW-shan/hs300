@@ -117,6 +117,31 @@ def test_successful_zero_match_strategy_marks_result_refresh():
     assert engine.consume_strategy_result_updates() is False
 
 
+def test_config_changed_during_evaluation_cannot_restore_stale_results(monkeypatch):
+    monitor = MonitorRuleEngine()
+    engine = _EmptyResultStrategyEngine()
+    monitor.set_strategy_engine(engine)
+    monitor.set_rules([_strategy_rule()])
+    original = engine.run
+    invalidated = []
+
+    def change_during_run(*args, **kwargs):
+        result = original(*args, **kwargs)
+        monitor.invalidate_strategy_state({"strategy_1"})
+        invalidated.append(True)
+        return result
+
+    monkeypatch.setattr(engine, "run", change_during_run)
+    assert not monitor.evaluate(_quote_df())
+    assert invalidated == [True]
+    assert not monitor.latest_strategy_results()
+    assert not monitor.consume_strategy_result_updates()
+    assert not monitor._strategy_pools
+    monkeypatch.setattr(engine, "run", original)
+    assert not monitor.evaluate(_quote_df())
+    assert monitor.latest_strategy_results()["strategy_1"]["total"] == 0
+
+
 def test_failed_or_skipped_strategy_does_not_mark_result_refresh():
     failed = MonitorRuleEngine()
     failed.set_strategy_engine(_FailingStrategyEngine())

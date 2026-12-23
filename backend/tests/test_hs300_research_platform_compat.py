@@ -3,7 +3,7 @@
 覆盖：
 1. 内置 PIT 财务因子 ``asset_turnover_ttm``：5季滞后均值口径、公告日门控无未来泄漏、银行/非银金融行业置空；
 2. ``hs300_alt`` 后端扩展与 ``HS300AltCollector``：注册、空库跳过、非交易日防污染跳过、交易日增量落盘、原始两融转储清洗；
-3. ``seed_hs300_research_pack``：6 项核心自定义/复合因子冒烟校验、5 项正式矩阵策略安全校验、策略池分组、研究候选幂等与模拟盘预览兼容；
+3. ``seed_hs300_research_pack``：8 项核心自定义/复合因子冒烟校验、7 项正式矩阵策略安全校验、策略池分组、研究候选幂等与模拟盘预览兼容；
 4. ``StrategyEngine.run`` (/screener & /paper) 与 ``StrategyBacktestService.run`` (/backtest 法定印花税口径) 端到端一致性与单行业持仓上限执行。
 """
 from __future__ import annotations
@@ -41,6 +41,7 @@ from app.definitions import smoke_definition
 from app.extensions.contracts import BACKEND_EXTENSION_API_VERSION, ExtCollectorContext
 from app.extensions.loader import configure_backend_extensions
 from app.factors import ext_factors
+from app.hs300 import current
 from app.repository import DataStore, KlineRepository
 from app.services.industry_map import industry_loader_for
 from app.strategy import config as strategy_config
@@ -66,6 +67,17 @@ def _isolate_global_factor_registry():
     factor_mod = sys.modules.get("app.backtest.factor")
     if factor_mod is not None and hasattr(factor_mod, "FACTOR_COLUMNS"):
         factor_mod.FACTOR_COLUMNS[:] = factor_columns_view()
+
+
+def _install_members(data_dir: Path, symbols: list[str]) -> None:
+    padded = symbols + [f"{601000 + i:06d}.SH" for i in range(300 - len(symbols))]
+    current._write_cache(
+        data_dir / "hs300" / "current_members.json",
+        current.CurrentMembers(
+            as_of="2026-12-18", fetched_at=current._now_iso(), source="csindex",
+            members=tuple({"symbol": s, "name": s} for s in padded),
+        ),
+    )
 
 
 def _write_pit_financial_fixture(data_dir: Path) -> None:
@@ -282,7 +294,8 @@ def test_hs300_alt_extension_collector_and_margin_sanitizer(tmp_path: Path) -> N
         p.parent.mkdir(parents=True, exist_ok=True)
         pl.DataFrame(rows).write_parquet(p)
 
-    # Non-trading Sunday target_date catches up history but skips writing Sunday partition
+    # Sunday preview is read-only. Only a formal run can catch up missing history.
+    _install_members(tmp_path, symbols)
     sunday = date(2026, 12, 20)
     assert sunday not in trading_days
     sun_res = registered.implementation.collect(
@@ -295,11 +308,24 @@ def test_hs300_alt_extension_collector_and_margin_sanitizer(tmp_path: Path) -> N
         )
     )
     assert sun_res.skipped_reason is not None
+    assert not (tmp_path / "ext_data").exists()
+    formal = registered.implementation.collect(
+        ExtCollectorContext(
+            api_version=BACKEND_EXTENSION_API_VERSION,
+            data_dir=tmp_path,
+            target_date=sunday,
+            config_id="alt_hs300",
+            is_test=False,
+            params={"refresh_online": False},
+        )
+    )
+    assert formal.skipped_reason is not None
+    assert len(list((tmp_path / "ext_data/alt_hs300/timeseries").glob("date=*/part.parquet"))) == 60
     assert not (
         tmp_path / "ext_data" / "alt_hs300" / "timeseries" / f"date={sunday.isoformat()}"
     ).exists()
 
-    # Settled trading day target_date returns all 6 symbols & 109 fields
+    # Preview the existing partition for the whole official sample, including the six priced stocks.
     last_td = trading_days[-1]
     td_res = registered.implementation.collect(
         ExtCollectorContext(
@@ -311,7 +337,8 @@ def test_hs300_alt_extension_collector_and_margin_sanitizer(tmp_path: Path) -> N
         )
     )
     assert td_res.skipped_reason is None
-    assert len(td_res.rows) == len(symbols)
+    assert len(td_res.rows) == 300
+    assert set(symbols) <= {row["symbol"] for row in td_res.rows}
     expected_field_names = {f.name for f in alt_fields()}
     assert expected_field_names <= set(td_res.rows[0].keys())
 
@@ -497,6 +524,7 @@ def test_seed_pack_and_end_to_end_screener_paper_backtest_compat(
             pl.DataFrame(day_rows).write_parquet(out_p)
 
     # Build incremental v9 PIT alt_hs300 partitions and seed research pack
+    _install_members(tmp_path, symbols)
     alt_summary = sync_hs300_alt_incremental(tmp_path, refresh_online=False)
     assert alt_summary["written_days"] > 0
     assert alt_summary["latest_date"] == "2026-12-18"
@@ -679,45 +707,20 @@ def test_strategy_run_request_stamp_tax_schedule_and_candidate_rebalance_healing
             assert sreq.stamp_tax_schedule == "ashare_statutory"
             assert sreq.hs300 is True
 
-    # 2. Legacy integer rebalance (5 / 20) in research_candidates.json is healed on refresh
-    cand_dir = tmp_path / "user_data"
-    cand_dir.mkdir(parents=True, exist_ok=True)
-    cand_path = cand_dir / "research_candidates.json"
-    cand_path.write_text(
-        json.dumps(
-            [
-                {
-                    "id": "c1",
-                    "kind": "factor",
-                    "source_id": "uf_r811a_static13_cq",
-                    "data_as_of": "2026-12-18",
-                    "config": {
-                        "factor_name": "uf_r811a_static13_cq",
-                        "start": "2022-05-05",
-                        "end": "2026-12-18",
-                        "rebalance": 5,
-                        "hs300": True,
-                    },
-                },
-                {
-                    "id": "c2",
-                    "kind": "factor",
-                    "source_id": "asset_turnover_ttm",
-                    "data_as_of": "2026-12-18",
-                    "config": {
-                        "factor_name": "asset_turnover_ttm",
-                        "start": "2022-05-05",
-                        "end": "2026-12-18",
-                        "rebalance": 20,
-                        "hs300": True,
-                    },
-                },
-            ]
-        ),
-        encoding="utf-8",
-    )
-    assert refresh_seeded_candidate_end_dates(tmp_path, "2026-12-21") == 2
-    healed = json.loads(cand_path.read_text(encoding="utf-8"))
+    # 2. Only templates owned by the seed marker can have legacy rebalance values repaired.
+    root = tmp_path / "candidates"
+    seed_hs300_research_pack(root)
+    store = CandidateStore(root)
+    rebalance = {"uf_r811a_static13_cq": 5, "asset_turnover_ttm": 20}
+    rows = [item for item in store.list() if item["source_id"] in rebalance]
+    for item in rows:
+        item["config"]["rebalance"] = rebalance[item["source_id"]]
+    store.path.write_text(json.dumps(rows), encoding="utf-8")
+    part = root / "kline_daily_enriched/date=2026-12-21/part.parquet"
+    part.parent.mkdir(parents=True)
+    pl.DataFrame({"symbol": ["000001.SZ"], "close": [10.0]}).write_parquet(part)
+    assert refresh_seeded_candidate_end_dates(root, "2026-12-21") == 2
+    healed = store.list()
     assert healed[0]["config"]["rebalance"] == "weekly"
     assert healed[0]["config"]["end"] == "2026-12-21"
     assert healed[1]["config"]["rebalance"] == "monthly"
@@ -1595,23 +1598,7 @@ def test_v1_to_v2_seed_marker_upgrade_and_allweather_evidence_causality(
     assert repeat["created_candidates"] == 0
 
     # 3. Formal run_with_evidence causal audit on both new All-Weather strategies (with local hs300 cache)
-    hs300_dir = tmp_path / "hs300"
-    hs300_dir.mkdir(parents=True, exist_ok=True)
-    padded_300 = symbols + [f"{601000 + i:06d}.SH" for i in range(300 - len(symbols))]
-    (hs300_dir / "current_members.json").write_text(
-        json.dumps(
-            {
-                "as_of": "2026-12-18",
-                "fetched_at": "2026-12-18T15:30:00+08:00",
-                "source": "csindex",
-                "index_code": "000300",
-                "count": 300,
-                "members": [{"symbol": s, "code": s[:6], "name": s} for s in padded_300],
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    _install_members(tmp_path, symbols)
 
     store = DataStore(tmp_path)
     try:

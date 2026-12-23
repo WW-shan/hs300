@@ -1,8 +1,8 @@
 """fuyao 财务适配测试 (不依赖真实网络)。
 
 覆盖: 三大报表字段映射 (canonical 列名 + 扩展列透传 + ISO 日期口径)、
-latest_only 分档 (limit 1 vs 8)、metrics 组装 (eps_basic 顺带 / bps 估值反推 /
-指标 index_id 映射与未知 id 透传 / 单股指标失败不弃行)、shares 恒空、
+latest_only 分档 (limit 1 vs 8)、metrics 组装 (eps_basic 顺带 / 不使用实时估值 /
+指标 index_id 映射与未知 id 透传 / 未披露期兼容与请求失败上报)、shares 恒空、
 报告期合并保留原公告，不跨版本拼接字段。
 """
 
@@ -35,6 +35,7 @@ class _FakeFinClient:
         self.prices = prices or []
         self.stmt_calls: list[tuple] = []
         self.ind_calls: list[str] = []
+        self.snapshot_calls: list[str] = []
 
     def financial_statements(self, stmt, thscode, limit=1):
         self.stmt_calls.append((stmt, thscode, limit))
@@ -47,9 +48,11 @@ class _FakeFinClient:
         return self.indicators.get(report, [])
 
     def valuations_snapshot(self, thscodes):
+        self.snapshot_calls.append("valuation")
         return [r for r in self.valuations if r.get("thscode") in thscodes]
 
     def price_snapshot_batch(self, thscodes):
+        self.snapshot_calls.append("price")
         return [r for r in self.prices if r.get("thscode") in thscodes]
 
 
@@ -205,28 +208,85 @@ def test_metrics_assembly(monkeypatch):
     assert row["period_end"] == "2026-06-30"
     assert row["announce_date"] == "2026-08-15"
     assert row["eps_basic"] == 35.57  # 顺带取自利润表
-    assert row["bps"] == pytest.approx(1297.4 / 6.455055)  # 估值反推
+    assert row["bps"] is None and df.schema["bps"] == pl.Float64
     assert row["roe"] == pytest.approx(16.75)  # 字符串 → float
     assert row["gross_margin"] == pytest.approx(89.5552)
     assert row["fixed_asset_invest_expansion_ratio"] == pytest.approx(2.125873)
     assert "earned_interest_multiple" not in df.columns  # 全空指标不成列
     assert fake.ind_calls == ["600519.SH@2026-2"]  # report 由利润表最新期反推
+    assert not fake.snapshot_calls
 
 
-def test_metrics_indicator_failure_keeps_row(monkeypatch):
-    """指标端点单股失败 (如未披露期 code=5003) → 行仍写入 (eps/bps 保留)。"""
+@pytest.mark.parametrize("error", [
+    fc.FuyaoError("code=5003"),
+    fc.FuyaoError("未披露", code=5003),
+    fc.FuyaoError("未披露", code="5003"),
+])
+def test_metrics_indicator_failure_keeps_row(monkeypatch, error):
+    """指标尚未披露，保留同一期利润表已有的 EPS。"""
     fake = _FakeFinClient(
         statements={"income": [_INCOME_ROW]},
-        indicator_error=fc.FuyaoError("code=5003"),
-        valuations=[{"thscode": "600519.SH", "pb_mrq": 6.455055}],
-        prices=[{"thscode": "600519.SH", "last_price": 1297.4}],
+        indicator_error=error,
     )
     provider = _provider_with(monkeypatch, fake)
     df = provider.get_financials("metrics", ["600519.SH"], latest_only=True)
     row = df.to_dicts()[0]
     assert row["symbol"] == "600519.SH"
     assert row["eps_basic"] == 35.57
+    assert row["bps"] is None
     assert "roe" not in df.columns
+
+
+@pytest.mark.parametrize("error", [
+    fc.FuyaoError("code=4001 timeout"),
+    fc.FuyaoError("code=50030"),
+    fc.FuyaoError("code=5003", code=4001),
+    fc.FuyaoError("timeout", transport=True),
+    fc.FuyaoError("HTTP 429", status=429),
+])
+def test_metrics_indicator_errors_propagate(monkeypatch, error):
+    fake = _FakeFinClient(statements={"income": [_INCOME_ROW]}, indicator_error=error)
+    with pytest.raises(fc.FuyaoError) as failure:
+        _provider_with(monkeypatch, fake).get_financials("metrics", ["600519.SH"])
+    assert failure.value is error
+
+
+def test_metrics_uses_only_report_indicators_for_bps(monkeypatch):
+    fake = _FakeFinClient(
+        statements={"income": [_INCOME_ROW]},
+        indicators={"2026-2": [{"indicators": [{"index_id": "bps", "value": "5.25"}]}]},
+    )
+    df = _provider_with(monkeypatch, fake).get_financials("metrics", ["600519.SH"])
+    assert df["bps"].item() == pytest.approx(5.25)
+    assert not fake.snapshot_calls
+
+
+def test_metrics_legacy_estimate_is_not_carried_into_the_new_report(tmp_path, monkeypatch):
+    from app.backtest.fundamentals import load_fundamental_snapshot
+    from app.services.financial_versions import ReportConflictError
+
+    fake = _FakeFinClient(
+        statements={"income": [_INCOME_ROW]},
+        indicators={"2026-2": [{"indicators": [
+            {"index_id": key, "value": 1.0} for key in FuyaoProvider._METRICS_FIELD_MAP
+        ]}]},
+        valuations=[{"thscode": "600519.SH", "pb_mrq": 2.0}],
+        prices=[{"thscode": "600519.SH", "last_price": 10.0}],
+    )
+    current = _provider_with(monkeypatch, fake).get_financials("metrics", ["600519.SH"])
+    path = tmp_path / "financials/metrics/part.parquet"
+    path.parent.mkdir(parents=True)
+    current.write_parquet(path)
+    snapshot = load_fundamental_snapshot(tmp_path)
+    assert snapshot["roe"].item() == 1.0 and snapshot["bps"].item() is None
+
+    # 旧记录没有 bps 来源标记。保留同日差异，不能把旧值补入新行或丢弃原行。
+    legacy = current.with_columns(pl.lit(5.0).alias("bps"))
+    merged = _merge_report_history(legacy, current)
+    assert merged["bps"].to_list() == [5.0, None]
+    merged.write_parquet(path)
+    with pytest.raises(ReportConflictError):
+        load_fundamental_snapshot(tmp_path)
 
 
 class _PerSymbolMetricsClient(_FakeFinClient):
@@ -308,6 +368,76 @@ def test_metrics_skips_symbol_without_income(monkeypatch):
     fake = _FakeFinClient(statements={"income": []})
     provider = _provider_with(monkeypatch, fake)
     assert provider.get_financials("metrics", ["600519.SH"]).is_empty()
+
+
+def _start_financial_sync(tmp_path, monkeypatch, table, provider):
+    from types import SimpleNamespace
+
+    from app.data_providers import custom
+    from app.services import financial_sync, preferences
+
+    monkeypatch.setattr(custom, "get_provider", lambda name: provider)
+    monkeypatch.setattr(custom, "provider_has_dataset", lambda *args: True)
+    monkeypatch.setattr(preferences, "get_financial_provider", lambda: "fuyao")
+    monkeypatch.setattr(preferences, "get_financial_sync_times", lambda: {table: "previous"})
+    saved = {}
+    monkeypatch.setattr(preferences, "set_financial_sync_time", lambda key, ts: saved.update({key: ts}))
+    (tmp_path / "instruments").mkdir()
+    pl.DataFrame({"symbol": ["600519.SH", "600000.SH"]}).write_parquet(tmp_path / "instruments/instruments.parquet")
+    service = financial_sync.FinancialScheduler()
+    service.start(tmp_path, SimpleNamespace(has=lambda cap: True))
+    return service, saved
+
+
+@pytest.mark.parametrize("table", ["income", "metrics"])
+def test_partial_statement_failure_does_not_publish_a_partial_table(tmp_path, monkeypatch, table):
+    class Interrupted(_FakeFinClient):
+        def financial_statements(self, stmt, thscode, limit=1):
+            if thscode == "600000.SH":
+                raise fc.FuyaoError("timeout")
+            return super().financial_statements(stmt, thscode, limit)
+
+    provider = _provider_with(monkeypatch, Interrupted(statements={"income": [_INCOME_ROW]}))
+    service, saved = _start_financial_sync(tmp_path, monkeypatch, table, provider)
+    with pytest.raises(RuntimeError, match=table):
+        service.run_now(table)
+    assert service.sync_results[table] == "failed" and service.last_sync[table] == "previous"
+    assert not saved and not (tmp_path / "financials" / table / "part.parquet").exists()
+
+
+def test_metrics_refresh_preserves_report_on_quote_changes_and_indicator_timeout(tmp_path, monkeypatch):
+    class Interrupted(_FakeFinClient):
+        def financial_indicators(self, thscode, report):
+            if thscode == "600000.SH" and self.indicator_error:
+                raise self.indicator_error
+            return self.indicators[report]
+
+    fake = Interrupted(
+        statements={"income": [_INCOME_ROW]},
+        indicators={"2026-2": _METRICS_ABILITIES},
+        valuations=[{"thscode": "600000.SH", "pb_mrq": 2.0}],
+        prices=[{"thscode": "600000.SH", "last_price": 10.0}],
+    )
+    provider = _provider_with(monkeypatch, fake)
+    service, saved = _start_financial_sync(tmp_path, monkeypatch, "metrics", provider)
+    assert service.run_now("metrics") == {"metrics": 2}
+    path = tmp_path / "financials/metrics/part.parquet"
+    original = path.read_bytes()
+    previous = service.last_sync
+    saved.clear()
+
+    fake.prices[0]["last_price"] = 10.01
+    assert service.run_now("metrics") == {"metrics": 2}
+    assert service.sync_results["metrics"] == "unchanged"
+    assert not fake.snapshot_calls
+
+    fake.indicator_error = fc.FuyaoError("timeout", code=4001)
+    with pytest.raises(RuntimeError, match="metrics") as error:
+        service.run_now("metrics")
+    assert error.value.__cause__ is fake.indicator_error
+    assert service.sync_results["metrics"] == "failed"
+    assert service.last_sync == previous and not saved
+    assert path.read_bytes() == original
 
 
 def test_shares_returns_empty(monkeypatch):

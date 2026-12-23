@@ -7,6 +7,7 @@ from app.backtest.matrix import (
     BaseFactorRankResearchMatrixStrategy,
     MarketDataMatrix,
     SignalMatrix,
+    build_basic_filter_mask,
     build_matrix_score,
     make_signal_matrix,
     matrix_feature,
@@ -75,6 +76,9 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
         *,
         industry_percentile_blend: float = 0.0,
         min_industry_group: int = 3,
+        percentile_when_unblended: bool = False,
+        apply_basic_filter_in_universe: bool = False,
+        basic_filter: dict | None = None,
     ) -> None:
         self._scoring = _validated_scoring(scoring) if scoring is not None else None
         self._directions = (
@@ -89,6 +93,9 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
             raise ValueError("min_industry_group must be >= 1")
         self._industry_percentile_blend = blend
         self._min_industry_group = int(min_industry_group)
+        self._percentile_when_unblended = percentile_when_unblended
+        self._apply_basic_filter_in_universe = apply_basic_filter_in_universe
+        self._basic_filter = dict(basic_filter or {})
 
     @property
     def requires_industry_map(self) -> bool:
@@ -150,6 +157,8 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
             raise ValueError("exit_score must not exceed entry_score")
 
         universe = np.isfinite(market.close)
+        if self._apply_basic_filter_in_universe:
+            universe &= build_basic_filter_mask(market, params.get("basic_filter", self._basic_filter))
         blend = float(
             params.get("industry_percentile_blend", self._industry_percentile_blend) or 0.0
         )
@@ -177,6 +186,13 @@ class FactorRankResearchMatrixStrategy(BaseFactorRankResearchMatrixStrategy):
                 directions={"_half_neutral": "high"},
                 resolve_feature=lambda _m, _n: blended_raw,
             )
+        elif self._percentile_when_unblended:
+            score = _industry_blended_percentile_matrix(
+                market, universe, scoring, directions, {}, blend=0.0,
+                min_industry_group=self._min_industry_group,
+            )
+            universe &= np.isfinite(score)
+            score[~universe] = 0.0
         else:
             score = build_matrix_score(
                 market,

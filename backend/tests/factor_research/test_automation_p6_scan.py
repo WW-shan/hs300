@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import subprocess
+import shutil
 import sys
 from pathlib import Path
 
@@ -11,8 +11,10 @@ import pytest
 
 from app.factor_research.automation import (
     assert_portfolio_candidates_admitted,
+    audit_research_bindings,
     automation_research_id,
 )
+from app.factor_research.ledger import ResearchLedger
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "data"
@@ -30,11 +32,14 @@ def _latest_payload() -> tuple[dict, dict]:
     return latest, run
 
 
-def _hash(paths: list[Path]) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
+def _output_hashes(data_dir: Path) -> dict[Path, str]:
+    root = data_dir / "factor_research"
+    return {
+        path.relative_to(root): hashlib.sha256(path.read_bytes()).hexdigest()
+        for directory in ("automation", "ledger")
+        for path in (root / directory).rglob("*")
+        if path.is_file()
+    }
 
 
 def _p6_module():
@@ -141,26 +146,115 @@ def test_published_p6_result_is_complete_and_watch_only() -> None:
     assert latest["ledger_record_id"].startswith("lr_")
 
 
-def test_p6_rerun_does_not_change_outputs_or_ledger() -> None:
-    latest, _payload = _latest_payload()
-    paths = [
-        AUTOMATION / "latest.json",
-        DATA / latest["run_json"],
-        DATA / latest["run_markdown"],
-        DATA / "factor_research" / "ledger" / "head.json",
-        DATA / "factor_research" / "ledger" / "records.jsonl",
-    ]
-    before = _hash(paths)
+def _isolated_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    runner = _p6_module()
+    # Route every write through the real runner under tmp_path. Preserve the
+    # checkout's read-only input paths, including the original ledger bindings.
+    runner.DATA = tmp_path
+    runner.AUTOMATION_DIR = tmp_path / "factor_research" / "automation"
+    runner.LATEST_PATH = runner.AUTOMATION_DIR / "latest.json"
+    for name in (
+        "load_latest_catalog",
+        "load_parameter_registry",
+        "load_threshold_registry",
+        "audit_research_bindings",
+        "_latest_audits",
+        "_latest_audit",
+        "_extension_config_sha256s",
+    ):
+        reader = getattr(runner, name)
+        setattr(runner, name, lambda _, *args, read=reader: read(DATA, *args))
+    extended_pit = Path("factor_research/research/r436_extended_financial_pit_2026-11-22.json")
+    if (DATA / extended_pit).exists():
+        (tmp_path / extended_pit).parent.mkdir(parents=True)
+        shutil.copyfile(DATA / extended_pit, tmp_path / extended_pit)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
+    runner.utc_now = iter(["2026-12-10T00:00:00Z", "2026-12-11T00:00:00Z"]).__next__
+    return runner
 
-    subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=ROOT / "backend",
-        check=True,
-        capture_output=True,
-        text=True,
+
+def _assert_p6_replay(runner, first: dict, published: dict) -> None:
+    for field in (
+        "catalog",
+        "catalog_delta",
+        "registries",
+        "classification",
+        "ledger_bindings",
+        "window_families",
+        "threshold_families",
+        "coverage",
+    ):
+        assert first[field] == published[field]
+
+    # A checkout may lack live extension partitions. Only changes to the
+    # extension inputs can explain a new ID for this frozen research chain.
+    audits = runner._latest_audits(DATA)
+    configs = runner._extension_config_sha256s(DATA, audits)
+    historical = published["audit"]["audits"]
+    assert audits.keys() == historical.keys()
+    same_inputs = all(
+        configs[name] == historical[name]["current_config_sha256"]
+        and audit["dataset_state"]["partition_count"] == historical[name]["current_partition_count"]
+        and audit["dataset_state"]["last_partition"] == historical[name]["current_last_partition"]
+        and audit["dataset_state"]["expected_timeseries_path"]
+        == historical[name]["expected_timeseries_path"]
+        for name, audit in audits.items()
     )
+    assert (first["research_id"] == published["research_id"]) is same_inputs
 
-    assert _hash(paths) == before
+
+def test_p6_rerun_does_not_change_outputs_or_ledger(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = _isolated_runner(tmp_path, monkeypatch)
+    latest, published = _latest_payload()
+    assert automation_research_id(published) == latest["research_id"]
+
+    # Verify the historical chain once. Each input binding otherwise decodes
+    # the entire ledger twice. The temporary ledger must always read from disk.
+    records = ResearchLedger.records
+    frozen = ResearchLedger(DATA).records()
+    monkeypatch.setattr(
+        ResearchLedger,
+        "records",
+        lambda ledger: frozen if ledger.data_dir == DATA else records(ledger),
+    )
+    [binding] = audit_research_bindings(
+        DATA,
+        [
+            {
+                "name": "p6",
+                "operation": runner.OPERATION,
+                "research_id": latest["research_id"],
+                "evidence_paths": [DATA / latest["run_json"], DATA / latest["run_markdown"]],
+            }
+        ],
+    )
+    assert binding["record_id"] == latest["ledger_record_id"]
+    assert binding["record_hash"] == latest["ledger_record_hash"]
+
+    # Seed historical evidence independently of local extension availability.
+    _, run_json, run_md = runner._publish_run(published)
+    runner._publish_latest(published, run_json, run_md, binding)
+    assert runner.LATEST_PATH.read_bytes() == (AUTOMATION / "latest.json").read_bytes()
+
+    assert runner.main() == 0
+    first = runner._previous_payload(tmp_path)
+    assert first is not None
+    assert automation_research_id(first) == first["research_id"]
+    assert run_json.read_bytes() == (DATA / latest["run_json"]).read_bytes()
+    assert run_md.read_bytes() == (DATA / latest["run_markdown"]).read_bytes()
+    _assert_p6_replay(runner, first, published)
+    [record] = ResearchLedger(tmp_path).records()
+    assert record.input_fingerprints["research_id"] == first["research_id"]
+    pointer = runner._load_json(runner.LATEST_PATH)
+    assert record.record_hash == pointer["ledger_record_hash"]
+    assert record.record_id == pointer["ledger_record_id"]
+    before = _output_hashes(tmp_path)
+
+    assert runner.main() == 0
+    assert _output_hashes(tmp_path) == before
 
 
 def test_p6_admission_guard_accepts_ready_and_rejects_blocked_factor() -> None:

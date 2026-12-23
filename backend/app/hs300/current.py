@@ -1,11 +1,7 @@
 """当前沪深300成分识别 — 以中证指数官方接口为准。
 
-这是系统中唯一的 HS300 名单来源: 每次筛选按官方最新成分动态解析, 不再读取
-任何月度快照归档, 也不存在固定 300 池。官方接口不可用时按以下顺序降级:
-
-1. 6 小时内的本地缓存 (同一轮交易时段内不重复打网络);
-2. 过期缓存 (仅当官方接口暂时不可用, 返回的 `as_of` 仍会透出给上层);
-3. 全部不可用即 fail-closed 抛错, 不回退到历史快照。
+每次筛选使用经校验的官方名单。六小时内可直接读取缓存，临近到期时在后台刷新。
+缓存过期或无效时同步拉取，所有来源均不可用时拒绝返回名单。
 
 来源顺序: 中证指数官网 (csindex, 权威) -> 东方财富 (em, 备用)。
 东方财富接口可能返回重复代码, 解析时会按规范化 symbol 去重。
@@ -15,10 +11,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
@@ -27,6 +25,8 @@ from pathlib import Path
 import polars as pl
 
 from app.config import settings
+from app.factor_research.locking import atomic_write_json
+from app.market_time import CN_TZ, cn_today
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +37,7 @@ HS300_MEMBER_COUNT = 300
 HS300_HTTP_TIMEOUT = 15.0
 _EM_PAGE_SIZE = 100
 _EM_MAX_PAGES = 5
-_CACHE_LOCK = threading.Lock()
 _REFRESH_LOCK = threading.Lock()
-_REFRESHING_PATHS: set[Path] = set()
 
 
 class CurrentMembersError(ValueError):
@@ -49,7 +47,7 @@ class CurrentMembersError(ValueError):
 @dataclass(frozen=True)
 class CurrentMembers:
     as_of: str | None
-    source: str  # "csindex" | "em" | "cache"
+    source: str  # "csindex" | "em"
     fetched_at: str
     members: tuple[dict[str, str], ...]
 
@@ -67,6 +65,9 @@ class CurrentMembers:
         }
 
 
+_REFRESHING_PATHS: dict[Path, Future[CurrentMembers | None]] = {}
+
+
 def _now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -74,24 +75,23 @@ def _now_iso() -> str:
 def normalize_symbol(code: str, exchange: str | None = None) -> str:
     """把官方/东财的 6 位代码规范成本地 `.SH/.SZ/.BJ` 口径。"""
     text = str(code).strip()
+    digits, _, suffix = text.partition(".")
+    if not re.fullmatch(r"[0-9]{6}", digits):
+        return text
+    market = {"上海": "SH", "深圳": "SZ", "北京": "BJ"}.get((exchange or "").strip()[:2])
     if "." in text:
-        base, suffix = text.rsplit(".", 1)
-        suffix = suffix.upper()
-        if suffix in {"SH", "SS"}:
-            return f"{base}.SH"
-        if suffix in {"SZ", "BJ"}:
-            return f"{base}.{suffix}"
-        return text
-    digits = "".join(ch for ch in text if ch.isdigit())
-    if len(digits) != 6:
-        return text
-    exchange_text = (exchange or "").strip()
-    if exchange_text.startswith("上海") or digits[0] in {"6", "9"}:
-        return f"{digits}.SH"
-    if exchange_text.startswith("深圳") or digits[0] in {"0", "2", "3"}:
-        return f"{digits}.SZ"
-    if exchange_text.startswith("北京") or digits[0] in {"4", "8"}:
+        suffix = "SH" if suffix.upper() == "SS" else suffix.upper()
+        if market and suffix != market:
+            raise CurrentMembersError("成分代码与交易所不匹配")
+        return f"{digits}.{suffix}"
+    if market:
+        return f"{digits}.{market}"
+    if digits.startswith(("4", "8", "92")):
         return f"{digits}.BJ"
+    if digits[0] in {"6", "9"}:
+        return f"{digits}.SH"
+    if digits[0] in {"0", "2", "3"}:
+        return f"{digits}.SZ"
     return digits
 
 
@@ -111,19 +111,17 @@ def _fetch_csindex_frame() -> pl.DataFrame:
     with urllib.request.urlopen(url, timeout=HS300_HTTP_TIMEOUT) as response:
         raw = response.read()
     frame = pd.read_excel(BytesIO(raw))
+    # 官网使用中英混排列名，如「成份券代码Constituent Code」。避免列顺序变化时误读。
     frame.columns = [
-        "日期",
-        "指数代码",
-        "指数名称",
-        "指数英文名称",
-        "成分券代码",
-        "成分券名称",
-        "成分券英文名称",
-        "交易所",
-        "交易所英文名称",
+        re.split("[a-zA-Z]", str(name), maxsplit=1)[0].strip().replace("成份", "成分")
+        for name in frame.columns
     ]
+    fields = ["日期", "指数代码", "成分券代码", "成分券名称", "交易所"]
+    if any(list(frame.columns).count(field) != 1 for field in fields):
+        raise CurrentMembersError("官方成分字段缺失或重复")
+    frame = frame[fields].copy()
     frame["日期"] = pd.to_datetime(
-        frame["日期"], format="%Y%m%d", errors="coerce",
+        frame["日期"].astype(str), format="%Y%m%d", errors="coerce",
     ).dt.date
     frame["指数代码"] = frame["指数代码"].astype(str).str.zfill(6)
     frame["成分券代码"] = frame["成分券代码"].astype(str).str.zfill(6)
@@ -138,6 +136,7 @@ def _fetch_em_frame() -> pl.DataFrame:
     """
     base = "https://push2.eastmoney.com/api/qt/clist/get"
     rows: list[dict] = []
+    expected = None
     for page in range(1, _EM_MAX_PAGES + 1):
         params = urllib.parse.urlencode({
             "pn": page,
@@ -146,22 +145,25 @@ def _fetch_em_frame() -> pl.DataFrame:
             "np": 1,
             "fltt": 2,
             "invt": 2,
-            "fid": "f3",
+            "fid": "f12",  # 按代码分页，盘中涨跌幅变化不会导致跨页错位。
             "fs": "b:BK0500",
             "fields": "f12,f14",
         })
         with urllib.request.urlopen(f"{base}?{params}", timeout=HS300_HTTP_TIMEOUT) as response:
             payload = json.loads(response.read().decode("utf-8"))
         data = payload.get("data") or {}
+        total = data.get("total")
+        if not isinstance(total, int) or total <= 0 or (expected is not None and total != expected):
+            raise CurrentMembersError("东方财富成分总数无效或分页不一致")
+        expected = total
         diff = data.get("diff") or []
         if not diff:
             break
         rows.extend(diff)
-        total = int(data.get("total") or len(rows))
         if len(rows) >= total:
             break
-    if not rows:
-        raise CurrentMembersError("东方财富返回空成分列表")
+    if len(rows) != expected:
+        raise CurrentMembersError(f"东方财富成分分页不完整，收到 {len(rows)} 条，预期 {expected} 条")
     return pl.DataFrame({
         "品种代码": [str(row.get("f12") or "") for row in rows],
         "品种名称": [str(row.get("f14") or "") for row in rows],
@@ -181,6 +183,8 @@ def _members_from_frame(frame: pl.DataFrame, source: str) -> CurrentMembers:
     else:
         raise CurrentMembersError(f"未识别的成分字段: {sorted(columns)}")
 
+    if "指数代码" in columns and set(frame.get_column("指数代码").to_list()) != {"000300"}:
+        raise CurrentMembersError("官方成分表指数代码不匹配")
     codes = frame.get_column(code_col).to_list()
     names = frame.get_column(name_col).to_list()
     exchanges = frame.get_column(exchange_col).to_list() if exchange_col else [None] * len(codes)
@@ -195,12 +199,10 @@ def _members_from_frame(frame: pl.DataFrame, source: str) -> CurrentMembers:
 
     as_of: str | None = None
     if as_of_col:
-        dates = sorted(
-            str(value)[:10]
-            for value in frame.get_column(as_of_col).to_list()
-            if value is not None
-        )
-        as_of = dates[-1] if dates else None
+        dates = {str(value)[:10] if value is not None else None for value in frame[as_of_col]}
+        if len(dates) != 1 or None in dates:
+            raise CurrentMembersError("官方成分表日期缺失或不一致")
+        as_of = dates.pop()
     return CurrentMembers(
         as_of=as_of,
         source=source,
@@ -215,20 +217,13 @@ def fetch_current_members() -> CurrentMembers:
     for label, loader in (("csindex", _fetch_csindex_frame), ("em", _fetch_em_frame)):
         try:
             result = _members_from_frame(loader(), label)
-            if len(result.members) != HS300_MEMBER_COUNT:
-                raise CurrentMembersError(
-                    f"{label} 返回 {len(result.members)} 只, 预期 {HS300_MEMBER_COUNT} 只"
-                )
+            result = _validated_members(CurrentMembers(
+                as_of=result.as_of or cn_today().isoformat(), source=result.source,
+                fetched_at=result.fetched_at, members=result.members,
+            ))
         except Exception as exc:  # noqa: BLE001 — 逐个来源降级后统一汇总
             errors.append(f"{label}: {exc}")
             continue
-        if result.as_of is None:
-            result = CurrentMembers(
-                as_of=date.today().isoformat(),
-                source=result.source,
-                fetched_at=result.fetched_at,
-                members=result.members,
-            )
         return result
     raise CurrentMembersError("; ".join(errors))
 
@@ -237,82 +232,134 @@ def default_cache_path() -> Path:
     return Path(settings.data_dir) / "hs300" / "current_members.json"
 
 
+def _validated_members(result: CurrentMembers) -> CurrentMembers:
+    if result.source not in {"csindex", "em"}:
+        raise CurrentMembersError("成分来源无效")
+    if len(result.members) != HS300_MEMBER_COUNT:
+        raise CurrentMembersError(f"{result.source} 返回 {len(result.members)} 只, 预期 {HS300_MEMBER_COUNT} 只")
+    try:
+        stamp = datetime.fromisoformat(result.fetched_at)
+        as_of = date.fromisoformat(result.as_of or "")
+        if stamp.tzinfo is None or as_of > stamp.astimezone(CN_TZ).date():
+            raise ValueError
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise CurrentMembersError("成分时间无效") from exc
+    symbols = set()
+    for item in result.members:
+        symbol = item.get("symbol") if isinstance(item, dict) else None
+        if not isinstance(symbol, str) or not re.fullmatch(
+            r"(?:6[0-9]{5}\.SH|[03][0-9]{5}\.SZ|(?:[48][0-9]{5}|92[0-9]{4})\.BJ)", symbol,
+        ):
+            raise CurrentMembersError("成分代码无效")
+        if symbol in symbols:
+            raise CurrentMembersError("成分代码重复")
+        symbols.add(symbol)
+    return result
+
+
 def _read_cache(path: Path) -> CurrentMembers | None:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if not isinstance(raw, dict) or not isinstance(raw.get("members"), list):
+            return None
+        if raw.get("count", HS300_MEMBER_COUNT) != HS300_MEMBER_COUNT or raw.get("index_code", "000300") != "000300":
+            return None
+        return _validated_members(CurrentMembers(
+            as_of=raw["as_of"], source=raw["source"], fetched_at=raw["fetched_at"],
+            members=tuple({"symbol": item["symbol"], "name": str(item.get("name") or "")} for item in raw["members"]),
+        ))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
         return None
-    members = raw.get("members")
-    if not isinstance(members, list) or not members:
-        return None
-    try:
-        parsed = tuple(
-            {"symbol": str(item["symbol"]), "name": str(item.get("name") or "")}
-            for item in members
-        )
-    except (TypeError, KeyError):
-        return None
-    source = str(raw.get("source") or "cache")
-    if source == "snapshot":
-        # 旧版本可能写过快照兜底缓存; 不再把固定池当作当前名单。
-        return None
-    return CurrentMembers(
-        as_of=raw.get("as_of"),
-        source=source,
-        fetched_at=str(raw.get("fetched_at") or ""),
-        members=parsed,
-    )
 
 
 def _write_cache(path: Path, result: CurrentMembers) -> None:
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(
-            json.dumps(result.to_dict(), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        tmp.replace(path)
+        atomic_write_json(path, result.to_dict())
     except OSError as exc:
         logger.warning("HS300 成分缓存写入失败: %s", exc)
 
 
-def _is_fresh(fetched_at: str, ttl_seconds: int) -> bool:
+def _is_fresh(fetched_at: str, ttl_seconds: int, now: datetime | None = None) -> bool:
     try:
         stamp = datetime.fromisoformat(fetched_at)
-    except ValueError:
+        age = ((now or datetime.now(CN_TZ)) - stamp).total_seconds()
+        return 0 <= age < min(CACHE_TTL_SECONDS, ttl_seconds)
+    except (ValueError, TypeError, OverflowError):
         return False
-    if stamp.tzinfo is None:
-        stamp = stamp.astimezone()
-    return (datetime.now().astimezone() - stamp).total_seconds() < ttl_seconds
 
 
-def _start_background_refresh(
+def read_cached_members(
+    path: Path, *, now: datetime | None = None, ttl_seconds: int = CACHE_TTL_SECONDS,
+) -> CurrentMembers | None:
+    """只读已验证、未过期的当前成分，不联网、不启动刷新。"""
+    result = _read_cache(path)
+    return result if result and _is_fresh(result.fetched_at, ttl_seconds, now) else None
+
+
+def _fetch_validated(fetcher: Callable[[], CurrentMembers]) -> CurrentMembers:
+    result = _validated_members(fetcher())
+    if not _is_fresh(result.fetched_at, CACHE_TTL_SECONDS):
+        raise CurrentMembersError("成分抓取时间已过期或在未来")
+    return result
+
+
+def _refresh_members(
     path: Path,
     fetcher: Callable[[], CurrentMembers],
-) -> None:
-    """过期缓存先返回, 官方源在后台刷新; 同一缓存路径最多一个刷新任务。"""
-    cache_key = path.resolve()
+    *,
+    background: bool = False,
+    recheck_ttl: int | None = None,
+) -> Future[CurrentMembers | None]:
+    """同一路径共用一次抓取。若登记期间缓存已更新，返回 None 让各调用者复核。"""
+    key = path.resolve()
     with _REFRESH_LOCK:
-        if cache_key in _REFRESHING_PATHS:
-            return
-        _REFRESHING_PATHS.add(cache_key)
+        pending = _REFRESHING_PATHS.get(key)
+        if pending is not None and not pending.done():
+            return pending
+        pending = Future()
+        _REFRESHING_PATHS[key] = pending
+
+    def release() -> None:
+        with _REFRESH_LOCK:
+            if _REFRESHING_PATHS.get(key) is pending:
+                del _REFRESHING_PATHS[key]
+        if not pending.done():  # 调用线程中断时也要唤醒等待者。
+            pending.cancel()
+
+    def fetch() -> CurrentMembers | None:
+        if recheck_ttl is not None and read_cached_members(path, ttl_seconds=recheck_ttl) is not None:
+            return None
+        result = _fetch_validated(fetcher)
+        # 其他进程也可能在本次网络调用期间更新缓存。
+        latest = read_cached_members(path)
+        if latest and datetime.fromisoformat(latest.fetched_at) > datetime.fromisoformat(result.fetched_at):
+            return latest
+        _write_cache(path, result)
+        return result
 
     def run() -> None:
         try:
-            result = fetcher()
-            _write_cache(path, result)
-        except Exception as exc:  # noqa: BLE001 — 后台刷新失败不能影响当前请求
-            logger.warning("HS300 当前成分后台刷新失败: %s", exc)
+            pending.set_result(fetch())
+        except Exception as exc:  # noqa: BLE001 — 将抓取失败传递给所有等待者
+            pending.set_exception(exc)
+            if background:
+                logger.warning("HS300 当前成分后台刷新失败: %s", exc)
         finally:
-            with _REFRESH_LOCK:
-                _REFRESHING_PATHS.discard(cache_key)
+            release()
 
-    threading.Thread(
-        target=run,
-        name="hs300-current-refresh",
-        daemon=True,
-    ).start()
+    if background:
+        try:
+            threading.Thread(target=run, name="hs300-current-refresh", daemon=True).start()
+        except RuntimeError as exc:
+            pending.set_exception(exc)
+            release()
+            logger.warning("HS300 当前成分后台刷新未能启动: %s", exc)
+        except BaseException:
+            release()
+            raise
+    else:
+        run()
+    return pending
 
 
 def load_current_members(
@@ -323,35 +370,40 @@ def load_current_members(
     ttl_seconds: int = CACHE_TTL_SECONDS,
     background_refresh: bool = True,
 ) -> CurrentMembers:
-    """读取当前成分: 新鲜缓存 -> 过期缓存 + 后台刷新 -> 同步拉取 -> fail-closed。
-
-    过期缓存只用于避免网络抖动把前端卡在 loading; 后台刷新成功后立即写回
-    同一份官方名单。refresh=true 时仍同步拉取, 失败才回退缓存。
-    这里没有历史快照兜底: 缓存来源必须是 csindex/em, snapshot 会被忽略。
-    """
+    """优先使用六小时内的官方缓存。过期后同步刷新，不允许失败回退到过期名单。"""
     path = Path(cache_path) if cache_path else default_cache_path()
-    cached = _read_cache(path)
+    cached = read_cached_members(path, ttl_seconds=ttl_seconds)
     if not refresh and cached is not None:
-        if _is_fresh(cached.fetched_at, ttl_seconds):
-            return cached
-        if background_refresh:
-            _start_background_refresh(path, fetcher)
-            return cached
+        if background_refresh and not _is_fresh(cached.fetched_at, ttl_seconds - min(300, ttl_seconds // 10)):
+            _refresh_members(path, fetcher, background=True)
+        return cached
 
-    with _CACHE_LOCK:
-        # 等待同步锁期间可能已有其他请求写入了新缓存, 再读一次避免重复打网络。
-        cached = _read_cache(path)
-        if not refresh and cached is not None and _is_fresh(cached.fetched_at, ttl_seconds):
+    try:
+        while True:
+            result = _refresh_members(path, fetcher, recheck_ttl=None if refresh else ttl_seconds).result()
+            if result is not None:
+                return result
+            if not refresh:
+                cached = read_cached_members(path, ttl_seconds=ttl_seconds)
+                if cached is not None:
+                    return cached
+    except Exception as exc:
+        # 同一次抓取的调用者可有不同的 TTL，须分别判断是否仍可回退。
+        cached = read_cached_members(path, ttl_seconds=ttl_seconds)
+        if cached is not None:
+            logger.warning("HS300 当前成分获取失败, 回退缓存 (%s): %s", cached.as_of, exc)
             return cached
-        try:
-            result = fetcher()
-        except Exception as exc:
-            if cached is not None:
-                logger.warning("HS300 当前成分获取失败, 回退缓存 (%s): %s", cached.as_of, exc)
-                return cached
-            raise CurrentMembersError(f"HS300 当前成分不可用: {exc}") from exc
-        _write_cache(path, result)
-        return result
+        raise CurrentMembersError(f"HS300 当前成分不可用: {exc}") from exc
+
+
+def intersect_members(symbols: list[str] | None, members: list[str]) -> list[str]:
+    """None 表示动态全池。显式空交集不得触发加载器的全市场兜底。"""
+    selected = set(members)
+    if symbols is not None:
+        selected.intersection_update(str(symbol).strip() for symbol in symbols)
+    if not selected:
+        raise CurrentMembersError("指定股票池与当前沪深300无交集")
+    return sorted(selected)
 
 
 def current_symbols() -> list[str]:

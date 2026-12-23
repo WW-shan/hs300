@@ -6,8 +6,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import strategy as strategy_api
+from app.services import strategy_cache
 from app.strategy import config as strategy_config
 from app.strategy.engine import StrategyDataContext, StrategyDef, StrategyEngine
+from app.strategy.monitor import MonitorRuleEngine
 
 
 def _make_engine() -> tuple[StrategyEngine, StrategyDataContext]:
@@ -94,6 +96,44 @@ def test_patch_config_preserves_other_user_overrides(tmp_path):
     assert saved["stop_loss"] == -0.05
     assert saved["scoring"] == {"rsi_14": 1.0}
     assert saved["scoring_directions"] == {"rsi_14": "low"}
+
+
+@pytest.mark.parametrize("operation", ["save", "patch", "reset"])
+def test_changed_config_expires_only_affected_results_and_dependents(tmp_path, operation, monkeypatch):
+    engine, _ = _make_engine()
+    monkeypatch.setattr(engine, "find_dependents", lambda sid: ["blend"])
+    monitor = MonitorRuleEngine()
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        strategy_engine=engine, monitor_engine=monitor,
+        repo=SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path)),
+    )))
+    strategy_config.save_override(tmp_path, "saved_params", {"params": {"min_value": 2}})
+    rows = {sid: {"total": 1, "rows": [{"symbol": "B"}]} for sid in ("saved_params", "blend", "other")}
+    strategy_cache.write_cache(tmp_path, "2026-07-15", rows)
+    old_snapshot = strategy_cache.read_cache(tmp_path)
+    monitor._latest_strategy_results = dict(rows)
+    monitor._building_strategy_results = dict(rows)
+    monitor._strategy_pools = {("rule", sid, "stock"): {"B"} for sid in rows}
+    strategy_api.patch_config(strategy_api.SaveConfigRequest(
+        strategy_id="saved_params", overrides={"name": "自定义", "params": {"min_value": 2}, "overlay_filter": []},
+    ), request)
+    assert strategy_cache.read_cache(tmp_path) is old_snapshot
+    assert monitor.latest_strategy_results() == rows
+
+    change = strategy_api.SaveConfigRequest(strategy_id="saved_params", overrides={"params": {"min_value": 3}})
+    if operation == "reset":
+        strategy_api.reset_config("saved_params", request)
+    elif operation == "save":
+        strategy_api.save_config(change, request)
+    else:
+        strategy_api.patch_config(change, request)
+    for key in ("results", "today_ever_matched", "today_ever_rows"):
+        assert set(strategy_cache.read_cache(tmp_path)[key]) == {"other"}
+        assert set(old_snapshot[key]) == set(rows)
+    assert set(monitor.latest_strategy_results()) == set(monitor._building_strategy_results) == {"other"}
+    assert set(monitor._strategy_pools) == {("rule", "other", "stock")}
+    strategy_cache.write_cache(tmp_path, "2026-07-15", {"saved_params": {"total": 0, "rows": []}})
+    assert strategy_cache.read_cache(tmp_path)["today_ever_matched"]["saved_params"] == []
 
 
 def test_strategy_detail_echoes_saved_risk_overrides():

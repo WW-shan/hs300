@@ -54,6 +54,21 @@ def _panel() -> pl.DataFrame:
     })
 
 
+def test_composite_warmup_uses_selected_child_and_its_saved_or_explicit_overlay(tmp_path):
+    for name in ("thresh", "other"):
+        (tmp_path / f"{name}.py").write_text(_param_filter_code(name), encoding="utf-8")
+    (tmp_path / "blend.py").write_text(_composite_code("blend", "thresh"), encoding="utf-8")
+
+    def overlay(days):
+        return {"overlay_filter": [{"left": "close", "op": ">", "right": 1, "leftDays": days}]}
+
+    engine = StrategyEngine(strategy_dirs=[tmp_path], override_loader=lambda sid: overlay(5) if sid == "other" else {})
+    overrides = {"blend": {"children": [{"strategy_id": "other"}]}}
+    assert engine.required_history_bars(["blend"]) == 1
+    assert engine.required_history_bars(["blend"], overrides_map=overrides) == 6
+    assert engine.required_history_bars(["blend"], overrides_map={**overrides, "other": overlay(9)}) == 10
+
+
 def test_composite_child_uses_default_params_without_loader(tmp_path):
     """无 override_loader 时, 子策略用默认参数(min_close=0 → 全选)。"""
     custom_dir = tmp_path / "strategies" / "custom"

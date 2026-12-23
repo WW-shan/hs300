@@ -10,8 +10,8 @@
   - adj_factor   A 股除权因子; adjustment-factors 事件 dump + 自家原始日K前收盘,
                  按交易所公式推导单事件比值, 涨跌停自检
   - financial    财务五表(股本除外): 三表多期序列 + 指标单期, 字段映射为 TickFlow
-                 canonical 列名, 扶摇独有字段原名透传为扩展列; bps 由估值 pb_mrq
-                 反推; shares 无上游接口恒空
+                 canonical 列名, 扶摇独有字段原名透传为扩展列。仅使用报告期数据，
+                 shares 无上游接口恒空。
 未声明 minute → provider_has_dataset 为 False, 自动回退 tickflow。
 
 单位与口径 (CONTRIBUTING §3.1, 不可凭字段名推断):
@@ -65,7 +65,6 @@ _SH_MS = 28_800_000
 _HIST_MAX_SPAN_MS = 3650 * 86_400_000  # historical 单次窗口上限 10 年, 超出由本层分片
 _HIST_INTERVAL_S = 0.12  # 单标的请求节流(实测 200+ 连发未触发 4001 限频)
 _FINANCIAL_HISTORY_PERIODS = 8  # 财务首装全量历史: 最近 8 期季报(约 2 年)
-_VALUATION_BATCH = 100  # 估值/价格快照端点单次上限 100 只
 # 项目财务表名 → 扶摇报表端点名
 _STATEMENT_ENDPOINTS = {
     "income": "income-statements",
@@ -987,9 +986,8 @@ class FuyaoProvider:
         """拉取财务数据, 映射为 canonical 列(symbol/period_end/announce_date/指标)。
 
         - 三大报表: 单股单请求, latest_only 决定最近 1 期还是 8 期季报;
-        - metrics: 指标接口为单股单期, 恒只拉最新一期(bps 由估值快照 pb_mrq 反推,
-          eps_basic 顺带取自利润表); 历史各期建议切回 TickFlow 同步补齐 —
-          报告期合并写入会让两源数据共存, 互不覆盖;
+        - metrics: 按各股最新利润表的报告期查询指标，eps_basic 取自该利润表。
+          同期指标缺少 bps 时留空，实时估值和报价无法还原公告时的每股净资产。
         - shares: 扶摇无股本接口, 恒返回空(已有存量靠合并写入保留)。
         """
         if table == "shares":
@@ -1019,11 +1017,8 @@ class FuyaoProvider:
         for i, sym in enumerate(symbols):
             if i:
                 time.sleep(_HIST_INTERVAL_S)
-            try:
-                rows = client.financial_statements(stmt, sym, limit=limit)
-            except FuyaoError as e:
-                logger.warning("扶摇财务 %s %s 失败: %s", stmt, sym, e)
-                continue
+            # 必需报表的请求失败需要通知同步服务，避免发布部分标的的结果。
+            rows = client.financial_statements(stmt, sym, limit=limit)
             for r in rows:
                 row: dict = {
                     "symbol": sym,
@@ -1044,22 +1039,14 @@ class FuyaoProvider:
     def _financial_metrics(self, symbols: list[str]) -> pl.DataFrame:
         client = self._get_client()
         # 指标接口按 report(yyyy-N) 单期查询 → 先用利润表 limit=1 反查每股最新披露期
-        latest: dict[str, dict] = {}
-        for i, sym in enumerate(symbols):
+        rows_out: list[dict] = []
+        for i, sym in enumerate(dict.fromkeys(symbols)):
             if i:
                 time.sleep(_HIST_INTERVAL_S)
-            try:
-                rows = client.financial_statements("income", sym, limit=1)
-            except FuyaoError as e:
-                logger.warning("扶摇财务 income %s 失败: %s", sym, e)
+            rows = client.financial_statements("income", sym, limit=1)
+            if not rows:
                 continue
-            if rows:
-                latest[sym] = rows[0]
-        if not latest:
-            return pl.DataFrame()
-        bps_by_sym = self._derive_bps(sorted(latest))
-        rows_out: list[dict] = []
-        for sym, r in latest.items():
+            r = rows[0]
             quarter = _report_quarter(r.get("fiscal_period"))
             report = f"{r.get('fiscal_year')}-{quarter}" if quarter else None
             row: dict = {
@@ -1067,13 +1054,16 @@ class FuyaoProvider:
                 "period_end": _iso_of_ms(r.get("period_end_ms")),
                 "announce_date": _iso_of_ms(r.get("report_date_ms")),
                 "eps_basic": _to_float(r.get("basic_eps")),
-                "bps": bps_by_sym.get(sym),
+                "bps": None,
             }
             if report:
                 try:
                     abilities = client.financial_indicators(sym, report)
                 except FuyaoError as e:
-                    logger.warning("扶摇指标 %s %s 失败: %s", sym, report, e)
+                    # 只有明确的未披露期允许保留 EPS。旧客户端可能仅给出错误码文本。
+                    undisclosed = str(e.code) == "5003" or (e.code is None and str(e) == "code=5003")
+                    if e.transport or e.status is not None or not undisclosed:
+                        raise
                     abilities = []
                 for ability in abilities:
                     for ind in ability.get("indicators") or []:
@@ -1084,10 +1074,13 @@ class FuyaoProvider:
                         if value is not None:
                             row[self._METRICS_FIELD_MAP.get(index_id, index_id)] = value
             rows_out.append(row)
+        if not rows_out:
+            return pl.DataFrame()
         # 稀疏列(仅个别行业有值的指标)前 100 行可能不存在或全空, 默认采样会
         # 静默丢列 / 推断成 Null 后 append 失败 → 全量扫描推断 (与 _financial_
         # statements 同修, #458)
-        return pl.DataFrame(rows_out, infer_schema_length=None) if rows_out else pl.DataFrame()
+        # 本批没有披露每股净资产时也保留原有的 bps 浮点列。
+        return pl.DataFrame(rows_out, infer_schema_length=None, schema_overrides={"bps": pl.Float64})
 
     def trading_days(self) -> set:
         """近一年交易日集合 (供交易日探针)。失败抛 FuyaoError, 由探针兜为未知。"""
@@ -1113,38 +1106,6 @@ class FuyaoProvider:
         由 services.auction_benchmark 统一做按日缓存/收益enrich/交易日回退。
         """
         return self._get_client().short_term_benchmark(date)
-
-    def _derive_bps(self, symbols: list[str]) -> dict[str, float]:
-        """估值快照 pb_mrq 与行情快照最新价同源同刻 → bps = price / pb_mrq。
-
-        与财报口径 bps 可能差几个百分点(上游权益基准不完全透明), 用于补齐
-        metrics.bps 使回测 pb_latest 因子可用。接口失败只影响 bps 列, 不致命。
-        """
-        client = self._get_client()
-        pb: dict[str, float] = {}
-        price: dict[str, float] = {}
-        for i in range(0, len(symbols), _VALUATION_BATCH):
-            if i:
-                time.sleep(_HIST_INTERVAL_S)
-            batch = symbols[i : i + _VALUATION_BATCH]
-            for fetch, store in (
-                (client.valuations_snapshot, pb),
-                (client.price_snapshot_batch, price),
-            ):
-                time.sleep(_HIST_INTERVAL_S)
-                try:
-                    for r in fetch(batch):
-                        value = _to_float(r.get("pb_mrq" if store is pb else "last_price"))
-                        code = r.get("thscode")
-                        if code and value is not None and value != 0:
-                            store[code] = value
-                except FuyaoError as e:
-                    logger.warning("扶摇 bps 推导快照失败(%d 只): %s", len(batch), e)
-        return {
-            sym: price[sym] / pb[sym]
-            for sym in symbols
-            if sym in pb and pb[sym] and sym in price
-        }
 
     def _fetch_closes(self, symbol: str, start_d: date, end_d: date) -> dict[date, float]:
         rows = self._historical_bars(symbol, start_d, end_d)

@@ -127,7 +127,8 @@ def repair_integrity_issues(repo, capset, issues, *, backup_dir: Path, on_progre
             remaining = data_integrity.inspect_daily_partition(root, table, target.day)
             if remaining is not None:
                 raise ValueError(f"{target.day} 日K仍未通过校验, 未进入指标计算")
-            daily_health.record_scan(root, [], assets=[target.asset_type], start=target.day, end=target.day)
+            daily_health.record_scan(root, [], assets=[target.asset_type], start=target.day, end=target.day,
+                                     removed_symbols=removals[target])
             repo.refresh_view(table, parquet_glob(root / table))
 
         # 每只股票各自的最早异常日起点; 只有无法定位的整日异常才扩大到整类资产。
@@ -138,12 +139,15 @@ def repair_integrity_issues(repo, capset, issues, *, backup_dir: Path, on_progre
         handled_days = {asset: {date.fromisoformat(day) for a, day in handled if a == asset}
                         for asset in assets}
         scopes = {}
+        removed_by_asset = {}
         for entry in entries:
             if entry["asset_type"] not in assets or not entry.get("needs_enriched", True):
                 continue
             key = entry["asset_type"], entry["symbol"]
             day = date.fromisoformat(entry["day"])
             scopes[key] = min(scopes.get(key, day), day)
+            if entry.get("removed_symbols"):
+                removed_by_asset.setdefault(key[0], {}).setdefault(day, set()).update(entry["removed_symbols"])
         grouped = {}
         for (asset, symbol), start in scopes.items():
             full_start = scopes.get((asset, None))
@@ -154,6 +158,7 @@ def repair_integrity_issues(repo, capset, issues, *, backup_dir: Path, on_progre
             selected = None if None in symbols else sorted(symbols)
             emit("compute_enriched", 60, f"重算{daily_health.ASSET_LABELS[asset]} {start} 起的受影响指标")
             recompute_daily_symbols(repo, asset, start=start, symbols=selected,
+                                    removed_by_day=removed_by_asset.get(asset),
                                     on_batch_done=lambda cur, total: emit("compute_enriched", 60 + int(30 * cur / total),
                                         f"受影响股票指标 {cur}/{total}", stage_pct=int(100 * cur / total)))
             daily_health.mark_enriched_ready(root, asset, start=start, symbols=selected,

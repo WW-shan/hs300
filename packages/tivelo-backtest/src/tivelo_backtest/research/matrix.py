@@ -262,10 +262,7 @@ def build_market_data_matrix(
             else:
                 fields[column] = float_matrix(column)
         elif column == "raw_close":
-            # A live quote is already an unadjusted price when no separate raw
-            # field is supplied. Keep this explicit compatibility contract for
-            # strategies that estimate market value from historical raw prices.
-            fields[column] = np.array(close, copy=True)
+            fields[column] = np.full(shape, np.nan, dtype=np.float32)
 
     names = [""] * len(symbol_values)
     if "name" in panel.columns:
@@ -827,15 +824,7 @@ def _tradable_matrix(
 ) -> np.ndarray:
     present = _present_matrix(open_, high, low, close, volume)
     valid_ohlc = present & ((open_ > 0) | (high > 0) | (low > 0) | (close > 0))
-    max_price = np.array(open_, dtype=np.float32, copy=True)
-    min_price = np.array(open_, dtype=np.float32, copy=True)
-    for values in (high, low, close):
-        np.fmax(max_price, values, out=max_price)
-        np.fmin(min_price, values, out=min_price)
-    spread = max_price - min_price
-    tolerance = np.maximum(np.abs(close) * np.float32(1e-4), np.float32(0.01))
-    suspended_zero_volume = ((volume <= 0) | np.isnan(volume)) & (spread <= tolerance)
-    return (valid_ohlc & ~suspended_zero_volume).astype(np.uint8)
+    return (valid_ohlc & np.isfinite(volume) & (volume > 0)).astype(np.uint8)
 
 
 def _present_matrix(

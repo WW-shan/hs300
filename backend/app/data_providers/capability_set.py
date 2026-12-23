@@ -79,7 +79,16 @@ class CapabilitySet:
         }
 
 
-class CapabilityDenied(Exception):
+def has_native_capability(capset, cap: Cap) -> bool:
+    """保留旧版能力对象兼容，同时尊重新版原生/插件能力边界。"""
+    native_check = getattr(capset, "has_native", None)
+    if callable(native_check):
+        return bool(native_check(cap))
+    legacy_check = getattr(capset, "has", None)
+    return bool(legacy_check(cap)) if callable(legacy_check) else False
+
+
+class CapabilityDenied(Exception):  # noqa: N818 -- 保留公开的异常类名，兼容插件导入
     """请求的 capability 当前不可用。"""
 
     def __init__(self, cap: Cap, suggestion: str | None = None) -> None:

@@ -14,6 +14,10 @@ def test_share_sync_rebuilds_affected_enriched_and_refreshes_repo(
     pipeline_calls = []
 
     class _Repo:
+        def refresh_financial_view(self, table):
+            refreshed.append(("financial", table))
+            return True
+
         def rebuild_views(self):
             refreshed.append("views")
 
@@ -21,7 +25,7 @@ def test_share_sync_rebuilds_affected_enriched_and_refreshes_repo(
             refreshed.append(("cache", background))
 
     scheduler._repo = _Repo()
-    monkeypatch.setattr(financial_sync, "sync_shares", lambda *args: 2)
+    monkeypatch.setattr(financial_sync, "sync_shares", lambda *args, **kwargs: 2)
     monkeypatch.setattr(
         financial_sync,
         "get_financial_df",
@@ -33,11 +37,11 @@ def test_share_sync_rebuilds_affected_enriched_and_refreshes_repo(
     monkeypatch.setattr(scheduler, "_record_sync", lambda table: None)
 
     def _run_pipeline(**kwargs):
+        assert kwargs.pop("recompute_shares")["symbol"].to_list() == ["600519.SH", "600519.SH", "000300.SH"]
         pipeline_calls.append(kwargs)
         return 3
 
     monkeypatch.setattr("app.indicators.pipeline.run_pipeline", _run_pipeline)
-    monkeypatch.setattr(financial_sync, "_refresh_financials_views", lambda data_dir: None)
 
     result = scheduler._run_body("shares")
 
@@ -46,4 +50,4 @@ def test_share_sync_rebuilds_affected_enriched_and_refreshes_repo(
         "data_dir": tmp_path,
         "symbols": ["000300.SH", "600519.SH"],
     }]
-    assert refreshed == ["views", ("cache", True)]
+    assert refreshed == [("financial", "shares"), "views", ("cache", True)]

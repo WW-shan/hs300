@@ -682,7 +682,7 @@ def _write_full_partition(root, table: str, day: date, quote_ts: int | None) -> 
 
 def test_pipeline_self_heals_snapshot_day(tmp_path, monkeypatch):
     """用户 bug 场景复刻: 昨天盘中快照 + 今天实时分区 → 管道应放弃"只刷今天",
-    降级为从坏日起的范围拉取, 并把坏 enriched 分区删后重算。"""
+    降级为从坏日起的范围拉取, 保留原 enriched 分区直到重算发布。"""
     from app.config import settings as app_settings
     from app.jobs import daily_pipeline
     from app.services import instrument_sync, kline_sync, trading_day
@@ -695,17 +695,26 @@ def test_pipeline_self_heals_snapshot_day(tmp_path, monkeypatch):
     _write_full_partition(tmp_path, "kline_daily", today, _ts_ms(today, time(10, 0)))
     _write_full_partition(tmp_path, "kline_daily_enriched", yesterday, _ts_ms(yesterday, time(11, 58)))
     _write_full_partition(tmp_path, "kline_daily_enriched", today, _ts_ms(today, time(10, 0)))
+    previous = tmp_path / "kline_daily_enriched" / f"date={yesterday}" / "part.parquet"
+    snapshot = previous.read_bytes()
 
     # 网络函数离线化: 维表同步 + 日K batch 拉取(记录参数)
+    monkeypatch.setattr(trading_day, "trading_days_between", lambda *_: {yesterday, today})
     monkeypatch.setattr(instrument_sync, "sync_instruments", lambda data_dir: 0)
     batch_calls: list[dict] = []
 
-    def _fake_batch(universe, repo, capset, start_date=None, end_date=None, on_chunk_done=None):
+    def _fake_batch(universe, repo, capset, start_date=None, end_date=None, on_chunk_done=None, failed_out=None):
         batch_calls.append({
             "start": start_date.date() if hasattr(start_date, "date") else start_date,
             "end": end_date.date() if hasattr(end_date, "date") else end_date,
         })
-        return 0
+        daily = tmp_path / "kline_daily" / f"date={yesterday}" / "part.parquet"
+        pl.read_parquet(daily).with_columns(volume=pl.lit(250.0), quote_ts=pl.lit(None)).write_parquet(daily)
+        return 2
+
+    def check_snapshot(stage, pct, message, **kwargs):
+        if stage == "compute_enriched" and pct == 65:
+            assert previous.read_bytes() == snapshot
 
     monkeypatch.setattr(kline_sync, "sync_and_persist_daily_batch", _fake_batch)
     # run_pipeline() 不传 data_dir 时读 settings.data_dir — 同步指到 tmp
@@ -714,13 +723,13 @@ def test_pipeline_self_heals_snapshot_day(tmp_path, monkeypatch):
     repo = KlineRepository(DataStore(tmp_path))
     capset = SimpleNamespace(has=lambda key: key == "QUOTE_POOL")
 
-    result = daily_pipeline.run_now(repo, capset)  # type: ignore[arg-type]
+    result = daily_pipeline.run_now(repo, capset, on_progress=check_snapshot)  # type: ignore[arg-type]
 
     # 分支3(实时覆写只刷今天)被降级 → 范围拉取起点=坏日
     assert batch_calls and batch_calls[0]["start"] == yesterday
     assert result["integrity_repair_from"] == yesterday.isoformat()
     assert result["integrity_issues"] >= 1
-    # 坏 enriched 分区被删后当"新日期"重算写回 (无 prune 时 Step 2 走 skip 不写)
+    assert pl.read_parquet(previous)["volume"].to_list() == [250.0, 250.0]
     enriched_left = sorted(
         p.name for p in (tmp_path / "kline_daily_enriched").glob("date=*")
     )
@@ -857,3 +866,38 @@ def test_scan_no_false_missing_when_etf_lags_over_holiday(tmp_path, monkeypatch)
     for day in (date(2026, 9, 22), date(2026, 9, 23), date(2026, 9, 24)):
         _write_daily_partition(tmp_path, "kline_etf_daily", day, None)
     assert scan_recent_integrity(tmp_path, today=date(2026, 9, 28)) == []
+
+
+@pytest.mark.parametrize("all_stale", [False, True])
+def test_quotes_flush_only_writes_snapshots_from_current_beijing_day(tmp_path, monkeypatch, all_stale):
+    from contextlib import closing
+
+    from app.services import kline_sync, quote_service
+    from app.tickflow import client as tf_client
+    from app.tickflow.repository import DataStore, KlineRepository
+
+    def row(symbol, stamp):
+        return {
+            "symbol": symbol, "open": 10.0, "high": 10.2, "low": 9.8, "last_price": 10.1,
+            "volume": 1000.0, "amount": 10100.0, "timestamp": stamp,
+        }
+
+    records = [row("301266.SZ", _ts_ms(THURSDAY, time(23, 59))),
+               row("000001.SZ", _ts_ms(FRIDAY + timedelta(days=1), time()))]
+    if not all_stale:
+        records.extend([row("600000.SH", _ts_ms(FRIDAY, time())), row("600002.SH", None)])
+    quotes = SimpleNamespace(get_by_universes=lambda **kw: records)
+    monkeypatch.setattr(tf_client, "get_client", lambda: SimpleNamespace(quotes=quotes))
+    monkeypatch.setattr(kline_sync, "cn_today", lambda: FRIDAY)
+    monkeypatch.setattr(quote_service, "cn_today", lambda: FRIDAY)
+    expected = [] if all_stale else ["600000.SH", "600002.SH"]
+    assert quote_service.QuoteService._build_daily(records)["symbol"].to_list() == expected
+    _write_daily_partition(tmp_path, "kline_daily", FRIDAY, None)
+    target = tmp_path / "kline_daily" / f"date={FRIDAY}" / "part.parquet"
+    original = target.read_bytes()
+    with closing(DataStore(tmp_path)) as store:
+        assert kline_sync.sync_daily_by_quotes(KlineRepository(store)) == len(expected)
+    if all_stale:
+        assert target.read_bytes() == original
+    else:
+        assert pl.read_parquet(target)["symbol"].to_list() == expected

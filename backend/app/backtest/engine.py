@@ -14,6 +14,7 @@ import polars as pl
 import pyarrow as pa
 from tivelo_backtest.legacy.simulator import (
     LegacySimulator,
+    MinuteFillDataError,
 )
 from tivelo_backtest.legacy.simulator import (
     MatcherConfig as MatcherConfig,
@@ -423,10 +424,8 @@ class BacktestEngine:
         from app.factors import ext_factors
 
         data_dir = self.repo.store.data_dir if self.repo is not None else None
-        ext_names = frozenset(
-            set(getattr(feature_plan, "ext_columns", frozenset()))
-            & ext_factors.ext_factor_ids(data_dir)
-        )
+        # attach_ext_columns 依据本次输入配置筛选可用时序列，保留文本条件所需字段。
+        ext_names = frozenset(getattr(feature_plan, "ext_columns", ()))
         inputs = self._entry_data
         locked_inputs = inputs is not None and (inputs.version is not None or inputs.configs())
         full_ext_fallback = bool(
@@ -649,6 +648,7 @@ class BacktestEngine:
             panel = self.snapshot.read_panel(self.repo, symbols, start, end, field_columns)
             market = load_market_data_matrix_from_daily_panel(
                 panel, start, end, field_columns=field_columns, instruments=instruments,
+                data_dir=self.repo.store.data_dir,
                 cancel_event=cancel_event,
             )
             return self._attach_market_fields(market, feature_plan, ext_wanted)
@@ -877,38 +877,57 @@ class BacktestEngine:
         # 分批读取: 每批 50 个交易日, 处理完拼进 cache, 避免单批过大。
         BATCH = 50
         numeric_cols = BacktestEngine._MINUTE_NUMERIC_COLS
+        from app.repository.minute_mixin import MinuteQueryMixin
         from app.services.minute_adjust import MinutePriceBasisError
+
+        strict = isinstance(repo, MinuteQueryMixin)
 
         # 仅在矩阵携带 price_scale (hfq/dynamic) 时读取原始成交价分钟K;
         # 默认前复权 (price_scale is None) 必须读前复权分钟K, 保持与日线 OHLC / reference_price 同基准。
-        adjusted_reader = getattr(repo, "get_persisted_minute_by_dates", None) or repo.get_minute_by_dates
+        adjusted_reader = getattr(repo, "get_persisted_minute_by_dates", None) or getattr(repo, "get_minute_by_dates", None)
         reader = (getattr(repo, "get_minute_for_backtest", None) or adjusted_reader) if raw_prices else adjusted_reader
+        if reader is None:
+            return {}
         for i in range(0, len(date_objs), BATCH):
             batch = date_objs[i:i + BATCH]
             try:
-                df = reader(symbols, batch, asset_type=asset_type)
-            except MinutePriceBasisError:
+                df = reader(symbols, batch, asset_type=asset_type, **({"strict": True} if strict else {}))
+            except MinutePriceBasisError as e:
+                if strict:
+                    raise MinuteFillDataError(str(e)) from e
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
+                if strict:
+                    label = "ETF 分钟K" if asset_type == "etf" else "分钟K"
+                    raise MinuteFillDataError(f"{batch[0]} {label}分区不可用，请先同步或修复数据。") from e
                 logger.warning("minute fill data load failed (batch %d-%d): %s", i, i + len(batch), e)
                 continue
             if df.is_empty():
                 continue
             if evidence is not None:
                 evidence.record_frame(f"minute_fill/{asset_type}/{batch[0]}/{batch[-1]}", df)
-            # 按 (symbol, 日期) 分组, 每组转紧凑 float64 数组存入 cache
-            df = df.sort(["symbol", "datetime"]).with_columns(
-                pl.col("datetime").dt.strftime("%Y-%m-%d").alias("_d_str")
+            # 数组位置只允许缺少尾列，缺 volume 时不可用 amount 占据其下标。
+            cols = []
+            for col in numeric_cols:
+                if col not in df.columns:
+                    break
+                cols.append(col)
+            df = df.sort(["symbol", "datetime"]).select(
+                "symbol", pl.col("datetime").dt.strftime("%Y-%m-%d").alias("_d_str"),
+                pl.col(cols).cast(pl.Float64, strict=False),
             )
+            if strict and "amount" in cols:
+                # 停牌占位可含空价/零价，留存其它坏价，到真正需要成交的标的才报错。
+                idle = pl.all_horizontal(pl.col("volume", "amount") == 0).fill_null(False)
+                valid = pl.all_horizontal(pl.col(cols[:4]).is_finite() & (pl.col(cols[:4]) > 0))
+                df = df.filter(~idle | valid)
+            # 按 (symbol, 日期) 分组, 每组转紧凑 float64 数组存入 cache
             for sub in df.partition_by(["symbol", "_d_str"], as_dict=False):
                 if sub.is_empty():
                     continue
                 sym = sub["symbol"][0]
                 d_str = sub["_d_str"][0]
-                cols = [c for c in numeric_cols if c in sub.columns]
-                cache[(sym, d_str)] = sub.select(
-                    [pl.col(c).cast(pl.Float64) for c in cols]
-                ).to_numpy()
+                cache[(sym, d_str)] = sub.select(cols).to_numpy()
         return cache
 
     def _execution(self) -> LegacySimulator:

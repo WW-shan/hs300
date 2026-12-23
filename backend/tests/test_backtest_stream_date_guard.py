@@ -6,10 +6,15 @@ signals.py 的 `/intraday/replay` 与 mining.py 的 `MiningRunRequest` 都把
 """
 from __future__ import annotations
 
+import json
+from datetime import date
+from types import SimpleNamespace
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api import backtest as api
 from app.api.backtest import router
 from app.config import settings
 
@@ -22,12 +27,13 @@ STREAMS = [
 ]
 STREAM_IDS = [path.rsplit("/", 2)[1] for path, _ in STREAMS]
 
-BAD_DATES = ["not-a-date", "2026-13-01", "2026/09/04", ""]
+BAD_DATES = ["not-a-date", "2026-13-01", "2026/09/04"]
 
 
 @pytest.fixture()
 def client() -> TestClient:
     app = FastAPI()
+    app.state.repo = SimpleNamespace(earliest_daily_date=lambda: date(2020, 1, 1))
     app.include_router(router)
     # raise_server_exceptions=False: 未捕获异常表现为 500 响应, 与线上行为一致
     return TestClient(app, raise_server_exceptions=False)
@@ -36,8 +42,6 @@ def client() -> TestClient:
 @pytest.mark.parametrize("path,extra", STREAMS, ids=STREAM_IDS)
 @pytest.mark.parametrize("bad", BAD_DATES)
 def test_malformed_end_returns_400(client, path, extra, bad):
-    if not bad:
-        pytest.skip("空串走默认值分支, 不属于非法日期")
     resp = client.get(path, params={**extra, "end": bad})
     assert resp.status_code == 400, resp.text
     assert "日期" in resp.json()["detail"]
@@ -46,8 +50,6 @@ def test_malformed_end_returns_400(client, path, extra, bad):
 @pytest.mark.parametrize("path,extra", STREAMS, ids=STREAM_IDS)
 @pytest.mark.parametrize("bad", BAD_DATES)
 def test_malformed_start_returns_400(client, path, extra, bad):
-    if not bad:
-        pytest.skip("空串走默认值分支, 不属于非法日期")
     resp = client.get(path, params={**extra, "start": bad, "end": "2026-09-04"})
     assert resp.status_code == 400, resp.text
     assert "日期" in resp.json()["detail"]
@@ -68,3 +70,173 @@ def test_valid_dates_still_accepted(client, monkeypatch, path, extra):
     resp = client.get(path, params=params)
     assert resp.status_code == 200, resp.text
     assert "event: error" in resp.text
+
+
+@pytest.mark.parametrize("path,extra", STREAMS, ids=STREAM_IDS)
+@pytest.mark.parametrize("blank", ["start", "end"])
+def test_empty_dates_use_defaults_and_enter_stream(client, monkeypatch, path, extra, blank):
+    from app.backtest import worker
+
+    dates = []
+    monkeypatch.setattr(api, "cn_today", lambda: date(2026, 9, 4))
+    monkeypatch.setattr(settings, "backtest_range_guard", False)
+    monkeypatch.setattr(api, "admit_request", lambda *_: None)
+    monkeypatch.setattr(api, "_running_jobs", {})
+    monkeypatch.setattr(api, "_daily_data_revisions", lambda data_dir=None: {})
+    monkeypatch.setattr(api, "_release_low_memory_parent_caches", lambda *a, **kw: None)
+    monkeypatch.setattr(api, "_start_job_thread", lambda job, run: run())
+    monkeypatch.setattr(worker, "make_worker_task", lambda _, data_dir, cfg: dates.append((cfg.start, cfg.end)))
+    monkeypatch.setattr(worker, "run_worker_task", lambda *a: {})
+    params = {**extra, "start": "2020-01-01", "end": "2026-09-04", blank: ""}
+    resp = client.get(path, params=params)
+    assert resp.status_code == 200 and "event: done" in resp.text, resp.text
+    assert dates == [(date(2020, 1, 1), date(2026, 9, 4))]
+    assert len(api._running_jobs) == 1
+    for job in api._running_jobs.values():
+        if job.expiry_timer is not None:
+            job.expiry_timer.cancel()
+
+
+@pytest.mark.parametrize("guard,days", [(False, api.STRATEGY_DEFAULT_DAYS), (True, api.FACTOR_DEFAULT_DAYS)])
+def test_default_signal_window_fits_server_limit_without_changing_requested_ranges(client, monkeypatch, guard, days):
+    monkeypatch.setattr(settings, "backtest_range_guard", guard)
+    monkeypatch.setattr(api, "admit_request", lambda *_: None)
+    monkeypatch.setattr(api, "_daily_data_revisions", lambda data_dir=None: {})
+    monkeypatch.setattr(api, "_release_low_memory_parent_caches", lambda *a, **kw: None)
+    monkeypatch.setattr(api.BacktestService, "run", lambda _, cfg: {"days": (cfg.end - cfg.start).days})
+    body = {"symbols": ["600000.SH"], "end": "2026-09-04"}
+    response = client.post("/api/backtest/run", json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["days"] == days
+    explicit = client.post("/api/backtest/run", json={**body, "start": "2020-01-01"})
+    assert explicit.status_code == (400 if guard else 200)
+
+
+def test_strategy_stream_reconnects_with_blank_query_fields(client, monkeypatch):
+    monkeypatch.setattr(api, "_running_jobs", {})
+    monkeypatch.setattr(api, "_daily_data_revisions", lambda data_dir=None: {})
+    monkeypatch.setattr(api, "admit_request", lambda *_: None)
+    monkeypatch.setattr(settings, "backtest_range_guard", False)
+    monkeypatch.setattr(api, "_start_job_thread", lambda job, _: api._finish_job(job, result={"run": job.key}))
+    params = {"strategy_id": "demo", "request_id": "reconnect", "force": 1}
+    path = "/api/backtest/strategy/stream"
+    try:
+        first = client.get(path, params=params)
+        assert first.status_code == 200 and "event: done" in first.text
+        resumed = client.get(path, params={
+            **params, "symbols": " ", "start": " ", "end": "", "params": "   ",
+            "overrides": "", "regime_filter": " ", "entry_filters": "",
+        })
+        assert resumed.status_code == 200 and resumed.text == first.text
+        assert len(api._running_jobs) == 1
+        assert api._strategy_cancel_job_key(resumed.request.url.query.decode()) in api._running_jobs
+        rejected = client.get(path, params={**params, "hs300": 1, "symbols": " "})
+        assert rejected.status_code == 422 and "股票池" in rejected.json()["detail"]
+    finally:
+        for job in api._running_jobs.values():
+            if job.expiry_timer is not None:
+                job.expiry_timer.cancel()
+
+
+@pytest.fixture
+def stream_runs(client, monkeypatch, tmp_path):
+    from app.backtest import worker
+
+    runs = []
+
+    def run(task, *_):
+        runs.append(task["data_dir"])
+        return {"run": len(runs)}
+
+    client.app.state.repo.store = SimpleNamespace(data_dir=tmp_path)
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "other")
+    monkeypatch.setattr(settings, "backtest_range_guard", False)
+    monkeypatch.setattr(api, "_running_jobs", {})
+    monkeypatch.setattr(api, "admit_request", lambda *_: None)
+    monkeypatch.setattr(api, "_release_low_memory_parent_caches", lambda *a, **kw: None)
+    monkeypatch.setattr(api, "_start_job_thread", lambda job, run: run())
+    monkeypatch.setattr(worker, "run_worker_task", run)
+    yield runs
+    for job in api._running_jobs.values():
+        if job.expiry_timer is not None:
+            job.expiry_timer.cancel()
+
+
+_STREAM_DATES = {"start": "2022-01-01", "end": "2025-01-01"}
+
+
+def _done(client, path, **params):
+    resp = client.get(path, params={**_STREAM_DATES, **params})
+    assert resp.status_code == 200 and "event: done" in resp.text, resp.text
+    return json.loads(resp.text.strip().splitlines()[-1].removeprefix("data: "))
+
+
+@pytest.mark.parametrize("path,extra", STREAMS, ids=STREAM_IDS)
+def test_stream_rechecks_enriched_generation_before_reusing_results(client, path, extra, tmp_path, stream_runs):
+    from app.enriched_generation import bump_enriched_generation
+
+    before = bump_enriched_generation(tmp_path)
+    first = _done(client, path, **extra)
+    assert _done(client, path, **extra) == first
+    after = bump_enriched_generation(tmp_path)
+    second = _done(client, path, **extra)
+    assert second["run"] == 2 and first["run"] == 1
+    assert stream_runs == [str(tmp_path.resolve())] * 2
+    assert first["enriched_data_revisions"]["stock"] == before
+    assert second["enriched_data_revisions"]["stock"] == after
+
+
+def test_strategy_request_id_replays_original_result_during_new_publication(client, tmp_path, stream_runs):
+    from app.enriched_generation import EnrichedPublication
+
+    path, extra = STREAMS[0]
+    first = _done(client, path, **extra, request_id="one")
+    publication = EnrichedPublication(tmp_path)
+    publication.begin()
+    try:
+        assert _done(client, path, **extra, request_id="one") == first
+        new = client.get(path, params={**_STREAM_DATES, **extra, "request_id": "two"})
+        assert new.status_code == 409 and len(stream_runs) == 1
+        publication.mark_changed()
+    finally:
+        publication.commit()
+    assert _done(client, path, **extra, request_id="one") == first
+    assert _done(client, path, **extra, request_id="two")["run"] == 2
+
+
+def test_strategy_snapshot_does_not_consult_live_revisions(client, stream_runs, monkeypatch):
+    def unexpected(*_):
+        raise AssertionError("快照回测不得读取实时行情版本")
+
+    path, extra = STREAMS[0]
+    monkeypatch.setattr(api, "_daily_data_revisions", unexpected)
+    snapshot = json.dumps({"job_id": "1" * 64, "node_id": "prices", "snapshot_id": "2" * 64})
+    result = _done(client, path, **extra, snapshot=snapshot)
+    assert result["daily_data_revisions"] == {} and "enriched_data_revisions" not in result
+    assert _done(client, path, **extra, snapshot=snapshot) == result and len(stream_runs) == 1
+
+
+@pytest.mark.parametrize("publishing", [False, True])
+def test_stream_fails_closed_on_enriched_change_during_run(client, tmp_path, stream_runs, monkeypatch, publishing):
+    from app.backtest import worker
+    from app.enriched_generation import EnrichedPublication, bump_enriched_generation
+
+    publication = EnrichedPublication(tmp_path)
+
+    def run(*_):
+        if publishing:
+            publication.begin()
+        else:
+            bump_enriched_generation(tmp_path)
+        return {"run": "mixed"}
+
+    path, extra = STREAMS[0]
+    with monkeypatch.context() as patch:
+        patch.setattr(worker, "run_worker_task", run)
+        try:
+            resp = client.get(path, params={**_STREAM_DATES, **extra})
+            assert "event: error" in resp.text and "mixed" not in resp.text, resp.text
+        finally:
+            if publishing:
+                publication.commit()
+    assert _done(client, path, **extra)["run"] == 1

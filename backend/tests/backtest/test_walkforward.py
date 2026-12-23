@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 import pytest
@@ -58,6 +58,14 @@ def test_folds_insufficient_span_raises():
 def test_folds_reject_nonpositive_windows():
     with pytest.raises(ValueError, match=r"必须为正"):
         generate_folds(date(2024, 1, 1), date(2024, 12, 31), train_days=0, test_days=30, step_days=30)
+
+
+def test_folds_count_inclusive_calendar_days_and_do_not_overflow():
+    with pytest.raises(ValueError, match=r"122 个自然日.*121 个自然日"):
+        generate_folds(date(2024, 1, 1), date(2024, 4, 30), 90, 30, 30)
+    assert generate_folds(date(9999, 12, 28), date.max, 1, 1, 10**12)[0].test_end == date.max
+    with pytest.raises(ValueError, match="数据区间不足"):
+        generate_folds(date.min, date.max, 10**12, 30, 30)
 
 
 # ---------------------------------------------------------------
@@ -123,6 +131,7 @@ def test_aggregate_empty_folds():
 class _FakeResult:
     stats: dict
     error: str | None = None
+    trades: list[dict] = field(default_factory=list)
 
 
 class _FakeOptimizer:
@@ -242,6 +251,88 @@ def test_walkforward_reports_degradation():
     assert out["summary"]["avg_is_objective"] == 2.0
     assert out["summary"]["avg_oos_objective"] == 1.0
     assert abs(out["summary"]["degradation"] - 1.0) < 1e-9
+
+
+def _with_executions(windows, **options):
+    service = _FakeService()
+
+    def run(config, **kwargs):
+        window = next(windows)
+        if window is None:
+            return _FakeResult(stats={}, error="无数据")
+        if isinstance(window, _FakeResult):
+            return window
+        result = _FakeResult(stats={"n_trades": 1, "total_return": 0.08, "sortino": 1.0})
+        start, end = window
+        result.trades = [{"entry_date": start, "exit_date": end, "exit_reason": "end"}]
+        return result
+
+    service.run = run
+    cfg = _wf_cfg(end=date(2024, 5, 31), min_trades_oos=1, **options)
+    return WalkForwardService(_FakeOptimizer(), service, strategy_engine=None).run(cfg)
+
+
+@pytest.mark.parametrize("mode, matching, first_exit, next_entry, blocked", [
+    ("position", "open_t+1", "2024-05-01", "2024-05-02", False),
+    ("position", "close_t", "2024-05-01", "2024-05-01", False),
+    ("position", "open_t", "2024-05-01", "2024-05-01", False),
+    ("full", "open_t+1", "2024-05-08", "2024-05-02", True),
+    ("full", "open_t+1", "2024-05-08", "2024-05-08", False),
+])
+def test_walkforward_compounds_only_disjoint_realized_windows(mode, matching, first_exit, next_entry, blocked):
+    out = _with_executions(
+        iter([("2024-04-02", first_exit), (next_entry, "2024-05-31")]),
+        backtest_kwargs={"mode": mode, "matching": matching},
+    )
+    summary = out["summary"]
+    assert out["n_folds"] == 2 and not out["skipped"]
+    assert [row["oos_stats"]["total_return"] for row in out["folds"]] == [0.08, 0.08]
+    assert summary["consistency"] == 1 and summary["degradation"] == 1
+    if blocked:
+        assert summary["compounded_oos_return"] is None
+        assert summary["oos_equity_curve"] == []
+        assert "重叠" in summary["compounding_warning"]
+        assert first_exit in summary["compounding_warning"]
+        assert next_entry in summary["compounding_warning"]
+    else:
+        assert summary["compounded_oos_return"] == 0.1664
+        assert len(summary["oos_equity_curve"]) == 2
+        assert summary["oos_equity_curve"][0]["date"] == first_exit
+        assert not summary.get("compounding_warning")
+
+
+def test_walkforward_ignores_skipped_folds_and_checks_actual_holding_dates():
+    windows = [("2024-04-02", "2024-04-22"), None, ("2024-05-02", "2024-05-31")]
+    out = _with_executions(iter(windows), step_days=15)
+    assert out["n_skipped"] == 1
+    assert out["summary"]["compounded_oos_return"] == 0.1664
+    windows[1] = ("2024-04-17", "2024-05-15")
+    out = _with_executions(iter(windows), step_days=15)
+    assert out["n_folds"] == 3
+    assert out["summary"]["compounded_oos_return"] is None
+
+
+def test_walkforward_includes_open_position_valuation_in_return_window():
+    first = _FakeResult(
+        stats={
+            "n_trades": 1, "total_return": 0.08, "sortino": 1.0,
+            "terminal_valuations": [{"entry_date": "2024-04-15", "valuation_date": "2024-05-01"}],
+        },
+        trades=[{"entry_date": "2024-04-02", "exit_date": "2024-04-10", "exit_reason": "signal"}],
+    )
+    out = _with_executions(iter([first, ("2024-05-01", "2024-05-31")]))
+    assert out["summary"]["compounded_oos_return"] is None
+    assert "2024-05-01 收盘" in out["summary"]["compounding_warning"]
+    assert "2024-05-01 开盘" in out["summary"]["compounding_warning"]
+
+
+def test_walkforward_does_not_invent_exits_for_summary_only_results():
+    standard = WalkForwardService(_FakeOptimizer(), _FakeService(), strategy_engine=None)
+    out = standard.run(_wf_cfg())
+    assert out["summary"]["compounded_oos_return"] > 0
+    assert not out["summary"].get("compounding_warning")
+    out = standard.run(_wf_cfg(step_days=15))
+    assert out["summary"]["compounded_oos_return"] is None
 
 
 # ---------------------------------------------------------------

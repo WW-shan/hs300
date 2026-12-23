@@ -46,7 +46,7 @@ def _member(version: Any, factor_id: str) -> Any:
     return matches[0]
 
 
-def _seed_register_data(tmp_path: Path) -> Path:
+def _seed_register_data(tmp_path: Path, catalog_data: Path = DATA) -> Path:
     data = tmp_path / "data"
     factor_research = data / "factor_research"
     catalog = factor_research / "catalog"
@@ -63,7 +63,7 @@ def _seed_register_data(tmp_path: Path) -> Path:
         "historical_aliases.json",
         "library_manifest_2026-12-03_v2.json",
     ):
-        source = DATA / "factor_research/catalog" / name
+        source = catalog_data / "factor_research/catalog" / name
         if source.exists():
             shutil.copy2(source, catalog / name)
     source_set = DATA / "factor_research/sets" / SET_ID
@@ -136,8 +136,8 @@ def test_v1_to_v9_files_are_byte_frozen() -> None:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
 
 
-def test_v10_is_research_watch_and_preserves_v4_members() -> None:
-    store = FactorSetStore(DATA)
+def test_v10_is_research_watch_and_preserves_v4_members(frozen_factor_store) -> None:
+    store = frozen_factor_store
     v4 = store.load_version(SET_ID, 4)
     v10 = _version()
     assert v10.version == 10
@@ -260,14 +260,14 @@ def test_v10_sidecar_matches_file() -> None:
         assert _version().content_sha256 == V10_CONTENT_SHA256
 
 
-def test_builder_reproduces_v10_members_and_scope() -> None:
+def test_builder_reproduces_v10_members_and_scope(frozen_factor_data: Path) -> None:
     module = _module()
     version = _version()
-    rebuilt_members = module.build_members(DATA)
+    rebuilt_members = module.build_members(frozen_factor_data)
     assert [member.model_dump(mode="json") for member in rebuilt_members] == [
         member.model_dump(mode="json") for member in version.members
     ]
-    assert module.build_scope(DATA) == version.scope
+    assert module.build_scope(frozen_factor_data) == version.scope
 
 
 def test_preflight_refuses_existing_v10() -> None:
@@ -276,9 +276,9 @@ def test_preflight_refuses_existing_v10() -> None:
         module.preflight(DATA)
 
 
-def test_register_end_to_end_creates_v10_without_moving_head(tmp_path: Path) -> None:
+def test_register_end_to_end_creates_v10_without_moving_head(tmp_path: Path, frozen_factor_data: Path) -> None:
     module = _module()
-    data = _seed_register_data(tmp_path)
+    data = _seed_register_data(tmp_path, catalog_data=frozen_factor_data)
     head_path = data / "factor_research" / "sets" / SET_ID / "head.json"
     head_before = head_path.read_bytes()
 

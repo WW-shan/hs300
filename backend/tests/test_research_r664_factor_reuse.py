@@ -478,11 +478,12 @@ def test_candidate_binding_rejects_raw_residual_axis_duplication() -> None:
 
 
 def test_r664_candidate_binding_reads_real_lineage_and_coverage(
+    frozen_factor_data: Path,
     use_portable_v8_config,
 ) -> None:
     module = _runner()
     use_portable_v8_config(module._r661a())
-    binding = module._candidate_binding(ROOT)
+    binding = module._candidate_binding(frozen_factor_data.parent)
     assert binding["candidate_count"] == 3
     assert binding["validation_used_for_selection"] is False
     assert binding["recent_used_for_selection"] is False
@@ -521,12 +522,12 @@ def test_r664_candidate_binding_reads_real_lineage_and_coverage(
     }
 
 
-def test_price_delay_resolver_is_bound_from_explicit_extension_spec() -> None:
+def test_price_delay_resolver_is_bound_from_explicit_extension_spec(frozen_factor_data: Path) -> None:
     from app.factor_research.references import ReferenceResolver, load_field_taxonomy
     from app.factors.ext_factors import ext_factor_specs
 
     module = _runner()
-    data_dir = ROOT / "data"
+    data_dir = frozen_factor_data
     specs = [
         spec for spec in ext_factor_specs(data_dir) if spec.id == "ext_alt_hs300_price_delay_60d"
     ]
@@ -536,12 +537,12 @@ def test_price_delay_resolver_is_bound_from_explicit_extension_spec() -> None:
         specs=specs,
         taxonomy={specs[0].id: taxonomy.get(specs[0].id, {})},
     ).resolve(specs[0].id)
-    fingerprints = module._factor_resolver_fingerprints(ROOT, ["ext_alt_hs300_price_delay_60d"])
+    fingerprints = module._factor_resolver_fingerprints(data_dir.parent, ["ext_alt_hs300_price_delay_60d"])
     assert explicit.definition_fingerprint == (
         "sha256:516b5b34f0bc1d9e6ca5f9c3965fc4c5d172ec0c78cb1c9abb83008ddf190ab1"
     )
     assert fingerprints["ext_alt_hs300_price_delay_60d"] == explicit.definition_fingerprint
-    binding = module._verify_factor_set(ROOT, required=True)
+    binding = module._verify_factor_set(data_dir.parent, required=True)
     member = binding["members"]["ext_alt_hs300_price_delay_60d"]
     assert member["definition_fingerprint"] == explicit.definition_fingerprint
 
@@ -1256,12 +1257,18 @@ def test_publish_gate_rejects_missing_formal_status() -> None:
         )
 
 
-def test_preflight_fails_closed_when_precondition_missing() -> None:
-    module = _runner()
-    if module._research_paths(ROOT)["prereg"].is_file():
-        pytest.skip("preregistration already frozen; missing-prereg precondition no longer applies")
-    with pytest.raises(FileNotFoundError):
-        module.preflight(ROOT)
+def test_preflight_fails_closed_when_precondition_missing(
+    frozen_factor_data: Path,
+) -> None:
+    runner = _runner()
+
+    # The metadata fixture has the original factor set and omits the later preregistration.
+    root = frozen_factor_data.parent
+    missing = runner._research_paths(root)["prereg"]
+    assert not missing.exists()
+    with pytest.raises(FileNotFoundError) as error:
+        runner.preflight(root)
+    assert error.value.filename == str(missing)
 
 
 def test_sample_only_real_replay_shape_includes_window_bounds_and_typed_config() -> None:

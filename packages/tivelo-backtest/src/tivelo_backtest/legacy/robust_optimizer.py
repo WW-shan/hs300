@@ -44,16 +44,13 @@ def split_validation_windows(start: date, end: date, k: int) -> list[tuple[date,
 
 
 def robust_score(values: list[float | None]) -> dict:
-    """K 段得分 → 稳健分组成。None/非有限值按 -inf 计入最差与中位 (诚实降级)。
+    """K 段得分 → 稳健分组成。None/非有限值不参与窗口统计。
 
     R = 0.6×median + 0.4×worst — 中位数扛单段运气, 最差段惩罚"只在一段行情好用"。
     spread (max-min, 归一空间) 是过拟合警报: 段间离散本身即不稳定信号。
     """
     finite = [v for v in values if v is not None and v == v and abs(v) != float("inf")]
-    worst = min(
-        (v for v in values if v is not None and v == v and abs(v) != float("inf")),
-        default=float("-inf"),
-    )
+    worst = min(finite, default=float("-inf"))
     if not finite:
         return {"median": None, "worst": None, "spread": None, "score": float("-inf")}
     n = len(finite)
@@ -300,7 +297,12 @@ def run_robust_search(
         return 0
 
     def _score(r: dict) -> float:
-        return float(r.get("score") or float("-inf"))
+        raw = r.get("score")
+        try:
+            score = float(raw)
+        except (TypeError, ValueError):
+            return float("-inf")
+        return score if score == score and abs(score) != float("inf") else float("-inf")
 
     ordered = (
         sorted([r for r in rows if _tier(r) == 0], key=_score, reverse=True)

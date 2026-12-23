@@ -27,6 +27,17 @@ def test_strict_publication_reports_write_failure_and_preserves_old_snapshot(tmp
     strategy_cache.write_cache(tmp_path, "2026-07-20", {"strategy_a": _result("000003.SZ")})
 
 
+def test_invalidation_discards_stale_snapshot_if_replacement_fails(tmp_path, monkeypatch):
+    strategy_cache.write_cache(tmp_path, "2026-07-20", {"a": _result("000001.SZ"), "b": _result("000002.SZ")})
+
+    def fail(*args):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(strategy_cache.os, "replace", fail)
+    strategy_cache.invalidate_results(tmp_path, {"a"})
+    assert strategy_cache.read_cache(tmp_path) is None
+
+
 def test_same_day_partial_writes_merge_strategy_results(tmp_path):
     strategy_cache.write_cache(tmp_path, "2026-07-20", {"strategy_a": _result("000001.SZ")})
     strategy_cache.write_cache(tmp_path, "2026-07-20", {"strategy_b": _result("600000.SH")})

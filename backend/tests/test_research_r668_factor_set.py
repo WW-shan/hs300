@@ -85,8 +85,8 @@ def test_v1_to_v7_files_are_byte_frozen() -> None:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
 
 
-def test_v8_registers_one_research_only_revenue_candidate() -> None:
-    store = FactorSetStore(DATA)
+def test_v8_registers_one_research_only_revenue_candidate(frozen_factor_store) -> None:
+    store = frozen_factor_store
     v4 = store.load_version(SET_ID, 4)
     v8 = store.load_version(SET_ID, 8)
 
@@ -267,23 +267,23 @@ def test_v8_binds_prior_negative_evidence_and_lineage_audits() -> None:
     )
 
 
-def test_independent_resolver_bindings_agree_for_revenue_factor() -> None:
+def test_independent_resolver_bindings_agree_for_revenue_factor(frozen_factor_data: Path) -> None:
     module = _script_module()
     expected = {FACTOR_ID: RESOLVER_DEFINITION_FINGERPRINT}
-    assert module._independent_resolver_fingerprints(DATA) == expected
-    assert module._independent_resolver_fingerprints(DATA / "factor_research") == expected
+    assert module._independent_resolver_fingerprints(frozen_factor_data) == expected
+    assert module._independent_resolver_fingerprints(frozen_factor_data / "factor_research") == expected
 
 
-def test_generator_reproduces_v8_with_fixed_timestamp() -> None:
+def test_generator_reproduces_v8_with_fixed_timestamp(frozen_factor_data: Path) -> None:
     v8 = FactorSetStore(DATA).load_version(SET_ID, 8)
-    rebuilt = _script_module().build_version(DATA, created_at=v8.created_at)
+    rebuilt = _script_module().build_version(frozen_factor_data, created_at=v8.created_at)
     assert rebuilt.model_dump(mode="json") == v8.model_dump(mode="json")
 
 
-def test_generator_build_accepts_factor_research_child_root() -> None:
+def test_generator_build_accepts_factor_research_child_root(frozen_factor_data: Path) -> None:
     module = _script_module()
-    normal = module.build_version(DATA, created_at="2026-12-11T00:00:00Z")
-    nested = module.build_version(DATA / "factor_research", created_at="2026-12-11T00:00:00Z")
+    normal = module.build_version(frozen_factor_data, created_at="2026-12-11T00:00:00Z")
+    nested = module.build_version(frozen_factor_data / "factor_research", created_at="2026-12-11T00:00:00Z")
     assert nested.model_dump(mode="json") == normal.model_dump(mode="json")
 
 
@@ -304,8 +304,20 @@ def test_catalog_fingerprint_mismatch_fails_closed(monkeypatch: pytest.MonkeyPat
         module.build_version(DATA, created_at="2026-12-11T00:00:00Z")
 
 
-def test_r667c_direction_mismatch_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_r667c_direction_mismatch_fails_closed(monkeypatch: pytest.MonkeyPatch, frozen_factor_data: Path) -> None:
     module = _script_module()
     monkeypatch.setattr(module, "DIRECTION", "high")
     with pytest.raises(RuntimeError, match="direction"):
-        module.build_version(DATA, created_at="2026-12-11T00:00:00Z")
+        module.build_version(frozen_factor_data, created_at="2026-12-11T00:00:00Z")
+
+
+def test_current_taxonomy_drift_is_rejected_for_v8_registration() -> None:
+    taxonomy = DATA / "factor_research/catalog/field_taxonomy.json"
+    digest = hashlib.sha256(taxonomy.read_bytes()).hexdigest()
+    assert taxonomy.with_suffix(".json.sha256").read_text().split() == [digest, taxonomy.name]
+    store = FactorSetStore(DATA)
+    version = store.load_version(SET_ID, 8)
+    assert version.scope["r668_resolver_taxonomy_sha256"] != f"sha256:{digest}"
+    assert f"definition_changed:{FACTOR_ID}" in store.stale_reasons(version)
+    with pytest.raises(RuntimeError, match="evidence hash changed: factor_research/catalog/field_taxonomy"):
+        _script_module().build_version(DATA, created_at=version.created_at)

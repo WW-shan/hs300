@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from app.api import kline as api
 from app.config import settings
 from app.data_providers import custom
+from app.data_providers.capability_set import Cap, CapabilityLimits, CapabilitySet
 from app.services import kline_sync
-from app.tickflow.capabilities import Cap, CapabilitySet
 from app.tickflow.repository import DataStore, KlineRepository
 
 ETF = "159558.SZ"
@@ -56,11 +56,15 @@ def test_stock_daily_cold_start_fetches_once_and_persists(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("asset_type", ["stock", "etf", "index"])
 @pytest.mark.parametrize("has_rows", [False, True])
-def test_daily_metadata_carries_asset_type_without_rounding_prices(monkeypatch, asset_type, has_rows):
+def test_daily_metadata_carries_asset_type_without_rounding_prices(tmp_path, monkeypatch, asset_type, has_rows):
     from app.services import daily_bootstrap
 
     frame = pl.DataFrame({"date": [DAY], "open": [0.751], "high": [0.828], "low": [0.747], "close": [0.827]})
-    repo = SimpleNamespace(resolve_asset_type=lambda symbol: asset_type, get_daily_asset=lambda *args: frame if has_rows else pl.DataFrame())
+    repo = SimpleNamespace(
+        store=SimpleNamespace(data_dir=tmp_path),
+        resolve_asset_type=lambda symbol: asset_type,
+        get_daily_asset=lambda *args: frame if has_rows else pl.DataFrame(),
+    )
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(repo=repo)), headers={})
     monkeypatch.setattr(api, "_get_stock_info", lambda *args: {})
     monkeypatch.setattr(api, "_get_asset_info", lambda *args: {})
@@ -86,6 +90,9 @@ def route(monkeypatch, tmp_path):
     calls = []
 
     class Provider:
+        def supports_asset_type(self, dataset, asset_type):
+            return dataset == "daily" and asset_type == "etf"
+
         def get_daily(self, symbols, **kwargs):
             calls.append((symbols, kwargs))
             return frame
@@ -138,11 +145,20 @@ def test_detail_adjustment_uses_selected_source_without_tickflow_permission(monk
 
 
 def test_adjustment_failure_cannot_be_published_as_unadjusted_history(monkeypatch):
+    capset = CapabilitySet({Cap.ADJ_FACTOR: CapabilityLimits()})
+    monkeypatch.setattr(kline_sync.preferences, "get_adj_factor_provider", lambda: "tickflow")
+    get_factors = Mock(side_effect=RuntimeError("source failed"))
+    monkeypatch.setattr(kline_sync, "get_client", lambda: SimpleNamespace(klines=SimpleNamespace(ex_factors=get_factors)))
+    with pytest.raises(kline_sync.ProviderRequestError, match="复权因子"):
+        kline_sync.fetch_adj_factor_single(ETF, capset=capset, strict=True)
+    get_factors.assert_called_once()
+
+
+def test_plugin_grant_does_not_authorize_native_adjustment_fallback(monkeypatch):
     capset = CapabilitySet()
     capset.grant(Cap.ADJ_FACTOR)
     monkeypatch.setattr(kline_sync.preferences, "get_adj_factor_provider", lambda: "tickflow")
-    monkeypatch.setattr(kline_sync, "get_client", lambda: SimpleNamespace(
-        klines=SimpleNamespace(ex_factors=Mock(side_effect=RuntimeError("source failed"))),
-    ))
-    with pytest.raises(kline_sync.ProviderRequestError, match="复权因子"):
-        kline_sync.fetch_adj_factor_single(ETF, capset=capset, strict=True)
+    client = Mock(side_effect=AssertionError("unexpected TickFlow request"))
+    monkeypatch.setattr(kline_sync, "get_client", client)
+    assert kline_sync.fetch_adj_factor_single(ETF, capset=capset).is_empty()
+    client.assert_not_called()

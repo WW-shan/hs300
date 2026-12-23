@@ -50,6 +50,21 @@ def _route_fuyao(monkeypatch, provider):
     monkeypatch.setattr(custom, "get_provider", lambda name: provider)
 
 
+def test_streamed_duplicates_keep_last_quote_across_batches_and_months(monkeypatch, repo):
+    first, second = date(2020, 1, 31), date(2020, 2, 3)
+    symbol = "000001.SZ"
+    a, b = _daily(symbol, first), _daily(symbol, second)
+    provider = _StreamingProvider([
+        pl.concat([a, b, a.with_columns(close=pl.lit(10.6))]),
+        pl.concat([b.with_columns(close=pl.lit(10.7)), a.with_columns(close=pl.lit(10.8))]),
+    ])
+    _route_fuyao(monkeypatch, provider)
+    kline_sync.sync_and_persist_daily_batch([symbol], repo, object())
+    assert repo.execute_all("SELECT symbol, date, close FROM kline_daily ORDER BY date") == [
+        (symbol, first, 10.8), (symbol, second, 10.7),
+    ]
+
+
 def test_sync_writes_one_staged_file_per_month_and_one_published_file_per_day(monkeypatch, repo):
     first, second = date(2020, 1, 2), date(2020, 1, 3)
     provider = _StreamingProvider([
@@ -200,3 +215,50 @@ def test_sync_sweeps_only_stale_staging(monkeypatch, repo):
     assert written == 0
     assert not stale.exists()
     assert fresh.exists()
+
+
+def test_first_streamed_sync_makes_daily_history_queryable(monkeypatch, repo):
+    day = date(2020, 1, 2)
+    _route_fuyao(monkeypatch, _StreamingProvider([_daily("000001.SZ", day)]))
+    assert kline_sync.sync_and_persist_daily_batch(["000001.SZ"], repo, object()) == 1
+    assert repo.earliest_daily_date() == day
+    assert repo.execute_one("SELECT symbol, close FROM kline_daily") == ("000001.SZ", 10.5)
+
+
+@pytest.mark.parametrize("with_main", [False, True])
+def test_unchanged_streamed_sync_keeps_legacy_shards(monkeypatch, repo, with_main):
+    from app.parquet import read_parquet_partition
+
+    day = date(2020, 1, 2)
+    target = repo.store.data_dir / "kline_daily" / f"date={day}"
+    target.mkdir()
+    row = _daily("000001.SZ", day)
+    if with_main:
+        _daily("000002.SZ", day).with_columns(quote_ts=pl.lit(1577948400000)).write_parquet(target / "part.parquet")
+    else:
+        row = row.with_columns(quote_ts=pl.lit(None, dtype=pl.Int64))
+    row.write_parquet(target / "part-stream-0.parquet")
+    _route_fuyao(monkeypatch, _StreamingProvider([_daily("000001.SZ", day)]))
+    before = read_parquet_partition(target).sort("symbol")
+    assert kline_sync.sync_and_persist_daily_batch(["000001.SZ"], repo, object()) == 1
+    after = read_parquet_partition(target)
+    assert not after.is_empty() and after.sort("symbol").equals(before)
+
+
+def test_streamed_sync_does_not_replay_stale_rows_over_concurrent_quote(monkeypatch, repo):
+    from app.parquet import read_parquet_partition
+
+    day = date(2020, 1, 2)
+    other = _daily("000002.SZ", day)
+    repo.append_daily(other)
+    _route_fuyao(monkeypatch, _StreamingProvider([_daily("000001.SZ", day)]))
+    append = repo.append_daily
+
+    def update_then_append(incoming):
+        repo.merge_live_daily_asset("stock", other.with_columns(close=pl.lit(10.8)))
+        append(incoming)
+
+    monkeypatch.setattr(repo, "append_daily", update_then_append)
+    assert kline_sync.sync_and_persist_daily_batch(["000001.SZ"], repo, object()) == 1
+    target = repo.store.data_dir / "kline_daily" / f"date={day}"
+    assert read_parquet_partition(target).sort("symbol")["close"].to_list() == [10.5, 10.8]

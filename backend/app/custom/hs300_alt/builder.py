@@ -9,22 +9,26 @@
 from __future__ import annotations
 
 import calendar
-import contextlib
 import importlib.util
-import json
 import logging
 import os
+import re
 import threading
 import time
 from contextlib import contextmanager
 from datetime import date, timedelta
+from functools import lru_cache
 from pathlib import Path
+from stat import S_ISREG
 from typing import Any
 
 import polars as pl
 
+from app.config import _resource_root
 from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
 from app.factors import ext_factors
+from app.hs300 import current
+from app.parquet import scan_enriched_parquet
 from app.services.ext_data import ExtConfig, ExtConfigStore, ExtField, PullConfig
 from app.services.fs_utils import atomic_write_parquet
 
@@ -38,31 +42,20 @@ _BUILD_LOCK = threading.RLock()
 _ALT_MODULE: Any = None
 
 
-def _script_candidates() -> list[Path]:
-    here = Path(__file__).resolve()
-    candidates = [
-        Path("/scripts/build_alt_factor_data.py"),
-    ]
-    for parent in here.parents:
-        candidates.append(parent / "scripts" / "build_alt_factor_data.py")
-    return candidates
-
-
 def _load_alt_script():
     global _ALT_MODULE
     with _BUILD_LOCK:
         if _ALT_MODULE is not None:
             return _ALT_MODULE
-        for path in _script_candidates():
-            if path.is_file():
-                spec = importlib.util.spec_from_file_location("_hs300_alt_v9_script", path)
-                if spec is None or spec.loader is None:
-                    continue
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                _ALT_MODULE = mod
-                return mod
-    raise FileNotFoundError("未找到 scripts/build_alt_factor_data.py，无法构建 alt_hs300 因子")
+        # 源码、Docker 和 frozen 的只读资源根分别是仓库根、/ 和 _MEIPASS。
+        path = _resource_root() / "scripts" / "build_alt_factor_data.py"
+        spec = importlib.util.spec_from_file_location("_hs300_alt_v9_script", path)
+        if not path.is_file() or spec is None or spec.loader is None:
+            raise FileNotFoundError("未找到 scripts/build_alt_factor_data.py，无法构建 alt_hs300 因子")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _ALT_MODULE = mod
+        return mod
 
 
 _BUILTIN_FUNDAMENTAL_DUPLICATES = frozenset({"inventory_turnover_ttm", "receivable_turnover_ttm"})
@@ -180,10 +173,10 @@ def _normalize_margin_raw(
             "融资买入额": "financing_buy",
             "融券余量": "short_qty",
         }
-    available = [c for c in col_map if c in raw_df.columns]
-    if "code" not in [col_map[c] for c in available]:
+    available = {c: name for c, name in col_map.items() if c in raw_df.columns}
+    if not {"code", "margin_balance", "short_qty"} <= set(available.values()):
         return pl.DataFrame(schema=schema)
-    frame = pl.from_pandas(raw_df[available].copy()).rename(col_map)
+    frame = pl.from_pandas(raw_df[list(available)].copy()).rename(available)
     code = frame["code"].cast(pl.Utf8).str.extract(r"(\d{6})", 1).str.zfill(6)
     frame = (
         frame.with_columns([
@@ -210,7 +203,7 @@ def _normalize_margin_raw(
 
 
 def _sanitize_existing_margin_dir(margin_dir: Path, code_to_symbol: dict[str, str]) -> None:
-    """清理或归一化 r50_margin 下缺少标准 snapshot_date 列的历史原始转储文件。"""
+    """归一化可完整识别的历史转储。无法解析或映射不全时保留原文件。"""
     if not margin_dir.exists():
         return
     for path in sorted(margin_dir.glob("*.parquet")):
@@ -230,13 +223,12 @@ def _sanitize_existing_margin_dir(margin_dir: Path, code_to_symbol: dict[str, st
             snap_day = date.fromisoformat(parts[1])
             raw_pd = pl.read_parquet(path).to_pandas()
             norm = _normalize_margin_raw(raw_pd, snap_day, parts[0], code_to_symbol)
-            if not norm.is_empty():
+            if not norm.is_empty() and norm.height == len(raw_pd):
                 atomic_write_parquet(norm, path)
             else:
-                path.unlink(missing_ok=True)
+                logger.warning("r50_margin 字段或代码映射不完整，保留原文件 %s", path.name)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("r50_margin 异常文件隔离 %s: %s", path.name, exc)
-            path.unlink(missing_ok=True)
+            logger.warning("r50_margin 转换失败，保留原文件 %s: %s", path.name, exc)
 
 
 def refresh_public_alt_caches(
@@ -345,28 +337,59 @@ def refresh_public_alt_caches(
     return partial_errors
 
 
-def _resolve_enriched_dates(data_dir: Path, up_to: date | None = None) -> list[date]:
-    enriched_root = data_dir / "kline_daily_enriched"
-    if not enriched_root.exists():
-        return []
+def _alt_timeseries_dir(data_dir: Path) -> Path:
+    # 与 ext_factors 的读取优先级一致，预览和正式采集都不混用两套分区。
+    live = data_dir / "ext_data" / "alt_hs300_v9_live" / "timeseries"
+    if live.is_dir() and any(live.glob("date=*/part.parquet")):
+        return live
+    return data_dir / "ext_data" / ALT_CONFIG_ID / "timeseries"
+
+
+@lru_cache(maxsize=8192)
+def _usable_partition(path: Path, _signature: tuple[int, int, int, int], enriched: bool) -> bool:
+    # 仅缓存页脚检查结果。原子替换或就地重写会改变文件签名。
+    import pyarrow.parquet as pq
+
+    try:
+        metadata = pq.read_metadata(path)
+    except ValueError:
+        return False
+    columns = set(metadata.schema.names)
+    if metadata.num_rows == 0 or "symbol" not in columns:
+        return False
+    return "close" in columns if enriched else bool(columns - {"symbol", "date"})
+
+
+def _partition_dates(directory: Path, *, enriched: bool, up_to: date | None = None) -> set[date]:
+    """忽略残缺分区及非交易日残留，避免抬高可用行情日期或扩展同步水位。"""
     excluded = {entry.date for entry in NON_TRADING_DAY_PARTITIONS}
-    dates: list[date] = []
-    for part in sorted(enriched_root.glob("date=*")):
-        if not part.is_dir() or not (part / "part.parquet").exists():
-            continue
+    dates: set[date] = set()
+    for path in directory.glob("date=*/part.parquet"):
         try:
-            day = date.fromisoformat(part.name[5:])
+            day = date.fromisoformat(path.parent.name[5:])
         except ValueError:
             continue
-        if day in excluded:
+        if day.weekday() >= 5 or day in excluded or path.parent.name != f"date={day.isoformat()}":
             continue
         if up_to is not None and day > up_to:
             continue
-        dates.append(day)
-    return sorted(set(dates))
+        try:
+            stat = path.stat()
+            signature = (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+            if S_ISREG(stat.st_mode) and _usable_partition(path, signature, enriched):
+                dates.add(day)
+        except FileNotFoundError:
+            continue
+    return dates
 
 
-def _resolve_alt_symbols(data_dir: Path) -> list[str]:
+def _resolve_enriched_dates(data_dir: Path, up_to: date | None = None) -> list[date]:
+    return sorted(_partition_dates(data_dir / "kline_daily_enriched", enriched=True, up_to=up_to))
+
+
+def _resolve_alt_symbols(data_dir: Path, *, coverage: dict[str, Any] | None = None) -> list[str]:
+    members = current.load_current_members(cache_path=data_dir / "hs300" / "current_members.json")
+    official = set(members.symbols)
     symbols: set[str] = set()
     r87_dir = data_dir / "research" / "r87_sina_holder_full"
     if r87_dir.exists():
@@ -383,23 +406,17 @@ def _resolve_alt_symbols(data_dir: Path) -> list[str]:
                 symbols.update(pl.read_parquet(p, columns=["symbol"])["symbol"].drop_nulls().to_list())
             except Exception:  # noqa: BLE001
                 continue
-    hs300_cache = data_dir / "hs300" / "current_members.json"
-    if hs300_cache.exists():
-        try:
-            payload = json.loads(hs300_cache.read_text(encoding="utf-8"))
-            for item in payload.get("members") or []:
-                if isinstance(item, dict) and item.get("symbol"):
-                    symbols.add(str(item["symbol"]))
-        except Exception:  # noqa: BLE001
-            pass
-    if not symbols:
-        inst_path = data_dir / "instruments" / "instruments.parquet"
-        if inst_path.exists():
-            with contextlib.suppress(Exception):
-                symbols.update(
-                    pl.read_parquet(inst_path, columns=["symbol"])["symbol"].drop_nulls().to_list()[:350]
-                )
-    return sorted(symbols)
+    extras = {
+        s for s in symbols - official
+        if isinstance(s, str) and re.fullmatch(r"[0-9]{6}\.(?:SH|SZ|BJ)", s)
+    }
+    if coverage is not None:
+        coverage.update(
+            members_as_of=members.as_of,
+            members_source=members.source,
+            research_extra_symbols=sorted(extras),
+        )
+    return sorted(official | extras)
 
 
 def _safe_join_symbol_date(
@@ -472,7 +489,18 @@ def compute_alt_hs300_window(
                     schema={"symbol": pl.String, "code": pl.String, "float_shares": pl.Float64},
                 )
             )
-            prices = mod._prices(window_dates, symbols)
+            # 保持研究脚本 _prices 的投影和排序，只打开此次窗口内已校验的分区。
+            price_paths = [
+                mod.DATA / "kline_daily_enriched" / f"date={d.isoformat()}" / "part.parquet"
+                for d in window_dates
+            ]
+            prices = (
+                scan_enriched_parquet(price_paths, glob=False, hive_partitioning=False)
+                .filter(pl.col("symbol").is_in(symbols) & pl.col("date").is_in(window_dates))
+                .select(["symbol", "date", "close", "raw_close", "high", "low"])
+                .collect()
+                .sort(["symbol", "date"])
+            )
             base = mod._calendar_frame(window_dates, symbols)
 
             symbol_blocks = [
@@ -618,32 +646,23 @@ def sync_hs300_alt_incremental(
     """增量补齐 alt_hs300 缺失的交易日分区，并同步刷新扩展因子缓存。"""
     root = Path(data_dir)
     ensure_hs300_alt_config(root)
+    primary_dir = _alt_timeseries_dir(root)
+    existing_dates = _partition_dates(primary_dir, enriched=False)
+    latest = max(existing_dates, default=None)
     enriched_dates = _resolve_enriched_dates(root, up_to=target_date)
     if not enriched_dates:
         return {
             "written_days": 0,
-            "latest_date": None,
+            "written_dates": [],
+            "latest_date": latest.isoformat() if latest else None,
             "skipped_reason": "本地缺少 kline_daily_enriched 分区，请先同步日K数据",
             "partial_errors": [],
         }
 
-    ts_dir = root / "ext_data" / ALT_CONFIG_ID / "timeseries"
-    ts_dir.mkdir(parents=True, exist_ok=True)
-    v9_live_dir = root / "ext_data" / "alt_hs300_v9_live" / "timeseries"
-    has_v9_live = v9_live_dir.is_dir() and any(v9_live_dir.glob("date=*/part.parquet"))
-    primary_dir = v9_live_dir if has_v9_live else ts_dir
-
-    existing_dates: set[date] = set()
-    for part in primary_dir.glob("date=*"):
-        if part.is_dir() and (part / "part.parquet").exists():
-            try:
-                existing_dates.add(date.fromisoformat(part.name[5:]))
-            except ValueError:
-                continue
-
     if existing_dates:
-        latest_existing = max(existing_dates)
-        missing_dates = [d for d in enriched_dates if d > latest_existing]
+        # 以首次构建的覆盖起点为界，续建时同时补齐中间缺口和尾部新增日。
+        start = min(existing_dates)
+        missing_dates = [d for d in enriched_dates if d >= start and d not in existing_dates]
     else:
         # 空表首次增量默认构建最近 60 个交易日，避免无预置缓存时一次性扫描数年阻塞在线请求
         missing_dates = enriched_dates[-60:]
@@ -657,10 +676,10 @@ def sync_hs300_alt_incremental(
         missing_dates = sorted({*missing_dates, target_date})
 
     if not missing_dates:
-        latest_all = max(existing_dates) if existing_dates else enriched_dates[-1]
         return {
             "written_days": 0,
-            "latest_date": latest_all.isoformat(),
+            "written_dates": [],
+            "latest_date": latest.isoformat() if latest else None,
             "skipped_reason": None,
             "partial_errors": [],
         }
@@ -668,11 +687,13 @@ def sync_hs300_alt_incremental(
     from app.services.heavy_job_limiter import shared_heavy_job_limiter
     from app.services.memory_budget import trim_native_heap
 
+    written_dates: list[str] = []
     with shared_heavy_job_limiter.slot("normal"):
         try:
-            symbols = _resolve_alt_symbols(root)
+            coverage: dict[str, Any] = {}
+            symbols = _resolve_alt_symbols(root, coverage=coverage)
             online_errors: list[str] = []
-            if refresh_online:
+            if refresh_online and (latest is None or missing_dates[-1] >= latest):
                 online_errors = refresh_public_alt_caches(
                     root,
                     as_of=max(missing_dates),
@@ -682,7 +703,7 @@ def sync_hs300_alt_incremental(
 
             panel, calc_errors = compute_alt_hs300_window(
                 root,
-                all_dates=enriched_dates,
+                all_dates=[d for d in enriched_dates if d <= missing_dates[-1]],
                 target_dates=missing_dates,
                 symbols=symbols,
                 lookback_bars=lookback_bars,
@@ -698,8 +719,6 @@ def sync_hs300_alt_incremental(
                 except Exception:  # noqa: BLE001
                     pass
 
-            written = 0
-            written_dates: list[str] = []
             if not panel.is_empty():
                 for part in panel.partition_by("date", maintain_order=True):
                     day: date = part["date"][0]
@@ -715,16 +734,16 @@ def sync_hs300_alt_incremental(
                     out_file = primary_dir / f"date={day.isoformat()}" / "part.parquet"
                     out_file.parent.mkdir(parents=True, exist_ok=True)
                     atomic_write_parquet(payload, out_file)
-                    written += 1
                     written_dates.append(day.isoformat())
+                    latest = max(latest, day) if latest else day
             del panel
         finally:
-            ext_factors._frame_cache.clear()
+            if written_dates:
+                ext_factors.invalidate_ext_caches(root, keep_strategy_cache=True)
             trim_native_heap()
 
-    ext_factors.invalidate_ext_caches(root, keep_strategy_cache=True)
     ext_factors.ensure_synced(root)
-    latest_final = written_dates[-1] if written_dates else (max(existing_dates).isoformat() if existing_dates else None)
+    latest_final = latest.isoformat() if latest else None
     if latest_final:
         try:
             from app.custom.hs300_alt.seeds import refresh_seeded_candidate_end_dates
@@ -733,10 +752,11 @@ def sync_hs300_alt_incremental(
         except Exception as exc:  # noqa: BLE001
             logger.debug("候选方案日期推进跳过: %s", exc)
     return {
-        "written_days": written,
+        "written_days": len(written_dates),
         "written_dates": written_dates,
         "latest_date": latest_final,
         "symbols": len(symbols),
+        **coverage,
         "skipped_reason": None,
         "partial_errors": [*online_errors, *calc_errors],
     }

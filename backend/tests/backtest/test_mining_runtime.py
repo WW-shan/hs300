@@ -230,6 +230,7 @@ def test_prepare_base_market_forwards_cancel_event(monkeypatch, tmp_path) -> Non
         instrument_columns=frozenset(),
         warmup_bars=1,
         full_feature_fallback=False,
+        full_ext_fallback=False,
         execution_backend="matrix_native",
         fundamental_columns=frozenset(),
     )
@@ -437,14 +438,13 @@ def test_rank_skips_failed_folds_like_before() -> None:
 
 
 class _RefineEvaluator:
-    """按 scoring 比率查表返回分数; 传入面板行数 == 全面板行数视为 stage2 全窗。"""
-
-    FULL_ROWS = 8
+    """按 scoring 比率查表返回分数，用训练标签并集识别训练期复验。"""
 
     def __init__(self, fold_scores, full_scores) -> None:
         self.fold_scores = fold_scores  # {ratios: [每折 sharpe]}
         self.full_scores = full_scores  # {ratios: sharpe}
         self.fold_cursor: dict[tuple[float, ...], int] = {}
+        self.full_labels: tuple[str, ...] | None = None
         self.backtest_count = 0
         self.data_dir = None
 
@@ -453,10 +453,11 @@ class _RefineEvaluator:
 
         del regime_state
         self.backtest_count += 1
+        dates = tuple(map(str, test["date"]))
         names = list(definition["factor_names"])
         base = definition["scoring"][names[0]]
         ratios = tuple(round(definition["scoring"][n] / base, 6) for n in names)
-        if test.height >= self.FULL_ROWS:
+        if self.full_labels is not None and dates == self.full_labels:
             sharpe = self.full_scores.get(ratios)
         else:
             scores = self.fold_scores.get(ratios) or []
@@ -477,8 +478,8 @@ class _RefineEvaluator:
 
 
 class _Fold:
-    def __init__(self, labels) -> None:
-        self.outer = SimpleNamespace(test_labels=labels)
+    def __init__(self, train, test) -> None:
+        self.outer = SimpleNamespace(train_labels=train, test_labels=test)
 
 
 def _refine_request(profile="balanced"):
@@ -500,11 +501,22 @@ def _refine_request(profile="balanced"):
 def _run_refine(champion, evaluator, folds=3, trials_used=10, profile="balanced"):
     from app.backtest.mining_runtime import _refine_champion_weights
 
-    dates = [f"2026-01-0{i}" for i in range(1, 9)]
+    dates = [f"2026-01-{i:02d}" for i in range(1, 13)]
     panel = pl.DataFrame({"date": dates})
     nested = tuple(
-        _Fold([dates[i], dates[i + 1]]) for i in range(0, folds * 2, 2)
-    )  # 每折两个标签, 与全窗 (8 行) 可区分
+        _Fold(
+            dates[i * 2:i * 2 + 2],
+            dates[folds * 2 + i * 2:folds * 2 + i * 2 + 2],
+        )
+        for i in range(folds)
+    )  # 每折两个标签, 与训练标签并集可区分
+    evaluator.full_labels = tuple(
+        dict.fromkeys(
+            label
+            for fold in nested
+            for label in fold.outer.train_labels
+        )
+    )
     result = SimpleNamespace(trials_used=trials_used)
     return _refine_champion_weights(
         panel, _refine_request(profile), result, [champion], evaluator, nested, None
@@ -538,7 +550,7 @@ def test_refine_produces_refined_row_when_variant_wins():
     evaluator = _RefineEvaluator(
         fold_scores={
             (1.0, 1.0): [1.0, 1.0, 1.0],
-            (1.0, 2.0): [2.0, 2.0, 2.0],
+            (1.0, 2.0): [2.0, 2.0, 2.0, 1.25, 1.25, 1.25],
             (1.0, 0.5): [0.5, 0.5, 0.5],
             (1.0, 1.5): [1.5, 1.5, 1.5],
         },
@@ -555,15 +567,16 @@ def test_refine_produces_refined_row_when_variant_wins():
     assert len(rows) == 1
     row = rows[0]
     assert row["name"].endswith("· 权重精调")
-    assert row["score"] == 2.0            # 稳健分 = 各折一致 2.0
-    assert row["oos_worst_sharpe"] == 2.0
+    assert summary["robust_after"] == 2.0
+    assert row["score"] == 1.25  # 已冻结权重后仅用测试窗报告
+    assert row["oos_worst_sharpe"] == 1.25
     assert row["valid_folds"] == 3
     import json as _json
 
     definition = _json.loads(row["definition_json"])
     assert definition["scoring"] == {"f1": 1.0, "f2": 2.0}
-    # 调用预算: 4 变体 (原权重 + 3 个非重复档位) × 3 折 + 2 全窗 = 14
-    assert evaluator.backtest_count == 14
+    # 调用预算: 4 变体 (原权重 + 3 个非重复档位) × 3 训练窗 + 3 测试窗 + 2 训练期复验 = 17
+    assert evaluator.backtest_count == 17
 
 
 def test_refine_abandoned_on_full_window_degradation():

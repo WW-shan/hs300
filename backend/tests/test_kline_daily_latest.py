@@ -280,7 +280,7 @@ def test_live_candle_stale_vs_beijing_today(monkeypatch) -> None:
     assert row is None
 
 
-def test_get_daily_default_end_is_beijing_today(monkeypatch) -> None:
+def test_get_daily_default_end_is_beijing_today(tmp_path, monkeypatch) -> None:
     """/api/kline/daily 未传 end_date 时窗口右端必须是北京今天。
 
     实时注入只在内存缓存命中时补当日 K。缓存冷 (进程刚起 / 盘后重启) 时,
@@ -295,6 +295,8 @@ def test_get_daily_default_end_is_beijing_today(monkeypatch) -> None:
     captured: list[tuple[date, date]] = []
 
     class _Repo:
+        store = SimpleNamespace(data_dir=tmp_path)
+
         def resolve_asset_type(self, symbol: str) -> str:
             return "stock"
 
@@ -322,7 +324,7 @@ def test_get_daily_default_end_is_beijing_today(monkeypatch) -> None:
     assert end == BJ, f"窗口右端必须是北京日期 {BJ}, 实际 {end} (服务器本地 {date.today()})"
 
 
-def test_get_daily_cold_cache_fallback_honors_explicit_date_range(monkeypatch) -> None:
+def test_get_daily_cold_cache_fallback_honors_explicit_date_range(tmp_path, monkeypatch) -> None:
     """冷缓存回源也必须返回请求的日期区间, 不能误用最新 N 根 K 线。"""
     from types import SimpleNamespace
 
@@ -344,6 +346,8 @@ def test_get_daily_cold_cache_fallback_honors_explicit_date_range(monkeypatch) -
     captured: dict = {}
 
     class _Repo:
+        store = SimpleNamespace(data_dir=tmp_path)
+
         def resolve_asset_type(self, symbol: str) -> str:
             return "stock"
 
@@ -358,7 +362,7 @@ def test_get_daily_cold_cache_fallback_honors_explicit_date_range(monkeypatch) -
 
     from app.services import daily_bootstrap
 
-    def _ensure(repo, capset, symbol, asset_type, start, end, *, on_updated=None):
+    def _ensure(repo, capset, symbol, asset_type, start, end, *, on_updated=None, revision=None):
         captured["start_date"] = start
         captured["end_date"] = end
         captured["symbol"] = symbol

@@ -7,8 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 from app.factor_research.fingerprints import sha256_json
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -208,16 +206,13 @@ def _hash(paths: list[Path]) -> str:
     return digest.hexdigest()
 
 
-@pytest.mark.skipif(
-    not (DATA / "financials" / "metrics" / "part.parquet").exists(),
-    reason="local financial source data is not present",
-)
+# Published results are authenticated before any financial source is opened.
 def test_r384_rerun_is_idempotent() -> None:
     paths = [
         RESULT,
         RESULT.with_suffix(".md"),
         DATA / "factor_research" / "ledger" / "head.json",
-        DATA / "factor_research" / "ledger" / "records.jsonl",
+        *sorted((DATA / "factor_research" / "ledger").glob("records*.jsonl")),
     ]
     before = _hash(paths)
 

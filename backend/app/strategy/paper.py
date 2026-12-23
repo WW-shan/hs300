@@ -75,9 +75,9 @@ DEFAULT_SLIPPAGE_BPS = 5.0         # 滑点 (bps, 万分之5)
 _NO_LIMIT_SENTINEL = 10_000.0
 
 MAX_POSTPONE_DAYS = 3             # 顺延上限: 连续 N 个交易日无法成交自动过期
-# 结算价格的打印时刻 (北京墙钟): 开盘价 09:30 / 收盘价 15:00。下单晚于该时刻的单
+# 结算价格的打印时刻 (北京墙钟): 开盘竞价价 09:25 / 收盘价 15:00。下单晚于该时刻的单
 # 不能按当日这个价成交 (下单时价格已知), 留到下一交易日结算
-_SESSION_OPEN = _time(9, 30)
+_SESSION_OPEN = _time(9, 25)
 _SESSION_CLOSE = _time(15, 0)
 LOT_SIZE = 100                     # 一手 100 股 (股票/ETF 同)
 MAX_POSITION_SYMBOLS = 50          # 持仓标的数上限 (防误操作)
@@ -368,6 +368,12 @@ def sell_fee(qty: int, price: float, commission_pct: float, stamp_tax_pct: float
     return round(max(qty * price * commission_pct, MIN_COMMISSION) + qty * price * stamp_tax_pct, 2)
 
 
+def _valid_stamp_tax_schedule(schedule: str | None, side: str, asset_type: str) -> bool:
+    return schedule is None or (
+        schedule == "ashare_statutory" and side == "sell" and asset_type == "stock"
+    )
+
+
 # ── 涨跌停 (纯函数, 金融口径须测试) ─────────────────────
 def limit_pct(symbol: str, asset_type: str, *, day: _date | None = None, data_dir: Path | None = None) -> float:
     """涨跌停幅度。股票 ST 未识别 (无名称数据)，ETF 按交易日查名单。
@@ -466,11 +472,13 @@ def create_order(
     valid_before_ms: int | None = None,
     limit_price: float | None = None,
     close_if_unfilled: bool = False,
+    stamp_tax_schedule: str | None = None,
 ) -> tuple[dict | None, str | None]:
     """创建订单并校验。qty 与 amount 二选一 (amount 按参考价折算百股)。
 
     order_type: market(即时, 盘中钩子撮合) / next_open / close / limit(股票当日限价卖出)。
     股票和 ETF 的即时单都等本轮行情，回转交易资格只决定可卖数量。
+    股票卖单可显式选择按成交日计算法定印花税，其他委托沿用账户费率规则。
     返回 (order, None) 或 (None, 错误信息)。
     """
     with PAPER_LOCK:
@@ -493,6 +501,8 @@ def create_order(
             return None, "symbol 不能为空"
         if asset_type is None:
             asset_type = "etf" if is_etf_symbol(symbol) else "stock"
+        if not _valid_stamp_tax_schedule(stamp_tax_schedule, side, asset_type):
+            return None, "仅股票卖单支持 ashare_statutory 法定印花税率"
         if order_type == "limit":
             if side != "sell" or asset_type != "stock":
                 return None, "仅支持股票限价卖出"
@@ -571,6 +581,8 @@ def create_order(
         }
         if valid_before_ms is not None:
             order["valid_before_ms"] = valid_before_ms
+        if stamp_tax_schedule is not None:
+            order["stamp_tax_schedule"] = stamp_tax_schedule
         if order_type == "limit":
             order.update(limit_price=limit_price, close_if_unfilled=close_if_unfilled)
         save_order(data_dir, order, account_id)
@@ -901,7 +913,17 @@ def _fill_order(
             _queue_or_expire(data_dir, order, acc, f"触及跌停 {down} 卖不出 (模拟)", account_id)
             return None
 
-    stamp_tax = 0.0 if asset_type == "etf" else acc["stamp_tax_pct"]
+    schedule = order.get("stamp_tax_schedule")
+    if not _valid_stamp_tax_schedule(schedule, side, asset_type):
+        _expire(data_dir, order, "委托印花税设置无效", account_id)
+        return None
+    if schedule == "ashare_statutory":
+        from tivelo_backtest.legacy.simulator import ashare_statutory_stamp_tax_pct
+
+        # 停牌或涨跌停可能令成交顺延，日期以实际撮合日为准。
+        stamp_tax = ashare_statutory_stamp_tax_pct(day)
+    else:
+        stamp_tax = 0.0 if asset_type == "etf" else acc["stamp_tax_pct"]
     fee = (buy_fee(qty, price, acc["commission_pct"]) if side == "buy"
            else sell_fee(qty, price, acc["commission_pct"], stamp_tax))
     gross = qty * price
@@ -1055,18 +1077,33 @@ def _fill_event(fill: dict, account_id: str) -> dict:
 def expire_day_limits(data_dir: Path, account_id: str = DEFAULT_ACCOUNT_ID) -> None:
     """停机错过结算时，释放上一交易日限价单占用的可卖数量。"""
     with PAPER_LOCK:
-        today = cn_today().isoformat()
-        for order in load_orders(data_dir, account_id):
-            if (order["status"] == "pending" and order["order_type"] == "limit"
-                    and order["created_at"][:10] < today):
+        expire_stale_orders(data_dir, load_orders(data_dir, account_id), cn_now(), account_id)
+
+
+def expire_stale_orders(data_dir: Path, orders: list[dict], now: datetime, account_id: str) -> None:
+    """调用方持 PAPER_LOCK，传入锁内加载的委托。只释放已失效的限时单和跨日限价单。"""
+    today = now.astimezone(CN_TZ).date()
+    now_ms = int(now.timestamp() * 1000)
+    for order in orders:
+        if order["status"] != "pending":
+            continue
+        deadline = order.get("valid_before_ms")
+        if order["order_type"] == "market" and type(deadline) is int and now_ms >= deadline:
+            _expire(data_dir, order, "即时单信号有效期已过", account_id)
+        elif order["order_type"] == "limit":
+            try:
+                placed = _order_placed_at(order)
+            except ValueError:
+                continue  # 时间不明时保留原单，交由既有核对流程处理。
+            if placed.date() < today:
                 _expire(data_dir, order, "当日限价委托已过期", account_id)
 
 
 def _limit_sell_price(order: dict, last: float, bar: dict | None) -> float | None:
     """只触及限价不能推定排队成交。盘中补挂不回看开盘和日内最高价。"""
     limit = order["limit_price"]
-    placed = datetime.fromisoformat(order["created_at"]).astimezone(CN_TZ)
-    if bar and placed.time() < _time(9, 25):
+    placed = _order_placed_at(order)
+    if bar and placed.time() < _SESSION_OPEN:
         if _valid_price(bar.get("open")) and round(bar["open"], 2) > limit:
             return float(bar["open"])
         if _valid_price(bar.get("high")):
@@ -1181,12 +1218,16 @@ def read_daily_bar(
     cols = ["open", "close", "high"] if include_high else ["open", "close"]
     try:
         bars = _daily_quotes(base, {symbol}, start=target, end=target)
+        if bars is not None and "volume" in bars.collect_schema():
+            cols.append("volume")
         df = bars.select(cols).collect() if bars is not None else pl.DataFrame()
         if df.is_empty():
             raw_lf = scan_daily_parquet(parquet_glob(base)).filter(
                 (pl.col("symbol") == symbol) & (pl.col("date") == target)
             )
             schema_cols = raw_lf.collect_schema()
+            if "volume" in schema_cols and "volume" not in cols:
+                cols.append("volume")
             if "quote_ts" in schema_cols:
                 ts = pl.from_epoch(pl.col("quote_ts"), time_unit="ms").dt.replace_time_zone("UTC").dt.convert_time_zone("Asia/Shanghai")
                 raw_lf = raw_lf.filter(
@@ -1200,6 +1241,8 @@ def read_daily_bar(
     if df.is_empty() or not all(k in df.columns and _positive_price(df[k][0]) for k in ("open", "close")):
         return None
     row = df.row(0, named=True)
+    if row.get("volume") is not None and row["volume"] <= 0:
+        return None
     out = {"open": float(row["open"]), "close": float(row["close"])}
     if include_high and "high" in row and _positive_price(row["high"]):
         out["high"] = float(row["high"])
@@ -1503,7 +1546,7 @@ def _order_placed_at(order: dict) -> datetime:
 def _placed_after_price_time(order: dict, day: str) -> bool:
     """订单 (盘中排队的按排队时刻) 是否晚于 day 结算价格的打印时刻。
 
-    next_open 用当日 09:30 开盘价, close / market 兜底用当日 15:00 收盘价。下单或
+    next_open 用当日 09:25 开盘竞价价, close / market 兜底用当日 15:00 收盘价。下单或
     排队发生在同一交易日该时刻之后, 说明这个价格在下单时已经打印过, 按它成交等于
     拿已知价格回填 (次日开盘单的口径是次一交易日 raw_open), 应留到下一交易日结算。
     更早日期的订单不受影响; 未来日期不得回填历史价, 缺失/损坏的时间戳抛 ValueError。

@@ -25,6 +25,7 @@ from app.services.ext_data import (
 from app.strategy.engine import StrategyDef
 
 COL = "ext_alt_test_hot"
+TEXT_COL = "ext_alt_test_tag"
 
 
 @pytest.fixture(autouse=True)
@@ -54,11 +55,11 @@ def ext_data_dir(tmp_path, monkeypatch):
         id="alt_test",
         label="测试扩展因子",
         mode="timeseries",
-        fields=[ExtField("hot", "float", "热度")],
+        fields=[ExtField("hot", "float", "热度"), ExtField("tag", "string", "标签")],
     )
     ExtConfigStore(tmp_path).upsert(cfg)
     write_ext_parquet(
-        pl.DataFrame({"symbol": ["A"], "hot": [0.8]}),
+        pl.DataFrame({"symbol": ["A"], "hot": [0.8], "tag": ["金融科技"]}),
         cfg,
         tmp_path,
         snapshot_date=date(2024, 1, 2),
@@ -98,7 +99,19 @@ def test_resolver_preserves_ext_columns(ext_data_dir):
     assert plan.ext_columns == frozenset({COL})
 
 
-def test_engine_attaches_ext_columns_to_backtest_panel(ext_data_dir, monkeypatch):
+def test_resolver_preserves_string_overlay_in_panel_only(ext_data_dir):
+    plan = StrategyDependencyResolver().resolve(
+        _strategy(), params={}, basic_filter={"enabled": False}, entry_signals=[], exit_signals=[],
+        overrides={"overlay_filter": [{"left": TEXT_COL, "op": "contains", "right": "金融"}]},
+    )
+    assert plan.ext_columns == frozenset({COL, TEXT_COL})
+    assert TEXT_COL not in plan.matrix_columns
+
+
+@pytest.mark.parametrize("audit", [False, True])
+def test_engine_attaches_ext_columns_to_backtest_panel(ext_data_dir, monkeypatch, audit):
+    from app.backtest.strategy import StrategyBacktestService
+
     panel = pl.DataFrame({
         "symbol": ["A"],
         "date": [date(2024, 1, 2)],
@@ -123,10 +136,18 @@ def test_engine_attaches_ext_columns_to_backtest_panel(ext_data_dir, monkeypatch
         matrix_columns=frozenset(),
         instrument_columns=frozenset(),
         warmup_bars=1,
-        ext_columns=frozenset({COL}),
+        ext_columns=frozenset({COL, TEXT_COL}),
     )
+    evidence = SimpleNamespace(capture_panel=lambda *_: None) if audit else None
     out = engine.load_panel_for_backtest(
-        ["A"], date(2024, 1, 2), date(2024, 1, 2), plan,
+        ["A"], date(2024, 1, 2), date(2024, 1, 2), plan, evidence=evidence,
     )
     assert COL in out.columns
     assert out[COL].to_list() == [0.8]
+    assert out[TEXT_COL].to_list() == ["金融科技"]
+    for wanted, match in [("金融", True), ("材料", False)]:
+        mask, err = StrategyBacktestService._overlay_panel_mask(
+            out, [{"left": TEXT_COL, "op": "contains", "right": wanted}],
+        )
+        assert err is None
+        assert mask.to_list() == [match]

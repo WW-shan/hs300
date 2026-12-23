@@ -155,6 +155,49 @@ def test_merge_first_write_all_symbols_changed(tmp_path):
     assert changed == ["000001.SZ", "600519.SH"]
 
 
+def test_parallel_stock_bootstrap_and_batch_merges_retain_every_symbol(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    path = tmp_path / "adj_factor" / "all.parquet"
+    _merge_adj_factor_store(path, pl.DataFrame([_detail_row(dividend=28.019)]))
+    stocks = ["600000.SH", "600036.SH", "000001.SZ", "920002.BJ"]
+    start = Barrier(len(stocks), timeout=5)
+
+    def merge(symbol):
+        rows = [_detail_row(symbol=symbol)]
+        single = symbol != stocks[0]
+        if single:
+            rows.append(_detail_row(f=4.0))
+        start.wait()
+        return _merge_adj_factor_store(path, pl.DataFrame(rows), missing_only=single)
+
+    with ThreadPoolExecutor(len(stocks)) as pool:
+        assert list(pool.map(merge, stocks)) == [(1, [code]) for code in stocks]
+    stored = pl.read_parquet(path)
+    assert sorted(stored["symbol"]) == sorted(["600519.SH", *stocks])
+    assert stored.filter(pl.col("symbol") == "600519.SH")["dividend"].item() == 28.019
+
+
+def test_conflicting_stock_factor_batch_preserves_file(tmp_path):
+    from app.data_providers.base import ProviderRequestError
+
+    path = tmp_path / "adj_factor" / "all.parquet"
+    _merge_adj_factor_store(path, pl.DataFrame([_detail_row()]))
+    before = path.read_bytes()
+    with pytest.raises(ProviderRequestError, match="冲突"):
+        _merge_adj_factor_store(path, pl.DataFrame([_detail_row(f=2.0), _detail_row(f=3.0)]))
+    assert path.read_bytes() == before
+
+
+def test_identical_stock_factor_increment_does_not_replace_file(monkeypatch, tmp_path):
+    path = tmp_path / "adj_factor" / "all.parquet"
+    rows = pl.DataFrame([_detail_row(dividend=28.019)])
+    _merge_adj_factor_store(path, rows)
+    monkeypatch.setattr("app.services.kline_sync._atomic_write_parquet", lambda *a, **kw: pytest.fail("重复写入"))
+    assert _merge_adj_factor_store(path, rows) == (0, [])
+
+
 # ── 消费方回归: 带明细列的 factors 不影响复权计算 ───────────────────
 
 

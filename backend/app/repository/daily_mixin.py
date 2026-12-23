@@ -8,7 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
-from app.parquet import ENRICHED_STORAGE_SCHEMA, scan_enriched_parquet
+from app.parquet import ENRICHED_STORAGE_SCHEMA, scan_daily_parquet, scan_enriched_parquet
 from app.polars_guard import guarded_collect
 from app.repository.storage import daily_dirname
 
@@ -28,6 +28,11 @@ class DailyQueryMixin:
         """单股日K查询。refresh_latest=False 时只叠加已就绪的最新日快照。"""
         from datetime import timedelta
         self._assert_daily_usable(symbols=[symbol], end=end)
+        cached, cache_date = self.get_enriched_latest(symbols=[symbol], end=end, refresh=refresh_latest)
+        # 盘中已覆盖最后一天时，只核验实际使用的历史前缀，避免每个 tick 重扫历史。
+        cutoff = end
+        if cache_date == end and end > date.min and cached is not None and not cached.is_empty():
+            cutoff = end - timedelta(days=1)
 
         # 优先复用预计算 enriched 历史缓存 (300 天全指标, 与回测引擎同源):
         # 个股对话框打开时本接口每个行情 tick 被调一次, 且 /minute 昨收与指标预热也带
@@ -42,6 +47,7 @@ class DailyQueryMixin:
                 and hist_min <= start
                 and hist_max >= start
                 and (not columns or all(c in hist.columns for c in columns))
+                and self._history_is_current(hist, cutoff)
             ):
                 df = hist.filter(
                     (pl.col("symbol") == symbol)
@@ -56,7 +62,6 @@ class DailyQueryMixin:
             scan_cols = list(columns) if "date" in columns else ["date", *columns]
             df = self._scan_daily_symbol(symbol, start, end, scan_cols)
             if not df.is_empty() and all(c in df.columns for c in scan_cols):
-                cached, cache_date = self.get_enriched_latest(symbols=[symbol], end=end, refresh=refresh_latest)
                 df = self._overlay_latest_daily(df, cached, cache_date, symbol, start, end, scan_cols)
                 return df.select(list(columns))
             df = pl.DataFrame()
@@ -70,7 +75,6 @@ class DailyQueryMixin:
             if not df.is_empty():
                 df = self._compute_enriched_range(df)
         # 尝试用缓存数据覆盖最新日 (盘中更准确)
-        cached, cache_date = self.get_enriched_latest(symbols=[symbol], end=end, refresh=refresh_latest)
         df = self._overlay_latest_daily(df, cached, cache_date, symbol, start, end)
         if df.is_empty():
             return df
@@ -94,8 +98,13 @@ class DailyQueryMixin:
         """批量日K查询。"""
         self._assert_daily_usable(symbols=symbols, end=end)
         cached, cache_date = self.get_enriched_latest(symbols=symbols, end=end)
-        if cached is not None and not cached.is_empty() and cache_date and start >= cache_date:
-            return self._filter_cached_batch(cached, symbols, columns)
+        cutoff = end
+        if (cached is not None and not cached.is_empty() and cache_date == end
+                and set(symbols).issubset(cached["symbol"].to_list())):
+            if start == end:
+                return self._filter_cached_batch(cached, symbols, columns)
+            if end > date.min:
+                cutoff = end - timedelta(days=1)
 
         # 复用 300 天预计算 enriched 历史缓存 (与单股 get_daily 同源同判据):
         # 自选迷你蜡烛窗口 (days≤60) 完全落在缓存内, 免整树 glob 扫描;
@@ -107,7 +116,7 @@ class DailyQueryMixin:
                 and (not runtime_cols or not runtime_cols.isdisjoint(hist.columns))):
             hist_min = self._enriched_history_start
             hist_max = hist["date"].max()
-            if hist_min is not None and hist_min <= start and hist_max >= start:
+            if hist_min is not None and hist_min <= start <= hist_max and self._history_is_current(hist, cutoff):
                 df = hist.filter(
                     pl.col("symbol").is_in(symbols)
                     & (pl.col("date") >= start)
@@ -149,7 +158,7 @@ class DailyQueryMixin:
             files = date_partition_files(table, start, end)
             if not files:
                 raise ValueError("回测区间没有本地原始日 K，请先同步行情")
-            query = pl.scan_parquet(
+            query = scan_daily_parquet(
                 sorted(files), glob=False, hive_partitioning=True, extra_columns="ignore",
                 schema={"symbol": pl.String, "date": pl.Date,
                         **dict.fromkeys(("open", "high", "low", "close"), pl.Float64)},
@@ -182,8 +191,7 @@ class DailyQueryMixin:
         """指数日K查询 — 从独立指数 enriched parquet 读取后即时计算通用指标。"""
         from datetime import timedelta
         self._assert_daily_usable("index", symbols=[symbol], end=end)
-        cached = self._index_enriched_cache if include_live else None
-        cache_date = self._index_enriched_cache_date
+        cached, cache_date = self._cached_latest("index") if include_live else (None, None)
 
         # 快路径: 若请求的列全部是 parquet 直接存储的列 (如迷你蜡烛图只要 OHLCV),
         # 直接 scan + 列下推返回, 跳过 warmup(150天) 与 _compute_index_enriched_range 全套指标计算。
@@ -218,6 +226,7 @@ class DailyQueryMixin:
         """ETF 日K查询 — 优先读独立 ETF enriched，兼容旧版 index enriched 中的 ETF。"""
         from datetime import timedelta
         self._assert_daily_usable("etf", symbols=[symbol], end=end)
+        cached, cache_date = self._cached_latest("etf")
 
         # 快路径: 独立 ETF 数据 + 请求列全是 parquet 存储列 → 直接 scan 列下推, 跳过 warmup + compute。
         # 无独立 ETF 数据 (旧版存入 index enriched) 时 df 为空, 自然回退到下方完整路径。
@@ -226,7 +235,7 @@ class DailyQueryMixin:
             df = self._scan_etf_daily_symbol(symbol, start, end, scan_cols)
             if not df.is_empty() and all(c in df.columns for c in scan_cols):
                 df = self._overlay_latest_daily(
-                    df, self._etf_enriched_cache, self._etf_enriched_cache_date, symbol, start, end, scan_cols,
+                    df, cached, cache_date, symbol, start, end, scan_cols,
                 )
                 return df.select(columns)
 
@@ -246,9 +255,7 @@ class DailyQueryMixin:
             else:
                 df = self._compute_index_enriched_range(df)
             df = df.filter((pl.col("date") >= start) & (pl.col("date") <= end))
-        df = self._overlay_latest_daily(
-            df, self._etf_enriched_cache, self._etf_enriched_cache_date, symbol, start, end,
-        )
+        df = self._overlay_latest_daily(df, cached, cache_date, symbol, start, end)
         if columns and not df.is_empty():
             existing = [c for c in columns if c in df.columns]
             df = df.select(existing)
@@ -332,11 +339,8 @@ class DailyQueryMixin:
         return pl.concat([df.filter(pl.col("date") != cache_date), latest], how="diagonal_relaxed").sort("date")
 
     def _filter_cached_batch(self, cached: pl.DataFrame, symbols: list[str], columns: list[str] | None) -> pl.DataFrame:
-        df = cached.filter(pl.col("symbol").is_in(symbols))
-        if columns and not df.is_empty():
-            existing = [c for c in columns if c in df.columns]
-            df = df.select(existing)
-        return df.sort(["symbol", "date"])
+        df = cached.filter(pl.col("symbol").is_in(symbols)).sort(["symbol", "date"])
+        return df.select(c for c in columns if c in df.columns) if columns else df
 
     @staticmethod
     def _date_partition_files(directory: Path | None, start: date, end: date) -> list[str] | None:

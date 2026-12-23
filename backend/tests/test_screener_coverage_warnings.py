@@ -1,7 +1,7 @@
 """#303: 空库/薄库数据不足时的策略可见化。
 
 增量管道只拉到 1 个交易日时, 指标暖机不足, 策略静默全 0。修复后:
-- enriched_history_days 按 date=* 分区目录计数 (不读 parquet 内容);
+- enriched_history_days 按已发布的 date=* 分区计数 (不读 parquet 内容);
 - ScreenerService.coverage_warnings 生成人话警告, run/run_preset/run_all
   响应附带 warnings 字段;
 - 盘后管道在 enriched 覆盖过薄时打 WARN (warn_if_enriched_too_thin)。
@@ -11,6 +11,8 @@ from __future__ import annotations
 import logging
 from datetime import date
 from types import SimpleNamespace
+
+import polars as pl
 
 from app.api import screener as screener_api
 from app.jobs import daily_pipeline
@@ -23,7 +25,51 @@ from app.services.screener import (
 
 def _make_partitions(root, dirname: str, dates: list[str]) -> None:
     for ds in dates:
-        (root / dirname / f"date={ds}").mkdir(parents=True, exist_ok=True)
+        out = root / dirname / f"date={ds}" / "part.parquet"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame({"date": [date.fromisoformat(ds)]}).write_parquet(out)
+
+
+def test_empty_or_unpublished_partitions_do_not_hide_warmup_warnings(tmp_path):
+    _make_partitions(tmp_path, "kline_daily_enriched", ["2026-09-01"])
+    root = tmp_path / "kline_daily_enriched"
+    for day in range(2, 31):
+        path = root / f"date=2026-09-{day:02d}"
+        path.mkdir()
+        if day % 2:
+            (path / "part.parquet.tmp").touch()
+    as_of = date(2026, 9, 30)
+    assert enriched_history_days(tmp_path, as_of=as_of) == 1
+    assert "1 个交易日" in _svc(tmp_path).coverage_warnings(as_of)[0]
+    assert daily_pipeline.warn_if_enriched_too_thin(tmp_path) == 1
+
+
+def test_batch_coverage_counts_partitions_once_per_request(tmp_path, monkeypatch):
+    from app.services import screener
+
+    calls = []
+
+    def count_days(*args):
+        calls.append(args)
+        return len(calls)
+
+    monkeypatch.setattr(screener, "enriched_history_days", count_days)
+    as_of = date(2026, 9, 30)
+    service = _svc(tmp_path)
+    assert "1 个交易日" in service.coverage_warnings(as_of)[0]
+    assert "1 个交易日" in service.coverage_warnings(as_of, required_bars=5)[0]
+    assert "2 个交易日" in _svc(tmp_path).coverage_warnings(as_of)[0]
+    assert "3 个交易日" in service.coverage_warnings(date(2026, 9, 29))[0]
+
+
+def test_coverage_ignores_invalid_dates_and_counts_sharded_day_once(tmp_path):
+    root = tmp_path / "kline_daily_enriched"
+    for ds in ("2026-02-27", "2026-02-30", "2026-02-27.bak", ""):
+        part = root / f"date={ds}"
+        part.mkdir(parents=True)
+        for index in range(2):
+            pl.DataFrame({"value": [index]}).write_parquet(part / f"part-{index}.parquet")
+    assert enriched_history_days(tmp_path) == 1
 
 
 def test_enriched_history_days_counts_and_filters_as_of(tmp_path):

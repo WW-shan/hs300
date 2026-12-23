@@ -143,7 +143,7 @@ class FuyaoClient(FuyaoHistoryClient):
         返回 data.abilities 原始列表 [{ability, indicators: [{index_id, value}]}];
         value 为保留原始精度的数值字符串(百分制指标即百分点数), 缺失为 null。
         未披露报告期实测返回 code=5003(文档写 3002, 以实测为准) → 经 _get 抛 FuyaoError,
-        由调用方按"该期无数据"处理。
+        调用方仅对该错误保留同期利润表的 EPS，其他请求异常由同步任务处理。
         """
         data = self._get(
             "/api/a-share/financials/indicators",
@@ -166,7 +166,7 @@ class FuyaoClient(FuyaoHistoryClient):
         return rows if isinstance(rows, list) else []
 
     def price_snapshot_batch(self, thscodes: list[str]) -> list[dict]:
-        """按 thscodes 批量行情快照(最新价等), 用于估值推导的分母。
+        """按 thscodes 批量获取最新行情。行情和估值快照均不支持指定历史报告期。
 
         与全市场分页快照同一端点; thscodes 显式传入时不分页。
         返回 data.item 原始行。

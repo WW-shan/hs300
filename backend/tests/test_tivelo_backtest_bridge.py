@@ -82,4 +82,6 @@ def test_host_delegates_execution_and_replays_fixed_numeric_baseline(monkeypatch
     assert payload["stats"].pop("terminal_valuations") == []
     assert payload["stats"].pop("unexecuted_exit_intents") == []
     assert payload["stats"].pop("unexecuted_exit_intent_count") == 0
+    for trade in payload["trades"]:
+        assert trade.pop("settlement_status") == "executed"
     assert json.loads(json.dumps(payload, default=str)) == fixture["result"]

@@ -485,6 +485,7 @@ class _Portfolio:
     def submit(self, hits, at, hm, bounds, books, deadline):
         cfg = self.cfg
         group = []
+        resolved = []
         busy = set(self.held) | {b.hit.symbol for b in self.buys}
         for h in sorted(
             hits, key=lambda h: (-h.score if cfg.score_descending else h.score, h.symbol)
@@ -504,8 +505,29 @@ class _Portfolio:
                 if s in busy or len(busy) >= cfg.max_positions:
                     self.counts["buy_position_limit"] += 1
                     continue
+                if (
+                    cfg.max_new_positions_per_day is not None
+                    and self.submitted_buys + len(group) >= cfg.max_new_positions_per_day
+                ):
+                    self.counts["buy_daily_limit"] += 1
+                    continue
+            buy_spec, sell_spec = self.signal_limits.get(
+                (self.day, s, hm), (self.orders.buy, self.orders.sell)
+            )
+            price = None
+            if buy_spec:
+                anchor = self.marks.get(s)
+                if anchor is None or not math.isfinite(anchor) or anchor <= 0 or s not in self.current:
+                    self.counts["buy_missing_signal_bar"] += 1
+                    continue
+                price = buy_spec.resolve(anchor, bounds[s])
+                if price is None or not math.isfinite(price) or price <= 0:
+                    self.counts["buy_invalid_limit"] += 1
+                    continue
+            if not self.full:
                 busy.add(s)
             group.append(h)
+            resolved.append((price, sell_spec))
         if not group:
             return
         equity = cfg.initial_capital if self.full else self.equity()
@@ -522,29 +544,19 @@ class _Portfolio:
             total = max(Decimal(0), min(available, room, Decimal(str(slot * len(group)))))
             weights = self.weights(group, equity, available)
             budgets = [total * Decimal(str(w)) for w in weights]
-        for hit, budget in zip(group, budgets, strict=True):
+        for hit, budget, (price, sell_spec) in zip(group, budgets, resolved, strict=True):
             budget = budget.quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
             s = hit.symbol
             limit = None
             qty = 0
-            buy_spec, sell_spec = self.signal_limits.get(
-                (self.day, s, hm), (self.orders.buy, self.orders.sell)
-            )
-            if buy_spec:
-                anchor = self.marks.get(s)
-                if not anchor or s not in self.current:
-                    self.counts["buy_missing_signal_bar"] += 1
-                    continue
-                price = buy_spec.resolve(anchor, bounds[s])
-                if price is None:
-                    self.counts["buy_invalid_limit"] += 1
-                    continue
+            if price is not None:
                 qty = _buy_quantity(budget, price, 0, self.rate)
                 if not qty:
                     self.counts["buy_insufficient_cash"] += 1
                     continue
                 limit = LimitOrder.place(price, True, self.orders, books, s, hm, self.counts)
             self.buys.append(_Buy(hit, at, budget, limit, qty, sell_spec))
+            self.submitted_buys += 1
 
     def fill_buy(self, ticket, bar, at, ref, bounds):
         s = ticket.hit.symbol
@@ -663,6 +675,8 @@ class _Portfolio:
 
     def start_day(self, index, day, signals, repo, evidence, format_time, actions, changes, root):
         self.day, self.index = day, index
+        # 按信号日提交的买单计数，分批成交只扣一次，撤单或 T+0 卖出不恢复名额。
+        self.submitted_buys = 0
         self.daily_returns = []
         self.start_equity = self.cfg.initial_capital if self.full else self.equity()
         wanted = set(self.held) | {h.symbol for h in signals}

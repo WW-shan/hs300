@@ -2,24 +2,27 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import threading
+import time
 import weakref
 from dataclasses import asdict
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, PositiveInt, TypeAdapter, ValidationError, model_validator
 from tivelo_contracts.base import Digest
 
 from app.api.auth import COOKIE_NAME
 from app.backtest.entry_inputs import EntryFilters
 from app.backtest.price_basis import BacktestPriceBasis
 from app.config import settings
-from app.enriched_generation import EnrichedGenerationUnavailableError
+from app.enriched_generation import EnrichedGenerationUnavailableError, get_enriched_generation
 from app.market_time import cn_today
 from app.services.backtest import BacktestConfig, BacktestService
 from app.services.daily_health import DailyIntegrityError
@@ -40,6 +43,11 @@ BACKTEST_SERVER_GUARD_MESSAGE = (
     "当前服务器内存约 1.8GB，回测区间最多支持 6 个月；"
     "更长周期容易触发 OOM，建议在 8GB 以上内存环境或本机运行。"
 )
+
+
+def _request_data_dir(request: Request) -> Path:
+    repo = getattr(request.app.state, "repo", None)
+    return Path(getattr(getattr(repo, "store", None), "data_dir", None) or settings.data_dir)
 
 
 def _get_engine(request: Request):
@@ -123,15 +131,28 @@ def _query_bool(value: str) -> bool:
 
 def _resolve_start(req: BaseModel, end: date, default_days: int) -> date:
     """未传 start 使用默认区间；显式传 null/空值表示全部历史。"""
-    start = getattr(req, "start")
+    start = req.start
     if start is not None:
         return start
     if "start" in req.model_fields_set:
         return date(1900, 1, 1)
-    return end - timedelta(days=default_days)
+    return _default_start(end, default_days)
+
+
+def _default_start(end: date, days: int) -> date:
+    try:
+        return end - timedelta(days=days)
+    except OverflowError as exc:
+        raise HTTPException(400, "结束日期过早，无法计算默认回测区间") from exc
+
+
+def _validate_dates(start: date, end: date) -> None:
+    if start > end:
+        raise HTTPException(400, "开始日期不能晚于结束日期")
 
 
 def _guard_server_backtest_range(start: date, end: date):
+    _validate_dates(start, end)
     if not settings.backtest_range_guard:
         return
     days = (end - start).days + 1
@@ -153,16 +174,41 @@ def status():
 # 信号回测 (现有接口，保持不变)
 # ================================================================
 
-class BacktestRequest(BaseModel):
+# HTTP 与 SSE 共用资金和费率约束。百分比使用小数，滑点使用基点。
+_FeeRate = Annotated[float, Field(ge=0, lt=1, allow_inf_nan=False)]
+_SlippageBps = Annotated[float, Field(ge=0, lt=10_000, allow_inf_nan=False)]
+_Exposure = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+_Capital = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
+def _check_json_numbers(field: str, value: object) -> None:
+    if value is not None:
+        try:
+            # Python 调用方还可能传递已经解析的 date 和快照模型。
+            json.dumps(value, allow_nan=False, default=str)
+        except (ValueError, RecursionError) as exc:
+            raise HTTPException(400, f"{field} 必须是有效的 JSON 对象，数值必须有限") from exc
+
+
+class _BacktestInput(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _validate_json_numbers(cls, data):
+        # 先于字段校验拦截原始非有限数。否则 FastAPI 的 422 响应也会因回显原值而序列化失败。
+        _check_json_numbers("回测请求", data)
+        return data
+
+
+class BacktestRequest(_BacktestInput):
     symbols: list[str] = Field(..., min_length=1)
     start: date | None = None
     end: date | None = None
     entries: list[str] = []
     exits: list[str] = []
-    stop_loss_pct: float | None = None
+    stop_loss_pct: float | None = Field(default=None, allow_inf_nan=False)
     max_hold_days: int | None = None
-    fees_pct: float = 0.0002
-    slippage_bps: float = 5
+    fees_pct: _FeeRate = 0.0002
+    slippage_bps: _SlippageBps = 5
     matching: Literal["close_t", "open_t", "open_t+1"] = "close_t"
     asset_type: str = "stock"
 
@@ -173,7 +219,10 @@ def run(req: BacktestRequest, request: Request):
     repo = request.app.state.repo
     svc = BacktestService(repo)
     end = req.end or cn_today()
-    start = req.start or (end - timedelta(days=365 * 3))
+    # 保留本地三年默认值，开启区间保护时与策略、因子端点采用相同的短窗口。
+    default_days = FACTOR_DEFAULT_DAYS if settings.backtest_range_guard else STRATEGY_DEFAULT_DAYS
+    start = req.start or _default_start(end, default_days)
+    _guard_server_backtest_range(start, end)
 
     cfg = BacktestConfig(
         symbols=req.symbols,
@@ -194,12 +243,14 @@ def run(req: BacktestRequest, request: Request):
 
     if shared_heavy_job_limiter.in_use == 0:
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
+    data_dir = _request_data_dir(request)
+    revisions = _capture_backtest_revisions(data_dir)
     try:
         result = svc.run(cfg)
     finally:
         if is_low_memory_budget():
             trim_native_heap()
-    return _stamp_daily_data(result)
+    return _stamp_backtest_revisions(result, data_dir, revisions)
 
 
 # ================================================================
@@ -222,7 +273,16 @@ def factor_columns(request: Request):
                         for item in factor_columns_view()]}
 
 
-class FactorBacktestRequest(BaseModel):
+def _requested_symbols(symbols: list[str] | str | None, hs300: bool) -> list[str] | None:
+    """省略股票池代表使用默认范围。显式空交集不能扩大成整个当前名单。"""
+    if isinstance(symbols, str):
+        symbols = [s.strip() for s in symbols.split(",") if s.strip()]
+    if hs300 and symbols is not None and not any(s.strip() for s in symbols):
+        raise HTTPException(422, "指定股票池为空，使用全部当前成分时请省略 symbols")
+    return symbols or None
+
+
+class FactorBacktestRequest(_BacktestInput):
     factor_name: str = Field(..., min_length=1, max_length=64)
     symbols: list[str] | None = None
     start: date | None = None
@@ -230,8 +290,10 @@ class FactorBacktestRequest(BaseModel):
     n_groups: int = Field(5, ge=2, le=10)
     rebalance: Literal["daily", "weekly", "monthly"] = "monthly"
     weight: Literal["equal", "factor_weight"] = "equal"
-    fees_pct: float = 0.0002
-    slippage_bps: float = 5.0
+    fees_pct: _FeeRate = 0.0002
+    commission_pct: _FeeRate | None = None
+    stamp_tax_pct: _FeeRate | None = None
+    slippage_bps: _SlippageBps = 5.0
     asset_type: str = "stock"
     hs300: bool = False
 
@@ -252,7 +314,7 @@ def factor_run(req: FactorBacktestRequest, request: Request):
     end = req.end or cn_today()
     start = _resolve_start(req, end, FACTOR_DEFAULT_DAYS)
     _guard_server_backtest_range(start, end)
-    symbols = req.symbols if req.symbols else None
+    symbols = _requested_symbols(req.symbols, req.hs300)
     if symbols is not None and len(symbols) > FACTOR_MAX_SYMBOLS:
         raise HTTPException(
             status_code=400,
@@ -268,6 +330,8 @@ def factor_run(req: FactorBacktestRequest, request: Request):
         rebalance=req.rebalance,
         weight=req.weight,
         fees_pct=req.fees_pct,
+        commission_pct=req.commission_pct,
+        stamp_tax_pct=req.stamp_tax_pct,
         slippage_bps=req.slippage_bps,
         asset_type=req.asset_type,
         hs300=req.hs300,
@@ -275,6 +339,8 @@ def factor_run(req: FactorBacktestRequest, request: Request):
     try:
         admit_request(request, COOKIE_NAME)
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=False)
+        data_dir = _request_data_dir(request)
+        revisions = _capture_backtest_revisions(data_dir)
         result = svc.run(cfg)
     except DailyIntegrityError:
         raise
@@ -289,10 +355,10 @@ def factor_run(req: FactorBacktestRequest, request: Request):
 
         if is_low_memory_budget():
             trim_native_heap()
-    return _stamp_daily_data(result)
+    return _stamp_backtest_revisions(result, data_dir, revisions)
 
 
-class FactorBatchRequest(BaseModel):
+class FactorBatchRequest(_BacktestInput):
     factor_names: list[str] = Field(..., min_length=1, max_length=128)  # 目录增长上限，给未来因子和自定义余量留空间
     symbols: list[str] | None = None
     start: date | None = None
@@ -300,8 +366,10 @@ class FactorBatchRequest(BaseModel):
     n_groups: int = Field(5, ge=2, le=10)
     rebalance: Literal["daily", "weekly", "monthly"] = "monthly"
     weight: Literal["equal", "factor_weight"] = "equal"
-    fees_pct: float = 0.0002
-    slippage_bps: float = 5.0
+    fees_pct: _FeeRate = 0.0002
+    commission_pct: _FeeRate | None = None
+    stamp_tax_pct: _FeeRate | None = None
+    slippage_bps: _SlippageBps = 5.0
     asset_type: str = "stock"
     hs300: bool = False
 
@@ -323,7 +391,7 @@ def factor_batch(req: FactorBatchRequest, request: Request):
     end = req.end or cn_today()
     start = _resolve_start(req, end, FACTOR_DEFAULT_DAYS)
     _guard_server_backtest_range(start, end)
-    symbols = req.symbols if req.symbols else None
+    symbols = _requested_symbols(req.symbols, req.hs300)
     if symbols is not None and len(symbols) > FACTOR_MAX_SYMBOLS:
         raise HTTPException(
             status_code=400,
@@ -334,6 +402,8 @@ def factor_batch(req: FactorBatchRequest, request: Request):
     try:
         admit_request(request, COOKIE_NAME)
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=False)
+        data_dir = _request_data_dir(request)
+        revisions = _capture_backtest_revisions(data_dir)
         result = svc.run_batch(FactorBatchConfig(
             factor_names=factor_names,
             symbols=symbols,
@@ -343,6 +413,8 @@ def factor_batch(req: FactorBatchRequest, request: Request):
             rebalance=req.rebalance,
             weight=req.weight,
             fees_pct=req.fees_pct,
+            commission_pct=req.commission_pct,
+            stamp_tax_pct=req.stamp_tax_pct,
             slippage_bps=req.slippage_bps,
             asset_type=req.asset_type,
             hs300=req.hs300,
@@ -359,14 +431,14 @@ def factor_batch(req: FactorBatchRequest, request: Request):
 
         if is_low_memory_budget():
             trim_native_heap()
-    return _stamp_daily_data(result)
+    return _stamp_backtest_revisions(result, data_dir, revisions)
 
 
 # ================================================================
 # 研究候选方案
 # ================================================================
 
-class CandidateCreateRequest(BaseModel):
+class CandidateCreateRequest(_BacktestInput):
     kind: Literal["factor", "strategy"]
     name: str = Field(..., min_length=1, max_length=80)
     source_id: str = Field(..., min_length=1, max_length=120)
@@ -376,7 +448,7 @@ class CandidateCreateRequest(BaseModel):
     status: Literal["pending", "validated", "rejected"] = "pending"
 
 
-class CandidateUpdateRequest(BaseModel):
+class CandidateUpdateRequest(_BacktestInput):
     name: str | None = Field(None, min_length=1, max_length=80)
     status: Literal["pending", "validated", "rejected"] | None = None
 
@@ -387,11 +459,11 @@ def _candidate_store():
     return CandidateStore(settings.data_dir)
 
 
-def _raise_candidate_error(exc: Exception) -> None:
+def _candidate_error(exc: Exception) -> HTTPException:
     from app.backtest.candidates import CandidateValidationError
 
     status_code = 400 if isinstance(exc, CandidateValidationError) else 500
-    raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return HTTPException(status_code=status_code, detail=str(exc))
 
 
 @router.get("/candidates")
@@ -399,7 +471,7 @@ def candidates_list():
     try:
         return {"items": _candidate_store().list()}
     except Exception as exc:
-        _raise_candidate_error(exc)
+        raise _candidate_error(exc) from exc
 
 
 @router.post("/candidates")
@@ -415,7 +487,7 @@ def candidate_create(req: CandidateCreateRequest):
             status=req.status,
         )
     except Exception as exc:
-        _raise_candidate_error(exc)
+        raise _candidate_error(exc) from exc
 
 
 @router.patch("/candidates/{candidate_id}")
@@ -427,7 +499,7 @@ def candidate_update(candidate_id: str, req: CandidateUpdateRequest):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="候选方案不存在") from exc
     except Exception as exc:
-        _raise_candidate_error(exc)
+        raise _candidate_error(exc) from exc
 
 
 @router.delete("/candidates/{candidate_id}")
@@ -438,14 +510,14 @@ def candidate_delete(candidate_id: str):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="候选方案不存在") from exc
     except Exception as exc:
-        _raise_candidate_error(exc)
+        raise _candidate_error(exc) from exc
 
 
 # ================================================================
 # 策略回测
 # ================================================================
 
-class StrategyBacktestRequest(BaseModel):
+class StrategyBacktestRequest(_BacktestInput):
     strategy_id: str
     symbols: list[str] | None = None
     start: date | None = None
@@ -456,20 +528,21 @@ class StrategyBacktestRequest(BaseModel):
     matching: Literal["close_t", "open_t", "open_t+1"] = "open_t+1"
     entry_fill: Literal["close_t", "open_t", "open_t+1"] | None = None
     exit_fill: Literal["close_t", "open_t+1", "signal_next_minute"] | None = None
-    fees_pct: float = 0.0002
-    commission_pct: float | None = None
-    stamp_tax_pct: float | None = None
+    fees_pct: _FeeRate = 0.0002
+    commission_pct: _FeeRate | None = None
+    stamp_tax_pct: _FeeRate | None = None
     stamp_tax_schedule: Literal["ashare_statutory"] | None = None
-    slippage_bps: float = 5.0
-    max_positions: int = 10
-    max_exposure_pct: float = 1.0
-    initial_capital: float = 1_000_000.0
+    slippage_bps: _SlippageBps = 5.0
+    max_positions: PositiveInt = 10
+    max_new_positions_per_day: int | None = Field(default=None, strict=True, ge=0)
+    max_exposure_pct: _Exposure = 1.0
+    initial_capital: _Capital = 1_000_000.0
     position_sizing: Literal["equal", "score_weight", "policy"] = "equal"
     # 自定义仓位策略: 注册表 id + 请求级参数覆盖 (不存在时 400, 不静默回退)
     position_policy: str | None = None
     position_policy_params: dict[str, float | int | bool | str] | None = None
     mode: Literal["position", "full"] = "position"
-    holding_days: int = 5
+    holding_days: PositiveInt = 5
     asset_type: str = "stock"
     minute_fill: bool = False
     regime_filter: dict | None = None
@@ -532,6 +605,57 @@ def _guard_snapshot_request(snapshot, start, end, asset_type, price_basis, minut
         raise HTTPException(400, "日线快照缺少分钟K，请选择日线成交方式")
 
 
+def _minute_fill_error(request: Request, start: date, end: date, asset_type: str) -> str | None:
+    """日线成交细化要求同资产的市场交易日均有分钟分区，允许个股停牌。"""
+    from app.data_providers.capability_set import Cap
+    from app.data_quality.kline_partitions import (
+        NON_TRADING_DAY_PARTITIONS,
+        POST_CUTOFF_UNIVERSE_PARTITIONS,
+    )
+    from app.repository import enriched_partition_dates
+    from app.services.trading_day import announced_weekday_closures
+
+    if not request.app.state.capabilities.has(Cap.KLINE_MINUTE_BATCH):
+        return "分钟K精确回测需要分钟批量数据权限 (kline.minute.batch)"
+    if asset_type not in {"stock", "etf"}:
+        return "分钟K精确回测仅支持 A 股和 ETF"
+    repo = request.app.state.repo
+    label = "ETF 分钟K" if asset_type == "etf" else "分钟K"
+    data_dir = getattr(getattr(repo, "store", None), "data_dir", None)
+    if data_dir is not None:
+        # 对齐日线面板的隔离规则。全市场快照仍是交易日，不能一并排除。
+        excluded = set(announced_weekday_closures())
+        if asset_type == "stock":
+            excluded.update(p.date for p in (*NON_TRADING_DAY_PARTITIONS, *POST_CUTOFF_UNIVERSE_PARTITIONS))
+        days = enriched_partition_dates(data_dir, asset_type, start, end)
+        required = {day for day in days if day.weekday() < 5 and day not in excluded}
+        missing = required.difference(repo.list_minute_dates(start, end, asset_type))
+        if missing:
+            return f"本地{label}缺少 {min(missing)} 等 {len(missing)} 个交易日，请先同步数据或缩小回测区间。"
+        if required:
+            return None
+
+    # 没有可用日线日期轴时，仍保留原有的分钟历史起点提示。
+    if asset_type == "etf":
+        dates = repo.list_minute_dates(date.min, end, "etf")
+        earliest = dates[0] if dates else None
+    else:
+        earliest = repo.earliest_minute_date()
+    if earliest is None or start < earliest:
+        coverage = f"最早到 {earliest}" if earliest else "暂无数据"
+        return f"本地{label}历史{coverage}，无法覆盖回测起始日 {start}。请先同步数据或缩小回测区间。"
+    return None
+
+
+def _guard_position_policy(position_sizing: str, policy_id: str | None) -> None:
+    if position_sizing != "policy":
+        return
+    from app.backtest import position_policies
+
+    if not policy_id or position_policies.get_policy(settings.data_dir, policy_id) is None:
+        raise HTTPException(400, f"仓位策略不存在或不可用: {policy_id!r}")
+
+
 @router.post("/strategy/run")
 def strategy_run(req: StrategyBacktestRequest, request: Request):
     """策略回测 — 复用 StrategyDef 体系做全周期回测。"""
@@ -549,19 +673,12 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
     if req.snapshot is None:
         _guard_minute_strategy_backtest(request, req.strategy_id, start, req.asset_type)
 
-    if req.position_sizing == "policy":
-        from app.backtest import position_policies
-
-        if not req.position_policy or position_policies.get_policy(
-            settings.data_dir, req.position_policy
-        ) is None:
-            raise HTTPException(
-                status_code=400,
-                detail=f"仓位策略不存在或不可用: {req.position_policy!r}",
-            )
+    if req.minute_fill and (message := _minute_fill_error(request, start, end, req.asset_type)):
+        raise HTTPException(400, message)
+    _guard_position_policy(req.position_sizing, req.position_policy)
     cfg = StrategyBacktestConfig(
         strategy_id=req.strategy_id,
-        symbols=req.symbols if req.symbols else None,
+        symbols=_requested_symbols(req.symbols, req.hs300),
         start=start,
         end=end,
         params=req.params,
@@ -575,6 +692,7 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
         stamp_tax_schedule=req.stamp_tax_schedule,
         slippage_bps=req.slippage_bps,
         max_positions=req.max_positions,
+        max_new_positions_per_day=req.max_new_positions_per_day,
         max_exposure_pct=req.max_exposure_pct,
         initial_capital=req.initial_capital,
         position_sizing=req.position_sizing,
@@ -592,7 +710,8 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
         filter_data_version=req.filter_data_version,
         audit_future_leak=req.audit_future_leak,
     )
-    task = make_worker_task("backtest", settings.data_dir, cfg)
+    data_dir = _request_data_dir(request)
+    task = make_worker_task("backtest", data_dir, cfg)
     from app.services.heavy_job_limiter import shared_heavy_job_limiter
 
     admit_request(request, COOKIE_NAME)
@@ -604,30 +723,53 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
     ):
         _release_low_memory_parent_caches(request.app.state, clear_panel_cache=True)
         workload.record("backtest.task", "executed")
+        revisions = None if req.snapshot else _capture_backtest_revisions(data_dir)
         try:
             result = run_worker_task(task)
         except BacktestWorkerError as exc:
-            if exc.code == "SNAPSHOT_UNAVAILABLE":
+            if exc.code in {"SNAPSHOT_UNAVAILABLE", "ENRICHED_GENERATION_UNAVAILABLE"}:
                 raise HTTPException(409, str(exc)) from exc
             raise
-        return _stamp_daily_data(result, {} if req.snapshot else None)
+        return _stamp_backtest_revisions(result, data_dir, revisions)
 
 
 # ── SSE 流式回测 (实时进度 + 可取消 + 支持重连) ───────────────────
 
-import hashlib
-import time
 
-
-def _daily_data_revisions() -> dict[str, str]:
+def _daily_data_revisions(data_dir: Path | None = None) -> dict[str, str]:
     from app.services.daily_health import ASSET_LABELS, revision
 
-    return {asset: revision(settings.data_dir, asset) for asset in ASSET_LABELS}
+    return {asset: revision(data_dir or settings.data_dir, asset) for asset in ASSET_LABELS}
+
+
+_BacktestRevisions = tuple[dict[str, str], dict[str, str]]
+
+
+def _capture_backtest_revisions(data_dir: Path) -> _BacktestRevisions:
+    daily = _daily_data_revisions(data_dir)
+    try:
+        enriched = {asset: get_enriched_generation(data_dir, asset) for asset in daily}
+    except EnrichedGenerationUnavailableError as exc:
+        raise HTTPException(409, "行情数据正在更新，请稍后重试") from exc
+    return daily, enriched
+
+
+def _stamp_backtest_revisions(result, data_dir: Path, revisions: _BacktestRevisions | None) -> dict:
+    if revisions is not None and _capture_backtest_revisions(data_dir) != revisions:
+        raise HTTPException(409, "日K数据已变更，请重新运行回测")
+    return _stamp_result_revisions(result, revisions)
+
+
+def _stamp_result_revisions(result, revisions: _BacktestRevisions | None) -> dict:
+    if revisions is None:
+        return _stamp_daily_data(result, {})
+    daily, enriched = revisions
+    return {**_stamp_daily_data(result, daily), "enriched_data_revisions": enriched}
 
 
 def _stamp_daily_data(result, revisions=None) -> dict:
     payload = result if isinstance(result, dict) else asdict(result)
-    return {**payload, "daily_data_revisions": revisions if revisions is not None else _daily_data_revisions()}
+    return _json_safe({**payload, "daily_data_revisions": revisions if revisions is not None else _daily_data_revisions()})
 
 
 @router.get("/strategy/runs/{run_id}/evidence")
@@ -646,11 +788,28 @@ def strategy_run_evidence(run_id: str):
 
 class _BacktestJob:
     """单个回测任务的状态, 存模块级供重连使用。"""
-    __slots__ = ("key", "cancel_event", "progress", "result", "error", "done", "finish_ts",
-                 "daily_data_revisions", "started", "expiry_timer", "__weakref__")
+    __slots__ = (
+        "__weakref__",
+        "cancel_event",
+        "data_dir",
+        "done",
+        "error",
+        "expiry_timer",
+        "finish_ts",
+        "hs300_members",
+        "key",
+        "progress",
+        "request_id",
+        "result",
+        "revisions",
+        "started",
+    )
 
-    def __init__(self, key: str, *, pinned_daily: bool = False):
+    def __init__(
+        self, key: str, *, pinned_daily: bool = False, data_dir: Path | None = None, request_id: str | None = None,
+    ):
         self.key = key
+        self.hs300_members: frozenset[str] | None = None
         self.cancel_event = threading.Event()
         self.progress: list[dict] = []   # 进度历史 (新连接可回放)
         self.result = None               # 完成后的结果
@@ -659,7 +818,9 @@ class _BacktestJob:
         self.started = False
         self.expiry_timer = None
         self.finish_ts: float = 0.0
-        self.daily_data_revisions = {} if pinned_daily else _daily_data_revisions()
+        self.data_dir = Path(data_dir or settings.data_dir)
+        self.request_id = request_id
+        self.revisions = None if pinned_daily else _capture_backtest_revisions(self.data_dir)
 
 
 # 模块级任务表: key -> _BacktestJob
@@ -677,14 +838,16 @@ def _drop_job(key: str) -> None:
         job.expiry_timer.cancel()
 
 
-def _cleanup_stale_jobs():
-    """清理过期任务 (完成超过 TTL 的)。全程持 _jobs_lock: 迭代+pop 与其他访问互斥。"""
+def _cleanup_stale_jobs(*, check_daily: bool = True):
+    """按 TTL 和容量清理。日线修订只影响同一数据目录的普通结果缓存。"""
     now = time.time()
-    revisions = _daily_data_revisions()
+    root = Path(settings.data_dir)
+    daily = _daily_data_revisions(root) if check_daily else None
     with _jobs_lock:
         stale = [k for k, j in _running_jobs.items() if j.done and (
             now - j.finish_ts > _JOB_TTL
-            or (j.daily_data_revisions and j.daily_data_revisions != revisions)
+            or (daily is not None and j.data_dir == root and j.request_id is None
+                and j.revisions is not None and j.revisions[0] != daily)
         )]
         for k in stale:
             _drop_job(k)
@@ -693,19 +856,60 @@ def _cleanup_stale_jobs():
             _drop_job(key)
 
 
+def _prepare_job(
+    job_key: str, *, data_dir: Path | None, request_id: str | None, hs300: bool, pinned_daily: bool,
+) -> tuple[_BacktestJob, bool]:
+    """只准备输入，不占用队列。连接在读取版本时取消也不会留下无人启动的任务。"""
+    root = Path(data_dir or settings.data_dir)
+    # 正在运行的任务及同 ID 重连使用原始输入。发布期间也允许订阅已有任务。
+    with _jobs_lock:
+        job = _running_jobs.get(job_key)
+        if job is not None and job.data_dir == root and (
+            not job.done or (request_id is not None and not job.cancel_event.is_set())
+        ):
+            workload.record("backtest.task", "cache_hit" if job.done else "shared")
+            return job, False
+
+    # 读取版本和成分缓存涉及磁盘 I/O，必须在任务表锁之外完成，入锁后复查同 key。
+    candidate = _BacktestJob(job_key, pinned_daily=pinned_daily, data_dir=root, request_id=request_id)
+    if hs300:
+        from app.hs300.current import read_cached_members
+
+        cached = read_cached_members(root / "hs300" / "current_members.json")
+        candidate.hs300_members = frozenset(cached.symbols) if cached else None
+    return candidate, True
+
+
 def _acquire_or_evict_job(
-    job_key: str, *, force: bool, on_submit=None, pinned_daily: bool = False,
+    job_key: str, *, force: bool, on_submit=None, pinned_daily: bool = False, hs300: bool = False,
+    data_dir: Path | None = None, request_id: str | None = None,
+    prepared: tuple[_BacktestJob, bool] | None = None,
 ) -> tuple[_BacktestJob, bool]:
     """获取或创建任务, 返回 (job, is_new)。
 
     force 强制重跑: 同 key 已完成任务 (5 分钟 TTL 内) 直接丢弃重建, 不回放旧
     结果/旧报错 — force 任务自己的结果同样进任务缓存, 不丢弃的话 TTL 内重复
     强制重跑只是重放上一次。运行中的任务仍允许订阅 (重连/取消按同 key 对齐,
-    语义不变); 非 force 连接保持既有缓存复用行为。
+    语义不变)。携带 request_id 时同 key 表示重连，新的强制重跑使用新 ID。
     """
+    candidate, needs_admission = prepared or _prepare_job(
+        job_key, data_dir=data_dir, request_id=request_id, hs300=hs300, pinned_daily=pinned_daily,
+    )
+    if not needs_admission:
+        return candidate, False
+    root, members, request_id = candidate.data_dir, candidate.hs300_members, candidate.request_id
     with _jobs_lock:
         job = _running_jobs.get(job_key)
-        if job is not None and force and job.done:
+        # request_id 已参与 job_key，同一请求重连时继续使用该任务自己的名单。
+        stale_membership = hs300 and request_id is None and (
+            members is None or (job is not None and job.hs300_members != members)
+        )
+        if job is not None and not job.done and job.data_dir != root:
+            raise HTTPException(409, "数据目录已变更，请等待原任务结束后重试")
+        if job is not None and job.done and (
+            job.data_dir != root or job.cancel_event.is_set() or stale_membership
+            or (request_id is None and (force or job.revisions != candidate.revisions))
+        ):
             job = None
         if job is None:
             if sum(not current.done for current in _running_jobs.values()) >= _MAX_ACTIVE_JOBS:
@@ -716,11 +920,25 @@ def _acquire_or_evict_job(
             if on_submit is not None:
                 on_submit()
             _drop_job(job_key)
-            job = _BacktestJob(job_key, pinned_daily=pinned_daily)
-            _running_jobs[job_key] = job
-            return job, True
+            _running_jobs[job_key] = candidate
+            return candidate, True
         workload.record("backtest.task", "cache_hit" if job.done else "shared")
         return job, False
+
+
+async def _acquire_stream_job(
+    request: Request, job_key: str, *, force: bool, hs300: bool,
+    pinned_daily: bool = False, request_id: str | None = None,
+) -> tuple[_BacktestJob, bool]:
+    data_dir = _request_data_dir(request)
+    _cleanup_stale_jobs(check_daily=False)
+    prepared = await asyncio.to_thread(
+        _prepare_job, job_key, data_dir=data_dir, request_id=request_id, hs300=hs300, pinned_daily=pinned_daily,
+    )
+    return _acquire_or_evict_job(
+        job_key, force=force, on_submit=lambda: admit_request(request, COOKIE_NAME), hs300=hs300,
+        prepared=prepared,
+    )
 
 
 def _claim_job_start(job: _BacktestJob) -> bool:
@@ -730,12 +948,6 @@ def _claim_job_start(job: _BacktestJob) -> bool:
             return False
         job.started = True
         return True
-
-
-def _discard_unstarted_job(job: _BacktestJob) -> None:
-    with _jobs_lock:
-        if not job.started and _running_jobs.get(job.key) is job:
-            _running_jobs.pop(job.key, None)
 
 
 def _start_job_thread(job: _BacktestJob, target) -> None:
@@ -748,14 +960,29 @@ def _start_job_thread(job: _BacktestJob, target) -> None:
 def _finish_job(job: _BacktestJob, *, result=None, error: str | None = None) -> None:
     """Publish the terminal state and proactively drop the reconnect entry after TTL."""
     finished_at = time.time()
-    if result is not None and job.daily_data_revisions and job.daily_data_revisions != _daily_data_revisions():
-        result = None
-        error = "日K数据已修正, 请重新运行计算"
+    invalidated = False
+    if result is not None and job.revisions is not None:
+        try:
+            if _capture_backtest_revisions(job.data_dir) != job.revisions:
+                error = "日K数据已变更，请重新运行计算"
+        except HTTPException as exc:
+            error = exc.detail
+        except DailyIntegrityError as exc:
+            error = str(exc)
+        if error:
+            result = None
+            invalidated = True
     with _jobs_lock:
+        # 显式股票池可以是名单子集。若实际回测范围包含新成员，入队时的名单已过期。
+        resolved = result.get("resolved_symbols") if isinstance(result, dict) else None
+        if resolved and (job.hs300_members is None or not job.hs300_members.issuperset(resolved)):
+            job.hs300_members = frozenset(resolved)
         job.result = result
         job.error = error
         job.done = True
         job.finish_ts = finished_at
+        if invalidated and job.request_id is None and _running_jobs.get(job.key) is job:
+            _drop_job(job.key)
     workload.record("backtest.task", "failed" if error else "completed")
 
     reference, key = weakref.ref(job), job.key
@@ -774,8 +1001,45 @@ def _finish_job(job: _BacktestJob, *, result=None, error: str | None = None) -> 
         if job.expiry_timer is not None:
             job.expiry_timer.cancel()
         job.expiry_timer = timer
-    timer.start()
-    _cleanup_stale_jobs()
+    try:
+        timer.start()
+    except RuntimeError:
+        # 线程耗尽时连过期定时器都可能启动失败。已有订阅仍可读终态，新请求可重试。
+        with _jobs_lock:
+            if _running_jobs.get(key) is job:
+                _drop_job(key)
+    _cleanup_stale_jobs(check_daily=False)
+
+
+_POLICY_PARAMS = TypeAdapter(dict[str, float | int | bool | str])
+
+
+def _optional_query(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+def _json_object(field: str, raw: str | None) -> dict | None:
+    """SSE 与 POST 使用同样的对象形状，入队前拒绝无效参数。"""
+    raw = _optional_query(raw)
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+        if not isinstance(value, dict):
+            raise ValueError
+        _check_json_numbers(field, value)
+        if field == "position_policy_params":
+            return _POLICY_PARAMS.validate_python(value)
+        return value
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(400, f"{field} 必须是有效的 JSON 对象") from exc
+
+
+def _optimization_inputs(param_grid: str, params: str | None, overrides: str | None) -> tuple[dict, dict, dict | None]:
+    grid = _json_object("param_grid", param_grid)
+    if not grid:
+        raise HTTPException(400, "param_grid 必须是非空的参数网格对象")
+    return grid, _json_object("params", params) or {}, _json_object("overrides", overrides)
 
 
 def _make_job_key(
@@ -785,7 +1049,7 @@ def _make_job_key(
     max_positions: int, max_exposure_pct: float, initial_capital: float, position_sizing: str,
     params: str | None, overrides: str | None,
     mode: str = "position", holding_days: int = 5,
-    commission_pct: float | None = None, stamp_tax_pct: float | None = None,
+    commission_pct: _FeeRate | None = None, stamp_tax_pct: float | None = None,
     asset_type: str = "stock",
     minute_fill: bool = False,
     regime_filter: str | None = None,
@@ -800,6 +1064,7 @@ def _make_job_key(
     request_id: str | None = None,
     audit_future_leak: bool = True,
     stamp_tax_schedule: str | None = None,
+    max_new_positions_per_day: int | None = None,
 ) -> str:
     raw = f"{strategy_id}|{symbols}|{start}|{end}|{matching}|{entry_fill}|{exit_fill}|{fees_pct}|{slippage_bps}|{max_positions}|{max_exposure_pct}|{initial_capital}|{position_sizing}|{params}|{overrides}|{mode}|{holding_days}|{commission_pct}|{stamp_tax_pct}|{asset_type}|{minute_fill}|{regime_filter}|{hs300}|{position_policy}|{position_policy_params}|force={force}"
     if asset_type == "etf":
@@ -810,6 +1075,8 @@ def _make_job_key(
         raw += f"|price_basis={price_basis}"
     if stamp_tax_schedule:
         raw += f"|stamp_tax_schedule={stamp_tax_schedule}"
+    if max_new_positions_per_day is not None:
+        raw += f"|max_new_positions_per_day={max_new_positions_per_day}"
     if not audit_future_leak:
         raw += "|audit_future_leak=0"
     if snapshot:
@@ -826,24 +1093,25 @@ async def strategy_stream(
     symbols: str | None = None,
     start: str | None = None,
     end: str | None = None,
-    matching: str = "open_t+1",
-    entry_fill: str | None = None,
-    exit_fill: str | None = None,
-    fees_pct: float = 0.0002,
-    commission_pct: float | None = None,
-    stamp_tax_pct: float | None = None,
+    matching: Literal["close_t", "open_t", "open_t+1"] = "open_t+1",
+    entry_fill: Literal["close_t", "open_t", "open_t+1"] | None = None,
+    exit_fill: Literal["close_t", "open_t+1", "signal_next_minute"] | None = None,
+    fees_pct: _FeeRate = 0.0002,
+    commission_pct: _FeeRate | None = None,
+    stamp_tax_pct: _FeeRate | None = None,
     stamp_tax_schedule: Literal["ashare_statutory"] | None = None,
-    slippage_bps: float = 5.0,
-    max_positions: int = 10,
-    max_exposure_pct: float = 1.0,
-    initial_capital: float = 1_000_000.0,
-    position_sizing: str = "equal",
+    slippage_bps: _SlippageBps = 5.0,
+    max_positions: PositiveInt = 10,
+    max_new_positions_per_day: Annotated[int | None, Query(ge=0)] = None,
+    max_exposure_pct: _Exposure = 1.0,
+    initial_capital: _Capital = 1_000_000.0,
+    position_sizing: Literal["equal", "score_weight", "policy"] = "equal",
     position_policy: str | None = None,
     position_policy_params: str | None = None,
     params: str | None = None,
     overrides: str | None = None,
-    mode: str = "position",
-    holding_days: int = 5,
+    mode: Literal["position", "full"] = "position",
+    holding_days: PositiveInt = 5,
     asset_type: str = "stock",
     minute_fill: bool = False,
     regime_filter: str | None = None,
@@ -865,8 +1133,8 @@ async def strategy_stream(
     - 断开连接不会取消任务 (除非显式调用 cancel)
     - 结果保留 5 分钟供重连
     - force=1: 掺入 job_key 使其不命中普通 (非 force) 参数的结果缓存;
-      同 key 已完成的 force 任务也会被丢弃重建 — 5 分钟内重复强制重跑
-      都真正重算 (重连/取消仍按 qs 重算同一 key, 语义不变)
+      有 request_id 时同 ID 继续订阅原任务，新 ID 发起重算。
+      未传 request_id 的旧客户端仍在完成后重新计算。
 
     事件类型:
       - progress: {day, total, date, equity}
@@ -876,6 +1144,20 @@ async def strategy_stream(
     from app.backtest.strategy import StrategyBacktestConfig
     from app.backtest.worker import make_worker_task, run_worker_task
 
+    requested_symbols = _requested_symbols(symbols, hs300)
+    # 先拒绝显式空的 HS300 股票池，再按取消端点相同的规则构建任务键。
+    symbols = _optional_query(symbols)
+    start = _optional_query(start)
+    end = _optional_query(end)
+    snapshot = _optional_query(snapshot)
+    entry_filters = _optional_query(entry_filters)
+    filter_data_version = _optional_query(filter_data_version)
+    params = _optional_query(params)
+    overrides = _optional_query(overrides)
+    regime_filter = _optional_query(regime_filter)
+    position_policy = _optional_query(position_policy)
+    position_policy_params = _optional_query(position_policy_params)
+    _guard_position_policy(position_sizing, position_policy)
     try:
         snapshot_ref = DailySnapshotRef.model_validate_json(snapshot) if snapshot else None
     except ValidationError as exc:
@@ -895,7 +1177,8 @@ async def strategy_stream(
     if start_date is None:
         # 空 start = 全部历史: 用本地最早日K日期, 查不到再回退到默认窗口
         earliest = request.app.state.repo.earliest_daily_date()
-        start_date = earliest or (end_date - timedelta(days=FACTOR_DEFAULT_DAYS))
+        start_date = earliest or _default_start(end_date, FACTOR_DEFAULT_DAYS)
+    _validate_dates(start_date, end_date)
     if snapshot_ref is None:
         _guard_minute_strategy_backtest(request, strategy_id, start_date, asset_type)
 
@@ -906,6 +1189,10 @@ async def strategy_stream(
         if days > BACKTEST_MAX_SERVER_DAYS:
             guard_violated = True
 
+    parsed_params = _json_object("params", params)
+    parsed_overrides = _json_object("overrides", overrides)
+    parsed_regime = _json_object("regime_filter", regime_filter)
+    parsed_policy = _json_object("position_policy_params", position_policy_params)
     job_key = _make_job_key(
         strategy_id, symbols, start, end,
         matching, entry_fill, exit_fill,
@@ -917,125 +1204,101 @@ async def strategy_stream(
         minute_fill=minute_fill,
         regime_filter=regime_filter,
         hs300=hs300,
-        position_policy=position_policy,
+        position_policy=position_policy or None,
         position_policy_params=position_policy_params,
         force=force,
         price_basis=price_basis,
         snapshot=snapshot,
-        entry_filters=entry_filters,
+        entry_filters=entry_filters or None,
         filter_data_version=filter_data_version,
         request_id=request_id,
         audit_future_leak=audit_future_leak,
         stamp_tax_schedule=stamp_tax_schedule,
+        max_new_positions_per_day=max_new_positions_per_day,
     )
 
-    _cleanup_stale_jobs()
+    guard_error = BACKTEST_SERVER_GUARD_MESSAGE if guard_violated else None
+    if minute_fill and guard_error is None:
+        guard_error = await asyncio.to_thread(_minute_fill_error, request, start_date, end_date, asset_type)
+    if not guard_error:
+        job, _ = await _acquire_stream_job(
+            request, job_key, force=force, pinned_daily=snapshot_ref is not None,
+            hs300=hs300, request_id=request_id,
+        )
 
-    for raw in (params, overrides, regime_filter, position_policy_params):
-        if raw:
-            try:
-                json.loads(raw)
-            except json.JSONDecodeError as exc:
-                raise HTTPException(400, "回测参数必须是有效 JSON") from exc
-    job, _ = (_BacktestJob(job_key), False) if guard_violated else _acquire_or_evict_job(
-        job_key, force=force and request_id is None, on_submit=lambda: admit_request(request, COOKIE_NAME),
-        pinned_daily=snapshot_ref is not None,
-    )
+    if not guard_error and _claim_job_start(job):
+        cfg = StrategyBacktestConfig(
+            strategy_id=strategy_id,
+            symbols=requested_symbols,
+            start=start_date,
+            end=end_date,
+            params=parsed_params,
+            overrides=parsed_overrides,
+            matching=matching,
+            entry_fill=entry_fill,
+            exit_fill=exit_fill,
+            fees_pct=fees_pct,
+            commission_pct=commission_pct,
+            stamp_tax_pct=stamp_tax_pct,
+            stamp_tax_schedule=stamp_tax_schedule,
+            slippage_bps=slippage_bps,
+            max_positions=int(max_positions),
+            max_new_positions_per_day=max_new_positions_per_day,
+            max_exposure_pct=float(max_exposure_pct),
+            initial_capital=float(initial_capital),
+            position_sizing=position_sizing,
+            position_policy=position_policy,
+            position_policy_params=parsed_policy,
+            mode=mode,
+            holding_days=int(holding_days),
+            asset_type=asset_type,
+            minute_fill=minute_fill,
+            regime_filter=parsed_regime,
+            hs300=hs300,
+            price_basis=price_basis,
+            snapshot=snapshot_ref,
+            entry_filters=extension_filters,
+            filter_data_version=filter_data_version,
+            audit_future_leak=audit_future_leak,
+        )
 
-    async def event_generator():
-        # 范围保护: 直接报错
-        if guard_violated:
-            yield f"event: error\ndata: {json.dumps({'message': BACKTEST_SERVER_GUARD_MESSAGE}, ensure_ascii=False)}\n\n"
-            return
+        app_state = request.app.state
 
-        # 分钟K精确回测: Pro+ 门控 + 数据范围检查
-        if minute_fill:
-            capset = request.app.state.capabilities
-            from app.data_providers.capability_set import Cap
-            if not capset.has(Cap.KLINE_MINUTE_BATCH):
-                _discard_unstarted_job(job)
-                yield f"event: error\ndata: {json.dumps({'message': '分钟K精确回测需要 Pro+ 权限 (kline.minute.batch)'}, ensure_ascii=False)}\n\n"
-                return
-            # 检查本地分钟K历史是否覆盖回测区间
-            repo = request.app.state.repo
-            earliest_minute = repo.earliest_minute_date() if hasattr(repo, "earliest_minute_date") else None
-            if earliest_minute is not None and start_date < earliest_minute:
-                msg = (f"本地分钟K历史最早到 {earliest_minute}, 无法覆盖回测起始日 {start_date}。"
-                       f"请先用「扩展分钟K历史」功能拉取更多数据, 或缩小回测区间。")
-                _discard_unstarted_job(job)
-                yield f"event: error\ndata: {json.dumps({'message': msg}, ensure_ascii=False)}\n\n"
-                return
-
-        # 如果是新任务, 启动回测线程
-        if _claim_job_start(job):
-            cfg = StrategyBacktestConfig(
-                strategy_id=strategy_id,
-                symbols=[s.strip() for s in symbols.split(",") if s.strip()] if symbols else None,
-                start=start_date,
-                end=end_date,
-                params=json.loads(params) if params else None,
-                overrides=json.loads(overrides) if overrides else None,
-                matching=matching,
-                entry_fill=entry_fill,
-                exit_fill=exit_fill,
-                fees_pct=fees_pct,
-                commission_pct=commission_pct,
-                stamp_tax_pct=stamp_tax_pct,
-                stamp_tax_schedule=stamp_tax_schedule,
-                slippage_bps=slippage_bps,
-                max_positions=int(max_positions),
-                max_exposure_pct=float(max_exposure_pct),
-                initial_capital=float(initial_capital),
-                position_sizing=position_sizing,
-                position_policy=position_policy,
-                position_policy_params=(
-                    json.loads(position_policy_params) if position_policy_params else None
-                ),
-                mode=mode,
-                holding_days=int(holding_days),
-                asset_type=asset_type,
-                minute_fill=minute_fill,
-                regime_filter=json.loads(regime_filter) if regime_filter else None,
-                hs300=hs300,
-                price_basis=price_basis,
-                snapshot=snapshot_ref,
-                entry_filters=extension_filters,
-                filter_data_version=filter_data_version,
-                audit_future_leak=audit_future_leak,
+        def _run_backtest():
+            from app.services.heavy_job_limiter import (
+                HeavyJobCancelledError,
+                shared_heavy_job_limiter,
             )
 
-            app_state = request.app.state
+            try:
+                if shared_heavy_job_limiter.in_use == 0:
+                    _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
+                with shared_heavy_job_limiter.slot(
+                    _strategy_worker_slot_kind(),
+                    timeout=_strategy_worker_slot_timeout(),
+                    cancel_event=job.cancel_event,
+                ):
+                    _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
+                    task = make_worker_task("backtest", job.data_dir, cfg)
+                    workload.record("backtest.task", "executed")
+                    result = run_worker_task(
+                        task,
+                        lambda d: job.progress.append(d),
+                        job.cancel_event,
+                    )
+                _finish_job(job, result=result)
+            except HeavyJobCancelledError:
+                _finish_job(job, error="回测已取消")
+            except Exception as e:  # noqa: BLE001
+                _finish_job(job, error=str(e))
 
-            def _run_backtest():
-                from app.services.heavy_job_limiter import (
-                    HeavyJobCancelledError,
-                    shared_heavy_job_limiter,
-                )
+        # 启动后台线程 (不阻塞事件循环)
+        _start_job_thread(job, _run_backtest)
 
-                try:
-                    if shared_heavy_job_limiter.in_use == 0:
-                        _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
-                    with shared_heavy_job_limiter.slot(
-                        _strategy_worker_slot_kind(),
-                        timeout=_strategy_worker_slot_timeout(),
-                        cancel_event=job.cancel_event,
-                    ):
-                        _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
-                        task = make_worker_task("backtest", settings.data_dir, cfg)
-                        workload.record("backtest.task", "executed")
-                        result = run_worker_task(
-                            task,
-                            lambda d: job.progress.append(d),
-                            job.cancel_event,
-                        )
-                    _finish_job(job, result=result)
-                except HeavyJobCancelledError:
-                    _finish_job(job, error="回测已取消")
-                except Exception as e:  # noqa: BLE001
-                    _finish_job(job, error=str(e))
-
-            # 启动后台线程 (不阻塞事件循环)
-            _start_job_thread(job, _run_backtest)
+    async def event_generator():
+        if guard_error:
+            yield f"event: error\ndata: {json.dumps({'message': guard_error}, ensure_ascii=False)}\n\n"
+            return
 
         # 立即刷出首个 SSE 注释块, 使前端预检 fetch / EventSource 即时收到 200 响应头,
         # 避免排队等待独占槽或单线程长区间加载期间阻塞在等待响应头阶段。
@@ -1053,6 +1316,8 @@ async def strategy_stream(
                 if job.done:
                     if job.error:
                         yield f"event: error\ndata: {json.dumps({'message': job.error}, ensure_ascii=False)}\n\n"
+                    elif job.cancel_event.is_set():
+                        yield f"event: error\ndata: {json.dumps({'message': '回测已取消'}, ensure_ascii=False)}\n\n"
                     elif job.result is not None:
                         r = job.result
                         error = r.get("error") if isinstance(r, dict) else getattr(r, "error", None)
@@ -1061,7 +1326,7 @@ async def strategy_stream(
                         elif error:
                             yield f"event: error\ndata: {json.dumps({'message': error}, ensure_ascii=False)}\n\n"
                         else:
-                            payload = _stamp_daily_data(r, job.daily_data_revisions)
+                            payload = _stamp_result_revisions(r, job.revisions)
                             yield f"event: done\ndata: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n"
                     return
 
@@ -1077,7 +1342,7 @@ async def strategy_stream(
                     msg = prog_list[cursor]
                     cursor += 1
                     sent = True
-                    yield f"event: progress\ndata: {json.dumps(msg, ensure_ascii=False, default=str)}\n\n"
+                    yield f"event: progress\ndata: {json.dumps(_json_safe(msg), ensure_ascii=False, default=str)}\n\n"
 
                 if sent:
                     idle_ticks = 0
@@ -1098,63 +1363,77 @@ async def strategy_stream(
 @router.post("/strategy/cancel")
 async def strategy_cancel(request: Request):
     """取消正在运行的回测任务 (前端传 query string, 后端算 job_key)。"""
-    body = await request.json()
-    qs = body.get("qs", "")
-    # 解析 qs 得到参数
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or not isinstance(body.get("qs"), str):
+            raise ValueError
+        job_key = _strategy_cancel_job_key(body["qs"])
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(status_code=422, detail="回测取消参数无效") from exc
+    return _cancel_job(job_key)
+
+
+def _cancel_job(job_key: str) -> dict:
+    with _jobs_lock:
+        job = _running_jobs.get(job_key)
+        if job and not job.done:
+            job.cancel_event.set()
+            return {"ok": True}
+    return {"ok": False, "message": "任务不存在或已完成"}
+
+
+def _strategy_cancel_job_key(qs: str) -> str:
     from urllib.parse import parse_qs
-    p = parse_qs(qs)
+
+    p = parse_qs(qs, keep_blank_values=True)
+
     def _get(key: str, default: str = "") -> str:
-        return p.get(key, [default])[0]
+        return p.get(key, [default])[-1]
+
     def _get_opt_float(key: str) -> float | None:
         # 可选成本参数: 缺省或空串 → None (与 stream 侧 float | None 口径一致, 保证 job_key 对齐)。
-        v = _get(key)
+        v = _optional_query(_get(key))
         return float(v) if v else None
-    def _get_opt_bool(key: str) -> bool:
-        # 与 FastAPI/pydantic v2 查询参数 bool 解析口径一致 (真值别名集合),
-        # 否则 stream/cancel 两端算出不同 job_key, 停止按钮失效
-        return _get(key).lower() in ("1", "true", "on", "yes", "t", "y")
-    job_key = _make_job_key(
+
+    cap = int(value) if (value := _optional_query(_get("max_new_positions_per_day"))) else None
+    if cap is not None and cap < 0:
+        raise ValueError
+    return _make_job_key(
         _get("strategy_id"),
-        _get("symbols") or None,
-        _get("start") or None,
-        _get("end") or None,
+        _optional_query(_get("symbols")),
+        _optional_query(_get("start")),
+        _optional_query(_get("end")),
         _get("matching", "open_t+1"),
-        _get("entry_fill") or None,
-        _get("exit_fill") or None,
+        _optional_query(_get("entry_fill")),
+        _optional_query(_get("exit_fill")),
         float(_get("fees_pct", "0.0002")),
         float(_get("slippage_bps", "5")),
         int(_get("max_positions", "10")),
         float(_get("max_exposure_pct", "1")),
         float(_get("initial_capital", "1000000")),
         _get("position_sizing", "equal"),
-        _get("params") or None,
-        _get("overrides") or None,
+        _optional_query(_get("params")),
+        _optional_query(_get("overrides")),
         _get("mode", "position"),
         int(_get("holding_days", "5")),
         commission_pct=_get_opt_float("commission_pct"),
         stamp_tax_pct=_get_opt_float("stamp_tax_pct"),
         asset_type=_get("asset_type", "stock"),
         minute_fill=_query_bool(_get("minute_fill")),
-        regime_filter=_get("regime_filter") or None,
+        regime_filter=_optional_query(_get("regime_filter")),
         hs300=_query_bool(_get("hs300")),
-        position_policy=_get("position_policy") or None,
-        position_policy_params=_get("position_policy_params") or None,
-        force=_get_opt_bool("force"),
+        position_policy=_optional_query(_get("position_policy")),
+        position_policy_params=_optional_query(_get("position_policy_params")),
+        force=_query_bool(_get("force")),
         price_basis=_get("price_basis", "qfq"),
-        snapshot=_get("snapshot") or None,
-        entry_filters=_get("entry_filters") or None,
-        filter_data_version=_get("filter_data_version") or None,
-        request_id=_get("request_id") or None,
+        snapshot=_optional_query(_get("snapshot")),
+        entry_filters=_optional_query(_get("entry_filters")),
+        filter_data_version=_optional_query(_get("filter_data_version")),
+        request_id=_optional_query(_get("request_id")),
         audit_future_leak=_query_bool(_get("audit_future_leak", "true")),
-        stamp_tax_schedule=_get("stamp_tax_schedule") or None,
+        stamp_tax_schedule=_optional_query(_get("stamp_tax_schedule")),
+        max_new_positions_per_day=cap,
     )
-    # 持锁读任务表: 与 _cleanup_stale_jobs 的 pop、stream 的写入互斥
-    with _jobs_lock:
-        job = _running_jobs.get(job_key)
-    if job and not job.done:
-        job.cancel_event.set()
-        return {"ok": True}
-    return {"ok": False, "message": "任务不存在或已完成"}
 
 
 # ══════════════════════════════════════════════════════════════
@@ -1170,7 +1449,7 @@ def _json_safe(obj):
         return obj if math.isfinite(obj) else None
     if isinstance(obj, dict):
         return {k: _json_safe(v) for k, v in obj.items()}
-    if isinstance(obj, list):
+    if isinstance(obj, (list, tuple)):
         return [_json_safe(v) for v in obj]
     return obj
 
@@ -1208,6 +1487,7 @@ def _opt_backtest_kwargs(
     max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
     stamp_tax_schedule=None,
     hs300: bool = False,
+    max_new_positions_per_day: int | None = None,
 ) -> dict:
     kwargs = {
         "matching": matching,
@@ -1224,6 +1504,8 @@ def _opt_backtest_kwargs(
     }
     if stamp_tax_schedule:
         kwargs["stamp_tax_schedule"] = stamp_tax_schedule
+    if max_new_positions_per_day is not None:
+        kwargs["max_new_positions_per_day"] = max_new_positions_per_day
     if hs300:
         kwargs["hs300"] = True
     return kwargs
@@ -1266,9 +1548,9 @@ async def optimize_robust_preview(
 async def walkforward_preview(
     start: str,
     end: str,
-    train_days: int = 252,
-    test_days: int = 63,
-    step_days: int = 63,
+    train_days: PositiveInt = 252,
+    test_days: PositiveInt = 63,
+    step_days: PositiveInt = 63,
 ):
     """滚动样本外检验折预览: 运行前查看折数/窗口切分与告警 (不回测)。"""
     from app.backtest.walkforward import generate_folds
@@ -1309,29 +1591,30 @@ async def optimize_robust_stream(
     strategy_id: str,
     param_grid: str,
     objective: str = "sortino",
-    direction: str | None = None,
+    direction: Literal["max", "min", ""] | None = None,
     k_segments: int = 4,
     min_trades_total: int = 30,
     stage2_top_n: int = 20,
     max_workers: int = 4,
-    matrix_cache_max_mb: int = 512,
+    matrix_cache_max_mb: PositiveInt = 512,
     params: str | None = None,
     overrides: str | None = None,
     symbols: str | None = None,
     start: str | None = None,
     end: str | None = None,
-    matching: str = "open_t+1",
-    fees_pct: float = 0.0002,
-    commission_pct: float | None = None,
-    stamp_tax_pct: float | None = None,
+    matching: Literal["close_t", "open_t", "open_t+1"] = "open_t+1",
+    fees_pct: _FeeRate = 0.0002,
+    commission_pct: _FeeRate | None = None,
+    stamp_tax_pct: _FeeRate | None = None,
     stamp_tax_schedule: Literal["ashare_statutory"] | None = None,
-    slippage_bps: float = 5.0,
-    max_positions: int = 10,
-    max_exposure_pct: float = 1.0,
-    initial_capital: float = 1_000_000.0,
-    position_sizing: str = "equal",
-    mode: str = "position",
-    holding_days: int = 5,
+    slippage_bps: _SlippageBps = 5.0,
+    max_positions: PositiveInt = 10,
+    max_new_positions_per_day: Annotated[int | None, Query(ge=0)] = None,
+    max_exposure_pct: _Exposure = 1.0,
+    initial_capital: _Capital = 1_000_000.0,
+    position_sizing: Literal["equal", "score_weight"] = "equal",
+    mode: Literal["position", "full"] = "position",
+    holding_days: PositiveInt = 5,
     hs300: bool = False,
 ):
     """SSE 流式稳健优化: 每组参数在 K 个互不重叠验证段上评估, 按稳健分排名。
@@ -1342,6 +1625,7 @@ async def optimize_robust_stream(
     from app.backtest.robust_optimizer import RobustOptimizeConfig
     from app.backtest.worker import make_worker_task, run_worker_task
 
+    requested_symbols = _requested_symbols(symbols, hs300)
     try:
         end_date = date.fromisoformat(end) if end else cn_today()
         start_date = date.fromisoformat(start) if start else None
@@ -1349,7 +1633,7 @@ async def optimize_robust_stream(
         raise HTTPException(status_code=400, detail=f"日期格式错误: {e}") from e
     if start_date is None:
         earliest = request.app.state.repo.earliest_daily_date()
-        start_date = earliest or (end_date - timedelta(days=FACTOR_DEFAULT_DAYS))
+        start_date = earliest or _default_start(end_date, FACTOR_DEFAULT_DAYS)
 
     # 主目标白名单 (护栏): 稳健排名不容退化目标
     try:
@@ -1369,15 +1653,20 @@ async def optimize_robust_stream(
         guard_violated = True
 
     direction = direction or None
+    _validate_dates(start_date, end_date)
+    grid, base_params, ov = _optimization_inputs(param_grid, params, overrides)
     bt_kwargs = _opt_backtest_kwargs(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
         stamp_tax_schedule=stamp_tax_schedule,
+        max_new_positions_per_day=max_new_positions_per_day,
         hs300=hs300,
     )
     bt_sig = "|".join(f"{k}={bt_kwargs[k]}" for k in _OPT_BT_FIELDS)
     if stamp_tax_schedule:
         bt_sig += f"|stamp_tax_schedule={stamp_tax_schedule}"
+    if max_new_positions_per_day is not None:
+        bt_sig += f"|max_new_positions_per_day={max_new_positions_per_day}"
     if hs300:
         bt_sig += "|hs300=1"
     job_key = "robust:" + _make_opt_job_key(
@@ -1385,87 +1674,67 @@ async def optimize_robust_stream(
         bt_sig, params, overrides, matrix_cache_max_mb,
     ) + f"|k={int(k_segments)}|mt={int(min_trades_total)}|s2={int(stage2_top_n)}"
 
-    _cleanup_stale_jobs()
-    job, _ = (_BacktestJob(job_key), False) if guard_violated else _acquire_or_evict_job(
-        job_key, force=False, on_submit=lambda: admit_request(request, COOKIE_NAME),
-    )
+    if not guard_violated:
+        job, _ = await _acquire_stream_job(request, job_key, force=False, hs300=hs300)
+
+    if not guard_violated and _claim_job_start(job):
+        rcfg = RobustOptimizeConfig(
+            strategy_id=strategy_id,
+            symbols=requested_symbols,
+            start=start_date,
+            end=end_date,
+            param_grid=grid,
+            objective=objective,
+            direction=direction,
+            k_segments=int(k_segments),
+            min_trades_total=int(min_trades_total),
+            stage2_top_n=int(stage2_top_n),
+            max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
+            matrix_cache_max_mb=_effective_opt_matrix_cache_mb(matrix_cache_max_mb),
+            base_params=base_params,
+            overrides=ov,
+            backtest_kwargs=bt_kwargs,
+        )
+
+        app_state = request.app.state
+
+        def _run_robust():
+            from app.services.heavy_job_limiter import (
+                HeavyJobCancelledError,
+                shared_heavy_job_limiter,
+            )
+
+            try:
+                if shared_heavy_job_limiter.in_use == 0:
+                    _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
+                with shared_heavy_job_limiter.slot(
+                    _strategy_worker_slot_kind(),
+                    timeout=_strategy_worker_slot_timeout(),
+                    cancel_event=job.cancel_event,
+                ):
+                    _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
+                    task = make_worker_task("robust_optimize", job.data_dir, rcfg)
+                    workload.record("backtest.task", "executed")
+                    result = run_worker_task(
+                        task,
+                        lambda d: job.progress.append(d),
+                        job.cancel_event,
+                    )
+                _finish_job(job, result=result)
+            except HeavyJobCancelledError:
+                _finish_job(job, error="优化已取消")
+            except Exception as e:  # noqa: BLE001
+                _finish_job(job, error=str(e))
+
+        _start_job_thread(job, _run_robust)
 
     async def event_generator():
-        yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
-
         if guard_violated:
+            yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
             yield f"event: error\ndata: {json.dumps({'message': BACKTEST_SERVER_GUARD_MESSAGE}, ensure_ascii=False)}\n\n"
             return
 
-        if _claim_job_start(job):
-            try:
-                grid = json.loads(param_grid)
-            except (json.JSONDecodeError, TypeError):
-                grid = None
-            if not isinstance(grid, dict) or not grid:
-                _finish_job(job, error="param_grid 必须是非空的参数网格对象")
-                grid = None
-
-            if grid is not None:
-                try:
-                    base_params = json.loads(params) if params else {}
-                except (json.JSONDecodeError, TypeError):
-                    logger.warning("optimize-robust: params JSON 解析失败, 降级为空: %r", params)
-                    base_params = {}
-                try:
-                    ov = json.loads(overrides) if overrides else None
-                except (json.JSONDecodeError, TypeError):
-                    logger.warning("optimize-robust: overrides JSON 解析失败, 降级为 None: %r", overrides)
-                    ov = None
-                rcfg = RobustOptimizeConfig(
-                    strategy_id=strategy_id,
-                    symbols=[s.strip() for s in symbols.split(",") if s.strip()] if symbols else None,
-                    start=start_date,
-                    end=end_date,
-                    param_grid=grid,
-                    objective=objective,
-                    direction=direction,
-                    k_segments=int(k_segments),
-                    min_trades_total=int(min_trades_total),
-                    stage2_top_n=int(stage2_top_n),
-                    max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
-                    matrix_cache_max_mb=_effective_opt_matrix_cache_mb(matrix_cache_max_mb),
-                    base_params=base_params if isinstance(base_params, dict) else {},
-                    overrides=ov if isinstance(ov, dict) else None,
-                    backtest_kwargs=bt_kwargs,
-                )
-
-                app_state = request.app.state
-
-                def _run_robust():
-                    from app.services.heavy_job_limiter import (
-                        HeavyJobCancelledError,
-                        shared_heavy_job_limiter,
-                    )
-
-                    try:
-                        if shared_heavy_job_limiter.in_use == 0:
-                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
-                        with shared_heavy_job_limiter.slot(
-                            _strategy_worker_slot_kind(),
-                            timeout=_strategy_worker_slot_timeout(),
-                            cancel_event=job.cancel_event,
-                        ):
-                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
-                            task = make_worker_task("robust_optimize", settings.data_dir, rcfg)
-                            workload.record("backtest.task", "executed")
-                            result = run_worker_task(
-                                task,
-                                lambda d: job.progress.append(d),
-                                job.cancel_event,
-                            )
-                        _finish_job(job, result=result)
-                    except HeavyJobCancelledError:
-                        _finish_job(job, error="优化已取消")
-                    except Exception as e:  # noqa: BLE001
-                        _finish_job(job, error=str(e))
-
-                _start_job_thread(job, _run_robust)
+        yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
 
         cursor = 0
         tick = 0
@@ -1478,7 +1747,7 @@ async def optimize_robust_stream(
                     elif job.cancel_event.is_set():
                         yield f"event: error\ndata: {json.dumps({'message': '优化已取消'}, ensure_ascii=False)}\n\n"
                     elif job.result is not None:
-                        yield f"event: done\ndata: {json.dumps(_json_safe(_stamp_daily_data(job.result, job.daily_data_revisions)), ensure_ascii=False, default=str)}\n\n"
+                        yield f"event: done\ndata: {json.dumps(_stamp_result_revisions(job.result, job.revisions), ensure_ascii=False, default=str)}\n\n"
                     return
                 tick += 1
                 if tick % 4 == 0 and await request.is_disconnected():
@@ -1488,7 +1757,7 @@ async def optimize_robust_stream(
                     msg = job.progress[cursor]
                     cursor += 1
                     sent = True
-                    yield f"event: progress\ndata: {json.dumps(msg, ensure_ascii=False, default=str)}\n\n"
+                    yield f"event: progress\ndata: {json.dumps(_json_safe(msg), ensure_ascii=False, default=str)}\n\n"
                 if sent:
                     idle_ticks = 0
                 else:
@@ -1530,29 +1799,30 @@ async def walkforward_stream(
     strategy_id: str,
     param_grid: str,
     objective: str = "sortino",
-    direction: str | None = None,
-    train_days: int = 252,
-    test_days: int = 63,
-    step_days: int = 63,
+    direction: Literal["max", "min", ""] | None = None,
+    train_days: PositiveInt = 252,
+    test_days: PositiveInt = 63,
+    step_days: PositiveInt = 63,
     max_workers: int = 4,
-    matrix_cache_max_mb: int = 512,
+    matrix_cache_max_mb: PositiveInt = 512,
     params: str | None = None,       # JSON: 未扫描参数固定为用户当前值 (base_params)
     overrides: str | None = None,    # JSON: 策略当前的 basic_filter/signals/风控等覆盖
     symbols: str | None = None,
     start: str | None = None,
     end: str | None = None,
-    matching: str = "open_t+1",
-    fees_pct: float = 0.0002,
-    commission_pct: float | None = None,
-    stamp_tax_pct: float | None = None,
+    matching: Literal["close_t", "open_t", "open_t+1"] = "open_t+1",
+    fees_pct: _FeeRate = 0.0002,
+    commission_pct: _FeeRate | None = None,
+    stamp_tax_pct: _FeeRate | None = None,
     stamp_tax_schedule: Literal["ashare_statutory"] | None = None,
-    slippage_bps: float = 5.0,
-    max_positions: int = 10,
-    max_exposure_pct: float = 1.0,
-    initial_capital: float = 1_000_000.0,
-    position_sizing: str = "equal",
-    mode: str = "position",
-    holding_days: int = 5,
+    slippage_bps: _SlippageBps = 5.0,
+    max_positions: PositiveInt = 10,
+    max_new_positions_per_day: Annotated[int | None, Query(ge=0)] = None,
+    max_exposure_pct: _Exposure = 1.0,
+    initial_capital: _Capital = 1_000_000.0,
+    position_sizing: Literal["equal", "score_weight"] = "equal",
+    mode: Literal["position", "full"] = "position",
+    holding_days: PositiveInt = 5,
     hs300: bool = False,
 ):
     """SSE 流式 walk-forward: 每折训练区间网格优化 -> 测试区间 OOS 回测。
@@ -1562,6 +1832,7 @@ async def walkforward_stream(
     from app.backtest.walkforward import WalkForwardConfig
     from app.backtest.worker import make_worker_task, run_worker_task
 
+    requested_symbols = _requested_symbols(symbols, hs300)
     direction = direction or None
 
     # 主目标白名单 (共享护栏): 与稳健优化同口径, 退化目标不作滚动检验主目标
@@ -1579,17 +1850,22 @@ async def walkforward_stream(
         raise HTTPException(status_code=400, detail=f"日期格式错误: {e}") from e
     if start_date is None:
         earliest = request.app.state.repo.earliest_daily_date()
-        start_date = earliest or (end_date - timedelta(days=STRATEGY_DEFAULT_DAYS))
+        start_date = earliest or _default_start(end_date, STRATEGY_DEFAULT_DAYS)
 
+    _validate_dates(start_date, end_date)
+    grid, base_params, ov = _optimization_inputs(param_grid, params, overrides)
     bt_kwargs = _opt_backtest_kwargs(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
         stamp_tax_schedule=stamp_tax_schedule,
+        max_new_positions_per_day=max_new_positions_per_day,
         hs300=hs300,
     )
     bt_sig = "|".join(f"{k}={bt_kwargs[k]}" for k in _OPT_BT_FIELDS)
     if stamp_tax_schedule:
         bt_sig += f"|stamp_tax_schedule={stamp_tax_schedule}"
+    if max_new_positions_per_day is not None:
+        bt_sig += f"|max_new_positions_per_day={max_new_positions_per_day}"
     if hs300:
         bt_sig += "|hs300=1"
     windows = f"{train_days}/{test_days}/{step_days}"
@@ -1608,96 +1884,79 @@ async def walkforward_stream(
         matrix_cache_max_mb,
     )
 
+    # 切分采用闭区间，训练和测试之间前移一天，至少要够一折。
+    if (end_date - start_date).days < train_days + test_days + 1:
+        raise HTTPException(400, "数据区间不足以切出至少一折，请缩短训练或测试窗口")
+
     # guard 作用于单折窗口 (每折训练/测试各是一次回测), 而非总区间 —— WF 总区间可长达数年,
     # 按总区间拦会误杀; 真正的 OOM 风险在单折窗口过大。
     wf_guard_violated = (
         settings.backtest_range_guard
-        and max(int(train_days), int(test_days)) > BACKTEST_MAX_SERVER_DAYS
+        and max(int(train_days), int(test_days)) + 1 > BACKTEST_MAX_SERVER_DAYS
     )
 
-    _cleanup_stale_jobs()
-    job, _ = (_BacktestJob(job_key), False) if wf_guard_violated else _acquire_or_evict_job(
-        job_key, force=False, on_submit=lambda: admit_request(request, COOKIE_NAME),
-    )
+    if not wf_guard_violated:
+        job, _ = await _acquire_stream_job(request, job_key, force=False, hs300=hs300)
+
+    if not wf_guard_violated and _claim_job_start(job):
+        wf_cfg = WalkForwardConfig(
+            strategy_id=strategy_id,
+            symbols=requested_symbols,
+            start=start_date,
+            end=end_date,
+            param_grid=grid,
+            objective=objective,
+            direction=direction,
+            train_days=int(train_days),
+            test_days=int(test_days),
+            step_days=int(step_days),
+            max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
+            base_params=base_params,
+            overrides=ov,
+            backtest_kwargs=bt_kwargs,
+            matrix_cache_max_mb=_effective_opt_matrix_cache_mb(matrix_cache_max_mb),
+        )
+
+        app_state = request.app.state
+
+        def _run_wf():
+            from app.services.heavy_job_limiter import (
+                HeavyJobCancelledError,
+                shared_heavy_job_limiter,
+            )
+
+            try:
+                if shared_heavy_job_limiter.in_use == 0:
+                    _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
+                with shared_heavy_job_limiter.slot(
+                    _strategy_worker_slot_kind(),
+                    timeout=_strategy_worker_slot_timeout(),
+                    cancel_event=job.cancel_event,
+                ):
+                    _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
+                    task = make_worker_task("walkforward", job.data_dir, wf_cfg)
+                    workload.record("backtest.task", "executed")
+                    result = run_worker_task(
+                        task,
+                        lambda d: job.progress.append(d),
+                        job.cancel_event,
+                    )
+                _finish_job(job, result=result)
+            except HeavyJobCancelledError:
+                _finish_job(job, error="walk-forward 已取消")
+            except Exception as e:  # noqa: BLE001
+                _finish_job(job, error=str(e))
+
+        _start_job_thread(job, _run_wf)
 
     async def event_generator():
-        yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
-
         if wf_guard_violated:
             msg = f"单折窗口最多 {BACKTEST_MAX_SERVER_DAYS} 天 (当前 train/test 更大), 请减小训练/测试窗口或在更大内存环境运行。"
+            yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
             yield f"event: error\ndata: {json.dumps({'message': msg}, ensure_ascii=False)}\n\n"
             return
 
-        if _claim_job_start(job):
-            try:
-                grid = json.loads(param_grid)
-            except (json.JSONDecodeError, TypeError):
-                grid = None
-            if not isinstance(grid, dict) or not grid:
-                _finish_job(job, error="param_grid 必须是非空的参数网格对象")
-                grid = None
-
-            if grid is not None:
-                try:
-                    base_params = json.loads(params) if params else {}
-                except (json.JSONDecodeError, TypeError):
-                    # 静默降级会让"用户配置丢失"变成无声 bug: 至少 warn 供诊断 (前端应传合法 JSON)。
-                    logger.warning("walkforward: params JSON 解析失败, 降级为空 params: %r", params)
-                    base_params = {}
-                try:
-                    ov = json.loads(overrides) if overrides else None
-                except (json.JSONDecodeError, TypeError):
-                    logger.warning("walkforward: overrides JSON 解析失败, 降级为 None: %r", overrides)
-                    ov = None
-                wf_cfg = WalkForwardConfig(
-                    strategy_id=strategy_id,
-                    symbols=[s.strip() for s in symbols.split(",") if s.strip()] if symbols else None,
-                    start=start_date,
-                    end=end_date,
-                    param_grid=grid,
-                    objective=objective,
-                    direction=direction,
-                    train_days=int(train_days),
-                    test_days=int(test_days),
-                    step_days=int(step_days),
-                    max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
-                    base_params=base_params if isinstance(base_params, dict) else {},
-                    overrides=ov if isinstance(ov, dict) else None,
-                    backtest_kwargs=bt_kwargs,
-                    matrix_cache_max_mb=_effective_opt_matrix_cache_mb(matrix_cache_max_mb),
-                )
-
-                app_state = request.app.state
-
-                def _run_wf():
-                    from app.services.heavy_job_limiter import (
-                        HeavyJobCancelledError,
-                        shared_heavy_job_limiter,
-                    )
-
-                    try:
-                        if shared_heavy_job_limiter.in_use == 0:
-                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
-                        with shared_heavy_job_limiter.slot(
-                            _strategy_worker_slot_kind(),
-                            timeout=_strategy_worker_slot_timeout(),
-                            cancel_event=job.cancel_event,
-                        ):
-                            _release_low_memory_parent_caches(app_state, clear_panel_cache=True)
-                            task = make_worker_task("walkforward", settings.data_dir, wf_cfg)
-                            workload.record("backtest.task", "executed")
-                            result = run_worker_task(
-                                task,
-                                lambda d: job.progress.append(d),
-                                job.cancel_event,
-                            )
-                        _finish_job(job, result=result)
-                    except HeavyJobCancelledError:
-                        _finish_job(job, error="walk-forward 已取消")
-                    except Exception as e:  # noqa: BLE001
-                        _finish_job(job, error=str(e))
-
-                _start_job_thread(job, _run_wf)
+        yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
 
         cursor = 0
         tick = 0
@@ -1710,7 +1969,7 @@ async def walkforward_stream(
                     elif job.cancel_event.is_set():
                         yield f"event: error\ndata: {json.dumps({'message': 'walk-forward 已取消'}, ensure_ascii=False)}\n\n"
                     elif job.result is not None:
-                        yield f"event: done\ndata: {json.dumps(_json_safe(_stamp_daily_data(job.result, job.daily_data_revisions)), ensure_ascii=False, default=str)}\n\n"
+                        yield f"event: done\ndata: {json.dumps(_stamp_result_revisions(job.result, job.revisions), ensure_ascii=False, default=str)}\n\n"
                     return
                 tick += 1
                 if tick % 4 == 0 and await request.is_disconnected():
@@ -1720,7 +1979,7 @@ async def walkforward_stream(
                     msg = job.progress[cursor]
                     cursor += 1
                     sent = True
-                    yield f"event: progress\ndata: {json.dumps(msg, ensure_ascii=False, default=str)}\n\n"
+                    yield f"event: progress\ndata: {json.dumps(_json_safe(msg), ensure_ascii=False, default=str)}\n\n"
                 if sent:
                     idle_ticks = 0
                 else:
@@ -1735,27 +1994,23 @@ async def walkforward_stream(
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
+async def _cancel_optimization(request: Request) -> dict:
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or not isinstance(body.get("job_key"), str) or not body["job_key"].strip():
+            raise ValueError
+    except ValueError as exc:
+        raise HTTPException(422, "优化任务标识无效") from exc
+    return _cancel_job(body["job_key"])
+
+
 @router.post("/optimize-robust/cancel")
 async def optimize_robust_cancel(request: Request):
-    """取消稳健优化任务 — 与 /optimize/cancel 同机制 (回吐 job_key 查表)。"""
-    body = await request.json()
-    job_key = body.get("job_key", "")
-    with _jobs_lock:
-        job = _running_jobs.get(job_key)
-    if job and not job.done:
-        job.cancel_event.set()
-        return {"ok": True}
-    return {"ok": False, "message": "任务不存在或已完成"}
+    """按 SSE 首个事件返回的任务标识取消稳健优化。"""
+    return await _cancel_optimization(request)
 
 
 @router.post("/walkforward/cancel")
 async def walkforward_cancel(request: Request):
-    """取消 walk-forward 任务 — 传 stream 首事件回吐的 job_key。"""
-    body = await request.json()
-    job_key = body.get("job_key", "")
-    with _jobs_lock:
-        job = _running_jobs.get(job_key)
-    if job and not job.done:
-        job.cancel_event.set()
-        return {"ok": True}
-    return {"ok": False, "message": "任务不存在或已完成"}
+    """按 SSE 首个事件返回的任务标识取消滚动检验。"""
+    return await _cancel_optimization(request)

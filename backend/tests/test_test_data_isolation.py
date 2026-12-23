@@ -16,8 +16,8 @@ def test_runtime_member_cache_stays_read_only(
     cache = tmp_path / "runtime" / "current_members.json"
     cache.parent.mkdir()
     membership = current.CurrentMembers(
-        as_of="2026-09-30", source="csindex", fetched_at="2020-01-01T00:00:00+08:00",
-        members=({"symbol": "600000.SH", "name": "fixture"},),
+        as_of="2019-12-31", source="csindex", fetched_at="2020-01-01T00:00:00+08:00",
+        members=tuple({"symbol": f"{600000+i}.SH", "name": "fixture"} for i in range(300)),
     )
     cache.write_text(json.dumps(membership.to_dict()), encoding="utf-8")
     before = cache.read_bytes()
@@ -51,8 +51,8 @@ def test_loader_can_refresh_an_explicit_temporary_cache(tmp_path, monkeypatch) -
     monkeypatch.setattr(current, "default_cache_path", lambda: tmp_path / "runtime.json")
     cache = tmp_path / "isolated.json"
     membership = current.CurrentMembers(
-        as_of="2026-09-30", source="csindex", fetched_at="2026-09-30T12:00:00+08:00",
-        members=({"symbol": "600000.SH", "name": "fixture"},),
+        as_of="2020-01-01", source="csindex", fetched_at=current._now_iso(),
+        members=tuple({"symbol": f"{600000+i}.SH", "name": "fixture"} for i in range(300)),
     )
     calls = []
 

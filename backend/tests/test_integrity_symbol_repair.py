@@ -125,6 +125,38 @@ def _offline_env(tmp_path, monkeypatch):
     return daily_pipeline, repo, capset, state
 
 
+@pytest.mark.parametrize("has_history", [False, True])
+def test_scheduled_batch_surfaces_partial_failures(tmp_path, monkeypatch, has_history):
+    pipeline, repo, capset, state = _offline_env(tmp_path, monkeypatch)
+    latest = _recent_trading_day_before(TODAY) if has_history else None
+    monkeypatch.setattr(repo, "latest_daily_date", lambda: latest)
+    monkeypatch.setattr(pipeline, "_resolve_universe", lambda *_: ["600001.SH", "002005.SZ"])
+    state.knobs["fail"] = ["002005.SZ"]
+    with pytest.raises(pipeline.PipelineStageError, match=r"拉取失败.*002005\.SZ"):
+        pipeline.run_now(repo, capset)
+
+
+@pytest.mark.parametrize("standalone", [False, True])
+def test_empty_adjustment_batch_uses_beijing_window(tmp_path, monkeypatch, standalone):
+    pipeline, repo, capset, _ = _offline_env(tmp_path, monkeypatch)
+    now = datetime(2026, 3, 2, 0, 30, tzinfo=CN_TZ)
+    monkeypatch.setattr(pipeline, "cn_now", lambda: now)
+    monkeypatch.setattr(pipeline, "cn_today", now.date)
+    monkeypatch.setattr(pipeline._prefs, "get_adj_factor_provider", lambda: "akshare")
+    windows = []
+
+    def empty(*args, end_time, on_chunk_done, **kwargs):
+        windows.append(end_time.date())
+        on_chunk_done(0, 0)
+        return 0, []
+
+    monkeypatch.setattr(pipeline.kline_sync, "sync_adj_factor", empty)
+    run = pipeline.run_adj_factor_sync if standalone else pipeline.run_now
+    result = run(repo, capset)
+    assert windows == [now.date()]
+    assert result["adj_factor_symbols"] == 0
+
+
 def test_targeted_repair_passes_defect_symbols_and_selfheals(tmp_path, monkeypatch):
     day = _recent_trading_day_before(TODAY)
     _write_mixed_partition(tmp_path, "kline_daily", day, [
@@ -187,7 +219,7 @@ def test_etf_repair_fills_missing_days_before_latest_enriched(
     _write_mixed_partition(tmp_path, "kline_etf_daily", date(2026, 10, 27), [
         ("510300.SH", None, 100.0),
     ])
-    (tmp_path / "kline_etf_enriched" / "date=2026-10-30").mkdir(parents=True)
+    _write_mixed_partition(tmp_path, "kline_etf_enriched", today, [("510300.SH", None, 100.0)])
     pipeline, repo, _, _ = _offline_env(tmp_path, monkeypatch)
     monkeypatch.setattr(pipeline, "cn_today", lambda: today)
     monkeypatch.setattr(pipeline, "_resolve_universe", lambda *args: ["000001.SZ"])

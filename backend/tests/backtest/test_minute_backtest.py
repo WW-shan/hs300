@@ -261,6 +261,86 @@ def test_entry_at_trigger_minute_price(scenario):
     assert trade["entry_date"].startswith(f"{days['t1']} 09:35")
 
 
+@pytest.mark.parametrize("mode", ["position", "full"])
+def test_stock_minute_regime_uses_previous_market_day_for_entry_only(scenario, tmp_path, mode):
+    from app.services.regime_builder import upsert_regime_history
+
+    service, panel, days, _ = scenario
+    service.engine.repo.store = SimpleNamespace(data_dir=tmp_path)
+    prior = panel.filter(pl.col("date") < days["t1"])["date"].max()
+    upsert_regime_history(tmp_path, pl.DataFrame({
+        "date": [prior, days["t1"], days["t2"], days["t3"]],
+        "state": ["strong", "weak", "strong", "strong"],
+        "score": [85, 10, 40, 85],
+    }))
+    regime = {"states": ["strong"], "min_score": 75}
+    result = service.run(_config(days["t1"], days["t4"], mode=mode, regime_filter=regime))
+    assert not result.error, result.error
+    assert result.config["regime_filter"] == regime
+    assert [t["symbol"] for t in result.trades] == ["000001.SZ"]
+    assert result.trades[0]["exit_date"][:10] == str(days["t2"])
+    assert result.stats["minute_replay"]["skipped_days"] == [str(days["t4"])]
+
+
+def test_stock_minute_regime_missing_predecessor_fails_closed(scenario, tmp_path):
+    from app.services.regime_builder import upsert_regime_history
+
+    service, _, days, _ = scenario
+    service.engine.repo.store = SimpleNamespace(data_dir=tmp_path)
+    upsert_regime_history(tmp_path, pl.DataFrame({
+        "date": [days["t1"], days["t2"]], "state": ["strong", "strong"], "score": [80, 80],
+    }))
+    result = service.run(_config(days["t1"], days["t3"], regime_filter={"min_score": 0}))
+    assert "缺少前一交易日环境" in (result.error or "")
+
+
+def test_stock_minute_regime_uses_market_partitions_and_pinned_inputs(scenario, tmp_path):
+    from app.services.regime_builder import upsert_regime_history
+
+    _, panel, days, minutes = scenario
+    # 标的 T2 停牌，且本地没有当日分钟分区；T3 的前驱仍是市场 T2，不是 T1。
+    partition = tmp_path / "kline_daily_enriched" / f"date={days['t2']}" / "part.parquet"
+    partition.parent.mkdir(parents=True)
+    panel.filter(pl.col("date") == days["t2"]).write_parquet(partition)
+    service = _make_service(
+        tmp_path, panel.filter(pl.col("date") != days["t2"]), {days["t3"]: minutes[days["t3"]]},
+    )
+    service.engine.repo.store = SimpleNamespace(data_dir=tmp_path)
+    original = pl.DataFrame({
+        "date": [days["t1"], days["t2"]], "state": ["weak", "strong"], "score": [10, 85],
+    })
+    upsert_regime_history(tmp_path, original)
+    config = _config(
+        days["t3"], days["t3"], symbols=["600000.SH"], mode="full", regime_filter={"states": ["strong"]},
+    )
+    result = service.run_with_evidence(config)
+    assert not result.error, result.error
+    assert [trade["symbol"] for trade in result.trades] == ["600000.SH"]
+    upsert_regime_history(tmp_path, original.with_columns(pl.lit("weak").alias("state")))
+    assert "未产生买入信号" in (service.run(config).error or "")
+    config.filter_data_version = result.config["filter_data_version"]
+    rerun = service.run_with_evidence(config)
+    assert not rerun.error and rerun.trades == result.trades
+
+
+def test_minute_strategy_records_effective_fill_and_rejects_missing_policy(scenario):
+    service, _, days, _ = scenario
+    cfg = _config(days["t1"], days["t3"], minute_fill=True)
+    result = service.run(cfg)
+    assert not result.error and result.trades
+    assert result.config["minute_fill"] is False
+    assert cfg.minute_fill is True
+    cfg.position_sizing = "policy"
+    assert "仓位策略" in (service.run(cfg).error or "")
+
+
+@pytest.mark.parametrize("value", [-1, True, 1.5, "1"])
+def test_minute_daily_cap_rejects_invalid_values(scenario, value):
+    service, _, days, _ = scenario
+    result = service.run(_config(days["t1"], days["t3"], max_new_positions_per_day=value))
+    assert "单日新开仓上限" in (result.error or "")
+
+
 def test_daily_window_strictly_before_trigger_day(scenario):
     """因果性: 测试策略拒绝含触发日的日线窗口 — 有信号即证明窗口止于 T-1。"""
     service, _, days, _ = scenario
@@ -444,6 +524,9 @@ def test_local_minute_exit_position_cap(scenario, tmp_path, monkeypatch, cap, sl
     strategy.meta["minute_exit"] = "test_portfolio"
     result = service.run(config)
     assert ("reached portfolio runner" if type(cap) is int and cap <= 9 else "最大持仓数") in result.error
+    if type(cap) is int and cap <= 9:
+        config.max_new_positions_per_day = 0
+        assert "单日新开仓上限" in (service.run(config).error or "")
 
 
 @pytest.mark.parametrize("invalid", [0, -2, 1.5, True, "3"])
@@ -978,6 +1061,69 @@ def test_etf_intraday_risk_triggers_and_reentry_are_chronological(tmp_path):
     assert result.stats["same_day_trades"] == 2
 
 
+@pytest.mark.parametrize(("cap", "entries"), [(0, []), (1, ["09:36"]), (2, ["09:36", "09:46"])])
+def test_etf_daily_buy_cap_survives_t0_exit_and_resets_next_session(tmp_path, cap, entries):
+    bars = [
+        ("09:35", 10, 100), ("09:36", 10.001, 100), ("09:37", 10.4, 100), ("09:38", 10.25, 100),
+        ("09:45", 10, 100), ("09:46", 10.02, 100), ("09:47", 9.7, 100), ("09:48", 9.8, 100),
+    ]
+    result = _etf_run(
+        tmp_path, bars, next_bars=bars, max_positions=1, max_new_positions_per_day=cap,
+        overrides={"take_profit": 0.02, "stop_loss": -0.02},
+    )
+    assert not result.error, result.error
+    assert result.config["max_new_positions_per_day"] == cap
+    assert [t["entry_date"] for t in result.trades] == [
+        f"{day} {time}" for day in ("2026-07-09", "2026-07-10") for time in entries
+    ]
+    assert result.stats["execution"].get("buy_daily_limit", 0) == (2 - cap) * 2
+
+
+@pytest.mark.parametrize("descending", [True, False])
+def test_etf_daily_buy_cap_takes_highest_ranked_simultaneous_signal(tmp_path, descending):
+    days = _trading_days(8)
+    day = days[-2]
+    symbols = ["518880.SH", "518800.SH"]
+    bars = _minute_frame(day, [
+        (symbol, hm, price) for symbol, price in zip(symbols, [10.7, 14.95], strict=True)
+        for hm in ("09:35", "09:36", "14:51")
+    ])
+    service = _make_service(tmp_path, _daily_panel(days, symbols), {day: bars})
+    strategy = service.strategy_engine.get("test_minute_ping")
+    strategy.meta.update(asset_types=["etf"], descending=descending)
+    original = strategy.filter_minute_history_fn
+
+    def scored(df, params, *, daily):
+        return original(df, params, daily=daily).with_columns(pl.col("close").alias("score"))
+
+    strategy.filter_minute_history_fn = scored
+    result = service.run(_config(day, day, asset_type="etf", max_new_positions_per_day=1))
+    assert not result.error, result.error
+    assert [trade["symbol"] for trade in result.trades] == [symbols[1] if descending else symbols[0]]
+    assert result.stats["execution"]["buy_daily_limit"] == 1
+
+
+def test_etf_no_ashare_stamp_schedule_in_daily_or_minute_config(tmp_path):
+    cfg = _config(date(2026, 7, 9), date(2026, 7, 10), asset_type="etf",
+                  stamp_tax_pct=0.0005, stamp_tax_schedule="ashare_statutory")
+    assert cfg.stamp_tax_pct == 0 and cfg.stamp_tax_schedule is None
+    result = _etf_run(
+        tmp_path, [("09:35", 10, 100), ("09:36", 10, 100), ("14:51", 10.15, 100)],
+        stamp_tax_schedule="ashare_statutory", commission_pct=0,
+    )
+    assert not result.error and result.trades
+    assert result.config.get("stamp_tax_schedule") is None
+    assert result.config["stamp_tax_pct"] == 0
+
+
+def test_etf_minute_only_rejects_active_regime_filter(tmp_path):
+    bars = [("09:35", 10, 100), ("09:36", 10, 100), ("14:51", 10.15, 100)]
+    inactive = _etf_run(tmp_path, bars, regime_filter={"states": [], "min_score": None})
+    assert not inactive.error and inactive.trades and inactive.config["regime_filter"] is None
+    active = _etf_run(tmp_path, bars, regime_filter={"min_score": 0})
+    assert "不支持市场环境过滤" in (active.error or "")
+
+
 @pytest.mark.parametrize("mode", ["position", "full"])
 def test_etf_t1_stop_loss_never_sells_new_lot_or_fakes_terminal_fill(tmp_path, mode):
     result = _etf_run(
@@ -1092,8 +1238,8 @@ def test_etf_limit_waits_for_later_touch_and_respects_sell_price(tmp_path):
     assert trade["exit_fill_time"] == "14:52" and trade["exit_price"] == pytest.approx(10.03)
 
 
-@pytest.mark.parametrize("mode", ["position", "full"])
-def test_etf_queue_partial_fills_audit_and_no_double_charge(tmp_path, mode):
+@pytest.mark.parametrize(("mode", "cap"), [("position", None), ("position", 1), ("full", None), ("full", 0)])
+def test_etf_queue_partial_fills_audit_and_no_double_charge(tmp_path, mode, cap):
     from app.backtest.evidence import audit_trade_timing
 
     opts = {
@@ -1119,6 +1265,7 @@ def test_etf_queue_partial_fills_audit_and_no_double_charge(tmp_path, mode):
         initial_capital=3000,
         commission_pct=0.0002,
         mode=mode,
+        max_new_positions_per_day=cap,
     )
     assert not result.error, result.error
     (trade,) = result.trades

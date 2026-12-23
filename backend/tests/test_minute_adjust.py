@@ -501,3 +501,64 @@ def test_legacy_replay_reuses_only_strictly_ordered_closes(tmp_path, monkeypatch
     multiplier = pl.when(pl.col("symbol") == AA).then(2.0).otherwise(4.0)
     expected = bars.with_columns((pl.col(c) * multiplier).alias(c) for c in ("open", "high", "low", "close"))
     assert decoded.equals(expected)
+
+
+@pytest.mark.parametrize("issue", ["missing", "empty", "damaged", "schema", "wrong_day", "wrong_day_no_stats", "no_time"])
+def test_strict_minute_partition_rejects_missing_market_data(tmp_path, issue):
+    repo = KlineRepository(DataStore(tmp_path))
+    day = date(2026, 6, 30)
+    minute_adjust.mark_minute_basis_raw(tmp_path)
+    _write_minute_partition(tmp_path, EX_DATE, _minute_frame(AA, EX_DATE, 10.0))
+    bars = _minute_frame(BB, day, 9.0)
+    part = tmp_path / "kline_minute" / f"date={day}" / "part.parquet"
+    if issue == "empty":
+        bars = bars.clear()
+    elif issue == "schema":
+        bars = bars.drop("open")
+    elif issue.startswith("wrong_day"):
+        bars = pl.concat([bars, _minute_frame(BB, EX_DATE, 9.0)])
+    elif issue == "no_time":
+        bars = bars.with_columns(pl.lit(None, dtype=pl.Datetime).alias("datetime"))
+    if issue != "missing":
+        _write_minute_partition(tmp_path, day, bars)
+    if issue == "damaged":
+        part.write_bytes(b"invalid parquet")
+    elif issue == "wrong_day_no_stats":
+        bars.write_parquet(part, statistics=False)
+    for read in (repo.get_minute_for_backtest, repo.get_persisted_minute_by_dates):
+        with pytest.raises(ValueError, match=day.isoformat()):
+            read([AA], [EX_DATE, day], strict=True)
+        with pytest.raises(ValueError, match=day.isoformat()):
+            read([AA], [day], strict=True)
+
+
+def test_strict_minute_allows_missing_symbol_and_optional_turnover(tmp_path):
+    repo = KlineRepository(DataStore(tmp_path))
+    minute_adjust.mark_minute_basis_raw(tmp_path)
+    bars = _minute_frame(AA, EX_DATE, 10.0).drop("volume", "amount")
+    _write_minute_partition(tmp_path, EX_DATE, bars, etf=True)
+    read = repo.get_minute_for_backtest
+    assert read([BB], [EX_DATE], "etf", strict=True).is_empty()
+    assert read([AA], [EX_DATE], "etf", strict=True).equals(bars)
+
+
+def test_strict_minute_surfaces_read_and_adjustment_errors(tmp_path, monkeypatch):
+    from app.repository import minute_mixin
+
+    repo = KlineRepository(DataStore(tmp_path))
+    minute_adjust.mark_minute_basis_raw(tmp_path)
+    bars = _minute_frame(AA, EX_DATE, 10.0)
+    _write_minute_partition(tmp_path, EX_DATE, bars)
+
+    def fail(*args, **kwargs):
+        raise OSError("bad data")
+
+    monkeypatch.setattr(minute_mixin, "apply_minute_adjustment", fail)
+    read = repo.get_persisted_minute_by_dates
+    assert read([AA], [EX_DATE]).equals(bars)
+    with pytest.raises(ValueError, match="复权"):
+        read([AA], [EX_DATE], strict=True)
+    monkeypatch.setattr(minute_mixin, "guarded_collect", fail)
+    with pytest.raises(ValueError, match=EX_DATE.isoformat()):
+        read([AA], [EX_DATE], strict=True)
+    assert repo.get_minute_by_dates([AA], [EX_DATE]).is_empty()

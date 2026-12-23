@@ -25,7 +25,8 @@ from datetime import timedelta as _timedelta
 from pathlib import Path
 
 import polars as pl
-from tivelo_data.legacy.frame import filter_halt_days
+from tivelo_data.legacy.daily_validation import _daily_validation
+from tivelo_data.legacy.frame import filter_halt_days, halted_daily_values
 
 from app.config import settings
 from app.enriched_generation import (
@@ -33,7 +34,14 @@ from app.enriched_generation import (
     enriched_publication_incomplete,
 )
 from app.market_time import cn_today
-from app.parquet import parquet_glob, scan_daily_parquet, scan_enriched_parquet, scan_parquet_compat
+from app.parquet import (
+    date_partition_dirs,
+    parquet_glob,
+    read_parquet_partition,
+    scan_daily_parquet,
+    scan_enriched_parquet,
+    scan_parquet_compat,
+)
 from app.price_limits import (
     no_limit_window_days,
     no_limit_window_margin_days,
@@ -67,7 +75,7 @@ def _get_custom_signal_exprs() -> dict[str, pl.Expr]:
         try:
             sigs = custom_signals.load_all(settings.data_dir)
             _custom_signal_exprs = custom_signals.build_expressions(sigs)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning("custom signals load failed: %s", e)
             _custom_signal_exprs = {}
     return _custom_signal_exprs
@@ -90,7 +98,7 @@ def _get_custom_signal_exprs_today() -> dict[str, pl.Expr]:
             _custom_signal_exprs_today = custom_signals.build_expressions_prev(
                 sigs, prev_fields
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning("custom signals load failed (today): %s", e)
             _custom_signal_exprs_today = {}
             _custom_prev_fields_cache = set()
@@ -802,20 +810,16 @@ def compute_limit_signals(
 
     if "turnover_rate" in want:
         df = apply_historical_float_shares(df, historical_shares, today=cn_today())
-
-    # 计算换手率(%) = volume(手) * 10000 / float_shares(股)
-    if "turnover_rate" in want and "float_shares" in df.columns and "volume" in df.columns:
-        computed = (
-            pl.when(pl.col("float_shares") > 0)
-              .then(pl.col("volume") * 10000.0 / pl.col("float_shares"))
-              .otherwise(None)
-        )
-        # 股本缺失算不出时保留已落盘的换手率 (同为百分数口径), 不把有效值冲成空 (#622)
+        # 有效股本和成交量可用时重算换手率；否则保留已落盘的有限值 (#622)。
+        computed = pl.lit(None, dtype=pl.Float64)
+        if "float_shares" in df.columns and "volume" in df.columns:
+            shares = pl.col("float_shares").cast(pl.Float64, strict=False)
+            rate = pl.col("volume") * 10000.0 / shares
+            computed = pl.when(shares.is_finite() & (shares > 0) & rate.is_finite()).then(rate)
         if "turnover_rate" in df.columns:
-            computed = pl.coalesce(computed, pl.col("turnover_rate").cast(pl.Float64, strict=False))
+            stored = pl.col("turnover_rate").cast(pl.Float64, strict=False)
+            computed = pl.coalesce(computed, pl.when(stored.is_finite()).then(stored))
         df = df.with_columns(computed.alias("turnover_rate"))
-    elif "turnover_rate" in want and "turnover_rate" not in df.columns:
-        df = df.with_columns(pl.lit(None).cast(pl.Float64).alias("turnover_rate"))
 
     # 前一日参考收盘价（交易所涨跌停基准价）
     # 仅在 adj_factor 发生变化（除权除息 XD/DR）时用 前复权昨收/当日复权比例 还原到
@@ -861,7 +865,7 @@ def compute_limit_signals(
 
     # 生效涨跌停价: 维表日期与行情日期一致时使用权威值, 否则使用理论价。
     # 旧版维表没有 as_of, 保持仅在最新行情日使用权威值的兼容行为。
-    _SENTINEL = 10000.0
+    _sentinel = 10000.0
     if "_instrument_as_of" in df.columns:
         authoritative_date = (
             pl.col("_instrument_as_of") == pl.col("date").cast(pl.Date, strict=False)
@@ -876,7 +880,7 @@ def compute_limit_signals(
             authoritative_date
             & pl.col("limit_up").is_not_null()
             & (pl.col("limit_up") > 0)
-            & (pl.col("limit_up") < _SENTINEL)
+            & (pl.col("limit_up") < _sentinel)
         ).then(pl.col("limit_up")).otherwise(pl.col("_theoretical_limit_up"))
     else:
         effective_limit_up = pl.col("_theoretical_limit_up")
@@ -885,7 +889,7 @@ def compute_limit_signals(
             authoritative_date
             & pl.col("limit_down").is_not_null()
             & (pl.col("limit_down") > 0)
-            & (pl.col("limit_down") < _SENTINEL)
+            & (pl.col("limit_down") < _sentinel)
         ).then(pl.col("limit_down")).otherwise(pl.col("_theoretical_limit_down"))
     else:
         effective_limit_down = pl.col("_theoretical_limit_down")
@@ -896,7 +900,7 @@ def compute_limit_signals(
         no_price_limit = (
             authoritative_date
             & pl.col("limit_up").is_not_null()
-            & (pl.col("limit_up") >= _SENTINEL)
+            & (pl.col("limit_up") >= _sentinel)
         )
     # listing_date 窗口兜底: 哨兵只在「维表 as_of == 行情日」那一天生效, 窗口内其余
     # 交易日 (以及 as_of 漂移后的历史重算) 由 listing_date 判定补齐。精确性用
@@ -1415,7 +1419,7 @@ def _total_ram_bytes() -> int | None:
     try:
         from app.services.memory_budget import memory_budget
         return memory_budget().total_bytes
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -1545,6 +1549,7 @@ def _compute_storage_batches(
 def recompute_daily_symbols(
     repo, asset_type: str, *, start: date, symbols: list[str] | None,
     on_batch_done: Callable[[int, int], None] | None = None, preserve_missing: bool = False,
+    removed_by_day: dict[date, set[str]] | None = None,
 ) -> int:
     """修补后按股票重算: 输入使用完整本地原始历史, 只发布 start 起的受影响行。
 
@@ -1560,6 +1565,8 @@ def recompute_daily_symbols(
         raise ValueError("没有可用于重算的原始日K")
     raw_scan = scan_daily_parquet(files, glob=False, cast_options=pl.ScanCastOptions(integer_cast="allow-float"))
     selected = sorted(set(symbols)) if symbols is not None else raw_scan.select("symbol").unique().collect()["symbol"].to_list()
+    if symbols is None and removed_by_day:
+        selected = sorted(set(selected).union(*removed_by_day.values()))
     if not selected:
         raise ValueError("没有可用于重算的股票")
     if asset_type == "etf":
@@ -1601,8 +1608,14 @@ def recompute_daily_symbols(
             output = _select_storage_cols(enriched.filter(pl.col("date") >= start))
             if asset_type == "etf":
                 output = etf_adjustment.retain_adjusted_prices(root, output, factors)
+            # 仅替换有原始日 K 的行（含停牌）和自检确认清理的记录。其余盘中行情保留。
+            source = output if preserve_missing else raw.filter(pl.col("date") >= start)
+            covered = dict(source.group_by("date").agg(pl.col("symbol")).iter_rows())
+            for day, removed in (removed_by_day or {}).items():
+                if day >= start and (confirmed := removed.intersection(batch)):
+                    covered.setdefault(day, []).extend(confirmed)
             written += repo.replace_enriched_rows(
-                asset_type, output, start=start, symbols=batch, publication=publication, preserve_missing=preserve_missing,
+                asset_type, output, covered=covered, publication=publication,
             )
             publication.heartbeat()
             if on_batch_done:
@@ -1617,12 +1630,150 @@ def recompute_daily_symbols(
     return written
 
 
+def _check_share_recompute_coverage(
+    enriched_dir: Path, symbols: list[str] | None, daily: pl.LazyFrame | None,
+    factors: pl.DataFrame | None = None,
+) -> None:
+    """允许先同步股本。已有历史行情的标的必须能从原始日 K 重算。"""
+    keys = ["symbol", "date"]
+    if daily is not None:
+        # 和日 K 自检共用校验条件，发布首个分区前拦截异常价格及同日重复行。
+        validated, checks = _daily_validation(daily, None)
+        invalid = pl.any_horizontal(*checks.values()).fill_null(True) | pl.struct(keys).is_duplicated()
+        bad = validated.filter(invalid).select(keys).limit(1).collect(engine="streaming")
+        if not bad.is_empty():
+            symbol, day = bad.row(0)
+            raise RuntimeError(f"股本重算时 {symbol} {day} 的原始日K无效或重复，请先修复")
+
+    files = list(enriched_dir.rglob("*.parquet"))
+    if not files:
+        return
+    # 当日行情可由盘中快照提前生成，今日换手率仍取证券维表。
+    existing = scan_enriched_parquet(files, glob=False).filter(pl.col("date").ne_missing(cn_today()))
+    if symbols:
+        existing = existing.filter(pl.col("symbol").is_in(symbols))
+    # 旧版分区可能没有 raw_close，仍可从最高或最低价还原已使用的乘积。
+    applied = pl.coalesce([
+        pl.col(f"raw_{key}") / pl.col(key) for key in ("close", "high", "low")
+    ])
+    history = existing.select(*keys, "close", applied.alias("applied"))
+    uncovered = history.select(keys)
+    if daily is not None:
+        halted = halted_daily_values(pl.col("open"), pl.col("high"), pl.col("volume"), pl.col("amount"))
+        # 三列原价均缺的旧库从同一标的、同一天的原始日 K 恢复分子。
+        prices = daily.filter(~halted).select(*keys, pl.col("close").alias("daily_close"))
+        history = history.join(prices, on=keys, how="left")
+        uncovered = history.filter(pl.col("daily_close").is_null()).select(keys)
+    missing = uncovered.limit(1).collect(engine="streaming")
+    if not missing.is_empty():
+        symbol, day = missing.row(0)
+        raise RuntimeError(f"股本重算缺少 {symbol} {day} 的原始日K，请补齐后重试")
+    if daily is None:
+        return
+
+    adjusted = history.select(
+        *keys, pl.col("applied").fill_null(pl.col("daily_close") / pl.col("close")),
+    ).filter(pl.col("applied").ne_missing(1.0))
+    if factors is None or factors.is_empty():
+        mismatch = adjusted.select(keys).limit(1).collect(engine="streaming")
+    else:
+        mismatch = _inconsistent_share_adjustments(adjusted, factors)
+    if not mismatch.is_empty():
+        symbol, day = mismatch.row(0)
+        raise RuntimeError(f"股本重算时 {symbol} {day} 的复权因子缺失或不一致，请同步除权与日K后重试")
+
+
+def _adjustment_events(factors: pl.DataFrame) -> pl.DataFrame:
+    return (
+        factors.unique(subset=["symbol", "trade_date"]).sort("trade_date")
+        .select("symbol", "trade_date", pl.col("ex_factor").cum_prod(reverse=True).over("symbol"))
+    )
+
+
+def _with_future_adjustment(history: pl.LazyFrame, events: pl.DataFrame) -> pl.LazyFrame:
+    # 与 _apply_adj_factor 同口径，除权日只受严格晚于该日的事件影响。
+    return history.sort("date").join_asof(
+        events.lazy(), left_on="date", right_on="trade_date", by="symbol",
+        strategy="forward", allow_exact_matches=False, check_sortedness=False,
+    )
+
+
+def find_stale_adjustments(data_dir: Path, symbols: list[str]) -> list[str]:
+    """手动同步时找出旧版已写入除权但未重算的股票，只核对本次请求的原始日 K。"""
+    if not symbols:
+        return []
+    factors = _load_factors(data_dir / "adj_factor/all.parquet")
+    if factors.is_empty():
+        return []
+    events = _adjustment_events(factors.filter(pl.col("symbol").is_in(symbols)))
+    pending = set(events["symbol"].unique())
+    affected: set[str] = set()
+    # 按日期分块，约束连接前的行数。已命中的股票不再参与更早窗口的扫描。
+    daily_dir = data_dir / "kline_daily"
+    parts = sorted((data_dir / "kline_daily_enriched").glob("date=*"), reverse=True)
+    for start in range(0, len(parts), 128):
+        if not pending:
+            break
+        window = parts[start:start + 128]
+        daily_files = [p for part in window for p in (daily_dir / part.name).glob("*.parquet")]
+        enriched_files = [p for part in window for p in part.glob("*.parquet")]
+        if not daily_files or not enriched_files:
+            continue
+        selected = pl.col("symbol").is_in(sorted(pending))
+        daily = scan_daily_parquet(daily_files, glob=False).filter(selected).select(
+            "symbol", "date", pl.col("close").alias("daily_close"),
+        )
+        history = scan_enriched_parquet(enriched_files, glob=False).filter(selected).select(
+            "symbol", "date", "raw_close", "close",
+        ).join(daily, on=["symbol", "date"], how="inner")
+        raw = pl.coalesce("raw_close", "daily_close")
+        expected = raw / pl.col("ex_factor").fill_null(1.0)
+        stale = (
+            _with_future_adjustment(history, events)
+            .filter((pl.col("daily_close") > 0) & ~pl.col("close").is_close(expected, rel_tol=1e-8))
+            .select("symbol").unique().collect(engine="streaming")
+        )
+        affected.update(stale["symbol"])
+        pending.difference_update(affected)
+    return sorted(affected)
+
+
+def _inconsistent_share_adjustments(adjusted: pl.LazyFrame, factors: pl.DataFrame) -> pl.DataFrame:
+    """逐日核对复权乘积。允许在已有的完整事件链后追加新除权事件。"""
+    events = _adjustment_events(factors)
+    relative = pl.col("ex_factor") / pl.col("applied")
+    differences = (
+        _with_future_adjustment(adjusted, events)
+        .filter(~relative.is_close(1.0, rel_tol=1e-8).fill_null(False))
+        .group_by("symbol").agg(
+            pl.col("date").max(), relative.fill_null(0).min().alias("lower"),
+            relative.fill_null(0).max().alias("upper"),
+        ).collect(engine="streaming")
+    )
+    if differences.is_empty():
+        return differences
+    # 新同步的因子可能已落盘而旧行情尚未重算。该股票所有差异必须都能由
+    # 同一组后续事件完整解释。只在小型事件表上查找，避免按交易日展开事件。
+    explained = differences.join(events, on="symbol").filter(
+        (pl.col("trade_date") > pl.col("date"))
+        & pl.col("lower").is_close(pl.col("ex_factor"), rel_tol=1e-8)
+        & pl.col("upper").is_close(pl.col("ex_factor"), rel_tol=1e-8)
+    )
+    return differences.join(explained, on="symbol", how="anti").select("symbol", "date")
+
+
 def run_pipeline(data_dir: Path | None = None,
                  symbols: list[str] | None = None,
                  new_dates_only: bool = False,
-                 on_batch_done: Callable[[int, int], None] | None = None) -> int:
+                 on_batch_done: Callable[[int, int], None] | None = None,
+                 *, recompute_shares: pl.DataFrame | None = None,
+                 rebuilt_symbols: set[str] | None = None,
+                 rebuild_from: date | None = None) -> int:
     """运行盘后管道; 异常中断时释放尚未写入的发布认领。
 
+    股本同步传入本轮已读取的股本表，重算前检查原始行情和复权因子。
+    增量修复传入 rebuild_from，从该日和最早缺口中较早的一日重算，无需预删旧数据。
+    rebuilt_symbols 仅在提交成功后加入实际重算了原始历史的代码，追加新日期不计。
     真正实现见 _run_pipeline_impl。包装层单独存在, 是为了保证任何异常都
     能结束发布会话: 计算/校验阶段失败时磁盘没有新数据, abandon 直接把标记
     恢复 ready; 已写入部分分区时保持 fail-closed, 由心跳超时后的读取方接管。
@@ -1634,16 +1785,95 @@ def run_pipeline(data_dir: Path | None = None,
         d, "stock", recover=True, claim_wait_s=_PUBLICATION_CLAIM_WAIT_S,
     )
     try:
-        return _run_pipeline_impl(
+        completed: set[str] = set()
+        written = _run_pipeline_impl(
             data_dir=data_dir,
+            rebuilt_symbols=completed,
             symbols=symbols,
             new_dates_only=new_dates_only,
             on_batch_done=on_batch_done,
             publication=publication,
+            recompute_shares=recompute_shares,
+            rebuild_from=rebuild_from,
         )
+        if rebuilt_symbols is not None:
+            rebuilt_symbols.update(completed)
+        return written
     except BaseException:
         publication.abandon()
         raise
+
+
+def _merge_enriched_symbols(
+    base: Path,
+    publication: EnrichedPublication,
+    enriched: pl.DataFrame,
+    *,
+    raw: pl.DataFrame | None,
+) -> int:
+    """逐日替换已有行情。股本重算仅覆盖产出行，除权重算还一并移除已确认停牌的行。"""
+    # 盘中行情可能早于日 K 到达，不得按整批代码删除当天尚未收到日 K 的股票。
+    covered = {} if raw is None else dict(raw.group_by("date").agg(pl.col("symbol")).iter_rows())
+    written = 0
+    # 读取合并基底前认领发布，避免实时写入在读旧分片和替换之间插入。
+    if covered or not enriched.is_empty():
+        publication.begin()
+    if not enriched.is_empty():
+        for frame in _select_storage_cols(enriched).partition_by("date"):
+            day = frame["date"][0]
+            replace = covered.pop(day) if raw is not None else frame["symbol"].to_list()
+            out = base / f"date={day}" / "part.parquet"
+            existing = read_parquet_partition(out.parent)
+            if not existing.is_empty():
+                existing = existing.filter(~pl.col("symbol").is_in(replace))
+                frame = pl.concat([existing, frame], how="diagonal_relaxed")
+            publication.write_parquet(frame.sort("symbol"), out)
+            written += frame.height
+    # 当天批内股票全部停牌时，没有可供上方分组的产出行。
+    for day, halted in covered.items():
+        out = base / f"date={day}" / "part.parquet"
+        existing = read_parquet_partition(out.parent)
+        if not existing.is_empty():
+            cleaned = existing.filter(~pl.col("symbol").is_in(halted))
+            if cleaned.height < existing.height:
+                publication.write_parquet(cleaned.sort("symbol"), out)
+    return written
+
+
+def _check_rebuild_coverage(
+    daily_dir: Path, base: Path, unique_dates: list[date], rebuild_from: date | None,
+) -> None:
+    """即使没有任何批次产出，也须检查已发布日期是否全部覆盖。"""
+    daily_dates = {
+        p.name.removeprefix("date=")
+        for p in date_partition_dirs(daily_dir)
+    }
+    existing_dates = {
+        p.name.removeprefix("date=")
+        for p in date_partition_dirs(base)
+    }
+    rebuilt_dates = {
+        ds.isoformat() if hasattr(ds, "isoformat") else str(ds)
+        for ds in unique_dates
+    }
+    # 孤儿分区 = enriched 有而日K已无 (清空日K重拉/手动删目录等历史操作残留):
+    # 重建以日K为源, 永远不可能覆盖它们; 若仍按「必须覆盖全部分区」校验,
+    # 「发布被中断 → 强制全量重建」会与孤儿分区互相锁死, 同步永久失败。
+    # 合并落盘只重写重建范围内的分区、不删旧目录, 孤儿保留原地 — 告警放行,
+    # 覆盖校验只针对日K中仍存在的日期 (防重建读漏日K的真实保护场景不变)。
+    orphan_dates = existing_dates - daily_dates
+    if orphan_dates:
+        sample = ", ".join(sorted(orphan_dates)[:5])
+        logger.warning(
+            "enriched 存在 %d 个日K已不存在的孤儿分区(保留不动): %s",
+            len(orphan_dates), sample,
+        )
+    missing_dates = (existing_dates & daily_dates) - rebuilt_dates
+    if rebuild_from is not None:
+        missing_dates = {day for day in missing_dates if day >= rebuild_from.isoformat()}
+    if missing_dates:
+        sample = ", ".join(sorted(missing_dates)[:5])
+        raise RuntimeError(f"全量重建结果缺少已有日期分区,拒绝覆盖: {sample}")
 
 
 def _run_pipeline_impl(data_dir: Path | None = None,
@@ -1651,6 +1881,9 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                        new_dates_only: bool = False,
                        on_batch_done: Callable[[int, int], None] | None = None,
                        *,
+                       recompute_shares: pl.DataFrame | None = None,
+                       rebuild_from: date | None = None,
+                       rebuilt_symbols: set[str],
                        publication: EnrichedPublication) -> int:
     """运行盘后管道:读 kline_daily + adj_factor → 前复权 + 计算存储列 → 写 enriched。
 
@@ -1674,16 +1907,24 @@ def _run_pipeline_impl(data_dir: Path | None = None,
     t0 = _t.perf_counter()
 
     d = Path(data_dir or settings.data_dir)
+    if rebuild_from is not None:
+        new_dates_only = True
+    if recompute_shares is not None:
+        new_dates_only = False
     if enriched_publication_incomplete(d, "stock"):
         logger.warning("检测到未完成的 enriched 发布,改为全量重建")
         symbols = None
         new_dates_only = False
+    if not new_dates_only:
+        rebuild_from = None
     daily_dir = d / "kline_daily"
     enriched_base = d / "kline_daily_enriched"
     factor_path = d / "adj_factor" / "all.parquet"
     inst_glob = parquet_glob(d / "instruments")
 
     if not daily_dir.exists() or not any(daily_dir.rglob("*.parquet")):
+        if recompute_shares is not None:
+            _check_share_recompute_coverage(enriched_base, symbols, None)
         logger.info("无日K数据, 跳过管道")
         return 0
 
@@ -1695,26 +1936,34 @@ def _run_pipeline_impl(data_dir: Path | None = None,
     instruments = pl.DataFrame()
     try:
         instruments = scan_parquet_compat(inst_glob, cast_options=_cast).collect()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
+        if recompute_shares is not None:
+            raise RuntimeError("股本重算读取证券维表失败") from e
         logger.warning("instruments 读取失败: %s", e)
-    historical_shares = load_share_history(d)
+    historical_shares = recompute_shares if recompute_shares is not None else load_share_history(d)
 
     if new_dates_only:
-        # ── 向后增量模式 ──
-        # 1. 找出 daily 有但 enriched 还没有的日期
-        enriched_dates = set()
-        if enriched_base.exists():
-            enriched_dates = {p.stem.split("=")[1] for p in enriched_base.glob("date=*")}
-
-        # 读新增日期的 daily 数据 (所有标的)
-        new_date_dirs = sorted(
-            p for p in daily_dir.glob("date=*")
-            if p.stem.split("=")[1] not in enriched_dates
-        )
-        if not new_date_dirs and not symbols:
+        # 历史缺口还会改变其后交易日的连板数。使用现有分批暂存路径，
+        # 避免一次把整个历史后缀载入内存。盘中独有的日期不触发回算。
+        enriched_dates = {p.name[5:] for p in date_partition_dirs(enriched_base)}
+        daily_dirs = date_partition_dirs(daily_dir)
+        new_date_dirs = [p for p in daily_dirs if p.name[5:] not in enriched_dates]
+        if not new_date_dirs and not symbols and rebuild_from is None:
             logger.info("增量模式: 无新日期, 无需重算")
             return 0
+        if rebuild_from is not None or len(new_date_dirs) > 120 or (
+            new_date_dirs and any(p > new_date_dirs[0] and p.name[5:] in enriched_dates for p in daily_dirs)
+        ):
+            # 同时有除权变动时，对涉及的标的还需更新缺口前的价格。
+            if symbols:
+                rebuild_from = None
+            elif new_date_dirs:
+                gap = date.fromisoformat(new_date_dirs[0].name[5:])
+                rebuild_from = min(gap, rebuild_from or gap)
+            new_dates_only = False
+            symbols = None
 
+    if new_dates_only:
         # 加载复权因子 (全量,因为所有标的都可能需要)
         factors = _load_factors(factor_path)
 
@@ -1727,20 +1976,11 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                 raw_new = pl.concat([raw_new, scan_daily_parquet(parquet_glob(nd, "*.parquet"), cast_options=_cast)], how="diagonal_relaxed")
             raw_new = raw_new.sort(["symbol", "date"]).collect(streaming=True)
 
-            # 增量模式: 只算新日期, 但指标需要历史窗口
-            # 读已有 enriched 最近 60 天作为历史前缀
-            sym_list = raw_new["symbol"].unique().to_list()
-            hist_df = _load_recent_history(enriched_base, sym_list, days=60)
-
-            # 合并历史 + 新数据
-            if not hist_df.is_empty():
-                # 只取基础行情列做历史前缀
-                hist_cols = [c for c in ["symbol", "date", "open", "high", "low", "close",
-                                         "volume", "amount", "raw_close", "raw_high", "raw_low"]
-                             if c in hist_df.columns]
-                raw_full = pl.concat([hist_df.select(hist_cols), raw_new], how="diagonal_relaxed")
-            else:
-                raw_full = raw_new
+            # compute_enriched 会重新应用复权，历史前缀必须使用原价。
+            hist_df = _load_recent_history(
+                daily_dirs, new_date_dirs[0], days=60, symbols=set(raw_new["symbol"].unique()),
+            )
+            raw_full = pl.concat([hist_df, raw_new], how="diagonal_relaxed") if not hist_df.is_empty() else raw_new
 
             enriched_new = _compute_storage_batches(
                 raw_full,
@@ -1749,14 +1989,7 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                 historical_shares=historical_shares,
             )
 
-            # 只保留新日期的行
-            new_date_set = set()
-            for nd in new_date_dirs:
-                ds = nd.stem.split("=")[1]
-                new_date_set.add(ds)
-            enriched_new = enriched_new.filter(
-                pl.col("date").map_elements(lambda x: x.isoformat(), return_dtype=pl.Utf8).is_in(list(new_date_set))
-            )
+            enriched_new = enriched_new.filter(pl.col("date") >= date.fromisoformat(new_date_dirs[0].name[5:]))
 
             t_new = _t.perf_counter()
             logger.info("增量计算: %d 个新日期, %d 行, 耗时 %.2fs",
@@ -1805,35 +2038,11 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                     instruments=inst_sym,
                     historical_shares=shares_sym,
                 )
-                covered_dates: set[str] = set()
+                _merge_enriched_symbols(enriched_base, publication, enriched_sym, raw=raw_sym)
+                written += enriched_sym.height
+                sym_written += enriched_sym.height
                 if not enriched_sym.is_empty():
-                    for date_df in _select_storage_cols(enriched_sym).partition_by("date"):
-                        dt = date_df["date"][0]
-                        ds = dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
-                        covered_dates.add(ds)
-                        out = enriched_base / f"date={ds}" / "part.parquet"
-                        out.parent.mkdir(parents=True, exist_ok=True)
-                        date_df_storage = _select_storage_cols(date_df)
-                        if out.exists():
-                            existing = pl.read_parquet(out, glob=False)
-                            existing = existing.filter(~pl.col("symbol").is_in(batch_syms))
-                            date_df_storage = pl.concat([existing, date_df_storage], how="diagonal_relaxed")
-                        date_df_storage = date_df_storage.sort(["symbol"])
-                        publication.write_parquet(date_df_storage, out)
-                        written += date_df.height
-                        sym_written += date_df.height
-                if enriched_base.exists():
-                    for part_dir in sorted(enriched_base.glob("date=*")):
-                        ds = part_dir.stem.split("=")[1]
-                        if ds in covered_dates:
-                            continue
-                        out = part_dir / "part.parquet"
-                        if not out.exists():
-                            continue
-                        existing = pl.read_parquet(out, glob=False)
-                        if "symbol" in existing.columns and existing.filter(pl.col("symbol").is_in(batch_syms)).height > 0:
-                            cleaned = existing.filter(~pl.col("symbol").is_in(batch_syms)).sort(["symbol"])
-                            publication.write_parquet(cleaned, out)
+                    rebuilt_symbols.update(enriched_sym["symbol"].unique())
                 del raw_sym, enriched_sym, factors_sym, inst_sym, shares_sym
                 gc.collect()
                 publication.heartbeat()
@@ -1849,9 +2058,6 @@ def _run_pipeline_impl(data_dir: Path | None = None,
     mode = f"incremental ({len(symbols)} symbols)" if symbols else "full"
     base = d / "kline_daily_enriched"
 
-    # 加载复权因子 (全量加载一次,每批复用)
-    factors = _load_factors(factor_path)
-
     # 局部模式: 过滤 instruments
     inst_use = instruments
 
@@ -1864,19 +2070,26 @@ def _run_pipeline_impl(data_dir: Path | None = None,
     if symbols:
         sym_set = set(symbols)
         lf_all = lf_all.filter(pl.col("symbol").is_in(list(sym_set)))
-
     all_symbols = (
         lf_all.select("symbol").unique().sort("symbol")
         .collect(streaming=True)["symbol"].to_list()
     )
     if not all_symbols:
+        if recompute_shares is not None:
+            _check_share_recompute_coverage(enriched_base, symbols, None)
+        if not symbols:
+            _check_rebuild_coverage(daily_dir, base, [], rebuild_from)
         logger.info("无日K数据, 跳过管道")
         return 0
 
     total_syms = len(all_symbols)
 
+    # 加载复权因子 (全量加载一次,每批复用)。无待重算标的时不依赖复权库。
+    factors = _load_factors(factor_path)
     if not factors.is_empty() and symbols:
         factors = factors.filter(pl.col("symbol").is_in(list(sym_set)))
+    if recompute_shares is not None:
+        _check_share_recompute_coverage(enriched_base, symbols, lf_all, factors)
     if not factors.is_empty():
         logger.info("读取复权因子: %d 行", factors.height)
     if not instruments.is_empty() and symbols:
@@ -1887,10 +2100,10 @@ def _run_pipeline_impl(data_dir: Path | None = None,
     # 小内存机器自动收缩, 大内存机器保持用户设置
     total_rows = lf_all.select(pl.len()).collect(streaming=True).item()
     rows_per_sym = max(1, -(-int(total_rows) // total_syms))
-    SYM_BATCH = _adaptive_sym_batch(prefs_mod.get_enriched_batch_size(), rows_per_sym)
-    total_batches = (total_syms + SYM_BATCH - 1) // SYM_BATCH
+    sym_batch = _adaptive_sym_batch(prefs_mod.get_enriched_batch_size(), rows_per_sym)
+    total_batches = (total_syms + sym_batch - 1) // sym_batch
     logger.info("全量计算: %d 只标的 (%d 行, ~%d 行/只), symbol 分批 %d 只/批, %d 批 [%s]",
-                total_syms, total_rows, rows_per_sym, SYM_BATCH, total_batches, mode)
+                total_syms, total_rows, rows_per_sym, sym_batch, total_batches, mode)
 
     # 全量模式: 流式暂存发布 (#208) —— 每批落盘暂存文件, 不再内存累积;
     # 暂存目录在 enriched 树外, 不会被任何 **/*.parquet 业务 glob 扫到
@@ -1902,8 +2115,8 @@ def _run_pipeline_impl(data_dir: Path | None = None,
         staging_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        for batch_start in range(0, total_syms, SYM_BATCH):
-            batch_end = min(batch_start + SYM_BATCH, total_syms)
+        for batch_start in range(0, total_syms, sym_batch):
+            batch_end = min(batch_start + sym_batch, total_syms)
             batch_syms = all_symbols[batch_start:batch_end]
 
             # 只读取本批 symbol 的数据
@@ -1927,6 +2140,9 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                 historical_shares.filter(pl.col("symbol").is_in(batch_syms))
                 if not historical_shares.is_empty() else historical_shares
             )
+            if recompute_shares is not None and batch_inst.is_empty():
+                # 证券可能已从当前维表中移除，历史换手率仍需使用其已公告股本。
+                batch_inst = pl.DataFrame({"symbol": batch_syms})
 
             # 计算
             enriched = compute_enriched(
@@ -1936,82 +2152,45 @@ def _run_pipeline_impl(data_dir: Path | None = None,
                 historical_shares=batch_shares,
             )
 
-            if not enriched.is_empty():
-                if symbols:
-                    # 局部模式: 直接按日期合并写入
-                    for date_df in _select_storage_cols(enriched).partition_by("date"):
-                        dt = date_df["date"][0]
-                        ds = dt.isoformat() if hasattr(dt, "isoformat") else str(dt)
-                        out = base / f"date={ds}" / "part.parquet"
-                        out.parent.mkdir(parents=True, exist_ok=True)
-                        date_df_storage = _select_storage_cols(date_df)
-                        if out.exists():
-                            existing = pl.read_parquet(out, glob=False)
-                            existing = existing.filter(~pl.col("symbol").is_in(batch_syms))
-                            date_df_storage = pl.concat([existing, date_df_storage], how="diagonal_relaxed")
-                        date_df_storage = date_df_storage.sort(["symbol"])
-                        publication.write_parquet(date_df_storage, out)
-                        written += date_df_storage.height
-                else:
-                    # 全量模式: 写单批暂存文件 (按 date,symbol 排序 →
-                    # 合并期 parquet 行组统计可按日期裁剪), 随即释放本批内存
-                    out = staging_dir / f"batch-{batch_start // SYM_BATCH:04d}.parquet"
-                    _select_storage_cols(enriched).sort(["date", "symbol"]).write_parquet(out)
-                    staging_files.append(str(out))
-                    written += enriched.height
+            if rebuild_from is not None:
+                enriched = enriched.filter(pl.col("date") >= rebuild_from)
+            if symbols:
+                written += _merge_enriched_symbols(
+                    base, publication, enriched, raw=raw if recompute_shares is None else None,
+                )
+            elif not enriched.is_empty():
+                # 全量模式: 写单批暂存文件 (按 date,symbol 排序 →
+                # 合并期 parquet 行组统计可按日期裁剪), 随即释放本批内存
+                out = staging_dir / f"batch-{batch_start // sym_batch:04d}.parquet"
+                _select_storage_cols(enriched).sort(["date", "symbol"]).write_parquet(out)
+                staging_files.append(str(out))
+                written += enriched.height
 
+            if rebuild_from is None and not enriched.is_empty():
+                rebuilt_symbols.update(enriched["symbol"].unique())
             del raw, enriched, batch_factors, batch_inst, batch_shares
             gc.collect()
 
             logger.info("symbol 批次 %d/%d (%s ~ %s), 已处理 %d 行",
-                         batch_start // SYM_BATCH + 1,
+                         batch_start // sym_batch + 1,
                          total_batches,
                          batch_syms[0], batch_syms[-1], written)
 
             # 通知进度
             if on_batch_done:
-                on_batch_done(batch_start // SYM_BATCH + 1, total_batches)
+                on_batch_done(batch_start // sym_batch + 1, total_batches)
 
             # 续期发布心跳: 计算阶段可能长时间不写分区, 不续期会被别的进程
             # 判为心跳超时并接管, 导致两个写入方同时改 enriched。
             publication.heartbeat()
 
         # 全量模式: 日期覆盖校验 → 按日期分块流式合并 → 逐分区原子替换
-        if not symbols and staging_files:
-            daily_dates = {
-                p.name.removeprefix("date=")
-                for p in daily_dir.glob("date=*")
-                if p.is_dir()
-            }
-            existing_dates = {
-                p.name.removeprefix("date=")
-                for p in base.glob("date=*")
-                if p.is_dir()
-            }
+        if not symbols:
             unique_dates = sorted(
                 scan_enriched_parquet(staging_files, glob=False).select("date").unique()
                 .collect()["date"].to_list()
-            )
-            rebuilt_dates = {
-                ds.isoformat() if hasattr(ds, "isoformat") else str(ds)
-                for ds in unique_dates
-            }
-            # 孤儿分区 = enriched 有而日K已无 (清空日K重拉/手动删目录等历史操作残留):
-            # 重建以日K为源, 永远不可能覆盖它们; 若仍按「必须覆盖全部分区」校验,
-            # 「发布被中断 → 强制全量重建」会与孤儿分区互相锁死, 同步永久失败。
-            # 合并落盘只重写重建范围内的分区、不删旧目录, 孤儿保留原地 — 告警放行,
-            # 覆盖校验只针对日K中仍存在的日期 (防重建读漏日K的真实保护场景不变)。
-            orphan_dates = existing_dates - daily_dates
-            if orphan_dates:
-                sample = ", ".join(sorted(orphan_dates)[:5])
-                logger.warning(
-                    "enriched 存在 %d 个日K已不存在的孤儿分区(保留不动): %s",
-                    len(orphan_dates), sample,
-                )
-            missing_dates = (existing_dates & daily_dates) - rebuilt_dates
-            if missing_dates:
-                sample = ", ".join(sorted(missing_dates)[:5])
-                raise RuntimeError(f"全量重建结果缺少已有日期分区,拒绝覆盖: {sample}")
+            ) if staging_files else []
+            _check_rebuild_coverage(daily_dir, base, unique_dates, rebuild_from)
 
             base.mkdir(parents=True, exist_ok=True)
 
@@ -2050,44 +2229,62 @@ def _run_pipeline_impl(data_dir: Path | None = None,
 
 
 def _load_factors(factor_path: Path) -> pl.DataFrame:
-    """加载复权因子文件。"""
+    """未同步因子时允许原价。有文件但读取失败时不得用原价覆盖已复权历史。"""
     if not factor_path.exists():
         return pl.DataFrame()
     try:
-        return pl.read_parquet(factor_path, glob=False)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("复权因子读取失败: %s", e)
-        return pl.DataFrame()
-
-
-def _load_recent_history(enriched_base: Path, symbols: list[str], days: int) -> pl.DataFrame:
-    """从已有 enriched parquet 加载最近 N 天的历史数据(用于增量模式的指标计算窗口)。
-
-    只读基础行情列, 作为指标计算的历史前缀。
-    """
-    from datetime import date, timedelta
-    cutoff = date.today() - timedelta(days=days + 30)  # 多读 30 天余量
-
-    cast_options = pl.ScanCastOptions(integer_cast="allow-float")
-    try:
-        lf = (
-            scan_enriched_parquet(
-                parquet_glob(enriched_base),
-                cast_options=cast_options,
+        factors = pl.read_parquet(factor_path, glob=False)
+        if not factors.is_empty():
+            factors = factors.with_columns(pl.col("trade_date").cast(pl.Date), pl.col("ex_factor").cast(pl.Float64))
+            value = pl.col("ex_factor")
+            valid = (
+                pl.col("symbol").is_not_null() & pl.col("trade_date").is_not_null()
+                & value.is_finite() & (value > 0)
             )
-            .filter(
-                (pl.col("symbol").is_in(symbols))
-                & (pl.col("date") >= cutoff)
-            )
-            .sort(["symbol", "date"])
-        )
-        hist_cols = [c for c in ["symbol", "date", "open", "high", "low", "close",
-                                 "volume", "amount", "raw_close", "raw_high", "raw_low"]
-                    if c in lf.schema]
-        return lf.select(hist_cols).collect()
-    except Exception as e:  # noqa: BLE001
-        logger.warning("历史数据加载失败: %s", e)
-        return pl.DataFrame()
+            if not factors.select(valid.fill_null(False).all()).item():
+                raise ValueError("复权因子无效")
+            if factors.group_by("symbol", "trade_date").agg(value.n_unique()).filter(value > 1).height:
+                raise ValueError("同一股票同一日有冲突的复权因子")
+            # 与 _apply_adj_factor 同样先按日去重再从早到晚累乘。
+            events = factors.unique(subset=["symbol", "trade_date"]).sort("trade_date")
+            cumulative = value.cum_prod().over("symbol")
+            if not events.select((cumulative.is_finite() & (cumulative > 0)).all()).item():
+                raise ValueError("累计复权因子无效")
+        return factors
+    except Exception as e:
+        raise RuntimeError("读取复权因子失败，已保留历史行情") from e
+
+
+def _load_recent_history(
+    daily_dirs: list[Path], before: Path, days: int, *, symbols: set[str] | None = None,
+) -> pl.DataFrame:
+    """长停牌标的向前分段补取可交易原始行，保留复牌前的昨收和连板上下文。"""
+    end = daily_dirs.index(before)
+    remaining = set(symbols) if symbols is not None else None
+    seen_counts: dict[str, int] = {}
+    chunks = []
+    while end > 0:
+        start = max(0, end - days)
+        files = [path for part in daily_dirs[start:end] for path in part.glob("*.parquet")]
+        end = start
+        if not files:
+            continue
+        query = scan_daily_parquet(files, glob=False)
+        if remaining is not None:
+            query = query.filter(pl.col("symbol").is_in(sorted(remaining)))
+        chunk = filter_halt_days(query.collect(engine="streaming"))
+        if not chunk.is_empty():
+            chunks.append(chunk)
+        if remaining is None:
+            break
+        if remaining is not None:
+            for symbol in chunk["symbol"].unique().to_list():
+                seen_counts[str(symbol)] = seen_counts.get(str(symbol), 0) + 1
+            # 至少保留两条复牌前原始行，避免长停牌后首日连板/昨收上下文丢失。
+            remaining = {symbol for symbol in remaining if seen_counts.get(symbol, 0) < 2}
+            if not remaining:
+                break
+    return pl.concat(chunks, how="diagonal_relaxed") if chunks else pl.DataFrame()
 
 
 def compute_enriched_single(daily_for_symbol: pl.DataFrame) -> pl.DataFrame:
@@ -2275,10 +2472,11 @@ def compute_enriched_today(
     # _vol_ma5_prev_sum 是前5个交易日成交量之和(tail(5)), 不含当天
     # 盘中 volume 是部分量, 按 elapsed_minutes 折算到全天量级
     vol_ma5_prev = pl.col("_vol_ma5_prev_sum") / 5  # 前5日均量(不含当天)
-    if elapsed_minutes and elapsed_minutes > 0:
-        time_factor = 240.0 / elapsed_minutes  # 盘中折算: 部分量 → 全天量级
-    else:
-        time_factor = 1.0  # 盘后/无效时间: 不折算(此时 volume 已是全天量)
+    time_factor = (
+        240.0 / elapsed_minutes
+        if elapsed_minutes and elapsed_minutes > 0
+        else 1.0
+    )  # 盘中折算: 部分量 → 全天量级
     df = df.with_columns([
         vol_ma5.alias("vol_ma5"),
         vol_ma10.alias("vol_ma10"),
@@ -2487,7 +2685,7 @@ def _compute_limit_signals_today(df: pl.DataFrame, instruments: pl.DataFrame) ->
     # 生效涨跌停价: 维表日期与行情日期一致时优先使用交易所权威值;
     # 维表过期或价格缺失时回退自算理论价。旧版无 as_of 维表保持兼容。
     # 哨兵阈值 10000 用于识别 "新股无涨跌停限制" 的占位值 (实际涨停价不可能上万)。
-    _SENTINEL = 10000.0
+    _sentinel = 10000.0
     authoritative_date = (
         pl.col("_instrument_as_of") == trade_date.cast(pl.Date, strict=False)
         if "_instrument_as_of" in df.columns
@@ -2501,12 +2699,12 @@ def _compute_limit_signals_today(df: pl.DataFrame, instruments: pl.DataFrame) ->
             authoritative_date
             & pl.col("limit_up").is_not_null()
             & (pl.col("limit_up") > 0)
-            & (pl.col("limit_up") < _SENTINEL)
+            & (pl.col("limit_up") < _sentinel)
         )
         no_price_limit = (
             authoritative_date
             & pl.col("limit_up").is_not_null()
-            & (pl.col("limit_up") >= _SENTINEL)
+            & (pl.col("limit_up") >= _sentinel)
         )
         effective_limit_up = pl.when(
             has_authoritative_up
@@ -2518,7 +2716,7 @@ def _compute_limit_signals_today(df: pl.DataFrame, instruments: pl.DataFrame) ->
             authoritative_date
             & pl.col("limit_down").is_not_null()
             & (pl.col("limit_down") > 0)
-            & (pl.col("limit_down") < _SENTINEL)
+            & (pl.col("limit_down") < _sentinel)
         )
         effective_limit_down = pl.when(
             has_authoritative_down

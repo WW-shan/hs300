@@ -89,6 +89,7 @@ from app.data_quality.kline_partitions import (
     snapshot_dates,
 )
 from app.etf_rules import etf_rules, is_etf_symbol, pin_etf_rules
+from app.market_time import cn_today
 from app.price_limits import (
     numpy_etf_bands,
     numpy_gem_pre_registration_vector,
@@ -98,6 +99,7 @@ from app.price_limits import (
     parse_listing_date,
     write_numpy_price_limit_matrix,
 )
+from app.share_capital import apply_historical_float_shares, load_share_history
 from app.strategy.scoring import (
     SCORING_DIRECTION_LOW,
     neutralize_columns,
@@ -120,7 +122,7 @@ except ImportError:
 
 _MATRIX_CACHE_VERSION = 1
 # Price-limit rules are baked into the mmap fields and lock arrays.
-_DIRECT_MATRIX_LOADER_VERSION = 8
+_DIRECT_MATRIX_LOADER_VERSION = 9
 _MATRIX_AXIS_INDEX_VERSION = 1
 _ARROW_BATCH_SIZE = 131_072
 _LOW_MEMORY_ARROW_BATCH_SIZE = 32_768
@@ -205,10 +207,7 @@ def build_market_data_matrix(
         if column in panel.columns and panel[column].dtype.is_numeric():
             fields[column] = float_matrix(column)
         elif column == "raw_close":
-            # A live quote is already an unadjusted price when no separate raw
-            # field is supplied. Keep this explicit compatibility contract for
-            # strategies that estimate market value from historical raw prices.
-            fields[column] = np.array(close, copy=True)
+            fields[column] = np.full(shape, np.nan, dtype=np.float32)
 
     names = [""] * len(symbol_values)
     if "name" in panel.columns:
@@ -274,6 +273,7 @@ def load_market_data_matrix_from_daily_panel(
     *,
     field_columns: set[str],
     instruments: pl.DataFrame,
+    data_dir: Path | None = None,
     cancel_event: threading.Event | None = None,
 ) -> MarketDataMatrix:
     """Build with the same daily scanner, field projection and limit masks as Parquet."""
@@ -281,7 +281,7 @@ def load_market_data_matrix_from_daily_panel(
     _validate_matrix_dataset_schema(dataset)
     return _build_market_data_matrix_from_dataset(
         dataset, start, end, _normalize_matrix_cache_fields(field_columns), None, instruments,
-        batch_size=_ARROW_BATCH_SIZE, cache_status="none", cancel_event=cancel_event,
+        data_dir=data_dir, batch_size=_ARROW_BATCH_SIZE, cache_status="none", cancel_event=cancel_event,
     )
 
 
@@ -340,6 +340,10 @@ def load_market_data_matrix_from_parquet(
     ):
         instruments = instruments.with_columns(pl.lit(available_end).alias("as_of"))
     instrument_fingerprint = _instrument_fingerprint(instruments).hex()
+    if build_fields.intersection({"float_shares", "total_shares", "turnover_rate"}):
+        with suppress(FileNotFoundError):
+            stat = (root.parent / "financials" / "shares" / "part.parquet").stat()
+            instrument_fingerprint += f":shares:{stat.st_mtime_ns}:{stat.st_size}"
     if "etf" in root.name or (
         instruments is not None and "symbol" in instruments.columns
         and any(is_etf_symbol(str(s)) for s in instruments["symbol"])
@@ -377,6 +381,7 @@ def load_market_data_matrix_from_parquet(
             instruments,
             batch_size=batch_size,
             cache_status="disabled",
+            data_dir=root.parent,
             filter_expr=filter_expr,
             cancel_event=cancel_event,
         )
@@ -564,10 +569,23 @@ def _matrix_parquet_filter_expression(
     return expression
 
 
+def _matrix_share_history(
+    dataset: pads.Dataset, wanted_fields: frozenset[str], data_dir: Path | None,
+) -> pl.DataFrame:
+    missing = wanted_fields.difference(dataset.schema.names)
+    if data_dir is not None and (
+        missing.intersection({"float_shares", "total_shares"})
+        or ("turnover_rate" in missing and "float_shares" not in dataset.schema.names)
+    ):
+        return load_share_history(data_dir)
+    return pl.DataFrame()
+
+
 def _resolve_matrix_storage_fields(
     dataset: pads.Dataset,
     wanted_fields: frozenset[str],
     instruments: pl.DataFrame | None,
+    history: pl.DataFrame,
 ) -> tuple[list[str], list[str], list[str]]:
     available = set(dataset.schema.names)
     parquet_fields = sorted(
@@ -579,19 +597,21 @@ def _resolve_matrix_storage_fields(
     )
     instrument_columns = set(instruments.columns) if instruments is not None else set()
     matrix_fields = set(parquet_fields)
-    vector_fields = {
-        name
-        for name in ("total_shares", "float_shares")
-        if name in wanted_fields
-        and name in instrument_columns
-        and name not in parquet_fields
-    }
+    vector_fields = set()
+    needed_shares = wanted_fields.intersection({"total_shares", "float_shares"})
     if "raw_close" in wanted_fields:
         matrix_fields.add("raw_close")
-    if "turnover_rate" in wanted_fields:
+    if "turnover_rate" in wanted_fields and "turnover_rate" not in parquet_fields:
         matrix_fields.add("turnover_rate")
-        if "turnover_rate" not in parquet_fields and "float_shares" in instrument_columns:
-            vector_fields.add("float_shares")
+        needed_shares = needed_shares.union({"float_shares"})
+    for name in sorted(needed_shares - matrix_fields):
+        if name in available and _arrow_numeric(dataset.schema.field(name).type):
+            parquet_fields.append(name)
+            matrix_fields.add(name)
+        elif name in history.columns and not history.is_empty():
+            matrix_fields.add(name)
+        elif name in instrument_columns:
+            vector_fields.add(name)
     if "price_limit_pct" in wanted_fields:
         matrix_fields.add("price_limit_pct")
     resolved = matrix_fields | vector_fields
@@ -611,6 +631,7 @@ def _build_market_data_matrix_from_dataset(
     *,
     batch_size: int,
     cache_status: str,
+    data_dir: Path | None = None,
     filter_expr=None,
     cancel_event: threading.Event | None = None,
 ) -> MarketDataMatrix:
@@ -625,10 +646,12 @@ def _build_market_data_matrix_from_dataset(
     )
     if not actual_dates or not actual_symbols:
         raise ValueError("matrix parquet range contains no market data")
+    history = _matrix_share_history(dataset, wanted_fields, data_dir)
     parquet_fields, matrix_fields, vector_fields = _resolve_matrix_storage_fields(
         dataset,
         wanted_fields,
         instruments,
+        history,
     )
     shape = (len(actual_dates), len(actual_symbols))
     arrays = {
@@ -664,6 +687,8 @@ def _build_market_data_matrix_from_dataset(
         instruments,
         seen,
         parquet_fields=parquet_fields,
+        history=history,
+        actual_dates=actual_dates,
         vector_fields=vector_fields,
     )
     if "price_limit_pct" in fields:
@@ -782,10 +807,12 @@ def _build_market_data_matrix_cache_from_dataset(
             raise ValueError("matrix parquet range contains no market data")
         timing_ms["axes"] = round((time.perf_counter() - stage_started) * 1000, 1)
         stage_started = time.perf_counter()
+        history = _matrix_share_history(dataset, wanted_fields, root.parent)
         parquet_fields, matrix_fields, vector_fields = _resolve_matrix_storage_fields(
             dataset,
             wanted_fields,
             instruments,
+            history,
         )
         shape = (len(actual_dates), len(actual_symbols))
         array_specs, field_specs, total_bytes = _matrix_binary_layout(
@@ -837,6 +864,8 @@ def _build_market_data_matrix_cache_from_dataset(
             instruments,
             seen,
             parquet_fields=parquet_fields,
+            history=history,
+            actual_dates=actual_dates,
             vector_fields=vector_fields,
         )
         _mask_unseen_staging_fields(fields, seen)
@@ -1131,9 +1160,11 @@ def _populate_matrix_derived_arrays(
     *,
     parquet_fields: list[str],
     vector_fields: list[str],
+    history: pl.DataFrame,
+    actual_dates: list[date],
 ) -> tuple[list[str], Mapping[str, np.ndarray]]:
-    instrument_wanted = set(wanted_fields)
-    if "turnover_rate" in wanted_fields and "turnover_rate" not in fields:
+    instrument_wanted = set(wanted_fields) & {"total_shares", "float_shares"}
+    if "turnover_rate" in wanted_fields and "turnover_rate" not in parquet_fields:
         instrument_wanted.add("float_shares")
     names, instrument_fields, latest_limits = _instrument_axis_values(
         actual_symbols,
@@ -1142,7 +1173,7 @@ def _populate_matrix_derived_arrays(
         time_count=seen.shape[0],
     )
     for name, values in instrument_fields.items():
-        if name in parquet_fields:
+        if name in parquet_fields or (name in history.columns and name in fields and name not in vector_fields):
             continue
         if name not in fields:
             fields[name] = values
@@ -1152,7 +1183,14 @@ def _populate_matrix_derived_arrays(
         else:
             np.copyto(fields[name], values, where=seen)
     if "raw_close" in wanted_fields and "raw_close" not in parquet_fields:
-        np.copyto(fields["raw_close"], arrays["close"])
+        fields["raw_close"].fill(np.nan)
+    for name in ("float_shares", "total_shares"):
+        if name not in fields or name in parquet_fields or name in vector_fields:
+            continue
+        _write_historical_shares(
+            fields[name], actual_dates, actual_symbols, seen, history, name,
+            instrument_fields.get(name),
+        )
     if "turnover_rate" in wanted_fields and "turnover_rate" not in parquet_fields:
         float_shares = fields.get("float_shares")
         if float_shares is None:
@@ -1164,6 +1202,7 @@ def _populate_matrix_derived_arrays(
             # 异常, 由 _resolve_matrix_storage_fields 的 vector 装载路径显式失败。
             if "float_shares" in vector_fields:
                 raise ValueError("matrix turnover_rate requires float_shares")
+            fields["turnover_rate"].fill(np.nan)
             logger.debug(
                 "turnover_rate unavailable (asset has no float_shares); keeping NaN column"
             )
@@ -1174,6 +1213,44 @@ def _populate_matrix_derived_arrays(
                 float_shares,
             )
     return names, latest_limits
+
+
+def _write_historical_shares(
+    target: np.ndarray,
+    dates: list[date],
+    symbols: list[str],
+    seen: np.ndarray,
+    history: pl.DataFrame,
+    name: str,
+    fallback: np.ndarray | None,
+) -> None:
+    # Bound the long-form as-of join even when the output is a full-market mmap.
+    target.fill(np.nan)
+    today = cn_today()
+    days = np.asarray(dates, dtype="datetime64[D]")
+    codes = np.asarray(symbols)
+    width = max(1, 250_000 // len(days))
+    for start in range(0, len(symbols), width):
+        stop = start + width
+        t, a = np.nonzero(seen[:, start:stop])
+        if not len(t):
+            continue
+        a += start
+        rows = pl.DataFrame({"date": days[t], "symbol": codes[a]})
+        if fallback is not None:
+            rows = rows.with_columns(pl.Series("float_shares", fallback[t, a]))
+        if history.is_empty() or "symbol" not in history.columns:
+            continue
+        records = history.filter(pl.col("symbol").is_in(symbols[start:stop]))
+        if name != "float_shares":
+            # Historical share-capital files normally expose only float_shares.
+            # Do not reinterpret that column as total_shares.
+            if name not in records.columns:
+                continue
+            records = records.with_columns(pl.col(name).alias("float_shares"))
+        resolved = apply_historical_float_shares(rows, records, today=today)
+        if "float_shares" in resolved.columns:
+            target[t, a] = resolved["float_shares"].to_numpy()
 
 
 def _write_turnover_rate_matrix(
@@ -1509,6 +1586,30 @@ def _load_market_data_matrix_cache(
             str(name): float(value)
             for name, value in manifest.get("build_timing_ms", {}).items()
         }),
+    )
+
+
+def select_market_symbols(market: MarketDataMatrix, symbols: list[str]) -> MarketDataMatrix:
+    """共享矩阵可能覆盖更大股票池，必须在策略排名之前投影到本次股票池。"""
+    selected = set(symbols)
+    ids = [i for i, symbol in enumerate(market.symbols) if symbol in selected]
+    if not ids:
+        raise ValueError("指定股票池内没有行情数据")
+    if len(ids) == len(market.symbols):
+        return market
+
+    def take(values: np.ndarray) -> np.ndarray:
+        result = np.take(values, ids, axis=-1)
+        result.flags.writeable = False
+        return result
+
+    return replace(
+        market, symbols=tuple(market.symbols[i] for i in ids), names=tuple(market.names[i] for i in ids),
+        open=take(market.open), high=take(market.high), low=take(market.low), close=take(market.close),
+        volume=take(market.volume), tradable=take(market.tradable), limit_up_locked=take(market.limit_up_locked),
+        limit_down_locked=take(market.limit_down_locked), _valid_bars=None,
+        cache_status="memory", cache_path=None, cache_lease=None,
+        fields=MappingProxyType({name: take(values) for name, values in market.fields.items()}),
     )
 
 
@@ -2283,6 +2384,13 @@ class RealtimeMarketDataMatrix:
         self.build_count = int(build_count)
         self.update_count = 0
 
+    @staticmethod
+    def with_live_price(panel: pl.DataFrame, fields: set[str] | frozenset[str]) -> pl.DataFrame:
+        """实时快照的 close 为成交原价，历史行情不能据此推断原价。"""
+        if "raw_close" in fields and "raw_close" not in panel.columns and "close" in panel.columns:
+            return panel.with_columns(pl.col("close").alias("raw_close"))
+        return panel
+
     def update(self, latest_panel: pl.DataFrame) -> None:
         if latest_panel.is_empty():
             raise ValueError("cannot update live matrix from an empty panel")
@@ -2293,7 +2401,7 @@ class RealtimeMarketDataMatrix:
             raise ValueError("live matrix update must contain exactly one timestamp")
 
         latest = build_market_data_matrix(
-            latest_panel,
+            self.with_live_price(latest_panel, self.field_columns),
             field_columns=self.field_columns,
         )
         target_ids = _live_target_asset_ids(self.market.symbols, latest.symbols)
@@ -2390,13 +2498,14 @@ def _overwrite_latest_market_row(
     latest: MarketDataMatrix,
     target_ids: np.ndarray,
 ) -> None:
+    # 同一根行情原地更新，写入任何数组前先校验所有字段。
+    for name in market.fields:
+        if name not in latest.fields:
+            raise ValueError(f"live matrix update missing field: {name}")
     for name in _market_array_fields():
         getattr(market, name)[-1, target_ids] = getattr(latest, name)[0]
     for name, values in market.fields.items():
-        latest_values = latest.fields.get(name)
-        if latest_values is None:
-            raise ValueError(f"live matrix update missing field: {name}")
-        values[-1, target_ids] = latest_values[0]
+        values[-1, target_ids] = latest.fields[name][0]
     object.__setattr__(market, "_valid_bars", None)
 
 
@@ -2537,15 +2646,7 @@ def _tradable_matrix(
         v_c = volume[start:stop]
         present = _present_matrix(o_c, h_c, l_c, c_c, v_c)
         valid_ohlc = present & ((o_c > 0) | (h_c > 0) | (l_c > 0) | (c_c > 0))
-        max_price = np.array(o_c, dtype=np.float32, copy=True)
-        min_price = np.array(o_c, dtype=np.float32, copy=True)
-        for values in (h_c, l_c, c_c):
-            np.fmax(max_price, values, out=max_price)
-            np.fmin(min_price, values, out=min_price)
-        spread = max_price - min_price
-        tolerance = np.maximum(np.abs(c_c) * np.float32(1e-4), np.float32(0.01))
-        suspended_zero_volume = ((v_c <= 0) | np.isnan(v_c)) & (spread <= tolerance)
-        out[start:stop] = (valid_ohlc & ~suspended_zero_volume).astype(np.uint8, copy=False)
+        out[start:stop] = valid_ohlc & np.isfinite(v_c) & (v_c > 0)
     return out
 
 
@@ -2962,16 +3063,19 @@ def _build_basic_filter_mask_uncached(market: MarketDataMatrix, config: dict) ->
         return np.ones(market.shape, dtype=bool)
 
     mask = np.ones(market.shape, dtype=bool)
-    close = market.field("raw_close") if REPLAY_SCALE in market.fields else market.close
-    if config.get("price_min") is not None:
-        mask &= close >= float(config["price_min"])
-    if config.get("price_max") is not None:
-        mask &= close <= float(config["price_max"])
+    raw_close = market.fields.get("raw_close")
+    if config.get("price_min") is not None or config.get("price_max") is not None:
+        # 仅未提供原价字段的合成面板沿用 close，历史原价缺失的行不能通过价格界。
+        close = market.close if raw_close is None else raw_close
+        mask &= np.isfinite(close) & (close > 0)
+        if config.get("price_min") is not None:
+            mask &= close >= float(config["price_min"])
+        if config.get("price_max") is not None:
+            mask &= close <= float(config["price_max"])
 
     # Capitalization is a nominal market value; adjusted historical close must
     # not rescale shares' market value. Replay matrices expose raw_close too,
     # while ordinary qfq matrices need the same field explicitly here.
-    raw_close = market.fields.get("raw_close")
     for prefix, share_field in (("market_cap", "total_shares"), ("float_cap", "float_shares")):
         if any(config.get(f"{prefix}_{bound}") is not None for bound in ("min", "max")):
             # No raw close means nominal market value is not computable; never

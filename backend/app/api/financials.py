@@ -9,9 +9,15 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.data_providers.capability_set import Cap
+from app.data_quality.report_dates import with_announcement_date
 from app.services import ai_reports
 from app.services.financial_analyzer import analyze_financials_stream
-from app.services.financial_sync import FINANCIAL_TABLES, get_financial_df
+from app.services.financial_sync import (
+    FINANCIAL_TABLES,
+    financial_available,
+    financial_table_status,
+    get_financial_df,
+)
 from app.services.ndjson_heartbeat import with_heartbeat
 
 logger = logging.getLogger(__name__)
@@ -19,17 +25,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/financials", tags=["financials"])
 
 
-def _financial_allowed(capset) -> bool:
-    """是否有财务数据访问权限 (TickFlow FINANCIAL 套餐 或 custom 财务源)。"""
-    if capset.has(Cap.FINANCIAL):
-        return True
-    from app.services.financial_sync import _financial_is_custom
-    return _financial_is_custom()
-
-
 def _require_financial(capset) -> None:
     """_require_financial(capset) 的 custom 感知版本。"""
-    if not _financial_allowed(capset):
+    if not financial_available(capset):
         from app.data_providers.capability_set import CapabilityDenied
         raise CapabilityDenied(Cap.FINANCIAL)
 
@@ -38,107 +36,65 @@ def _require_financial(capset) -> None:
 def financial_status(request: Request):
     """返回各财务表的同步状态。无需 FINANCIAL 权限（前端根据 available 决定是否展示）。"""
     capset = request.app.state.capabilities
-    if not _financial_allowed(capset):
+    if not financial_available(capset):
         return {"available": False, "tables": {}}
 
-    data_dir = request.app.state.repo.store.data_dir
-    tables = {}
-
-    for table in FINANCIAL_TABLES:
-        path = data_dir / "financials" / table / "part.parquet"
-        if path.exists():
-            try:
-                df = pl.read_parquet(path, glob=False, columns=["symbol"])
-                tables[table] = {
-                    "rows": len(df),
-                    "symbols": df["symbol"].n_unique() if not df.is_empty() else 0,
-                }
-            except Exception:
-                tables[table] = {"rows": 0, "symbols": 0}
-        else:
-            tables[table] = {"rows": 0, "symbols": 0}
-
+    # 先读取任务进度。若遍历文件时同步恰好完成，前端仍会再轮询一次核对最终行数。
     fs = getattr(request.app.state, "financial_scheduler", None)
-    last_sync = fs.last_sync if fs else {}
-
-    return {
-        "available": True,
-        "tables": tables,
-        "last_sync": last_sync,
-        # 服务端是否正在同步(手动触发)——前端据此显示"同步中"并防重复点击,
-        # 且刷新页面后仍能正确反映服务端状态。
+    progress = fs.status() if fs and hasattr(fs, "status") else {
+        "last_sync": fs.last_sync if fs else {},
+        "sync_errors": getattr(fs, "sync_errors", {}),
+        "sync_results": getattr(fs, "sync_results", {}),
         "syncing": bool(fs and fs.is_syncing),
     }
+
+    data_dir = request.app.state.repo.store.data_dir
+    return {"available": True, "tables": financial_table_status(data_dir), **progress}
+
+
+def _financial_data(request: Request, table: str, symbol: str | None) -> dict:
+    _require_financial(request.app.state.capabilities)
+    try:
+        df = get_financial_df(request.app.state.repo.store.data_dir, table, symbol=symbol, strict=True)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    df = with_announcement_date(df, json_safe=True)
+    # 沿用财务分析与图表的 JSON 口径，非有限值显示为缺失。
+    df = df.with_columns(
+        pl.when(pl.col(key).is_finite()).then(pl.col(key)).alias(key)
+        for key, dtype in df.schema.items() if dtype.is_float()
+    )
+    return {"data": df.to_dicts()}
 
 
 @router.get("/metrics")
 def get_metrics(request: Request, symbol: str | None = None):
     """查询核心财务指标。"""
-    capset = request.app.state.capabilities
-    _require_financial(capset)
-
-    df = get_financial_df(request.app.state.repo.store.data_dir, "metrics")
-    if df.is_empty():
-        return {"data": []}
-    if symbol:
-        df = df.filter(pl.col("symbol") == symbol)
-    return {"data": df.to_dicts()}
+    return _financial_data(request, "metrics", symbol)
 
 
 @router.get("/income")
 def get_income(request: Request, symbol: str | None = None):
     """查询利润表。"""
-    capset = request.app.state.capabilities
-    _require_financial(capset)
-
-    df = get_financial_df(request.app.state.repo.store.data_dir, "income")
-    if df.is_empty():
-        return {"data": []}
-    if symbol:
-        df = df.filter(pl.col("symbol") == symbol)
-    return {"data": df.to_dicts()}
+    return _financial_data(request, "income", symbol)
 
 
 @router.get("/balance-sheet")
 def get_balance_sheet(request: Request, symbol: str | None = None):
     """查询资产负债表。"""
-    capset = request.app.state.capabilities
-    _require_financial(capset)
-
-    df = get_financial_df(request.app.state.repo.store.data_dir, "balance_sheet")
-    if df.is_empty():
-        return {"data": []}
-    if symbol:
-        df = df.filter(pl.col("symbol") == symbol)
-    return {"data": df.to_dicts()}
+    return _financial_data(request, "balance_sheet", symbol)
 
 
 @router.get("/cash-flow")
 def get_cash_flow(request: Request, symbol: str | None = None):
     """查询现金流量表。"""
-    capset = request.app.state.capabilities
-    _require_financial(capset)
-
-    df = get_financial_df(request.app.state.repo.store.data_dir, "cash_flow")
-    if df.is_empty():
-        return {"data": []}
-    if symbol:
-        df = df.filter(pl.col("symbol") == symbol)
-    return {"data": df.to_dicts()}
+    return _financial_data(request, "cash_flow", symbol)
 
 
 @router.get("/shares")
 def get_shares(request: Request, symbol: str | None = None):
     """查询历史股本表。"""
-    capset = request.app.state.capabilities
-    _require_financial(capset)
-
-    df = get_financial_df(request.app.state.repo.store.data_dir, "shares")
-    if df.is_empty():
-        return {"data": []}
-    if symbol:
-        df = df.filter(pl.col("symbol") == symbol)
-    return {"data": df.to_dicts()}
+    return _financial_data(request, "shares", symbol)
 
 
 @router.post("/sync/{table}")
@@ -217,7 +173,7 @@ class SaveReportRequest(BaseModel):
 def list_reports(request: Request):
     """获取全部历史报告(按时间降序,后端已裁剪到上限)。无需 FINANCIAL 能力读取列表元信息。"""
     capset = request.app.state.capabilities
-    if not _financial_allowed(capset):
+    if not financial_available(capset):
         return {"reports": []}
     return {"reports": ai_reports.list_reports()}
 

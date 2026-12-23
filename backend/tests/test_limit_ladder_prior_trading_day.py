@@ -86,3 +86,32 @@ def test_prior_consecutive_returns_empty_without_any_partition(tmp_path):
     got = _service(tmp_path).load_prior_consecutive(date(2026, 6, 30), _CONSEC_COL)
 
     assert got.is_empty()
+
+
+def test_unpublished_dates_do_not_exhaust_prior_partition_scan(tmp_path):
+    _write_partition(tmp_path, date(2026, 6, 1), {"symbol": ["600000.SH"], _CONSEC_COL: [4]})
+    for day in range(2, 15):
+        part = tmp_path / "kline_daily_enriched" / f"date=2026-06-{day:02d}"
+        part.mkdir()
+        if day % 2:
+            (part / "part.parquet.tmp").touch()
+
+    got = _service(tmp_path).load_prior_consecutive(date(2026, 6, 15), _CONSEC_COL)
+    assert got.to_dicts() == [{"symbol": "600000.SH", "prev_consec": 4}]
+
+
+def test_prior_consecutive_uses_all_shards_of_latest_published_day(tmp_path):
+    _write_partition(tmp_path, date(2026, 6, 26), {"symbol": ["600000.SH"], _CONSEC_COL: [1]})
+    part = tmp_path / "kline_daily_enriched" / "date=2026-06-29"
+    part.mkdir()
+    for i in (0, 1):
+        pl.DataFrame({"symbol": [f"60000{i}.SH"], _CONSEC_COL: [i + 2]}).write_parquet(
+            part / f"part-{i}.parquet"
+        )
+    (part / "part.parquet.tmp").touch()
+
+    got = _service(tmp_path).load_prior_consecutive(date(2026, 6, 30), _CONSEC_COL)
+    assert got.sort("symbol").to_dicts() == [
+        {"symbol": "600000.SH", "prev_consec": 2},
+        {"symbol": "600001.SH", "prev_consec": 3},
+    ]

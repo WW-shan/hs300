@@ -357,7 +357,7 @@ def test_market_matrix_derives_live_raw_close_when_requested():
     })
     market = build_market_data_matrix(panel, field_columns={"raw_close"})
 
-    np.testing.assert_array_equal(market.field("raw_close"), market.close)
+    assert np.isnan(market.field("raw_close")).all()
 
     live = RealtimeMarketDataMatrix(
         panel,
@@ -365,7 +365,12 @@ def test_market_matrix_derives_live_raw_close_when_requested():
     )
     live.update(panel.with_columns(pl.lit(date(2024, 1, 2)).alias("date")))
     snapshot = live.snapshot()
+    assert np.isnan(snapshot.field("raw_close")[0]).all()
     np.testing.assert_array_equal(snapshot.field("raw_close")[-1], snapshot.close[-1])
+    live.update(panel.with_columns(
+        pl.lit(date(2024, 1, 2)).alias("date"), pl.Series("raw_close", [11.0, None]),
+    ))
+    np.testing.assert_array_equal(live.snapshot().field("raw_close")[-1], [11.0, np.nan])
 
 
 def test_direct_parquet_matrix_reports_actionable_error_when_enriched_is_empty(tmp_path):
@@ -1249,3 +1254,16 @@ def test_strategy_engine_run_all_builds_one_shared_matrix():
     assert build.call_count == 1
     assert results["macd_golden"].total == 1
     assert results["macd_copy"].total == 1
+
+
+def test_rejected_live_update_does_not_partially_overwrite_the_current_bar():
+    panel = pl.DataFrame({
+        "symbol": ["000001.SZ"], "date": [date(2024, 1, 2)],
+        "open": [10.0], "high": [11.0], "low": [9.0], "close": [10.0],
+        "volume": [1000.0], "amount": [10000.0],
+    })
+    live = RealtimeMarketDataMatrix(panel, field_columns={"amount"})
+    with pytest.raises(ValueError, match="missing field: amount"):
+        live.update(panel.drop("amount").with_columns(close=pl.lit(11.0)))
+    assert live.generation == 1
+    assert live.snapshot().close.item() == 10.0

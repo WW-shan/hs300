@@ -94,3 +94,22 @@ def test_vintage_summary_classifies_late_and_clamped_rows_and_can_reject() -> No
     }
     with pytest.raises(ValueError, match="comparative-overwrite rows: 1"):
         summarize_financial_pit_vintage(frame, reject_clamped_restatements=True)
+
+
+@pytest.mark.parametrize("shared_first", [False, True])
+def test_vintage_counts_real_amendments_without_rejecting_them(shared_first: bool) -> None:
+    frame = pl.DataFrame({
+        "symbol": ["600000.SH", "600000.SH", "000001.SZ", "600000.SH"],
+        "period_end": ["2023-12-31"] * 4,
+        "announce_date": ["2025-04-25", "2024-04-20", "2024-05-20", "2024-04-19"],
+    })
+    if shared_first:
+        frame = frame.with_columns(pl.Series("initial_announce_date", ["2024-04-19"] * 2 + [None, "2024-04-19"]))
+    summary = summarize_financial_pit_vintage(frame, reject_clamped_restatements=True)
+    assert summary == {
+        "exact_within_deadline": 1, "genuine_late_filing": 1, "revision": 2,
+        "comparative_overwrite_clamped": 0, "missing_or_invalid_clamped": 0, "total": 4,
+    }
+    late = frame.head(1).drop("initial_announce_date", strict=False).with_columns(pl.lit("600002.SH").alias("symbol"))
+    with pytest.raises(ValueError, match="comparative-overwrite rows: 1"):
+        summarize_financial_pit_vintage(pl.concat([frame, late], how="diagonal"), reject_clamped_restatements=True)

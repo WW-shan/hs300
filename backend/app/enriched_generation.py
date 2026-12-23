@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 import weakref
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -24,6 +24,8 @@ from tivelo_data.legacy.repository_state import (
     _ready_payload,
     _snapshot,
 )
+
+from app.parquet import PartitionRollbackError, replace_partition_file
 
 _WRITER_LOCKS_GUARD = threading.Lock()
 _WRITER_LOCKS: dict[tuple[str, str], threading.RLock] = {}
@@ -262,7 +264,7 @@ def get_enriched_generation_snapshot(
 
 def recover_stale_publications(
     data_dir: Path,
-    asset_types: tuple[str, ...] = ("stock", "etf"),
+    asset_types: tuple[str, ...] = ("stock", "etf", "index"),
 ) -> list[str]:
     """启动自检: 恢复上次进程异常退出留下的 publishing 标记。
 
@@ -449,27 +451,60 @@ class EnrichedPublication:
             # 通过 recover 接管 (否则弱引用表会一直把它当作「仍在发布」)。
             _ACTIVE_PUBLICATIONS.pop(self._publication_id, None)
 
-    def write_parquet(self, df: pl.DataFrame, out: Path) -> None:
+    @staticmethod
+    def prepare_parquet(df: pl.DataFrame, out: Path) -> Path:
+        """Encode and sync a same-directory temporary file before acquiring writer locks."""
         out.parent.mkdir(parents=True, exist_ok=True)
         temporary = out.with_name(f".{out.name}.{uuid.uuid4().hex}.tmp")
-
-        def _replace() -> None:
-            os.replace(temporary, out)
-            self._changed = True
-            self._record_changed_partition(df, out)
-            _fsync_directory(out.parent)
-
         try:
             df.write_parquet(temporary)
             with temporary.open("r+b") as stream:
                 stream.flush()
                 os.fsync(stream.fileno())
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+        return temporary
+
+    def write_parquet(
+        self, df: pl.DataFrame, out: Path, *, before_replace: Callable[[], None] | None = None,
+    ) -> None:
+        temporary = self.prepare_parquet(df, out)
+        self.publish_prepared_parquet(temporary, out, df, before_replace=before_replace)
+
+    def publish_prepared_parquet(
+        self, temporary: Path, out: Path, df: pl.DataFrame, *,
+        before_replace: Callable[[], None] | None = None,
+    ) -> None:
+        """Atomically publish a prepared same-directory Parquet file under the generation claim."""
+        if temporary.parent != out.parent or not temporary.is_file():
+            raise ValueError("prepared parquet must be a file beside its destination")
+        out.parent.mkdir(parents=True, exist_ok=True)
+
+        def _replace() -> None:
+            if before_replace is not None:
+                before_replace()
+            if out.name == "part.parquet" and out.parent.name.startswith("date="):
+                try:
+                    replace_partition_file(temporary, out, replace=os.replace)
+                except PartitionRollbackError:
+                    self.mark_changed()
+                    raise
+            else:
+                os.replace(temporary, out)
+            self._changed = True
+            self._record_changed_partition(df, out)
+            _fsync_directory(out.parent)
+
+        try:
             self._locked_claim(_replace)
         finally:
             temporary.unlink(missing_ok=True)
 
     def _record_changed_partition(self, df: pl.DataFrame, out: Path) -> None:
-        directory = {"stock": "kline_daily_enriched", "etf": "kline_etf_enriched"}.get(self.asset_type)
+        directory = {
+            "stock": "kline_daily_enriched", "etf": "kline_etf_enriched", "index": "kline_index_enriched",
+        }.get(self.asset_type)
         try:
             day = date.fromisoformat(out.parent.name.removeprefix("date="))
             known = (

@@ -15,6 +15,7 @@ from tivelo_contracts.errors import ErrorCode, TiveloError
 from tivelo_data import DataEngine
 from tivelo_data.adapters.cn_daily import RepositoryDailyRequest
 from tivelo_data.cli import main
+from tivelo_data.legacy.daily_validation import invalid_daily_rows
 from tivelo_data.providers import FixedSourceResolver, SyncContext, local_context
 from tivelo_data.repository_daily import BAR_CONVENTION, TABLES, RepositoryDailyProvider
 
@@ -30,6 +31,17 @@ ROW = dict(
     volume=12.5,
     amount=14375.0,
 )
+
+
+@pytest.mark.filterwarnings("error::polars.exceptions.PerformanceWarning")
+def test_lazy_validation_matches_eager_without_reading_columns(tmp_path):
+    rows = pl.DataFrame([ROW, {**ROW, "date": NEXT, "low": 15.0}])
+    path = tmp_path / "daily.parquet"
+    rows.write_parquet(path)
+    invalid = invalid_daily_rows(pl.scan_parquet(path))
+    assert isinstance(invalid, pl.LazyFrame)
+    assert invalid.collect().equals(invalid_daily_rows(rows))
+    assert invalid.collect()["date"].to_list() == [NEXT]
 
 
 def capture(layout="daily_raw_v1", basis="raw", *, symbol="600000.SH", venue="XSHG"):

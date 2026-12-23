@@ -507,7 +507,7 @@ def test_minute_context_loads_daily_history_for_declared_strategies():
 
     daily = _daily("600001.SH", 6, {1})
     repo = _FakeMinuteRepo({date(2026, 8, 25): _bars("600001.SH", [(10.0, 10.2, 10.3)] * 3)})
-    repo.get_enriched_history = lambda target_date, lookback_days: daily  # type: ignore[method-assign]
+    repo.get_enriched_history = lambda target_date, lookback_days, *, include_target=True: daily  # type: ignore[method-assign]
     repo.get_instruments_asset = lambda asset_type: None  # type: ignore[method-assign]
     svc = ScreenerService(repo, asset_type="stock")  # type: ignore[arg-type]
     ctx = svc.build_strategy_context(

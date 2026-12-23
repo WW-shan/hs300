@@ -8,8 +8,10 @@ from datetime import date
 from pathlib import Path
 
 import polars as pl
+from tivelo_data.legacy.repository_files import PARTITION_PUBLICATION_PENDING
 
 from app.data_quality.kline_partitions import quarantined_dates
+from app.parquet import date_partition_dirs
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,15 @@ _QUARANTINED_VIEW_TABLES = {
     "kline_enriched": "kline_daily_enriched",
 }
 
+DAILY_VIEW_DIRECTORIES = {
+    "kline_daily": "kline_daily",
+    "kline_enriched": "kline_daily_enriched",
+    "kline_index_daily": "kline_index_daily",
+    "kline_index_enriched": "kline_index_enriched",
+    "kline_etf_daily": "kline_etf_daily",
+    "kline_etf_enriched": "kline_etf_enriched",
+}
+
 
 def _quarantine_sql_predicate(table: str) -> str:
     literals = ", ".join(f"DATE '{day.isoformat()}'" for day in quarantined_dates(table))
@@ -37,7 +48,26 @@ def _quarantine_sql_predicate(table: str) -> str:
 def _parquet_view_sql(name: str, glob: str) -> str:
     # DuckDB cannot bind parameters in CREATE VIEW.
     literal = glob.replace("'", "''")
-    body = f"SELECT * FROM read_parquet('{literal}', union_by_name=true)"
+    # Legacy date partitions may contain both the canonical part.parquet and
+    # retired shards after an interrupted merge. A daily table has one logical
+    # row per (symbol, date), so prefer the canonical file and suppress duplicate
+    # rows at the view boundary. Minute and dimension tables retain every row.
+    source = f"read_parquet('{literal}', union_by_name=true, filename=true)"
+    if name in DAILY_VIEW_DIRECTORIES:
+        pending = literal.removesuffix("**/*.parquet") + f"date=*/{PARTITION_PUBLICATION_PENDING}"
+        body = (
+            "SELECT * EXCLUDE (__partition_row, filename) FROM ("
+            "SELECT *, row_number() OVER ("
+            "PARTITION BY symbol, date ORDER BY "
+            "CASE WHEN filename LIKE '%/part.parquet' THEN 1 ELSE 0 END DESC, "
+            "filename DESC"
+            ") AS __partition_row FROM " + source +
+            ") WHERE __partition_row = 1 AND CASE "
+            f"WHEN EXISTS (SELECT 1 FROM glob('{pending}')) "
+            "THEN error('日分区发布尚未完成') ELSE TRUE END"
+        )
+    else:
+        body = f"SELECT * EXCLUDE (filename) FROM {source}"
     table = _QUARANTINED_VIEW_TABLES.get(name)
     if table is not None:
         body = f"SELECT * FROM ({body}) WHERE {_quarantine_sql_predicate(table)}"
@@ -80,17 +110,8 @@ def enriched_partition_dates(
     data_dir: Path, asset_type: str, start: date | None = None, end: date | None = None,
 ) -> list[date]:
     """枚举已发布策略行情文件的日期，不扫描行情行。"""
-    dates: set[date] = set()
-    for partition in (data_dir / enriched_dirname(asset_type)).glob("date=*"):
-        try:
-            day = date.fromisoformat(partition.name.removeprefix("date="))
-        except ValueError:
-            continue
-        if (start is not None and day < start) or (end is not None and day > end):
-            continue
-        if (partition / "part.parquet").is_file():
-            dates.add(day)
-    return sorted(dates)
+    partitions = date_partition_dirs(data_dir / enriched_dirname(asset_type), start=start, end=end)
+    return [date.fromisoformat(partition.name[5:]) for partition in partitions]
 
 def _live_agg_window_start(dates: pl.Series, latest: date, calendar_start: date) -> date:
     """盘中递推历史窗口起点: 自然日起点与「最近 60 个交易日」起点取较早者。

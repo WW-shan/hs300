@@ -224,6 +224,30 @@ def test_monthly_uses_first_actual_trading_day():
     assert result.filter(pl.col("date") == date(2026, 1, 7))["_next_return"][0] is None
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_group_and_spread_statistics_include_the_first_realized_return():
+    service = FactorBacktestService
+    cfg = _config()
+    # NAV 从 1 开始，净值点已经含当期收益。首期 +10%，次期 -5%。
+    nav = [{"date": "2026-01-05", "Q1": 1.10, "Q2": 1.0},
+           {"date": "2026-01-06", "Q1": 1.045, "Q2": 1.0}]
+    single = service._calc_group_stats(nav[:1], cfg.start, cfg.end, cfg.rebalance)[0]
+    assert single["win_rate"] == 1 and single["sharpe"] == 0
+    assert service._calc_long_short(nav[:1], cfg)[1]["sharpe"] == 0
+    both = service._calc_group_stats(nav, cfg.start, cfg.end, cfg.rebalance)[0]
+    assert both["win_rate"] == 0.5
+    assert both["sharpe"] == pytest.approx(round(0.025 / (0.15 / 2**0.5) * 252**0.5, 2))
+    assert both["total_return"] == pytest.approx(0.045)
+
+
+def test_constant_group_returns_do_not_amplify_rounding_noise():
+    cfg = _config()
+    nav = [{"date": str(cfg.start + timedelta(days=i)), "Q1": 1.01 ** (i + 1)}
+           for i in range(7)]
+    stats = FactorBacktestService._calc_group_stats(nav, cfg.start, cfg.end, cfg.rebalance)
+    assert stats[0]["sharpe"] == 0
+
+
 def test_factor_weight_and_decomposed_costs_change_group_results():
     panel = _daily_panel(days=2, symbols=4).with_columns(
         pl.when(pl.col("date") == date(2026, 1, 6))

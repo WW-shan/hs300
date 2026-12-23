@@ -38,9 +38,12 @@ _CONFIG_FIELDS: dict[str, frozenset[str]] = {
             "rebalance",
             "weight",
             "fees_pct",
+            "commission_pct",
+            "stamp_tax_pct",
             "slippage_bps",
             "asset_type",
             "hs300",
+            "hs300_scope",
         }
     )
     | _MINING_SOURCE_CONFIG_FIELDS,
@@ -61,6 +64,7 @@ _CONFIG_FIELDS: dict[str, frozenset[str]] = {
             "stamp_tax_schedule",
             "slippage_bps",
             "max_positions",
+            "max_new_positions_per_day",
             "max_exposure_pct",
             "initial_capital",
             "position_sizing",
@@ -70,11 +74,13 @@ _CONFIG_FIELDS: dict[str, frozenset[str]] = {
             "holding_days",
             "asset_type",
             "minute_fill",
+            "audit_future_leak",
             "regime_filter",
             "entry_filters",
             "filter_data_version",
             "price_basis",
             "hs300",
+            "hs300_scope",
             "factor_names",
             "directions",
             "weights",
@@ -141,6 +147,13 @@ class CandidateValidationError(CandidateStoreError):
     pass
 
 
+def _scope_label(config: dict[str, Any]) -> dict[str, str]:
+    # Keep the replay config unchanged, including when loading older candidates.
+    if config.get("hs300") is True:
+        return {"scope_label": "HS300 current-universe diagnostic (当前成分，存在幸存者偏差)"}
+    return {}
+
+
 class CandidateStore:
     def __init__(self, data_dir: Path) -> None:
         self.path = Path(data_dir) / "user_data" / "research_candidates.json"
@@ -178,6 +191,7 @@ class CandidateStore:
                 "name": clean_name,
                 "source_id": clean_source_id,
                 "config": clean_config,
+                **_scope_label(clean_config),
                 "metrics": clean_metrics,
                 "data_as_of": data_as_of,
                 "status": status,
@@ -242,6 +256,7 @@ class CandidateStore:
                 "name": clean_name,
                 "source_id": clean_source_id,
                 "config": clean_config,
+                **_scope_label(clean_config),
                 "metrics": clean_metrics,
                 "data_as_of": data_as_of,
                 "status": status,
@@ -298,11 +313,14 @@ class CandidateStore:
 
     def _write(self, items: list[dict[str, Any]]) -> None:
         payload = json.dumps(items, ensure_ascii=False, indent=2, allow_nan=False)
+        encoded = payload.encode("utf-8")
+        if len(encoded) > MAX_FILE_BYTES:
+            raise ValueError("候选方案文件超过大小限制")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".json.tmp")
         try:
-            with temporary.open("w", encoding="utf-8") as stream:
-                stream.write(payload)
+            with temporary.open("wb") as stream:
+                stream.write(encoded)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self.path)
@@ -337,6 +355,7 @@ class CandidateStore:
             "name": str(value.get("name") or source_id)[:MAX_NAME_LENGTH],
             "source_id": source_id,
             "config": config,
+            **_scope_label(config),
             "metrics": metrics,
             "data_as_of": value.get("data_as_of"),
             "status": status,
@@ -360,6 +379,23 @@ class CandidateStore:
             raise CandidateValidationError(
                 f"候选配置包含不允许的字段: {', '.join(sorted(unknown))}"
             )
+        hs300 = config.get("hs300", False)
+        if not isinstance(hs300, bool) or (hs300 and config.get("asset_type", "stock") != "stock"):
+            raise CandidateValidationError("hs300 必须为布尔值且仅股票可开启")
+        scope = "current_official" if hs300 else None
+        if config.get("hs300_scope", scope) != scope:
+            raise CandidateValidationError("hs300_scope 与 hs300 设置不一致")
+        symbols = config.get("symbols")
+        if hs300 and symbols is not None and (
+            not isinstance(symbols, list) or not symbols
+            or any(not isinstance(s, str) or not s.strip() or "," in s for s in symbols)
+        ):
+            raise CandidateValidationError("symbols 应为非空代码列表，使用全部当前成分时请省略该字段")
+        if not isinstance(config.get("audit_future_leak", True), bool):
+            raise CandidateValidationError("audit_future_leak 必须为布尔值")
+        cap = config.get("max_new_positions_per_day")
+        if cap is not None and (type(cap) is not int or cap < 0):
+            raise CandidateValidationError("单日新开仓上限必须为非负整数")
         CandidateStore._check_json_size(config)
         return config
 

@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
-import subprocess
-import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -251,13 +248,6 @@ def test_conditional_composite_respects_both_low_directions() -> None:
     assert scores["A"] > scores["B"] > scores["C"] > scores["D"]
 
 
-def _hash(paths: list[Path]) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
-
-
 def test_published_p9_result_is_canonical_and_pit_bound() -> None:
     payload = json.loads(P9_RESULT.read_text(encoding="utf-8"))
     p8 = json.loads(
@@ -288,33 +278,9 @@ def test_published_p9_result_is_canonical_and_pit_bound() -> None:
     }
 
 
-@pytest.mark.skipif(
-    not (DATA / "financials" / "metrics" / "part.parquet").exists(),
-    reason="local financial source data is not present",
-)
-def test_p9_rerun_is_idempotent() -> None:
-    paths = [
-        P9_RESULT,
-        P9_RESULT.with_suffix(".md"),
-        DATA / "factor_research" / "ledger" / "head.json",
-        DATA / "factor_research" / "ledger" / "records.jsonl",
-    ]
-    before = _hash(paths)
-
-    completed = subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=ROOT / "backend",
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    # The frozen experiment is idempotent when it either publishes the same
-    # evidence or fail-closes on an existing immutable result.  Neither path
-    # may mutate the published JSON/Markdown or the ledger.
-    if completed.returncode != 0:
-        assert "result already exists" in completed.stderr
-    assert _hash(paths) == before
+def test_p9_rerun_is_idempotent(private_financial_replay) -> None:
+    runner = _module()
+    private_financial_replay(runner, runner.run_p9_research, P9_RESULT)
 
 
 def test_p9_missing_calendar_day_uses_prior_trading_session() -> None:

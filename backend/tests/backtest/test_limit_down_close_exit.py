@@ -108,11 +108,13 @@ def test_open_t1_exit_after_sealed_limit_down_signal_day():
 
 
 def test_stuck_position_at_window_end_is_recorded():
-    """期末仍被封板递延的持仓不再被静默丢弃, 按末日价格强制落账。"""
+    """期末仍被封板递延的持仓保留末日估值，不计为已成交。"""
     days = _normal_panel(8, sealed={7: {"o": 10.30, "h": 10.32, "l": 9.27, "c": 9.27}})
     result = _run(_panel(days), entry_days=[0], exit_days=[7])
-    assert result.stats.get("n_trades") == 1
-    trade = result.trades[0]
+    assert result.stats["n_trades"] == 0
+    assert result.stats["n_unexecuted_terminal"] == 1
+    trade, = result.trades
+    assert trade.settlement_status == "unexecuted_terminal"
     assert trade.exit_date == "2024-01-08"  # 末日
     assert trade.exit_reason == "signal"
     assert trade.blocked_exit_days >= 1

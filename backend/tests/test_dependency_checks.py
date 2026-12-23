@@ -102,7 +102,7 @@ def test_weekly_groups_keep_engine_and_numeric_dependencies_separate():
 def test_frozen_installs_have_no_unlocked_fallback():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert 'uv sync --frozen "$@"\n' in dockerfile
-    assert 'CMD ["uv", "run", "--no-sync"' in dockerfile
+    assert 'CMD ["/app/.venv/bin/uvicorn", "app.main:app"' in dockerfile
     assert "RUN pnpm install --frozen-lockfile\n" in dockerfile
     for script in ("dev.sh", "dev.ps1"):
         assert "pnpm install --frozen-lockfile" in (ROOT / script).read_text(encoding="utf-8")

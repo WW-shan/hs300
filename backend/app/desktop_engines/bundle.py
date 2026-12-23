@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 ENGINES = ("tivelo-data", "tivelo-backtest")
 DISTRIBUTIONS = (*ENGINES, "tivelo-contracts", "tivelo-market-cn", "tivelo-extensions")
 REQUIREMENTS = (
-    "tivelo-data[cn-http,cn-fuyao,cn-tdxquant,cn-tickflow,extensions]",
+    "tivelo-data[cn-http,cn-fuyao,cn-tickflow,extensions]",
     "tivelo-backtest[extensions]",
     "tivelo-market-cn",
 )

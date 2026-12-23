@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -146,10 +143,6 @@ def test_select_final_set_never_exceeds_eight_members_and_prefers_ic_order() -> 
     assert selected_directions["pb_latest"] == "low"
 
 
-@pytest.mark.skipif(
-    not (DATA / "financials" / "metrics" / "part.parquet").exists(),
-    reason="local financial source data is not present",
-)
 def test_financial_panel_attaches_all_verified_factors() -> None:
     module = _module()
     from app.hs300.current import current_symbols
@@ -170,13 +163,6 @@ def test_financial_panel_attaches_all_verified_factors() -> None:
 
 
 P8_RESULT = DATA / "factor_research" / "research" / "p8_financial_increment_2026-11-12.json"
-
-
-def _hash(paths: list[Path]) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
 
 
 def test_published_p8_result_is_pit_bound_and_watch_only() -> None:
@@ -207,30 +193,6 @@ def test_published_p8_result_is_pit_bound_and_watch_only() -> None:
     ) or payload["decision"]["status"] != "no_statistical_candidate"
 
 
-@pytest.mark.skipif(
-    not (DATA / "financials" / "metrics" / "part.parquet").exists(),
-    reason="local financial source data is not present",
-)
-def test_p8_rerun_is_idempotent() -> None:
-    paths = [
-        P8_RESULT,
-        P8_RESULT.with_suffix(".md"),
-        DATA / "factor_research" / "ledger" / "head.json",
-        DATA / "factor_research" / "ledger" / "records.jsonl",
-    ]
-    before = _hash(paths)
-
-    completed = subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=ROOT / "backend",
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    # A frozen experiment may legitimately refuse to overwrite an existing
-    # immutable result.  That is idempotent when the published evidence did
-    # not change; a success path must also leave every tracked artifact equal.
-    if completed.returncode != 0:
-        assert "P8 result already exists" in completed.stderr
-    assert _hash(paths) == before
+def test_p8_rerun_is_idempotent(private_financial_replay) -> None:
+    runner = _module()
+    private_financial_replay(runner, runner.run_financial_research, P8_RESULT)

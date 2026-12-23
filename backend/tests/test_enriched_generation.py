@@ -46,6 +46,21 @@ def test_repository_enriched_noop_does_not_bump_generation(tmp_path) -> None:
     assert repo.get_matrix_data_generation("stock") == first
 
 
+@pytest.mark.parametrize("asset", ["stock", "etf", "index"])
+def test_latest_enriched_date_requires_published_partition(tmp_path, asset):
+    from app.repository import enriched_dirname
+
+    repo = KlineRepository(DataStore(tmp_path))
+    root = tmp_path / enriched_dirname(asset)
+    for label in ("2026-08-30", "2026-08-31", "2026-08-14", "2026-62-08"):
+        (root / f"date={label}").mkdir(parents=True)
+    (root / "date=2026-08-30/part.parquet.tmp").touch()
+    _frame().write_parquet(root / "date=2026-62-08/part.parquet")
+    assert repo.latest_enriched_date(asset) is None
+    _frame().write_parquet(root / "date=2026-08-14/part-0.parquet")
+    assert repo.latest_enriched_date(asset) == date(2026, 8, 14)
+
+
 def test_commit_twice_is_idempotent_issue417(tmp_path) -> None:
     """Issue #417 回归: 有变化分区提交后再遇到无变化分区的空提交,
     必须幂等返回而非抛 ownership was lost (修复前第二次 commit 抛错)。"""
@@ -573,16 +588,19 @@ def test_live_publication_checks_do_not_signal_the_owner(tmp_path, monkeypatch) 
     send_signal.assert_not_called()
 
 
-def test_recover_stale_publications_restores_orphan_on_startup(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("asset", ["stock", "etf", "index"])
+def test_recover_stale_publications_restores_orphan_on_startup(tmp_path, monkeypatch, asset) -> None:
     """启动自检: 上一个进程异常退出的 publishing 标记应直接恢复为 ready。"""
     _write_stale_marker(tmp_path, owner_pid=999_999, age_seconds=5.0)
+    path = tmp_path / f".matrix_generation_{asset}.json"
+    (tmp_path / ".matrix_generation_stock.json").rename(path)
 
     monkeypatch.setattr("app.enriched_generation.psutil.pid_exists", lambda _: False)
 
-    assert recover_stale_publications(tmp_path) == ["stock"]
-    marker = json.loads((tmp_path / ".matrix_generation_stock.json").read_text())
+    assert recover_stale_publications(tmp_path) == [asset]
+    marker = json.loads(path.read_text())
     assert marker["state"] == "ready"
-    assert enriched_publication_incomplete(tmp_path, "stock") is False
+    assert enriched_publication_incomplete(tmp_path, asset) is False
 
 
 def test_recover_stale_publications_leaves_live_publication_alone(tmp_path) -> None:

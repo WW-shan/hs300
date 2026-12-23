@@ -8,11 +8,11 @@ import pytest
 
 from app import secrets_store
 from app.config import settings
+from app.data_providers.capability_set import Cap, CapabilityLimits, CapabilitySet
 from app.data_providers.custom import loader
 from app.data_providers.custom.config import AuthConfig, CustomSourceConfig, DatasetConfig
 from app.services import kline_sync, minute_shared_pull, preferences
 from app.services.shared_work import WorkBusyError
-from app.tickflow.capabilities import Cap, CapabilitySet
 from app.tickflow.repository import DataStore, KlineRepository
 
 
@@ -29,8 +29,7 @@ def isolated_settings(tmp_path, monkeypatch):
 @pytest.mark.parametrize("change", ["unrelated", "route", "key", "endpoint", "basis"])
 def test_backward_sync_checks_only_active_source_before_each_write(tmp_path, monkeypatch, change):
     repo = KlineRepository(DataStore(tmp_path))
-    caps = CapabilitySet()
-    caps.grant(Cap.KLINE_MINUTE_BATCH)
+    caps = CapabilitySet({Cap.KLINE_MINUTE_BATCH: CapabilityLimits()})
     symbol = "600000.SH"
     first = datetime(2026, 11, 2, 9, 31)
     second = first.replace(minute=32)
@@ -126,8 +125,7 @@ def test_batch_waiting_for_write_lock_rechecks_source(tmp_path, monkeypatch):
 
 def test_mixed_assets_cannot_restart_with_new_source_between_groups(tmp_path, monkeypatch):
     repo = KlineRepository(DataStore(tmp_path))
-    caps = CapabilitySet()
-    caps.grant(Cap.KLINE_MINUTE_BATCH)
+    caps = CapabilitySet({Cap.KLINE_MINUTE_BATCH: CapabilityLimits()})
     stock, etf = "600000.SH", "510300.SH"
     monkeypatch.setattr(repo, "get_etf_symbol_set", lambda: {etf})
     fetched = []

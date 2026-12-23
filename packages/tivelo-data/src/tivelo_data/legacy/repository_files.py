@@ -13,6 +13,7 @@ DAILY_TABLES = {"daily_raw_v1": "kline_daily", "enriched_v1": "kline_daily_enric
 FACTOR_TABLE = "adj_factor"
 MINUTE_TABLE = "kline_minute"
 MINUTE_MARKER = ".raw_basis"
+PARTITION_PUBLICATION_PENDING = ".part-publishing.tmp"
 
 
 @contextmanager
@@ -49,12 +50,17 @@ def date_partition_files(table, start, end, *, file_id=identity):
             or date.fromisoformat(name).isoformat() != name
         ):
             raise TiveloError(ErrorCode.CONTRACT_INVALID, "Invalid dated archive partition")
+        pending = folder / PARTITION_PUBLICATION_PENDING
+        if pending.exists():
+            raise changed()
         for path in folder.iterdir():
             if path.suffix == ".parquet":
                 info = path.lstat()
                 if not stat.S_ISREG(info.st_mode):
                     raise TiveloError(ErrorCode.CONTRACT_INVALID, "Invalid archive partition file")
                 files[path] = file_id(info)
+        if pending.exists():
+            raise changed()
     return files
 
 

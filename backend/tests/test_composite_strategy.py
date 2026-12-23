@@ -12,12 +12,14 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
+from types import SimpleNamespace
 
 import numpy as np
 import polars as pl
 
-from app.strategy.engine import StrategyDataContext, StrategyEngine
+from app import strategy_library
+from app.strategy.engine import StrategyDataContext, StrategyEngine, scope_strategy_context
 
 
 def _filter_strategy_code(strategy_id: str, body: str = "return pl.lit(True)") -> str:
@@ -298,8 +300,42 @@ def test_composite_union_merge_combines_children(tmp_path):
     symbols = {row["symbol"] for row in result.rows}
     assert symbols == {"000001.SZ", "600000.SH"}
     assert result.total == 2
-    # 合并 score 应该来自排名归一加权(两个子各命中一个, 均为各自第一 → norm=1)
-    assert all(0 < result.scores[s] <= 100 for s in result.scores)
+    # 子策略各自只有一个候选时均为中性分。最终同分顺序与矩阵的标的轴一致。
+    assert list(result.scores.items()) == [("000001.SZ", 50.0), ("600000.SH", 50.0)]
+
+    scoped = engine.run(
+        "union_blend", context, pool=["000001.SZ"], overrides={"basic_filter": {"enabled": False}}
+    )
+    assert [row["symbol"] for row in scoped.rows] == ["000001.SZ"]
+
+
+def test_auction_orders_respect_context_scope_in_batch_and_composite(tmp_path, monkeypatch):
+    child_dir = tmp_path / "custom"
+    comp_dir = tmp_path / "composite"
+    child_dir.mkdir()
+    comp_dir.mkdir()
+    (child_dir / "open.py").write_text(_filter_strategy_code("open"))
+    (child_dir / "other.py").write_text(_filter_strategy_code("other", "return pl.lit(False)"))
+    (comp_dir / "blend.py").write_text(_composite_code("blend", [("open", 0.5), ("other", 0.5)]))
+    engine = StrategyEngine(strategy_dirs=[child_dir, comp_dir])
+    engine.get("open").meta["entry_execution"] = "post_auction"
+    panel = _stock_panel(["000001.SZ", "600000.SH"], [10.0, 20.0])
+    opening = SimpleNamespace(
+        ENTRY_AT=time(9, 26),
+        OpeningOrders=lambda *a, **kw: SimpleNamespace(select=lambda *a: panel),
+        order_basic_filter=lambda *a: {},
+    )
+    monkeypatch.setattr(strategy_library, "required_adapter", lambda s: SimpleNamespace(opening=lambda: opening))
+    ctx = StrategyDataContext("stock", "1d", date(2026, 1, 2), current=panel)
+    assert engine.run("open", ctx).total == 2
+    scoped = scope_strategy_context(ctx, ["000001.SZ"])
+    results = engine.run_all(
+        scoped, strategy_ids=["open", "blend"], overrides_map={"blend": {"basic_filter": {"enabled": False}}},
+    )
+    for result in [*results.values(), engine.run("open", scoped)]:
+        assert [row["symbol"] for row in result.rows] == ["000001.SZ"]
+    assert not engine.run("open", scoped, pool=["600000.SH"]).rows
+    assert not engine.run("open", scope_strategy_context(ctx, [])).rows
 
 
 def test_composite_intersect_requires_min_confirm(tmp_path):
@@ -445,6 +481,47 @@ def test_composite_single_candidate_child_matches_backtest_merge():
         assert abs(merged.scores[symbol] - float(backtest_scores[symbol])) < 0.01, symbol
     # 排序也一致: Y > Z > X
     assert merged.scores["Y"] > merged.scores["Z"] > merged.scores["X"]
+
+
+def test_partial_scores_and_missing_values_keep_hits_without_ranking_them():
+    from app.strategy.composite import merge_results
+    from app.strategy.engine import StrategyResult
+
+    day = date(2026, 1, 2)
+    child = StrategyResult(
+        day, "a", scores={"A": 10, "B": 0, "C": 0, "D": np.inf, "E": np.nan, "F": -np.inf},
+        # 子策略展示行把非有限分清成 None，scores 字典中可能已有 0 占位。
+        rows=[{"symbol": "B", "score": 0}, {"symbol": "C", "score": None}, {"symbol": "G"}, {}],
+    )
+    merged = merge_results([child], [1], "union", 0, as_of=day, strategy_id="blend")
+    assert merged.scores == {"A": 100, "B": 0, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50}
+    other = StrategyResult(day, "b", scores={"G": 9, "A": 2})
+    confirmed = merge_results([child, other], [1, 3], "intersect", 2, as_of=day, strategy_id="blend")
+    assert confirmed.scores == {"A": 25, "G": 87.5}
+
+
+def test_tied_scores_and_zero_weight_hits_match_matrix_across_input_orders():
+    from app.strategy.composite import merge_results, merge_signal_matrices
+    from app.strategy.engine import StrategyResult
+
+    day = date(2026, 1, 2)
+    children = [("a", 0), ("b", 0), ("c", 1)]
+    values = [{"A": 5, "B": 5, "C": 3}, {"A": 8, "B": 8, "D": 2}, {"C": 4, "D": 4}]
+    expected = {"A": 75, "B": 75, "C": 50, "D": 50}
+    for symbols in ("ABCD", "DCBA"):
+        results = [
+            StrategyResult(day, name, scores={s: raw[s] for s in symbols if s in raw})
+            for (name, _), raw in zip(children, values, strict=True)
+        ]
+        signals = [
+            _make_sig((1, 4), entry=[[s in raw for s in symbols]], exit_=[[0] * 4],
+                      score=[[raw.get(s, 0) for s in symbols]])
+            for raw in values
+        ]
+        merged = merge_results(results, [0, 0, 1], "union", 0, as_of=day, strategy_id="blend")
+        assert list(merged.scores.items()) == list(expected.items())
+        matrix = merge_signal_matrices((1, 4), signals, children, "union", 0, max_hold=1)
+        assert dict(zip(symbols, matrix.score[0], strict=True)) == expected
 
 
 def test_composite_empty_children_returns_empty(tmp_path):

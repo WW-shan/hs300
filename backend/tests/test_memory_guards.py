@@ -16,6 +16,7 @@ from app.services import heavy_job_limiter as hjl
 
 class _VM:
     def __init__(self, available: int):
+        self.total = 8 * 1024**3
         self.available = available
 
 
@@ -430,7 +431,7 @@ def test_strategy_stream_emits_connected_and_keepalive_comments_for_slow_jobs(mo
     monkeypatch.setattr(settings, "backtest_range_guard", False)
     monkeypatch.setattr(bt_api, "_SSE_KEEPALIVE_TICKS", 1)
     monkeypatch.setattr(bt_api, "admit_request", lambda *_a, **_k: None)
-    monkeypatch.setattr(bt_api, "_daily_data_revisions", lambda: {})
+    monkeypatch.setattr(bt_api, "_daily_data_revisions", lambda data_dir=None: {})
 
     sleeps = 0
 

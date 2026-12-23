@@ -10,6 +10,7 @@ import polars as pl
 
 from app.enriched_generation import EnrichedPublication
 from app.market_time import CN_TZ
+from app.parquet import read_parquet_partition
 from app.repository.storage import daily_dirname, enriched_dirname
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ class RepairMixin:
             raise ValueError("无法确认待清理记录为非交易记录, 原数据保持不变")
         base = pl.DataFrame()
         if symbols is not None and paths:
-            base = pl.concat([pl.read_parquet(p, glob=False) for p in paths], how="diagonal_relaxed")
+            base = read_parquet_partition(part, files=paths)
             base = base.filter(~pl.col("symbol").is_in(symbols))
         merged = pl.concat([base, incoming], how="diagonal_relaxed").unique(
             subset=["symbol", "date"], keep="last",
@@ -63,10 +64,7 @@ class RepairMixin:
                 shutil.copy2(path, backup_dir / path.name)
             part.mkdir(parents=True, exist_ok=True)
             out = part / "part.parquet"
-            self._atomic_write_parquet(merged, out)
-            for path in paths:
-                if path != out:
-                    path.unlink()
+            self._atomic_write_parquet(merged, out, daily_partition=True)
 
     def validate_daily_repair_target(self, asset_type: str, day: date) -> None:
         self._validate_repair_path(self.store.data_dir / daily_dirname(asset_type) / f"date={day}")
@@ -174,33 +172,27 @@ class RepairMixin:
             raise ValueError("修补目标位于数据目录以外")
 
     def replace_enriched_rows(
-        self, asset_type: str, frame: pl.DataFrame, *, start: date,
-        symbols: list[str], publication: EnrichedPublication, preserve_missing: bool = False,
+        self, asset_type: str, frame: pl.DataFrame, *, covered: dict[date, list[str]],
+        publication: EnrichedPublication,
     ) -> int:
-        """发布受影响股票从 start 起的基础指标, 保留同分区其他股票。
+        """按日发布已确认覆盖的基础指标, 保留同分区其他股票。
 
         同时处理停牌过滤后消失的旧行, 避免仅 upsert 留下旧的错误状态。
         调用方负责一次逻辑重算的 publication.commit()。
         """
         base = self.store.data_dir / enriched_dirname(asset_type)
-        dates = {date.fromisoformat(p.name[5:]) for p in base.glob("date=*") if p.is_dir()}
-        if not frame.is_empty():
-            dates.update(frame["date"].to_list())
         written = 0
-        for day in sorted(d for d in dates if d >= start):
+        for day, replace in sorted(covered.items()):
             part = base / f"date={day}"
             self._validate_repair_path(part)
             paths = sorted(part.glob("*.parquet"))
             for path in paths:
                 self._validate_repair_path(path)
             fingerprints = {p: self._partition_fingerprint(p) for p in paths}
-            existing = (pl.concat([pl.read_parquet(p, glob=False) for p in paths], how="diagonal_relaxed")
-                        if paths else pl.DataFrame())
+            existing = read_parquet_partition(part, files=paths)
             incoming = frame.filter(pl.col("date") == day) if not frame.is_empty() else frame
-            # 扩展历史只更新实际重算到的行情。旧库可能有尚无对应原始分区的指标。
-            if preserve_missing and incoming.is_empty():
+            if incoming.is_empty() and existing.is_empty():
                 continue
-            replace = incoming["symbol"].to_list() if preserve_missing else symbols
             keep = existing.filter(~pl.col("symbol").is_in(replace)) if not existing.is_empty() else existing
             merged = pl.concat([keep, incoming], how="diagonal_relaxed").sort(["symbol", "date"])
             if merged.equals(existing) and len(paths) <= 1:
@@ -209,8 +201,5 @@ class RepairMixin:
                 if {p: self._partition_fingerprint(p) for p in part.glob("*.parquet")} != fingerprints:
                     raise ValueError("指标数据在修补期间发生变化, 请重新执行修补")
                 publication.write_parquet(merged, part / "part.parquet")
-                for path in paths:
-                    if path.name != "part.parquet":
-                        path.unlink()
             written += incoming.height
         return written

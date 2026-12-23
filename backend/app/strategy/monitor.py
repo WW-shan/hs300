@@ -367,6 +367,9 @@ class MonitorRuleEngine:
         self._building_strategy_results: dict[str, dict] = {}
         # 本轮成功写入股票策略实时结果的策略 ID, 供 QuoteService 在计算完成后精确通知策略页。
         self._latest_strategy_result_ids: set[str] = set()
+        self._strategy_state_lock = threading.Lock()
+        # 本轮开始后被修改的策略不得用旧参数发布结果，下轮用新配置重新评估。
+        self._changed_in_round: set[str] = set()
         self._sector_monitor_service = None
         self._sector_condition_state: dict[tuple[str, str], bool] = {}
         # abnormal 规则边缘触发状态: (rule_id, symbol) → 上一轮是否已达阈值。
@@ -396,15 +399,33 @@ class MonitorRuleEngine:
     def set_sector_monitor_service(self, service) -> None:
         self._sector_monitor_service = service
 
-    def invalidate_strategy_state(self) -> None:
-        """策略注册表变更后清除策略池、结果和矩阵快照。"""
-        self._strategy_pools.clear()
-        self._strategy_signal_state.clear()
-        self._strategy_signal_seen.clear()
-        self._latest_strategy_results = {}
-        self._building_strategy_results = {}
-        self._latest_strategy_result_ids.clear()
-        self._active_matrix_snapshots.clear()
+    def invalidate_strategy_state(self, strategy_ids: set[str] | None = None) -> None:
+        """策略定义变化时清除全量状态，单项配置变化保留无关策略的告警基线。"""
+        with self._strategy_state_lock:
+            if strategy_ids is None:
+                self._changed_in_round.update(
+                    rule["strategy_id"] for rule in list(self._rules.values()) if rule.get("strategy_id")
+                )
+                self._strategy_pools.clear()
+                self._strategy_signal_state.clear()
+                self._strategy_signal_seen.clear()
+                self._latest_strategy_results = {}
+                self._building_strategy_results = {}
+                self._latest_strategy_result_ids.clear()
+                self._active_matrix_snapshots.clear()
+                return
+            self._changed_in_round.update(strategy_ids)
+            for state in (self._strategy_pools, self._strategy_signal_state, self._strategy_signal_seen):
+                for key in list(state):
+                    if key[1] in strategy_ids:
+                        state.pop(key, None)
+            self._latest_strategy_results = {
+                sid: value for sid, value in self._latest_strategy_results.items() if sid not in strategy_ids
+            }
+            self._building_strategy_results = {
+                sid: value for sid, value in self._building_strategy_results.items() if sid not in strategy_ids
+            }
+            self._latest_strategy_result_ids.difference_update(strategy_ids)
 
     def set_history_loader(self, fn) -> None:
         """注入历史窗口加载器, 用于声明 filter_history 的策略跑实时监控。
@@ -652,9 +673,11 @@ class MonitorRuleEngine:
         # _latest_strategy_results。这样 /cached 并发读取永远拿到完整结果,
         # 不会在「清空 → 逐个回填」窗口里读到空中间态 (曾导致策略页闪烁)。
         # 非 reset 轮 (ETF 轮) 继续往同一临时容器追加 (_match_strategy 仅写 stock, 实际不追加)。
-        if reset_strategy_results:
-            self._building_strategy_results = {}
-            self._latest_strategy_result_ids.clear()
+        with self._strategy_state_lock:
+            self._changed_in_round.clear()
+            if reset_strategy_results:
+                self._building_strategy_results = {}
+                self._latest_strategy_result_ids.clear()
 
         matrix_rules: list[dict] = []
         params_map: dict[str, dict] = {}
@@ -740,7 +763,8 @@ class MonitorRuleEngine:
 
         # 一次性提交本轮结果 (原子替换): /cached 读方要么拿到上一轮完整结果,
         # 要么拿到本轮完整结果, 不会读到空中间态。
-        self._latest_strategy_results = self._building_strategy_results
+        with self._strategy_state_lock:
+            self._latest_strategy_results = self._building_strategy_results
         self._active_matrix_snapshots.pop(asset_type, None)
 
         return events
@@ -1358,9 +1382,10 @@ class MonitorRuleEngine:
         # 策略结果缓存仅用于股票策略页 /cached 回显; ETF 策略页走实时单跑, 不写入。
         # 写到 evaluate 提供的临时容器 (_building_strategy_results), 算完后整体替换,
         # 避免并发读到半填充状态。
+        snapshot = None
         if at == "stock":
             try:
-                self._building_strategy_results[sid] = {
+                snapshot = {
                     "total": result.total,
                     "as_of": str(cn_today()),
                     "rows": [
@@ -1369,9 +1394,8 @@ class MonitorRuleEngine:
                         for row in result.rows
                     ],
                 }
-                self._latest_strategy_result_ids.add(sid)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:
+                logger.warning("策略 %s 的实时结果序列化失败", sid, exc_info=True)
 
         score_min = rule.get("score_min")
         score_max = rule.get("score_max")
@@ -1394,9 +1418,6 @@ class MonitorRuleEngine:
             eligible_symbols = {str(row["symbol"]) for row in result.rows}
 
         current_pool = eligible_symbols
-        prev_pool = self._strategy_pools.get(pool_key)
-        self._strategy_pools[pool_key] = current_pool
-
         notify_events = set(rule.get("notify_events") or ("pool_entry", "pool_exit"))
         sname = s.meta.get("name", "") or s.meta.get("id", sid)
         row_map: dict[str, dict] = {r["symbol"]: r for r in result.rows}
@@ -1412,16 +1433,24 @@ class MonitorRuleEngine:
                 hit for hit in entry_signal_hits
                 if str(hit.get("symbol", "")) in eligible_symbols
             ]
-        changes: dict[str, set[str]] = {
-            "buy_signal": self._new_strategy_signals(
-                pool_key, "buy_signal", result.as_of, entry_signal_hits,
-            ),
-            "sell_signal": self._new_strategy_signals(
-                pool_key, "sell_signal", result.as_of, result.exit_signal_hits,
-            ),
-            "pool_entry": set() if prev_pool is None else current_pool - prev_pool,
-            "pool_exit": set() if prev_pool is None else prev_pool - current_pool,
-        }
+        with self._strategy_state_lock:
+            if sid in self._changed_in_round:
+                return []
+            if snapshot is not None:
+                self._building_strategy_results[sid] = snapshot
+                self._latest_strategy_result_ids.add(sid)
+            prev_pool = self._strategy_pools.get(pool_key)
+            self._strategy_pools[pool_key] = current_pool
+            changes: dict[str, set[str]] = {
+                "buy_signal": self._new_strategy_signals(
+                    pool_key, "buy_signal", result.as_of, entry_signal_hits,
+                ),
+                "sell_signal": self._new_strategy_signals(
+                    pool_key, "sell_signal", result.as_of, result.exit_signal_hits,
+                ),
+                "pool_entry": set() if prev_pool is None else current_pool - prev_pool,
+                "pool_exit": set() if prev_pool is None else prev_pool - current_pool,
+            }
 
         results: list[tuple[str, str, Any, Any, Any, list[str]]] = []
         signal_map = {

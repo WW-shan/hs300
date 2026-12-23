@@ -253,6 +253,30 @@ def _anchor_ratios(last_close: pl.DataFrame, daily_close: dict[str, float]) -> p
     )
 
 
+def with_legacy_minute_raw_close(
+    bars: pl.DataFrame, data_dir: Path, day: date, asset_type: str,
+) -> pl.DataFrame:
+    """保留旧库策略价，仅用完整收盘锚点换算同一证券各分钟的原价。"""
+    if asset_type == "index":
+        return bars.with_columns(pl.col("close").alias("raw_close"))
+    daily = data_dir / ("kline_etf_daily" if asset_type == "etf" else "kline_daily")
+    closes = _daily_close_lookup(daily, day)
+    if not closes:
+        return bars.with_columns(pl.lit(None, dtype=pl.Float64).alias("raw_close"))
+    # 截断分区的最后一分钟与日收盘不对应，不能把全天涨跌当成复权比例。
+    anchors = (
+        bars.filter(pl.col("datetime") == datetime.combine(day, wall_time(15)))
+        .group_by("symbol").agg(pl.col("close").first().alias("_last"), pl.len().alias("_count"))
+        .filter((pl.col("_count") == 1) & (pl.col("_last") > 0))
+    )
+    ratios = _anchor_ratios(anchors, closes)
+    return (
+        bars.join(ratios, on="symbol", how="left", maintain_order="left")
+        .with_columns((pl.col("close") / pl.col("_k")).alias("raw_close"))
+        .drop("_k")
+    )
+
+
 def _partition_closing_anchors(
     minute_df: pl.DataFrame, daily_close: dict[str, float],
 ) -> tuple[pl.DataFrame, int]:

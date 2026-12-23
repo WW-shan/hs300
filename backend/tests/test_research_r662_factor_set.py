@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.factor_research.sets import FactorSetStore
-
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 SET_ID = "research_ep_gated_v1"
@@ -17,8 +15,8 @@ def _member(version, factor_id: str):
     return matches[0]
 
 
-def test_v5_registers_r662_candidates_without_rewriting_v4() -> None:
-    store = FactorSetStore(DATA)
+def test_v5_registers_r662_candidates_without_rewriting_v4(frozen_factor_store) -> None:
+    store = frozen_factor_store
     v4 = store.load_version(SET_ID, 4)
     v5 = store.load_version(SET_ID, 5)
 

@@ -318,8 +318,7 @@ def test_background_pipeline_entries_share_capacity(capacity, monkeypatch, tmp_p
 def test_rebuild_enriched_refreshes_repo_memory_cache(capacity, monkeypatch, tmp_path):
     """rebuild_enriched 成功后必须失效内存 enriched 快照 (clear + refresh)。
 
-    get_enriched_latest 对非空缓存不校验 generation — 只刷 DuckDB 视图不重载
-    内存缓存的话, 重建结果对自选/筛选/监控等页面不可见, 直到进程重启。
+    实时内存快照可能领先磁盘，重建后还需主动更新快照与盘中递推状态。
     """
     import importlib
 

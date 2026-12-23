@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass, field
@@ -72,6 +73,15 @@ class RobustOptimizeService:
         progress_cb=None,
         cancel_event: threading.Event | None = None,
     ) -> dict:
+        from app.backtest.strategy import optimization_universe
+
+        with optimization_universe(cfg) as symbols:
+            result = self._run_windows(cfg, progress_cb, cancel_event)
+            if symbols is not None:
+                result["resolved_symbols"] = symbols
+            return result
+
+    def _run_windows(self, cfg, progress_cb, cancel_event) -> dict:
         from app.backtest.optimizer import _validate_backtest_kwargs
         from app.backtest.strategy import BacktestResultPolicy, StrategyBacktestConfig
 
@@ -98,17 +108,10 @@ class RobustOptimizeService:
         prepared = None
         if getattr(s, "execution_backend", "polars_expr") == "matrix_native":
             prepare_started = time.perf_counter()
-            full_span_configs = [
-                StrategyBacktestConfig(
-                    strategy_id=cfg.strategy_id,
-                    symbols=cfg.symbols,
-                    start=cfg.start,
-                    end=cfg.end,
-                    params={**cfg.base_params, **combos[0]},
-                    overrides=cfg.overrides,
-                    **cfg.backtest_kwargs,
-                )
-            ]
+            full_span_configs = [StrategyBacktestConfig(
+                strategy_id=cfg.strategy_id, symbols=cfg.symbols, start=cfg.start, end=cfg.end,
+                params={**cfg.base_params, **combo}, overrides=cfg.overrides, **cfg.backtest_kwargs,
+            ) for combo in combos]
             prepared = self.service.prepare_matrix_optimization(
                 full_span_configs,
                 matrix_cache_max_bytes=int(cfg.matrix_cache_max_mb) * 1024 * 1024,
@@ -128,24 +131,22 @@ class RobustOptimizeService:
         if prepared is not None:
             seg_views = []
             for ws, we in windows:
-                seg_cfg = StrategyBacktestConfig(
-                    strategy_id=cfg.strategy_id,
-                    symbols=cfg.symbols,
-                    start=ws,
-                    end=we,
-                    params={**cfg.base_params, **combos[0]},
-                    overrides=cfg.overrides,
-                    **cfg.backtest_kwargs,
-                )
+                seg_configs = [StrategyBacktestConfig(
+                    strategy_id=cfg.strategy_id, symbols=cfg.symbols, start=ws, end=we,
+                    params={**cfg.base_params, **combo}, overrides=cfg.overrides, **cfg.backtest_kwargs,
+                ) for combo in combos]
                 try:
                     seg_views.append(self.service.prepare_matrix_optimization(
-                        [seg_cfg],
+                        seg_configs,
                         matrix_cache_max_bytes=int(cfg.matrix_cache_max_mb) * 1024 * 1024,
                         market_data_override=prepared.market_data,
                     ))
                 except Exception as e:  # noqa: BLE001 — 逐段记录失败，保留其他样本
                     logger.warning("稳健优化 段 %s~%s 视图准备失败, 该段走通用路径: %r", ws, we, e)
                     seg_views.append(None)
+            if int(cfg.stage2_top_n) <= 0:
+                prepared.compute_cache.close()
+                prepared = None
 
         rows: list[dict] = []
         best_score: float | None = None
@@ -237,7 +238,11 @@ class RobustOptimizeService:
             return 0
 
         def _score(r: dict) -> float:
-            return float(r.get("score") or float("-inf"))
+            try:
+                score = float(r.get("score"))
+            except (TypeError, ValueError):
+                return float("-inf")
+            return score if math.isfinite(score) else float("-inf")
 
         ordered = (
             sorted([r for r in rows if _tier(r) == 0], key=_score, reverse=True)
@@ -246,6 +251,12 @@ class RobustOptimizeService:
         )
         for rank, r in enumerate(ordered, start=1):
             r["rank"] = rank
+
+        if seg_views is not None:
+            for view in seg_views:
+                if view is not None:
+                    view.compute_cache.close()
+            seg_views = None
 
         # ---- 阶段二: Top-N 全窗 IS 细化 (仅诊断, 不改排名) ----
         # 全窗 = [S,E] 整段回测一次, 参数与阶段一完全相同 → IS 得分 vs 稳健分的差
@@ -308,11 +319,7 @@ class RobustOptimizeService:
                     "total": len(top_rows),
                 })
 
-        # 矩阵生命周期到此结束 (段视图被全组合复用, 统一在此关闭)
-        if seg_views is not None:
-            for v in seg_views:
-                if v is not None:
-                    v.compute_cache.close()
+        # 仅启用阶段二时需要保留全窗计算缓存，段视图已在阶段一结束时关闭。
         if prepared is not None:
             prepared.compute_cache.close()
 

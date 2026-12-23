@@ -50,6 +50,31 @@ def read_minute_partition(path: Path, columns: list[str], pending: pl.DataFrame 
     return merge_minute_rows(pl.read_parquet(path, glob=False, columns=columns), live)
 
 
+def _validate_minute_partition(path: Path, day: date) -> None:
+    """Check the market partition before symbol pushdown can mask a missing session."""
+    import pyarrow.parquet as pq
+
+    try:
+        with pq.ParquetFile(path) as part:
+            meta = part.metadata
+            names = part.schema.names
+            if not meta.num_rows or not set(MINUTE_BAR_COLUMNS[:6]).issubset(names):
+                raise ValueError("空分区或缺少分钟行情列")
+            idx = names.index("datetime")
+            for group in range(meta.num_row_groups):
+                stats = meta.row_group(group).column(idx).statistics
+                if stats is None or not stats.has_min_max or not stats.has_null_count:
+                    # Older writers may omit statistics. Only read the timestamp column then.
+                    times = pl.read_parquet(path, glob=False, columns=["datetime"])["datetime"]
+                    if times.null_count() or times.min().date() != day or times.max().date() != day:
+                        raise ValueError("分钟时间与交易日不一致")
+                    break
+                if stats.null_count or stats.min.date() != day or stats.max.date() != day:
+                    raise ValueError("分钟时间与交易日不一致")
+    except Exception as exc:
+        raise ValueError(f"{day} 分钟 K 分区缺失或无效") from exc
+
+
 class MinuteQueryMixin:
     def stage_stock_minutes(self, day: date, incoming: pl.DataFrame, raw_basis: bool) -> None:
         """Keep only not-yet-persisted bars. Writers hold the repository write lock."""
@@ -233,6 +258,32 @@ class MinuteQueryMixin:
             logger.warning("分钟K范围查询失败: %s", e)
             return pl.DataFrame()
 
+    def get_strategy_minutes(
+        self, symbols: list[str], day: date, asset_type: str = "stock", *, persisted: bool = False,
+    ) -> pl.DataFrame:
+        """单次读取策略日分钟，保留与复权行情同一行的成交原价。回放仅消费已落盘数据。"""
+        from app.services.minute_adjust import with_legacy_minute_raw_close
+
+        root = self.store.data_dir
+        for _ in range(2):
+            raw_basis = minute_basis_is_raw(root)
+            bars = self._read_backtest_minute_dates(symbols, [day], asset_type, strict=persisted)
+            if not persisted:
+                pending = self._pending_minutes_in_range(asset_type, day, day)
+                bars = self._merge_pending_minute_bars(bars, pending, symbols)
+            if raw_basis != minute_basis_is_raw(root):
+                continue  # 迁移切换了基准，重读分区，避免再对旧前复权价复权。
+            if bars.is_empty():
+                return bars
+            if not raw_basis:
+                return with_legacy_minute_raw_close(bars, root, day, asset_type)
+            bars = bars.with_columns(pl.col("close").alias("raw_close"))
+            try:
+                return apply_minute_adjustment(bars, root, asset_type)
+            except Exception as exc:
+                raise ValueError("分钟 K 复权投影失败") from exc
+        raise ValueError("读取期间分钟 K 价格基准发生变化，请重试")
+
     def get_minute_by_dates(
         self,
         symbols: list[str],
@@ -256,35 +307,47 @@ class MinuteQueryMixin:
             pending = self.get_pending_stock_minutes(live.day)
         return self._with_pending_minute_bars(df, pending, symbols, asset_type)
 
-    def _with_pending_minute_bars(self, df, pending, symbols, asset_type) -> pl.DataFrame:
+    @staticmethod
+    def _merge_pending_minute_bars(df, pending, symbols) -> pl.DataFrame:
         if not pending.is_empty():
             live = pending.filter(pl.col("symbol").is_in(symbols))
             if not live.is_empty():
                 df = merge_minute_rows(df, live.select(c for c in MINUTE_BAR_COLUMNS if c in live.columns)).sort(MINUTE_KEYS)
-        return self._maybe_adjust_minute(df, asset_type)
+        return df
 
-    def get_persisted_minute_by_dates(self, symbols, dates, asset_type="stock") -> pl.DataFrame:
+    def _with_pending_minute_bars(self, df, pending, symbols, asset_type) -> pl.DataFrame:
+        return self._maybe_adjust_minute(self._merge_pending_minute_bars(df, pending, symbols), asset_type)
+
+    def get_persisted_minute_by_dates(self, symbols, dates, asset_type="stock", *, strict=False) -> pl.DataFrame:
         """Read the saved minute partitions in their chart-adjusted basis for replay."""
-        frame = self._read_backtest_minute_dates(symbols, dates, asset_type)
+        raw_basis = minute_basis_is_raw(self.store.data_dir)
+        frame = self._read_backtest_minute_dates(symbols, dates, asset_type, strict=strict)
+        if not raw_basis and minute_basis_is_raw(self.store.data_dir):
+            frame = self._read_backtest_minute_dates(symbols, dates, asset_type, strict=strict)
+        if strict and minute_basis_is_raw(self.store.data_dir):
+            try:
+                return apply_minute_adjustment(frame, self.store.data_dir, asset_type)
+            except Exception as exc:
+                raise ValueError("分钟 K 复权投影失败") from exc
         return self._maybe_adjust_minute(frame, asset_type)
 
-    def get_minute_for_backtest(self, symbols, dates, asset_type="stock") -> pl.DataFrame:
+    def get_minute_for_backtest(self, symbols, dates, asset_type="stock", *, strict=False) -> pl.DataFrame:
         """Return trade-date exchange prices for replay and fills."""
         from app.services.minute_adjust import legacy_minutes_at_trade_price
 
         raw_basis = minute_basis_is_raw(self.store.data_dir)
-        frame = self._read_backtest_minute_dates(symbols, dates, asset_type)
+        frame = self._read_backtest_minute_dates(symbols, dates, asset_type, strict=strict)
         if not raw_basis and minute_basis_is_raw(self.store.data_dir):
             # Migration atomically replaced the partitions during our read.
-            return self._read_backtest_minute_dates(symbols, dates, asset_type)
+            return self._read_backtest_minute_dates(symbols, dates, asset_type, strict=strict)
         if raw_basis:
             return frame
         return legacy_minutes_at_trade_price(frame, self.store.data_dir, asset_type)
 
-    def _read_backtest_minute_dates(self, symbols, dates, asset_type) -> pl.DataFrame:
+    def _read_backtest_minute_dates(self, symbols, dates, asset_type, *, strict=False) -> pl.DataFrame:
         """Exclude confirmed pre-listing stock placeholders before adjustment or replay."""
         bars = None
-        if partition_engine is not None and symbols and len(dates) == 1:
+        if not strict and partition_engine is not None and symbols and len(dates) == 1:
             path = self._minute_dir_for(asset_type) / f"date={dates[0].isoformat()}" / "part.parquet"
             if path.is_file():
                 try:
@@ -293,7 +356,7 @@ class MinuteQueryMixin:
                     # The regular reader handles alternate codecs and reports corrupt files.
                     logger.debug("分钟分区转交标准读取器 %s", path, exc_info=True)
         if bars is None:
-            bars = self._read_minute_dates(symbols, dates, asset_type)
+            bars = self._read_minute_dates(symbols, dates, asset_type, strict=strict)
         if asset_type != "stock" or bars.is_empty() or not {"volume", "amount"}.issubset(bars.columns):
             return bars
         get_instruments = getattr(self, "get_instruments", None)
@@ -324,15 +387,17 @@ class MinuteQueryMixin:
             placeholders, on=["symbol", "_day"], how="anti", maintain_order="left"
         ).drop("_day")
 
-    def _read_minute_dates(self, symbols, dates, asset_type) -> pl.DataFrame:
+    def _read_minute_dates(self, symbols, dates, asset_type, *, strict=False) -> pl.DataFrame:
         if not symbols or not dates:
             return pl.DataFrame()
         base = self._minute_dir_for(asset_type)
         # 收集存在的分区文件路径, 避免对不存在的文件 scan 报错
         parts: list[str] = []
-        for d in dates:
+        for d in dict.fromkeys(dates):
             path = base / f"date={d.isoformat()}" / "part.parquet"
-            if path.exists():
+            if strict:
+                _validate_minute_partition(path, d)
+            if strict or path.is_file():
                 parts.append(str(path))
         if not parts:
             return pl.DataFrame()
@@ -347,6 +412,8 @@ class MinuteQueryMixin:
                 streaming=True,
             )
             return df
-        except Exception as e:  # noqa: BLE001 — 记录读取或投影错误，保留原有降级语义
+        except Exception as e:
+            if strict:
+                raise ValueError(f"{min(dates)} 至 {max(dates)} 分钟 K 分区读取失败") from e
             logger.warning("分钟K按日期查询失败: %s", e)
             return pl.DataFrame()

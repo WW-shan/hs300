@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from app.tickflow.repository import DataStore, KlineRepository
 
@@ -24,6 +25,134 @@ def _frame(symbols: list[str], dt: date = date(2026, 9, 7)) -> pl.DataFrame:
         "date": [dt] * n,
         "close": [10.0 + i for i in range(n)],
     })
+
+
+@pytest.mark.parametrize("asset", ["stock", "etf", "index"])
+@pytest.mark.parametrize("kind", ["daily", "enriched"])
+@pytest.mark.parametrize("action", ["append", "merge", "flush"])
+def test_sharded_day_has_no_stale_quotes_after_writing(tmp_path, asset, kind, action):
+    from app.repository import daily_dirname, enriched_dirname
+
+    repo = KlineRepository(DataStore(tmp_path))
+    table = daily_dirname(asset) if kind == "daily" else enriched_dirname(asset)
+    directory = tmp_path / table / "date=2026-09-07"
+    directory.mkdir(parents=True, exist_ok=True)
+    _frame(["000001.SZ", "000002.SZ"]).write_parquet(directory / "part-0.parquet")
+    _frame(["000003.SZ"]).write_parquet(directory / "part.parquet")
+    incoming = _frame(["000001.SZ"]).with_columns(close=12.0)
+    method = f"append_{kind}_asset" if action == "append" else f"{action}_live_{kind}_asset"
+    getattr(repo, method)(asset, incoming)
+    result = pl.read_parquet(sorted(directory.glob("*.parquet")), glob=False).sort("symbol")
+    expected = [("000001.SZ", 12.0)]
+    if action != "flush":
+        expected.extend([("000002.SZ", 11.0), ("000003.SZ", 10.0)])
+    assert result.select("symbol", "close").rows() == expected
+
+
+def test_upsert_retries_on_change_to_secondary_shard(tmp_path, monkeypatch):
+    repo = KlineRepository(DataStore(tmp_path))
+    directory = tmp_path / "kline_daily/date=2026-09-07"
+    directory.mkdir(parents=True)
+    shard = directory / "part-0.parquet"
+    _frame(["000001.SZ"]).write_parquet(shard)
+    read = pl.read_parquet
+    changed = False
+
+    def concurrent_write(*args, **kwargs):
+        nonlocal changed
+        frame = read(*args, **kwargs)
+        if not changed:
+            changed = True
+            _frame(["000001.SZ", "000002.SZ"]).write_parquet(shard)
+        return frame
+
+    monkeypatch.setattr(pl, "read_parquet", concurrent_write)
+    repo.append_daily(_frame(["000003.SZ"]))
+    result = read(sorted(directory.glob("*.parquet")), glob=False)
+    assert sorted(result["symbol"]) == ["000001.SZ", "000002.SZ", "000003.SZ"]
+
+
+@pytest.mark.parametrize("kind", ["daily", "enriched"])
+@pytest.mark.parametrize("canonical", [True, False])
+def test_shard_replace_failure_restores_day(tmp_path, monkeypatch, kind, canonical):
+    import os
+
+    from app.enriched_generation import get_enriched_generation
+
+    repo = KlineRepository(DataStore(tmp_path))
+    directory = tmp_path / ("kline_daily" if kind == "daily" else "kline_daily_enriched") / "date=2026-09-07"
+    directory.mkdir(parents=True)
+    _frame(["000001.SZ"]).write_parquet(directory / "part-0.parquet")
+    blocked = directory / "part-1.parquet"
+    _frame(["000002.SZ"]).write_parquet(blocked)
+    if canonical:
+        _frame(["000003.SZ"]).write_parquet(directory / "part.parquet")
+    before = {p.name: p.read_bytes() for p in directory.iterdir()}
+    generation = get_enriched_generation(tmp_path)
+    replace = os.replace
+
+    def fail_second(path, destination, *args, **kwargs):
+        if Path(path) == blocked:
+            raise PermissionError("shard busy")
+        return replace(path, destination, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", fail_second)
+    with pytest.raises(PermissionError, match="shard busy"):
+        getattr(repo, f"append_{kind}")(_frame(["000004.SZ"]))
+    assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
+    assert get_enriched_generation(tmp_path) == generation
+
+
+@pytest.mark.parametrize("kind", ["daily", "enriched"])
+@pytest.mark.parametrize("action", ["append", "merge", "flush"])
+def test_first_write_keeps_last_quote_per_symbol(tmp_path, kind, action):
+    from app.repository import daily_dirname, enriched_dirname
+
+    repo = KlineRepository(DataStore(tmp_path))
+    table = daily_dirname("stock") if kind == "daily" else enriched_dirname("stock")
+    method = f"append_{kind}_asset" if action == "append" else f"{action}_live_{kind}_asset"
+    incoming = _frame(["000001.SZ", "000002.SZ", "000001.SZ"])
+    getattr(repo, method)("stock", incoming)
+    expected = [("000001.SZ", 12.0), ("000002.SZ", 11.0)]
+    actual = pl.read_parquet(tmp_path / table / "date=2026-09-07/part.parquet")
+    assert actual.select("symbol", "close").rows() == expected
+    if kind == "enriched" and action != "append":
+        assert repo._enriched_cache.select("symbol", "close").rows() == expected
+
+
+@pytest.mark.parametrize("blocked_restore", ["part-0.parquet", "part.parquet"])
+def test_failed_shard_rollback_blocks_enriched_reads(tmp_path, monkeypatch, blocked_restore):
+    import os
+
+    from app.enriched_generation import (
+        EnrichedGenerationUnavailableError,
+        enriched_publication_incomplete,
+        get_enriched_generation,
+    )
+
+    repo = KlineRepository(DataStore(tmp_path))
+    directory = tmp_path / "kline_daily_enriched/date=2026-09-07"
+    directory.mkdir(parents=True)
+    for index, name in enumerate(["part.parquet", "part-0.parquet", "part-1.parquet"]):
+        _frame([f"00000{index}.SZ"]).write_parquet(directory / name)
+    get_enriched_generation(tmp_path)
+    replace = os.replace
+
+    def fail_twice(path, destination, *args, **kwargs):
+        if Path(path) == directory / "part-1.parquet":
+            raise PermissionError("shard busy")
+        if Path(destination) == directory / blocked_restore and not Path(path).name.startswith("."):
+            raise PermissionError("restore blocked")
+        return replace(path, destination, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", fail_twice)
+    with pytest.raises(OSError, match="restore blocked"):
+        repo.append_enriched(_frame(["000004.SZ"]))
+    assert enriched_publication_incomplete(tmp_path)
+    with pytest.raises(EnrichedGenerationUnavailableError):
+        get_enriched_generation(tmp_path)
+    other = "part-0.parquet" if blocked_restore == "part.parquet" else "part.parquet"
+    assert pl.read_parquet(directory / other).height == 1
 
 
 def test_concurrent_upserts_do_not_lose_rows(tmp_path: Path) -> None:
@@ -136,6 +265,66 @@ def test_upsert_retries_when_partition_changes_during_read(tmp_path: Path, monke
         "000002.SZ",
         "000003.SZ",
     ]
+
+
+def test_live_enriched_merge_preserves_recalculation_during_parquet_staging(tmp_path, monkeypatch):
+    from contextlib import closing
+
+    from app.enriched_generation import EnrichedPublication
+    from app.indicators.pipeline import _merge_enriched_symbols
+
+    first, second = "000001.SZ", "000002.SZ"
+    base = tmp_path / "kline_daily_enriched"
+    path = base / "date=2026-09-07" / "part.parquet"
+    write = pl.DataFrame.write_parquet
+    recalculated = False
+
+    def stage_then_recalculate(frame, *args, **kwargs):
+        nonlocal recalculated
+        write(frame, *args, **kwargs)
+        if not recalculated:
+            recalculated = True
+            publication = EnrichedPublication(tmp_path, "stock")
+            output = _frame([second]).with_columns(close=22.0)
+            _merge_enriched_symbols(base, publication, output, raw=None)
+            publication.commit()
+
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        repo.append_enriched(_frame([first, second]))
+        monkeypatch.setattr(pl.DataFrame, "write_parquet", stage_then_recalculate)
+        repo.merge_live_enriched_asset("stock", _frame([first]).with_columns(close=15.0))
+
+    assert recalculated
+    assert pl.read_parquet(path).select("symbol", "close").sort("symbol").rows() == [
+        (first, 15.0),
+        (second, 22.0),
+    ]
+
+
+def test_enriched_parquet_staging_does_not_hold_repository_write_lock(tmp_path, monkeypatch):
+    from contextlib import closing
+
+    first = "000001.SZ"
+    original_write = pl.DataFrame.write_parquet
+    repo = None
+
+    def check_lock_is_available(frame, file, *args, **kwargs):
+        if Path(file).name.startswith(".part.parquet."):
+            assert repo._write_lock.acquire(timeout=0.1), "Parquet 编码期间持有 repository 写锁"
+            repo._write_lock.release()
+        return original_write(frame, file, *args, **kwargs)
+
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        repo.append_enriched(_frame([first]))
+        monkeypatch.setattr(pl.DataFrame, "write_parquet", check_lock_is_available)
+        repo.merge_live_enriched_asset("stock", _frame([first]).with_columns(close=15.0))
+
+    actual = pl.read_parquet(
+        tmp_path / "kline_daily_enriched/date=2026-09-07/part.parquet"
+    ).select("symbol", "close").rows()
+    assert actual == [(first, 15.0)]
 
 
 def test_upsert_pins_partition_before_parquet_read(tmp_path: Path, monkeypatch) -> None:

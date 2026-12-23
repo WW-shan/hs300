@@ -10,12 +10,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from app.api.auth import require_management
 from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
-from app.enriched_generation import EnrichedPublication
+from app.enriched_generation import EnrichedGenerationUnavailableError, EnrichedPublication
 from app.indicators.pipeline import ENRICHED_COLUMNS
+from app.repository.store import _FINANCIAL_TABLES, advance_reset_revision, data_write_guard
 from app.services import etf_sync
 from app.services.data_status_cache import DataStatusCache
 from app.services.pipeline_jobs import job_store
@@ -547,26 +549,11 @@ def _safe_aggregate_etf_minute(repo) -> dict | None:
 
 def _safe_aggregate_financials(repo) -> dict | None:
     """财务数据统计 — 检查各表文件是否存在及行数。"""
-    data_dir = repo.store.data_dir
-    tables_info: dict[str, dict] = {}
-    total_rows = 0
+    from app.services.financial_sync import financial_table_status
 
-    for table in ("metrics", "income", "balance_sheet", "cash_flow", "shares"):
-        path = data_dir / "financials" / table / "part.parquet"
-        if path.exists():
-            try:
-                import polars as pl
-                df = pl.read_parquet(path, glob=False, columns=["symbol"])
-                rows = len(df)
-                symbols = df["symbol"].n_unique() if not df.is_empty() else 0
-                tables_info[table] = {"rows": rows, "symbols": symbols}
-                total_rows += rows
-            except Exception:
-                tables_info[table] = {"rows": 0, "symbols": 0}
-        else:
-            tables_info[table] = {"rows": 0, "symbols": 0}
-
-    if total_rows == 0:
+    tables_info = financial_table_status(repo.store.data_dir)
+    total_rows = sum(info["rows"] for info in tables_info.values())
+    if total_rows == 0 and not any(info.get("read_error") for info in tables_info.values()):
         return None
 
     return {
@@ -587,10 +574,8 @@ def _scan_dir_stats(dirpath: Path) -> tuple[int, float]:
             count += c
             total += s
         elif entry.is_file(follow_symlinks=False):
-            try:
+            with contextlib.suppress(OSError):
                 total += entry.stat().st_size
-            except OSError:
-                pass
             count += 1
     return count, round(total / 1048576, 2)
 
@@ -606,10 +591,8 @@ def _scan_dir_recursive(entry: os.DirEntry) -> tuple[int, int]:
                 count += c
                 total += s
             elif sub.is_file(follow_symlinks=False):
-                try:
+                with contextlib.suppress(OSError):
                     total += sub.stat().st_size
-                except OSError:
-                    pass
                 count += 1
     except PermissionError:
         pass
@@ -663,10 +646,8 @@ def _compute_storage(data_dir: Path) -> dict:
     # 根目录散文件
     for entry in os.scandir(data_dir):
         if entry.is_file(follow_symlinks=False):
-            try:
+            with contextlib.suppress(OSError):
                 total_size += entry.stat().st_size / 1048576
-            except OSError:
-                pass
     stats["total_size_mb"] = round(total_size, 2)
     return stats
 
@@ -701,6 +682,10 @@ def _load_last_runs() -> dict[str, str | None]:
 def _data_pipeline_busy(request: Request) -> bool:
     """同步任务运行中或指标预热未完成 — /status 的重聚合应退化为纯缓存读。"""
     if not getattr(request.app.state, "indicators_ready", True):
+        return True
+    # 多表同步会逐表发布，等任务结束再统一重算财务统计和磁盘占用。
+    financials = getattr(request.app.state, "financial_scheduler", None)
+    if getattr(financials, "is_syncing", False):
         return True
     return job_store.active_status() in ("pending", "running")
 
@@ -741,7 +726,7 @@ async def status(request: Request) -> dict:
     }
 
 
-@router.post("/clear")
+@router.post("/clear", dependencies=[Depends(require_management)])
 def clear_data(request: Request):
     """清除所有本地 Parquet 数据（保留 capabilities.json 和目录结构）。
 
@@ -750,6 +735,7 @@ def clear_data(request: Request):
       拒绝清空 — 一边删除一边写入会让终态既非"已清空"也非"完整同步";
     - 清空期间暂停实时行情取数, 防止轮询线程覆写同一批 parquet。
     """
+    from app.services.financial_sync import FinancialTaskBusyError, financial_task
     from app.services.pipeline_jobs import release_run_slot, try_acquire_run_slot
 
     if not try_acquire_run_slot("data_clear"):
@@ -763,14 +749,20 @@ def clear_data(request: Request):
     mrs = getattr(request.app.state, "minute_refresh", None)
     mrs_was_running = False
     try:
-        if mrs is not None:
-            with contextlib.suppress(Exception):
-                mrs_was_running = bool(mrs.status().get("running"))
-                mrs.stop()
-        if qs is not None:
-            with qs.paused():
-                return _clear_data_impl(request)
-        return _clear_data_impl(request)
+        # 财务任务和独立回填不占重任务执行槽。登记清空后才能开始删除文件。
+        with financial_task(request.app.state.repo.store.data_dir, clearing=True):
+            if mrs is not None:
+                with contextlib.suppress(Exception):
+                    mrs_was_running = bool(mrs.status().get("running"))
+                    mrs.stop()
+            with qs.paused(discard_evaluations=True) if qs is not None else contextlib.nullcontext():
+                result = _clear_data_impl(request)
+            scheduler = getattr(request.app.state, "financial_scheduler", None)
+            if scheduler is not None:
+                scheduler.reset_after_clear()
+            return result
+    except FinancialTaskBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     finally:
         if mrs is not None and mrs_was_running:
             with contextlib.suppress(Exception):
@@ -779,6 +771,11 @@ def clear_data(request: Request):
 
 
 def _clear_data_impl(request: Request):
+    with data_write_guard(request.app.state.repo.store.data_dir):
+        return _clear_data_locked(request)
+
+
+def _clear_data_locked(request: Request):
     import shutil
 
     repo = request.app.state.repo
@@ -791,50 +788,66 @@ def _clear_data_impl(request: Request):
     publications = {
         "kline_daily_enriched": EnrichedPublication(data_dir, "stock", recover=True),
         "kline_etf_enriched": EnrichedPublication(data_dir, "etf", recover=True),
+        "kline_index_enriched": EnrichedPublication(data_dir, "index", recover=True),
     }
 
-    for sub in (
-        "kline_daily", "kline_daily_enriched", "kline_index_daily", "kline_index_enriched",
-        "kline_etf_daily", "kline_etf_enriched", "kline_etf_minute", "kline_minute",
-        "adj_factor", "adj_factor_etf", "instruments", "instruments_index", "instruments_etf", "pools", "financials",
-        "backtest_results", "screener_results", "ai_cache",
-    ):
-        d = data_dir / sub
-        if not d.exists():
-            continue
-        publication = publications.get(sub)
-        parquet_files = list(d.rglob("*.parquet"))
-        if publication is not None and parquet_files:
-            publication.begin()
-        try:
-            for f in parquet_files:
-                f.unlink()
-                deleted += 1
-                if publication is not None:
-                    publication.mark_changed()
+    # 固定顺序认领所有资产。最后一项冲突时也不能先删除原始行情。
+    claimed = []
+    try:
+        for publication in publications.values():
+            try:
+                publication.begin()
+            except EnrichedGenerationUnavailableError as exc:
+                raise HTTPException(409, "日K数据正在发布，请稍后重试") from exc
+            claimed.append(publication)
+        advance_reset_revision(data_dir)
+        for sub in (
+            "kline_daily", "kline_daily_enriched", "kline_index_daily", "kline_index_enriched",
+            "kline_etf_daily", "kline_etf_enriched", "kline_etf_minute", "kline_minute",
+            "adj_factor", "adj_factor_etf", "instruments", "instruments_index", "instruments_etf", "pools", "financials",
+            "backtest_results", "screener_results", "ai_cache",
+        ):
+            d = data_dir / sub
+            # A data directory may be redirected by a local symlink. Clearing must
+            # not traverse it and delete files outside the configured data root.
+            if d.is_symlink():
+                logger.warning("Skipping symlinked managed data directory during clear: %s", sub)
+                continue
+            if not d.exists():
+                continue
+            publication = publications.get(sub)
+            # os.walk with followlinks=False avoids pathlib glob behavior changing
+            # across Python versions for symlinked child directories.
+            for root, dirnames, filenames in os.walk(d, topdown=True, followlinks=False):
+                root_path = Path(root)
+                dirnames[:] = [name for name in dirnames if not (root_path / name).is_symlink()]
+                for filename in filenames:
+                    f = root_path / filename
+                    if f.suffix != ".parquet":
+                        continue
+                    f.unlink()
+                    deleted += 1
+                    if publication is not None:
+                        publication.mark_changed()
             for child in list(d.iterdir()):
-                if child.is_dir():
-                    shutil.rmtree(child, ignore_errors=True)
-            if publication is not None:
-                publication.commit()
-        except BaseException:
-            if publication is not None:
-                publication.abandon()
-            raise
+                if child.is_symlink():
+                    child.unlink()
+                elif child.is_dir():
+                    shutil.rmtree(child)
+        for table in _FINANCIAL_TABLES:
+            (data_dir / "financials" / table).mkdir(parents=True, exist_ok=True)
+        for publication in claimed:
+            publication.commit()
+    except BaseException:
+        for publication in reversed(claimed):
+            publication.abandon()
+        raise
 
     clear_assets(data_dir, {"stock", "etf", "index"})
     (data_dir / "user_data" / "integrity_report.json").unlink(missing_ok=True)
     # 清除同步历史（内存 + 磁盘 job_store/ 文件夹）
     from app.services.pipeline_jobs import job_store
     job_store.clear()
-
-    # 清除财务数据
-    fin_dir = data_dir / "financials"
-    for sub in ("metrics", "income", "balance_sheet", "cash_flow"):
-        fp = fin_dir / sub / "part.parquet"
-        if fp.exists():
-            fp.unlink()
-            deleted += 1
 
     # 清除监控运行数据 (user_data 下仅清运行产物, 不动 monitor_rules/preferences/secrets 等用户配置)
     # - 触发记录 alerts.jsonl
@@ -844,15 +857,33 @@ def _clear_data_impl(request: Request):
     qs = getattr(request.app.state, "quote_service", None)
     if qs is not None:
         qs.clear_pending_alerts()
+        qs.clear_market_cache()
 
-    # 清除 Polars 缓存
-    # 先 clear_cache 无条件清空内存 (refresh_cache 在磁盘无数据时会提前 return,
-    # 导致 _enriched_cache 等旧数据残留 —— 清数据后看板仍显示旧数据的根因),
-    # 再 refresh_cache 尝试重载 (磁盘有数据则重建缓存)。
+    # 磁盘已清空，直接丢弃缓存。这里持有清空锁，不能再通过 refresh_cache
+    # 申请独占计算额度，日 K 补齐可能正持有普通额度等待此锁。
     with repo._write_lock:
         repo.invalidate_live_minute_cache()
     repo.clear_cache()
-    repo.refresh_cache()
+
+    from app.factors import ext_factors
+    from app.services import strategy_cache
+
+    strategy_cache.clear_cache(data_dir)
+    ext_factors.invalidate_ext_caches(data_dir, keep_strategy_cache=True)
+    state = request.app.state
+    invalidate_asset = getattr(getattr(state, "monitor_engine", None), "invalidate_daily_asset", None)
+    if invalidate_asset is not None:
+        for asset in ("stock", "etf", "index"):
+            invalidate_asset(asset)
+    engine = getattr(state, "strategy_engine", None)
+    with getattr(engine, "_realtime_matrix_lock", None) or contextlib.nullcontext():
+        for name in ("_shared_matrix_cache", "_realtime_matrices"):
+            cache = getattr(engine, name, None)
+            if cache is not None:
+                cache.clear()
+    clear_panel = getattr(getattr(state, "backtest_engine", None), "clear_panel_cache", None)
+    if clear_panel is not None:
+        clear_panel()
 
     # 清除 Screener 进程级 _history_cache (TTL 缓存)
     from app.services.screener import ScreenerService
@@ -1038,7 +1069,7 @@ def refresh_cache(request: Request) -> dict:
     与设置页「清理并刷新」的区别: 那个清前端 react-query, 这个重建后端 enriched 缓存。
     """
     repo = request.app.state.repo
-    repo.clear_cache()
+    repo.clear_cache(preserve_live=True)
     repo.refresh_cache()
     # 清除 Overview 总览聚合结果缓存 + Screener 历史 TTL 缓存
     from app.api.overview import invalidate_overview_cache

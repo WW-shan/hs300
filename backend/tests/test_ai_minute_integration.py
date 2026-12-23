@@ -112,6 +112,15 @@ def test_assistant_executes_latest_minute_partition(monkeypatch, context):
     monkeypatch.setattr(ScreenerService, "_load_enriched_for_date", lambda self, d: pl.DataFrame({
         "symbol": ["600001.SH"], "date": [d], "name": ["测试股"],
     }))
+    daily_dates = []
+
+    def daily_history(self, as_of, lookback_days, *, include_target=True, **kwargs):
+        daily_dates.append((as_of, include_target))
+        return pl.DataFrame({
+            "symbol": ["600001.SH"], "date": [day], "close": [10.0],
+        })
+
+    monkeypatch.setattr(ScreenerService, "_load_enriched_history", daily_history)
     seen = []
 
     def history(self, as_of, current):
@@ -124,6 +133,7 @@ def test_assistant_executes_latest_minute_partition(monkeypatch, context):
     assert result["total"] == 1
     assert result["timeframe"] == "1m" and result["as_of"] == str(minute_day)
     assert seen == [minute_day]
+    assert daily_dates == [(minute_day, False)]
 
 
 def test_assistant_can_create_existing_intraday_signal(context):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 from datetime import date
 from pathlib import Path
 
@@ -15,9 +16,10 @@ from app.enriched_generation import (
     get_enriched_generation,
     get_enriched_generation_snapshot,
 )
-from app.parquet import parquet_glob
+from app.parquet import parquet_glob, partition_files
 from app.polars_guard import guarded_collect
-from app.repository.storage import _parquet_view_sql, enriched_dirname
+from app.repository.storage import enriched_dirname
+from app.repository.store import _refresh_view_sql
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +70,7 @@ class DuckDBMixin:
         with self._ddl_lock:
             cursor = self._new_cursor()
             try:
-                cursor.execute(_parquet_view_sql(name, glob))
+                cursor.execute(_refresh_view_sql(name, glob))
                 return True
             except Exception as e:  # noqa: BLE001 — 空目录/权限问题降级为警告, 与既有刷新行为一致
                 logger.warning("refresh view %s failed: %s", name, e)
@@ -182,7 +184,7 @@ class DuckDBMixin:
         return None
 
     def list_minute_dates(self, start: date, end: date, asset_type: str = "stock") -> list[date]:
-        """枚举 [start, end] 内存在的分钟K分区日 (目录名直读, 零 parquet 扫描)。
+        """枚举 [start, end] 内已发布的分钟K分区日，不扫描行情行。
 
         分钟回测按交易日精确对日: 缺分区的日子由调用方显式跳过,
         不做"回退最近分区" (那是实盘策略的语义, 回放会串日)。
@@ -199,7 +201,14 @@ class DuckDBMixin:
                 day = date.fromisoformat(entry.name[5:])
             except ValueError:
                 continue
-            if start <= day <= end:
+            # 回放只读取标准日分区。未完成写入留下的空目录不能算作已覆盖。
+            if not start <= day <= end or entry.name != f"date={day.isoformat()}":
+                continue
+            try:
+                info = (entry / "part.parquet").stat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(info.st_mode) and info.st_size:
                 out.append(day)
         out.sort()
         return out
@@ -237,17 +246,14 @@ class DuckDBMixin:
         """Return the newest partition available to matrix-native consumers."""
         dirname = enriched_dirname(asset_type)
         root = self.store.data_dir / dirname
-        latest: date | None = None
-        if not root.exists():
-            return None
-        for partition in root.glob("date=*"):
+        for partition in sorted(root.glob("date=????-??-??"), reverse=True):
             try:
-                value = date.fromisoformat(partition.name.removeprefix("date="))
+                value = date.fromisoformat(partition.name[5:])
             except ValueError:
                 continue
-            if latest is None or value > latest:
-                latest = value
-        return latest
+            if partition.is_dir() and partition_files(partition):
+                return value
+        return None
 
     def get_matrix_data_generation(self, asset_type: str = "stock") -> str:
         """Return the stable generation for managed enriched readers."""
@@ -274,15 +280,20 @@ class DuckDBMixin:
                 [cutoff],
             )
             return [r[0] for r in rows if r and r[0]]
-        except Exception:  # noqa: BLE001 — 缺口检查失败时不自动触发补数
+        except Exception:  # 缺口检查失败时不自动触发补数
             logger.warning("查询日线缺口失败，跳过本轮自动补数", exc_info=True)
             return []
 
     def _latest_enriched_date_duckdb(self) -> date | None:
+        query = "SELECT max(date) FROM kline_enriched"
         try:
-            res = self.execute_one(
-                "SELECT max(date) FROM kline_enriched",
-            )
+            try:
+                res = self.execute_one(query)
+            except duckdb.CatalogException:
+                # 空库启动时没有视图。首次实时写入后按原规则挂载，保留异常交易日隔离。
+                if self.latest_enriched_date() is None or not self.refresh_view("kline_enriched", self._enriched_glob):
+                    return None
+                res = self.execute_one(query)
             if res and res[0]:
                 d = res[0]
                 return d if isinstance(d, date) else date.fromisoformat(str(d))
@@ -301,7 +312,7 @@ class DuckDBMixin:
             "instruments_index": parquet_glob(d / "instruments_index"),
             "instruments_etf": parquet_glob(d / "instruments_etf"),
         }.items():
-            if (etf_only and "etf" not in name) or not self.store._has_parquet(name):
+            if etf_only and "etf" not in name:
                 continue
             self.refresh_view(name, path)
         with self._ddl_lock:
@@ -311,12 +322,20 @@ class DuckDBMixin:
             finally:
                 cursor.close()
 
+    def refresh_financial_view(self, table: str) -> bool:
+        """仅向已打开的库发布一张财务表。延迟打开的库在首次查询时统一注册。"""
+        if not self.store.database_initialized:
+            return True
+        name = f"financials_{table}"
+        path = self.store._financial_views(table).get(name)
+        return path is not None and self.refresh_view(name, path)
+
     def rebuild_views(self) -> None:
-        """重建全部 13 张 parquet 视图并重挂 unified 视图 —— 唯一权威实现。
+        """重建行情及财务 parquet 视图并重挂 unified 视图 —— 唯一权威实现。
 
         原先 daily_pipeline._refresh_views(盘后管道) 与 /api/data/clear(清库) 各自
         内联了同一份视图重建 SQL, 清库那份还漏了几张视图导致漂移。此处收敛为单一入口:
-        覆盖全部 13 张视图 (二者的超集), 空目录 (清库后) 也能安全重挂。
+        覆盖二者的超集, 空目录 (清库后) 也能安全重挂。
         """
         d = self.store.data_dir
         views = {
@@ -334,6 +353,7 @@ class DuckDBMixin:
             "instruments_index": parquet_glob(d / "instruments_index"),
             "instruments_etf": parquet_glob(d / "instruments_etf"),
         }
+        views.update(self.store._financial_views())
         for name, path in views.items():
             self.refresh_view(name, path)
         with self._ddl_lock:

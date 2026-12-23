@@ -166,7 +166,8 @@ def test_current_hs300_filter_limits_data_load_boundary_when_symbols_empty(
 
     assert result.error is None
     assert engine.loaded_symbols == [MEMBER_A, MEMBER_C]
-    assert result.config["symbols"] == [MEMBER_A, MEMBER_C]
+    assert result.config["symbols"] is None
+    assert result.resolved_symbols == [MEMBER_A, MEMBER_C]
 
 
 def test_current_hs300_filter_fails_closed_when_official_unavailable(
@@ -234,19 +235,22 @@ def test_factor_api_passes_hs300_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(factor_mod, "FactorBacktestService", _CapturingService)
 
     class _Req:
-        pass
+        app = SimpleNamespace(state=SimpleNamespace())
 
+    fees = dict(commission_pct=0.001, stamp_tax_pct=0.0005, slippage_bps=5)
     bt.factor_run(
-        bt.FactorBacktestRequest(factor_name="momentum_5d", hs300=True),
+        bt.FactorBacktestRequest(factor_name="momentum_5d", hs300=True, **fees),
         _Req(),
     )
     bt.factor_batch(
-        bt.FactorBatchRequest(factor_names=["momentum_5d"]),
+        bt.FactorBatchRequest(factor_names=["momentum_5d"], **fees),
         _Req(),
     )
 
     assert captured[0].hs300 is True
     assert captured[1].hs300 is False
+    for config in captured:
+        assert FactorBacktestService._round_trip_cost(config) == pytest.approx(0.0035)
 
 
 def test_factor_api_endpoint_uses_current_membership(
@@ -284,3 +288,34 @@ def test_factor_api_endpoint_uses_current_membership(
     assert body["config"]["hs300"] is True
     assert body["config"]["hs300_scope"] == "current_official"
     assert body["n_symbols"] == 2
+
+
+@pytest.mark.parametrize("batch", [True, False])
+@pytest.mark.parametrize("low_memory", [True, False])
+def test_factor_scope_is_resolved_once_per_run_and_preserves_input(monkeypatch, batch, low_memory):
+    from app.services import memory_budget
+
+    calls = []
+    selected = [MEMBER_A, MEMBER_C]
+
+    def load(**kwargs):
+        calls.append(True)
+        return _current(selected)
+
+    monkeypatch.setattr("app.hs300.current.load_current_members", load)
+    monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda: low_memory)
+    engine = _EngineStub(_panel())
+    service = FactorBacktestService(engine)
+    run = service.run_batch if batch else service.run
+    config = FactorBatchConfig(
+        factor_names=["turnover_rate"], symbols=None, start=START, end=END,
+        n_groups=2, rebalance="daily", hs300=True,
+    ) if batch else _config(hs300=True, symbols=None)
+    for index in range(2):
+        result = run(config)
+        assert result.error is None and config.symbols is None and result.config["symbols"] is None
+        assert len(calls) == index + 1 and set(engine.loaded_symbols) == set(selected)
+        assert set(result.resolved_symbols) == set(selected)
+        selected[:] = [MEMBER_A, MEMBER_B]
+    config.symbols = [MEMBER_C]
+    assert run(config).error and config.symbols == [MEMBER_C]

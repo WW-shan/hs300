@@ -10,6 +10,44 @@ from pathlib import Path
 from .bundle import ENGINES, runtime_requirements
 
 
+def _check_hs300_alt() -> int:
+    """Exercise the same dynamic script import used by the desktop collector."""
+    from app.custom.hs300_alt.builder import alt_fields
+
+    fields = alt_fields()
+    if not any(field.name == "dividend_yield" for field in fields):
+        raise ValueError("HS300 另类因子脚本未提供预期字段")
+    return len(fields)
+
+
+def _check_akshare() -> str:
+    """Load the provider's V8 runtime and both stock scripts without requesting data."""
+    from app.plugins.akshare.provider import _akshare
+
+    try:
+        sdk = _akshare()
+        from akshare.datasets import get_ths_js
+        from akshare.stock.cons import hk_js_decode
+        from py_mini_racer import MiniRacer
+
+        engine = MiniRacer()
+        try:
+            engine.eval(hk_js_decode)
+            if not engine.eval('typeof d === "function"'):
+                raise ValueError("新浪日 K 脚本缺少解码函数")
+            engine.eval(get_ths_js("cninfo.js").read_text(encoding="utf-8"))
+            if not engine.eval('typeof getResCode1 === "function"'):
+                raise ValueError("cninfo.js 缺少股本查询函数")
+        finally:
+            # Linux 的 py-mini-racer 0.6 由对象释放原生上下文，未提供 close 方法。
+            if close := getattr(engine, "close", None):
+                close()
+        return sdk.__version__
+    except Exception as exc:
+        # 两个发行包的动态库和脚本异常类型不同，统一交给桌面命令写出失败报告。
+        raise RuntimeError(f"AkShare 离线自检失败，{exc}") from exc
+
+
 def _workbench_replay(root, portable, archive, expected_lock):
     from app.services.engine_jobs.manager import EngineJobManager
     from app.services.engine_jobs.models import JobRequest, ResearchNode, ResearchReport
@@ -158,6 +196,8 @@ def run(fixture, expected, paths, dependencies):
         workbench = _workbench_replay(root, portable, root / "run-qfq", results["qfq"]["lock_id"])
     return {
         "datasets": len(snapshot.contents.datasets),
+        "hs300_alt_fields": _check_hs300_alt(),
+        "akshare_version": _check_akshare(),
         "snapshot": snapshot.snapshot_id,
         "prices": results,
         "workbench": workbench,

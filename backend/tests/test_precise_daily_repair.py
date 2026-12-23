@@ -65,6 +65,58 @@ def test_self_check_identifies_only_the_bad_symbol(env):
     assert report["issues"][0]["symbol_count"] == 1
 
 
+@pytest.mark.parametrize("missing", ["day", "symbol", "malformed_directory"])
+def test_precise_repair_preserves_uncovered_quotes(env, missing):
+    day = BAD_DAY + timedelta(days=2)
+    daily = env.root / f"kline_daily/date={day}/part.parquet"
+    enriched = env.root / f"kline_daily_enriched/date={day}/part.parquet"
+    before = enriched.read_bytes()
+    if missing == "malformed_directory":
+        (env.root / "kline_daily_enriched/date=broken").mkdir()
+    elif missing == "day":
+        daily.unlink()
+    else:
+        pl.read_parquet(daily).filter(pl.col("symbol") == B).write_parquet(daily)
+    # 只修补 BAD_DAY 的 A，随后一天 A 的行情只有盘中快照。
+    from app.services import daily_health, repair_daily
+
+    issue = data_integrity.IntegrityIssue(BAD_DAY, "kline_daily", "invalid", symbols=(A,))
+    daily_health.record_issues(env.root, [issue])
+    repair_daily.repair_integrity_issues(env.repo, env.caps, [issue], backup_dir=env.root / "integrity_backups/sample")
+    if missing != "malformed_directory":
+        assert enriched.read_bytes() == before
+    repaired = pl.read_parquet(env.root / f"kline_daily_enriched/date={BAD_DAY}/part.parquet")
+    assert repaired.filter(pl.col("symbol") == A)["raw_close"].item() == 10.0
+
+
+def test_confirmed_removal_survives_repair_retry_without_erasing_live_quote(env, monkeypatch):
+    from app.indicators import pipeline
+
+    source = env.root / f"kline_daily/date={BAD_DAY}/part.parquet"
+    pl.read_parquet(source).with_columns(
+        *(pl.when(pl.col("symbol") == A).then(0.0).otherwise(pl.col(c)).alias(c) for c in ("volume", "amount")),
+    ).write_parquet(source)
+    future = TODAY + timedelta(days=1)
+    env.repo.append_enriched(frame(future))
+    live = env.root / f"kline_daily_enriched/date={future}/part.parquet"
+    before = live.read_bytes()
+    report = integrity_check.run_check(env.root, asset_types=["stock"])
+    monkeypatch.setattr(kline_sync, "iter_daily_frames", lambda *a, **kw: iter(()))
+
+    def fail(*args, **kwargs):
+        raise OSError("interrupted after raw repair")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pipeline, "recompute_daily_symbols", fail)
+        with pytest.raises(OSError, match="interrupted after raw repair"):
+            integrity_check.run_repair(env.repo, env.caps, report["id"])
+    pending = integrity_check.latest_report(env.root)
+    assert integrity_check.run_repair(env.repo, env.caps, pending["id"])["status"] == "clean"
+    repaired = pl.read_parquet(env.root / f"kline_daily_enriched/date={BAD_DAY}/part.parquet")
+    assert repaired["symbol"].to_list() == [B]
+    assert live.read_bytes() == before
+
+
 def test_repair_fetches_only_bad_symbol_and_day_and_preserves_other_rows(env):
     report = integrity_check.run_check(env.root, asset_types=["stock"])
     next_day = env.root / "kline_daily" / f"date={BAD_DAY + timedelta(days=1)}" / "part.parquet"

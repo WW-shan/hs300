@@ -325,6 +325,7 @@ class QuoteService:
         # IO/webhook 判定, 留在取数锁内会阻塞下一轮拉取与手动刷新), 此锁保证
         # 两轮评估不并发 (原先由取数锁隐式串行)。
         self._evaluate_lock = threading.Lock()
+        self._evaluation_revision = 0
         self._running = False
         self._enabled = False      # 全局开关 (持久化到 preferences)
         # 暂停态: 盘后管道/数据修正运行期间临时暂停取数, 防止与管道写同一批 parquet 竞态。
@@ -489,7 +490,7 @@ class QuoteService:
         return self._paused
 
     @contextmanager
-    def paused(self):
+    def paused(self, *, discard_evaluations: bool = False):
         """上下文管理器: 进入时暂停轮询取数, 退出时(含异常)自动恢复。
 
         供盘后管道/数据修正复用:
@@ -499,6 +500,11 @@ class QuoteService:
         """
         self.pause()
         try:
+            if discard_evaluations:
+                # 数据清空先等正在执行的评估写完告警，再让仍在排队的快照失效。
+                # 此时新取数已暂停，等待评估期间不持取数锁或数据写锁。
+                with self._evaluate_lock:
+                    self._evaluation_revision += 1
             yield
         finally:
             self.resume()
@@ -520,6 +526,8 @@ class QuoteService:
             return
         if preferences.get_realtime_quotes_enabled():
             self.start()
+        else:
+            logger.info("实时行情未启动，用户偏好已关闭实时行情")
 
     def set_repo(self, repo) -> None:
         """注入 KlineRepository, 用于实时落盘。"""
@@ -638,6 +646,18 @@ class QuoteService:
         for sub in self._snapshot_subscribers():
             sub.clear_alerts()
 
+    def clear_market_cache(self) -> None:
+        """清空数据时已暂停取数，丢弃仓库以外的行情快照和跨轮计算基准。"""
+        with self._lock:
+            self._index_quotes_cache = None
+            self._index_history_cache = self._etf_history_cache = None
+            self._symbol_count = self._index_symbol_count = self._etf_symbol_count = 0
+            self._fetch_time = self._fetch_ms = 0.0
+            self._last_quote_key = None
+            self._prev_stock_volume = self._prev_volume_fetched_at = self._prev_volume_date = None
+            self._volume_delta = {}
+            self._volume_delta_span_s = 0.0
+
     def push_review_event(self, event_json: str) -> None:
         """广播一条复盘进度事件(JSON 字符串), 唤醒所有 SSE generator。
 
@@ -702,7 +722,8 @@ class QuoteService:
         """
         if not self._repo:
             return pl.DataFrame(), None
-        return self._repo.get_enriched_latest()
+        # 待写盘的实时快照也可直接使用；行情和监控线程不能同步等待历史预热。
+        return self._repo.get_enriched_latest(refresh=False)
 
     def get_quotes_compat(self) -> pl.DataFrame:
         """兼容接口: 返回行情 DataFrame (用于盘中策略等需要 last_price/prev_close 的场景)。
@@ -903,11 +924,13 @@ class QuoteService:
             self._last_quote_key = key
             self._last_quote_outcome = updated
             self._last_quote_completed = time.perf_counter()
+            evaluation_revision = self._evaluation_revision
         # 监控评估移出取数锁执行: 评估输入是本轮快照 (daily_df/quote_extra),
         # 离锁执行结果不变; 时序不变式 (enriched 替换后才评估) 仍由调用顺序保证。
         if snapshot is not None:
             with self._evaluate_lock:
-                self._evaluate_monitors(*snapshot)
+                if evaluation_revision == self._evaluation_revision:
+                    self._evaluate_monitors(*snapshot)
         return updated
 
     def _fetch_full_market_quotes(
@@ -1287,7 +1310,6 @@ class QuoteService:
         return out
 
     @staticmethod
-    @staticmethod
     def _build_daily(records: list[dict]) -> pl.DataFrame:
         """将 API records 转为日K格式 DataFrame (OHLCV + quote_ts, 写 kline_daily 用)。"""
         if not records:
@@ -1310,26 +1332,9 @@ class QuoteService:
                                      if dst == "quote_ts" else pl.col(src).alias(dst))
         if not select_exprs:
             return pl.DataFrame()
-        result = df.select(select_exprs).with_columns(
-            pl.lit(cn_today()).cast(pl.Date).alias("date"),
-        )
-        # 停牌股回归: 实时源对停牌标的返回停牌前最后一份快照 — OHLCV 全为旧日
-        # 真实值, 仅 timestamp 停在旧日。这类记录不属于当日, 不过滤会把旧日 K 线
-        # 原样复制成当日假蜡烛 (如 301266.SZ 2026-09-04)。按 quote_ts 的北京
-        # 日期归属过滤; 时间戳缺失/为空的源无法判断, 维持原行为保留。
-        if "quote_ts" in result.columns:
-            day_start_ms = int(
-                datetime.combine(cn_today(), dt_time(0, 0), tzinfo=CN_TZ).timestamp() * 1000
-            )
-            result = result.filter(
-                pl.col("quote_ts").is_null()
-                | pl.col("quote_ts").is_between(day_start_ms, day_start_ms + 86_400_000, closed="left")
-            )
-        # 停牌/尚无集合竞价的记录 open/high 均为 0。必须在下方用 close 填充前
-        # 过滤, 否则零成交行会被伪装成有效日K, 并在 batch 同步后作为实时残留
-        # 反复触发历史完整性修复。
-        from app.indicators.pipeline import filter_halt_days
-        result = filter_halt_days(result)
+        from app.services.kline_sync import daily_quotes_for_date
+
+        result = daily_quotes_for_date(df.select(select_exprs), cn_today())
         # 修复: API 在非交易时段可能返回 open/high/low=0 或 null,
         # 导致蜡烛从 0 开始。用 close 填充这些异常值。
         for col in ("open", "high", "low"):

@@ -17,12 +17,13 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import require_management
 from app.backtest.minute_trigger import MINUTE_EXIT_TRIGGER_SIGNALS
 from app.services import strategy_pool
+from app.services.fs_utils import atomic_write_text
 from app.services.ndjson_heartbeat import with_heartbeat
 from app.strategy import config as strategy_config
 from app.strategy.ai_generator import (
@@ -30,7 +31,7 @@ from app.strategy.ai_generator import (
     _strategy_execution_backend,
     find_meta_assignment,
 )
-from app.strategy.engine import StrategyDef, StrategyEngine
+from app.strategy.engine import StrategyDef, StrategyEngine, _parse_composite_children
 from app.strategy.monitor import StrategyMonitorService
 from app.strategy.prompt_builder import build_step1, build_step2
 from app.strategy.scoring import (
@@ -115,11 +116,13 @@ def _cleanup_deleted_strategy(request: Request, strategy_id: str) -> list[str]:
         strategy_config.delete_override(data_dir, strategy_id)
     except Exception as e:
         warnings.append(f"覆盖配置清理失败: {e}")
+        logger.warning("delete strategy %s: %s", strategy_id, warnings[-1], exc_info=True)
 
     try:
         _invalidate_strategy_runtime(request)
     except Exception as e:
         warnings.append(f"运行缓存清理失败: {e}")
+        logger.warning("delete strategy %s: %s", strategy_id, warnings[-1], exc_info=True)
 
     try:
         monitored_ids = preferences.get_strategy_monitor_ids()
@@ -129,6 +132,7 @@ def _cleanup_deleted_strategy(request: Request, strategy_id: str) -> list[str]:
             })
     except Exception as e:
         warnings.append(f"监控偏好清理失败: {e}")
+        logger.warning("delete strategy %s: %s", strategy_id, warnings[-1], exc_info=True)
 
     try:
         rules_changed = False
@@ -148,9 +152,8 @@ def _cleanup_deleted_strategy(request: Request, strategy_id: str) -> list[str]:
             monitor_engine.set_rules(monitor_rules.load_all(data_dir))
     except Exception as e:
         warnings.append(f"关联监控清理失败: {e}")
+        logger.warning("delete strategy %s: %s", strategy_id, warnings[-1], exc_info=True)
 
-    for warning in warnings:
-        logger.warning("delete strategy %s: %s", strategy_id, warning)
     return warnings
 
 
@@ -200,6 +203,20 @@ def _strategy_detail(
     description = overrides.get("description", s.meta.get("description", "")) if overrides else s.meta.get("description", "")
 
     from app.strategy_library import display_options
+
+    composite_children = None
+    if s.execution_backend == "composite":
+        raw = (overrides or {}).get("children", s.meta.get("children"))
+        try:
+            children = _parse_composite_children(raw).children
+        except ValueError as exc:
+            # 损坏的旧配置不能影响其他策略的列表，也不能回退成另一组子策略。
+            logger.warning("叠加策略 %s 子策略配置无效: %s", s.meta["id"], exc)
+            children = ()
+        composite_children = [
+            {"id": c.strategy_id, **_child_meta(engine, c.strategy_id), "weight": c.weight}
+            for c in children
+        ]
 
     return {
         **display_options(s),
@@ -253,18 +270,7 @@ def _strategy_detail(
         "limit": s.meta.get("limit", 30),
         "display_limit": overrides.get("display_limit") if overrides and "display_limit" in overrides else None,
         # 叠加策略: 子策略列表与权重(供前端展示)。override.children 可覆盖 META 固化值。
-        "composite_children": (
-            [
-                {
-                    "id": c["strategy_id"],
-                    **_child_meta(engine, c["strategy_id"]),
-                    "weight": c.get("weight", 1.0),
-                }
-                for c in (overrides.get("children") if overrides and isinstance(overrides.get("children"), list) else s.meta.get("children", []))
-            ]
-            if s.execution_backend == "composite"
-            else None
-        ),
+        "composite_children": composite_children,
     }
 
 
@@ -330,7 +336,14 @@ class StrategyCodeSaveRequest(BaseModel):
 
 class CompositeChildItem(BaseModel):
     strategy_id: str
-    weight: float = 1.0
+    weight: float = Field(default=1.0, ge=0, allow_inf_nan=False)
+
+    @field_validator("weight", mode="before")
+    @classmethod
+    def numeric_weight(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("子策略权重不能为布尔值")
+        return value
 
 
 class StrategyCompositeSaveRequest(BaseModel):
@@ -503,15 +516,13 @@ def save_config(req: SaveConfigRequest, request: Request):
     _validate_scoring_config(req.overrides)
     _validate_change_params(strategy, req.overrides)
     _validate_overlay_filter(strategy, req.overrides)
+    _validate_children(engine, strategy, req.overrides)
     # 剥离与策略默认值相同的字段，只保存用户真正修改过的值
     overrides = _strip_defaults(req.strategy_id, req.overrides, engine)
 
     old = strategy_config.load_override(data_dir, req.strategy_id) or {}
     strategy_config.save_override(data_dir, req.strategy_id, overrides)
-    # 叠加条件改变策略结果, 而策略结果缓存键不含 overrides → 变化时必须清,
-    # 否则策略页读到旧缓存。仅在实际变化时清, 不波及普通保存。
-    if _overlay_changed(old.get("overlay_filter"), overrides.get("overlay_filter")):
-        _invalidate_strategy_runtime(request)
+    _invalidate_config_results(request, req.strategy_id, old, overrides)
     return {"ok": True}
 
 
@@ -520,20 +531,56 @@ def patch_config(req: SaveConfigRequest, request: Request):
     engine = _get_engine(request)
     strategy = _get_public_strategy(engine, req.strategy_id)
     data_dir = _data_dir(request)
-    overrides = strategy_config.load_override(data_dir, req.strategy_id)
-    old_overlay = overrides.get("overlay_filter")
-    overrides.update(req.overrides)
+    old = strategy_config.load_override(data_dir, req.strategy_id)
+    overrides = {**old, **req.overrides}
     _validate_scoring_config(overrides)
     _validate_change_params(strategy, overrides)
     _validate_overlay_filter(strategy, overrides)
-    strategy_config.save_override(
-        data_dir,
-        req.strategy_id,
-        _strip_defaults(req.strategy_id, overrides, engine),
-    )
-    if _overlay_changed(old_overlay, overrides.get("overlay_filter")):
-        _invalidate_strategy_runtime(request)
+    _validate_children(engine, strategy, overrides)
+    overrides = _strip_defaults(req.strategy_id, overrides, engine)
+    strategy_config.save_override(data_dir, req.strategy_id, overrides)
+    _invalidate_config_results(request, req.strategy_id, old, overrides)
     return {"ok": True}
+
+
+def _invalidate_config_results(request: Request, strategy_id: str, old: dict, new: dict) -> None:
+    """策略页的结果按 ID 缓存，参数变化也会影响使用该策略的叠加策略。"""
+    from app.services import strategy_cache
+
+    ignored = {"name", "description", "overlay_filter"}
+    changed = _overlay_changed(old.get("overlay_filter"), new.get("overlay_filter"))
+    if not changed and ({k: v for k, v in old.items() if k not in ignored}
+                        == {k: v for k, v in new.items() if k not in ignored}):
+        return
+    data_dir = _data_dir(request)
+    affected = {strategy_id, *_dependent_strategies(_get_engine(request), data_dir, strategy_id)}
+    monitor = getattr(request.app.state, "monitor_engine", None)
+    if monitor is not None:
+        monitor.invalidate_strategy_state(affected)
+    strategy_cache.invalidate_results(data_dir, affected)
+
+
+def _validate_children(engine: StrategyEngine, strategy: StrategyDef, overrides: dict) -> None:
+    if "children" in overrides:
+        try:
+            engine.resolve_composite_children(strategy, overrides)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _dependent_strategies(engine: StrategyEngine, data_dir: Path, strategy_id: str) -> list[str]:
+    # 重启校验源码声明，运行时再应用配置。两处的引用都需要保护。
+    dependents = set(engine.find_dependents(strategy_id))
+    for strategy in engine.strategy_definitions():
+        if strategy.execution_backend != "composite":
+            continue
+        sid = strategy.meta["id"]
+        children = strategy_config.load_override(data_dir, sid).get("children")
+        if isinstance(children, list) and any(
+            isinstance(c, dict) and c.get("strategy_id") == strategy_id for c in children
+        ):
+            dependents.add(sid)
+    return sorted(dependents)
 
 
 def _overlay_changed(old, new) -> bool:
@@ -566,7 +613,7 @@ def _validate_overlay_filter(strategy, overrides: dict) -> None:
     键缺失或值为 None/空列表时跳过条件校验 (None/[] = 清空叠加条件)。
     """
     conditions = overrides.get("overlay_filter")
-    if conditions is None:
+    if conditions is None or conditions == []:
         return
     if strategy.execution_backend in _OVERLAY_UNSUPPORTED_BACKENDS:
         raise HTTPException(
@@ -641,7 +688,10 @@ def _strip_defaults(strategy_id: str, overrides: dict, engine) -> dict:
 @router.delete("/config/{strategy_id}")
 def reset_config(strategy_id: str, request: Request):
     _get_public_strategy(_get_engine(request), strategy_id)
-    strategy_config.delete_override(_data_dir(request), strategy_id)
+    data_dir = _data_dir(request)
+    old = strategy_config.load_override(data_dir, strategy_id)
+    strategy_config.delete_override(data_dir, strategy_id)
+    _invalidate_config_results(request, strategy_id, old, {})
     return {"ok": True}
 
 
@@ -675,100 +725,34 @@ def _find_meta_dict(code: str) -> ast.Dict:
     return found[1]
 
 
-def _set_meta_string_field(block: str, field: str, value: str) -> str:
-    pattern = re.compile(
-        rf"(?m)^(\s*[\"']{re.escape(field)}[\"']\s*:\s*)([\"'])(?:\\.|[^\n\\])*?\2"
-    )
-    next_block, count = pattern.subn(
-        lambda m: f"{m.group(1)}{_py_string(value)}",
-        block,
-        count=1,
-    )
-    if count:
-        return next_block
-    return _insert_meta_field(block, field, _py_string(value))
-
-
-def _insert_meta_field(block: str, field: str, value_repr: str) -> str:
-    """在 META 字典末尾(闭合 `}` 之前)插入一个字段。value_repr 已是 Python 源码。
-
-    闭合 `}` 有两种写法, 两种都要认:
-      - 独占一行 (`    }`): 直接插在它前面;
-      - 跟在最后一个键的行尾 (`"params": []}`): 必须先把这一行拆成
-        「内容,」+「新字段」+「}」, 否则新字段会落出字典之外, 生成非法代码
-        (AST 报 unexpected indent)。AI 生成的策略常写这种内联多行形式。
-    """
-    lines = block.splitlines(keepends=True)
-    key_indent = None
-    for line in lines:
-        m = re.match(r"^(\s*)[\"'][^\"']+[\"']\s*:", line)
-        if m:
-            key_indent = m.group(1)
-            break
-    # META = { 所在行的缩进: 拆出闭合 `}` 时用它对齐字典结束位置
-    stmt_indent = re.match(r"^(\s*)", lines[0] if lines else "")
-    stmt_prefix = stmt_indent.group(1) if stmt_indent else ""
-    if key_indent is None:
-        key_indent = stmt_prefix + "    "
-
-    # 定位最后一个非空行: 它要么是 `}`, 要么以 `}` 结尾
-    last = None
-    for i in range(len(lines) - 1, -1, -1):
-        if lines[i].strip():
-            last = i
-            break
-    insert_at = len(lines)
-    if last is not None:
-        body = lines[last].rstrip("\r\n")
-        if body.lstrip().startswith("}"):
-            insert_at = last
-        else:
-            brace = body.rfind("}")
-            if brace >= 0:
-                content = body[:brace].rstrip()
-                if content and not content.endswith((",", "{")):
-                    content += ","
-                lines[last] = content + "\n"
-                lines.insert(last + 1, f'{key_indent}"{field}": {value_repr},\n')
-                lines.insert(last + 2, f"{stmt_prefix}}}\n")
-                return "".join(lines)
-
-    for i in range(insert_at - 1, -1, -1):
-        if not lines[i].strip():
-            continue
-        body = lines[i].rstrip("\r\n")
-        if body.rstrip() and not body.rstrip().endswith((",", "{")):
-            newline = lines[i][len(body):]
-            lines[i] = body.rstrip() + "," + newline
-        break
-    lines.insert(insert_at, f'{key_indent}"{field}": {value_repr},\n')
-    return "".join(lines)
+def _set_meta_field(code: str, field: str, value_repr: str) -> str:
+    """按顶层键的 AST 坐标替换值，保留注释、嵌套参数和其余源码。"""
+    meta = _find_meta_dict(code)
+    # ast 的列偏移按 UTF-8 字节计算。逆序替换也能处理旧版本留下的重复键。
+    lines = code.encode("utf-8").splitlines(keepends=True)
+    found = False
+    for key, node in reversed(list(zip(meta.keys, meta.values, strict=True))):
+        if isinstance(key, ast.Constant) and key.value == field:
+            first, last = node.lineno - 1, node.end_lineno - 1
+            lines[first:last + 1] = [
+                lines[first][:node.col_offset] + value_repr.encode("utf-8") + lines[last][node.end_col_offset:]
+            ]
+            found = True
+    if not found:
+        # 在左花括号后插入，避免最后一个值的行尾注释吞掉分隔符。
+        index, offset = meta.lineno - 1, meta.col_offset + 1
+        line = lines[index]
+        indent = ""
+        if meta.end_lineno != meta.lineno:
+            first = meta.keys[0] if meta.keys else None
+            indent = "\n" + " " * (first.col_offset if first and first.lineno > meta.lineno else 4)
+        item = f'{indent}"{field}": {value_repr},'
+        lines[index] = line[:offset] + item.encode("utf-8") + line[offset:]
+    return b"".join(lines).decode("utf-8")
 
 
 def _set_meta_bool_field(code: str, field: str, value: bool) -> str:
-    """设置 META 里的布尔字段(纯文本改写, 不执行代码): 存在则替换, 不存在则追加。"""
-    found = find_meta_assignment(code)
-    if found is None:
-        raise ValueError("找不到 META 字典")
-    meta_node = found[1]
-    lines = code.splitlines(keepends=True)
-    start = meta_node.lineno - 1
-    end = meta_node.end_lineno or meta_node.lineno
-    block = "".join(lines[start:end])
-
-    value_repr = "True" if value else "False"
-    key_pattern = re.compile(
-        rf"(?m)^(\s*[\"']{re.escape(field)}[\"']\s*:\s*)(?:True|False|[\"'][^\"'\n]*[\"'])"
-    )
-    next_block, count = key_pattern.subn(
-        lambda m: f"{m.group(1)}{value_repr}",
-        block,
-        count=1,
-    )
-    if not count:
-        next_block = _insert_meta_field(block, field, value_repr)
-    lines[start:end] = next_block.splitlines(keepends=True)
-    return "".join(lines)
+    return _set_meta_field(code, field, repr(value))
 
 
 def _normalize_strategy_meta(code: str, strategy_id: str,
@@ -778,7 +762,7 @@ def _normalize_strategy_meta(code: str, strategy_id: str,
     found = find_meta_assignment(code)
     if found is None:
         raise ValueError("找不到 META 字典")
-    target, meta_node = found
+    target, _ = found
     if target.id != "META":
         lines = code.splitlines(keepends=True)
         index = target.lineno - 1
@@ -789,12 +773,6 @@ def _normalize_strategy_meta(code: str, strategy_id: str,
             + raw_line[target.end_col_offset:]
         ).decode("utf-8")
         code = "".join(lines)
-        meta_node = _find_meta_dict(code)
-
-    lines = code.splitlines(keepends=True)
-    start = meta_node.lineno - 1
-    end = meta_node.end_lineno or meta_node.lineno
-    block = "".join(lines[start:end])
 
     fields = {"id": strategy_id}
     if name:
@@ -802,10 +780,8 @@ def _normalize_strategy_meta(code: str, strategy_id: str,
     if description:
         fields["description"] = description
     for field, value in fields.items():
-        block = _set_meta_string_field(block, field, value)
-
-    lines[start:end] = block.splitlines(keepends=True)
-    return "".join(lines)
+        code = _set_meta_field(code, field, _py_string(value))
+    return code
 
 
 def _normalize_build_result(result: dict, strategy_id: str, name: str = "",
@@ -820,7 +796,7 @@ def _normalize_build_result(result: dict, strategy_id: str, name: str = "",
             description.strip() or None,
         )
         return {**result, "code": code, "meta": AIStrategyGenerator._extract_meta(code)}
-    except Exception as e:
+    except (SyntaxError, TypeError, ValueError) as e:
         return {**result, "valid": False, "error": f"规范化 META 失败: {e}"}
 
 
@@ -865,7 +841,7 @@ def _restore_strategy_file(path: Path, previous_code: str | None) -> None:
     if previous_code is None:
         path.unlink(missing_ok=True)
     else:
-        path.write_text(previous_code, encoding="utf-8")
+        atomic_write_text(path, previous_code)
 
 
 def _save_strategy_code(req: StrategyCodeSaveRequest, request: Request, *, legacy_ai_path: bool = False) -> dict:
@@ -890,9 +866,8 @@ def save_strategy_code_core(
     不留下半截状态。调用方负责清缓存 (端点走 _invalidate_strategy_runtime)。
     """
     sid = _validate_strategy_id(req.strategy_id)
-    if legacy_ai_path:
-        if not (sid.startswith("ai_") or sid.startswith("custom_")):
-            raise ValueError("策略 ID 必须以 ai_ 或 custom_ 开头")
+    if legacy_ai_path and not sid.startswith(("ai_", "custom_")):
+        raise ValueError("策略 ID 必须以 ai_ 或 custom_ 开头")
 
     existing: StrategyDef | None = None
     try:
@@ -942,7 +917,7 @@ def save_strategy_code_core(
         prepared["meta"] = AIStrategyGenerator._extract_meta(prepared["code"])
 
     previous_code = path.read_text(encoding="utf-8") if path.exists() else None
-    path.write_text(prepared["code"], encoding="utf-8")
+    atomic_write_text(path, prepared["code"])
 
     try:
         engine.reload()
@@ -1098,6 +1073,7 @@ async def ai_test(request: Request):
         )
         return {"ok": True, "model": current_ai_model() or current_ai_provider(), "response": text[:80]}
     except Exception as e:
+        logger.debug("AI 服务连接测试失败", exc_info=True)
         return {
             "ok": False,
             "error": str(e) or repr(e),
@@ -1180,6 +1156,7 @@ async def build_strategy_stream(req: BuildRequest, request: Request):
         except RuntimeError as e:
             yield json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False)
         except Exception as e:
+            logger.exception("AI 策略生成失败")
             yield json.dumps({"type": "error", "message": f"AI生成失败: {e}"}, ensure_ascii=False)
 
     # 与复盘/个股/财务/轮动的流式端点同口径: 事件行不带换行, 由外层统一补换行。
@@ -1237,7 +1214,7 @@ async def ai_iterate(req: AIIterateRequest, request: Request):
     except Exception:
         # 内部异常详情只进日志, 不透给客户端 (§8)
         logger.exception("AI 迭代失败")
-        raise HTTPException(status_code=500, detail="AI 迭代失败, 请稍后重试")
+        raise HTTPException(status_code=500, detail="AI 迭代失败, 请稍后重试") from None
     return result
 
 
@@ -1246,7 +1223,7 @@ def validate_strategy_code(req: StrategyCodeValidateRequest, request: Request):
     try:
         prepared = _prepare_strategy_code(req)
         return {"valid": True, "error": None, **prepared}
-    except Exception as e:
+    except (SyntaxError, TypeError, ValueError) as e:
         return {"valid": False, "error": str(e), "code": req.code, "meta": {}}
 
 
@@ -1303,6 +1280,20 @@ EXECUTION_BACKEND = "composite"
 '''
 
 
+def _clear_composite_editor_overrides(data_dir: Path, sid: str) -> None:
+    """编辑器已将这些字段写进源码，保留其余自定义参数与风控设置。"""
+    old = strategy_config.load_override(data_dir, sid)
+    remaining = {k: v for k, v in old.items() if k not in {"name", "description", "children"}}
+    if isinstance(params := remaining.get("params"), dict):
+        params = {k: v for k, v in params.items() if k not in {"merge_mode", "min_confirm"}}
+        if params:
+            remaining["params"] = params
+        else:
+            del remaining["params"]
+    if remaining != old:
+        strategy_config.save_override(data_dir, sid, remaining)
+
+
 def _save_composite_strategy(req: StrategyCompositeSaveRequest, request: Request) -> dict:
     """保存叠加策略: 渲染声明式 .py → 写盘 → reload → 校验。"""
     sid = _validate_strategy_id(req.strategy_id)
@@ -1349,7 +1340,7 @@ def _save_composite_strategy(req: StrategyCompositeSaveRequest, request: Request
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{sid}.py"
     previous_code = path.read_text(encoding="utf-8") if path.exists() else None
-    path.write_text(code, encoding="utf-8")
+    atomic_write_text(path, code)
 
     try:
         engine.reload()
@@ -1360,6 +1351,8 @@ def _save_composite_strategy(req: StrategyCompositeSaveRequest, request: Request
             raise ValueError(f"策略来源异常: 期望 composite, 实际 {loaded.source}")
         if loaded.execution_backend != "composite":
             raise ValueError("策略后端异常: 期望 composite")
+        if req.mode == "update":
+            _clear_composite_editor_overrides(data_dir, sid)
     except Exception as e:
         _restore_strategy_file(path, previous_code)
         engine.reload()
@@ -1428,16 +1421,18 @@ def publish_ai_strategy(strategy_id: str, request: Request):
     if path is None:
         raise HTTPException(status_code=400, detail="策略源文件路径无效, 无法发布")
     previous_code = path.read_text(encoding="utf-8")
-    path.write_text(_set_meta_bool_field(previous_code, "research_only", False), encoding="utf-8")
-
+    published = False
     try:
+        atomic_write_text(path, _set_meta_bool_field(previous_code, "research_only", False))
+        published = True
         engine.reload()
         loaded = engine.get(sid)
         if loaded.meta.get("research_only"):
             raise ValueError("发布后策略仍为草稿态")
     except Exception as e:
-        _restore_strategy_file(path, previous_code)
-        engine.reload()
+        if published:
+            _restore_strategy_file(path, previous_code)
+            engine.reload()
         raise HTTPException(status_code=500, detail=f"策略发布失败: {e}") from e
 
     _invalidate_strategy_runtime(request)
@@ -1462,7 +1457,7 @@ def delete_strategy(strategy_id: str, request: Request):
         raise HTTPException(status_code=403, detail="研究模板不可删除")
 
     # 删除被引用的子策略会令叠加策略加载失败; 删除前 fail-closed 阻止。
-    dependents = engine.find_dependents(strategy_id)
+    dependents = _dependent_strategies(engine, _data_dir(request), strategy_id)
     if dependents:
         raise HTTPException(
             status_code=409,

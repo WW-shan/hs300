@@ -6,16 +6,18 @@ import threading
 import time
 from bisect import bisect_right
 from collections import OrderedDict
-from datetime import date
+from datetime import date, timedelta
+from typing import NamedTuple
 
 import polars as pl
 
+from app.data_quality.kline_partitions import non_trading_day_filter, normalize_snapshot_universe
 from app.enriched_generation import (
     EnrichedGenerationUnavailableError,
     enriched_publication_incomplete,
 )
 from app.market_time import cn_today
-from app.parquet import scan_enriched_parquet
+from app.parquet import read_parquet_partition, scan_enriched_parquet
 from app.polars_guard import guarded_collect
 from app.repository.storage import (
     _ENRICHED_WARMUP_MAX_ATTEMPTS,
@@ -28,6 +30,17 @@ logger = logging.getLogger(__name__)
 
 # 历史切片缓存的短临界区锁 (只保护字典增删, 不包含任何计算)。
 _HISTORY_SLICE_LOCK = threading.Lock()
+# 只保护最新帧、日期和版本的成组读写，磁盘查询和指标计算均在锁外。
+_LATEST_LOCK = threading.Lock()
+_LATEST_KEY = {"stock": "_enriched_cache", "etf": "_etf_enriched_cache", "index": "_index_enriched_cache"}
+
+
+class _LatestSnapshot(NamedTuple):
+    frame: pl.DataFrame | None
+    day: date | None
+    generation: str | None
+    # 磁盘行失效时，待写盘报价仍可使用。整帧待写时直接引用 frame。
+    pending: pl.DataFrame | None
 
 
 class CacheMixin:
@@ -59,11 +72,9 @@ class CacheMixin:
 
         # ETF enriched 只失效不重建: 下次访问时按新数据懒加载,
         # 避免自选无 ETF 的用户在管道后白付全量重算成本
-        self._etf_enriched_cache = None
-        self._etf_enriched_cache_date = None
+        self._set_latest_cache("etf", None, None, preserve_live=True)
         # 指数 enriched 同样只失效不重建 (懒加载)
-        self._index_enriched_cache = None
-        self._index_enriched_cache_date = None
+        self._set_latest_cache("index", None, None, preserve_live=True)
 
         if background:
             logger.info("cache refresh: enriched 推后台线程预热")
@@ -110,7 +121,7 @@ class CacheMixin:
                 if cb is not None:
                     try:
                         cb()
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         logger.warning("enriched warmup callback failed", exc_info=True)
 
         self._warmup_thread = threading.Thread(
@@ -124,7 +135,7 @@ class CacheMixin:
             return
         try:
             callback()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("repository refresh callback failed", exc_info=True)
 
     @property
@@ -136,17 +147,16 @@ class CacheMixin:
             and self._live_agg_cache is not None
         )
 
-    def clear_cache(self) -> None:
+    def clear_cache(self, *, preserve_live: bool = False) -> None:
         """清空所有 Polars 内存缓存。
 
         与 refresh_cache 的区别: refresh_cache 在磁盘无数据时会提前 return,
         导致内存里的旧缓存残留 (clear 数据后看板仍显示旧数据的根因)。
-        本方法无条件清空, 供清除数据/重置场景调用。
+        清除数据/重置默认无条件清空，单纯重载时可保留尚未落盘的行情。
         """
         with self._prepared_daily_lock:
             self._prepared_daily.clear()
-        self._enriched_cache = None
-        self._enriched_cache_date = None
+        self._set_latest_cache("stock", None, None, preserve_live=preserve_live)
         self._enriched_history_cache = None
         self._drop_history_slices()
         self._enriched_history_start = None
@@ -157,16 +167,16 @@ class CacheMixin:
         self._live_agg_check_date = None
         self._instruments_cache = None
         self._index_instruments_cache = None
-        self._etf_enriched_cache = None
-        self._etf_enriched_cache_date = None
+        self._set_latest_cache("etf", None, None, preserve_live=preserve_live)
         self._etf_live_agg_cache = None
         self._etf_live_agg_cache_date = None
         self._etf_instruments_cache = None
         self._index_symbol_set_cache = None
         self._etf_symbol_set_cache = None
         self._name_map_cache = None
-        self._index_enriched_cache = None
-        self._index_enriched_cache_date = None
+        self._historical_shares_cache = None
+        self._historical_shares_mtime_ns = None
+        self._set_latest_cache("index", None, None, preserve_live=preserve_live)
 
     def _refresh_enriched(self) -> bool:
         """刷新 enriched 内存缓存。返回 True 表示因数据换代被丢弃、可重试。
@@ -216,6 +226,7 @@ class CacheMixin:
         try:
             started = time.perf_counter()
             refresh_day = cn_today()
+            previous = self._enriched_cache
             refresh_snapshot = self.get_enriched_generation_snapshot("stock")
             refresh_generation = refresh_snapshot.generation
             logger.info("enriched refresh start")
@@ -227,22 +238,23 @@ class CacheMixin:
             if not latest:
                 # 磁盘已无数据: 必须清空内存缓存, 否则旧数据会残留
                 # (清数据后看板仍显示旧数据的根因)
-                self.clear_cache()
+                self.clear_cache(preserve_live=True)
                 logger.info("enriched refresh skipped: no latest date (%.2fs)", time.perf_counter() - started)
                 return
 
             # Step 1: 直接读最新日期的分区文件 (仅 14 列)
             enriched_dir = self.store.data_dir / "kline_daily_enriched"
             ds = latest.isoformat() if hasattr(latest, "isoformat") else str(latest)
-            target_parquet = enriched_dir / f"date={ds}" / "part.parquet"
-
-            if not target_parquet.exists():
-                logger.info("enriched refresh skipped: %s not found (%.2fs)", target_parquet, time.perf_counter() - started)
-                return
+            partition = enriched_dir / f"date={ds}"
 
             step = time.perf_counter()
-            logger.info("enriched refresh step start: read latest parquet %s", target_parquet)
-            df_latest = pl.read_parquet(target_parquet, glob=False)
+            logger.info("enriched refresh step start: read latest parquet %s", partition)
+            df_latest = read_parquet_partition(partition)
+            if not df_latest.is_empty():
+                df_latest = normalize_snapshot_universe(
+                    df_latest.filter(non_trading_day_filter("kline_daily_enriched")),
+                    "kline_daily_enriched", self.store.data_dir,
+                )
             logger.info("enriched refresh step done: read latest parquet rows=%d (%.2fs)", len(df_latest), time.perf_counter() - step)
             if df_latest.is_empty():
                 logger.info("enriched refresh skipped: latest parquet empty (%.2fs)", time.perf_counter() - started)
@@ -251,15 +263,16 @@ class CacheMixin:
             # Step 2: 读近 300 天 14 列数据 → compute → filter(latest) → 缓存
             # 300 日历天 ≈ 210 交易日, 覆盖 filter_history 最大 lookback(90) + warmup(60)
             try:
-                from datetime import timedelta
-
-                from app.indicators.pipeline import _total_ram_bytes, compute_enriched_history_window
+                from app.indicators.pipeline import (
+                    _total_ram_bytes,
+                    compute_enriched_history_window,
+                )
 
                 window_days = 100 if _total_ram_bytes() < int(2.5 * 1024**3) else 300
                 start_full = latest - timedelta(days=window_days)
                 lf = (
                     scan_enriched_parquet(self._enriched_glob)
-                    .filter(pl.col("date") >= start_full)
+                    .filter(pl.col("date") >= start_full, non_trading_day_filter("kline_daily_enriched"))
                     .sort(["symbol", "date"])
                 )
                 lf_cols = set(lf.collect_schema().names())
@@ -274,6 +287,7 @@ class CacheMixin:
                 step = time.perf_counter()
                 logger.info("enriched refresh step start: collect history from %s", start_full)
                 df_hist = guarded_collect(lf.select(read_cols), priority="background")
+                df_hist = normalize_snapshot_universe(df_hist, "kline_daily_enriched", self.store.data_dir)
                 logger.info("enriched refresh step done: collect history rows=%d (%.2fs)", len(df_hist), time.perf_counter() - step)
                 if not df_hist.is_empty():
                     # clear_cache() 会连 instruments 一起清掉, 而本方法也会被懒加载路径
@@ -317,8 +331,6 @@ class CacheMixin:
                     # 只取最新一天作为 enriched_cache
                     df_today = df_full.filter(pl.col("date") == latest)
                     if not df_today.is_empty():
-                        self._enriched_cache = df_today
-                        self._enriched_cache_date = latest
                         # 构建盘中递推基准: 若最新分区是今天的实时盘中数据,
                         # 递推状态必须停在上一交易日, 不能把今天作为“昨日”。
                         step = time.perf_counter()
@@ -337,15 +349,16 @@ class CacheMixin:
                             self._enriched_history_cache = df_full
                             self._drop_history_slices()
                             self._enriched_history_snapshot = (df_full, refresh_snapshot)
-                            self._enriched_cache = repaired_today
                             df_today = repaired_today
-                        from app.services.memory_budget import is_low_memory_budget, trim_native_heap
+                        from app.services.memory_budget import (
+                            is_low_memory_budget,
+                            trim_native_heap,
+                        )
 
                         if is_low_memory_budget():
                             # <2.5 GiB 容器仅保留最新单日缓存与盘中递推状态 (~6 MiB)，
                             # 先 rechunk + shrink_to_fit 切断对 df_full 的 Arrow StringView 引用，再释放宽表。
-                            if self._enriched_cache is not None:
-                                self._enriched_cache = self._enriched_cache.rechunk().shrink_to_fit()
+                            df_today = df_today.rechunk().shrink_to_fit()
                             if self._live_agg_cache is not None:
                                 self._live_agg_cache = self._live_agg_cache.rechunk().shrink_to_fit()
                             self._enriched_history_cache = None
@@ -354,6 +367,7 @@ class CacheMixin:
                             self._drop_history_slices()
                             del df_full
                             trim_native_heap()
+                        self._set_latest_cache("stock", df_today, latest, refresh_generation, previous, preserve_live=True)
                         logger.info("enriched 缓存已计算: %d 只, 日期 %s (即时计算)", len(df_today), latest)
                         logger.info("enriched refresh done (%.2fs)", time.perf_counter() - started)
                         return
@@ -363,8 +377,9 @@ class CacheMixin:
                 logger.warning("enriched 即时计算失败, 使用原始 14 列缓存: %s", e)
 
             # 降级: 直接使用 14 列数据 + 构建 live_agg
-            self._enriched_cache = df_latest
-            self._enriched_cache_date = latest
+            if self.get_matrix_data_generation("stock") != refresh_generation:
+                raise EnrichedGenerationUnavailableError("enriched data changed while loading latest prices")
+            self._set_latest_cache("stock", df_latest, latest, refresh_generation, previous, preserve_live=True)
             step = time.perf_counter()
             logger.info("enriched refresh fallback step start: build live agg")
             self._build_live_agg(self._live_agg_baseline_date(latest))
@@ -386,20 +401,14 @@ class CacheMixin:
         """用同日原始日K补齐旧实时快照漏写的正常成交股票。"""
         if self._live_agg_cache is None or self._live_agg_cache.is_empty():
             return df_today
-        daily_path = (
-            self.store.data_dir
-            / "kline_daily"
-            / f"date={latest.isoformat()}"
-            / "part.parquet"
-        )
-        if not daily_path.exists():
-            return df_today
-
         try:
             from app.indicators.pipeline import compute_enriched_today, filter_halt_days
 
-            daily = filter_halt_days(pl.read_parquet(daily_path, glob=False))
-            missing = daily.join(
+            daily = read_parquet_partition(self.store.data_dir / "kline_daily" / f"date={latest.isoformat()}")
+            if daily.is_empty():
+                return df_today
+            daily = normalize_snapshot_universe(daily, "kline_daily_enriched", self.store.data_dir)
+            missing = filter_halt_days(daily).join(
                 df_today.select("symbol").unique(),
                 on="symbol",
                 how="anti",
@@ -443,8 +452,6 @@ class CacheMixin:
 
         优化: 优先使用 _enriched_history_cache (启动时已计算), 避免重复 compute_indicators。
         """
-        from datetime import timedelta
-
         from app.indicators.pipeline import _ema_alpha
 
         started = time.perf_counter()
@@ -673,8 +680,6 @@ class CacheMixin:
 
     def _build_live_agg_from_parquet(self, latest: date, start_60d: date) -> tuple[pl.DataFrame, pl.DataFrame]:
         """降级路径: 从 parquet 读取数据并计算指标 (当 _enriched_history_cache 不可用时)。"""
-        from datetime import timedelta
-
         from app.indicators.pipeline import compute_indicators
 
         # 多读一段自然日, 再按交易日计数确定窗口起点 (长假前后 90 个自然日不足 60 个交易日)
@@ -718,21 +723,15 @@ class CacheMixin:
         """从 ETF enriched parquet 加载最新日到内存缓存。"""
         try:
             enriched_dir = self.store.data_dir / "kline_etf_enriched"
-            dates = sorted(
-                p.name[5:] for p in enriched_dir.glob("date=*")
-                if p.is_dir() and p.name.startswith("date=")
-            ) if enriched_dir.exists() else []
-            if not dates:
-                self._etf_enriched_cache = None
-                self._etf_enriched_cache_date = None
+            previous = self._etf_enriched_cache
+            generation = self.get_matrix_data_generation("etf")
+            latest = self.latest_enriched_date("etf")
+            if latest is None:
+                self._set_latest_cache("etf", None, None, generation, previous, preserve_live=True)
                 return
-            latest = date.fromisoformat(dates[-1])
-            target_parquet = enriched_dir / f"date={dates[-1]}" / "part.parquet"
-            df_latest = pl.read_parquet(target_parquet, glob=False)
+            df_latest = read_parquet_partition(enriched_dir / f"date={latest.isoformat()}")
             if df_latest.is_empty():
                 return
-
-            from datetime import timedelta
 
             from app.indicators.pipeline import compute_all
             start_full = latest - timedelta(days=300)
@@ -748,7 +747,7 @@ class CacheMixin:
                 priority="background",
             )
             if df_hist.is_empty():
-                self._etf_enriched_cache = df_latest.sort(["symbol"])
+                etf_today = df_latest.sort(["symbol"])
             else:
                 instruments = self.get_etf_instruments() if "raw_close" in df_hist.columns else None
                 df_full = compute_all(df_hist, instruments=instruments)
@@ -760,8 +759,9 @@ class CacheMixin:
                 if is_low_memory_budget():
                     etf_today = etf_today.rechunk().shrink_to_fit()
                     trim_native_heap()
-                self._etf_enriched_cache = etf_today
-            self._etf_enriched_cache_date = latest
+            if self.get_matrix_data_generation("etf") != generation:
+                return
+            self._set_latest_cache("etf", etf_today, latest, generation, previous, preserve_live=True)
         except Exception as e:  # noqa: BLE001
             logger.debug("ETF enriched 缓存刷新跳过: %s", e)
 
@@ -773,21 +773,15 @@ class CacheMixin:
         """
         try:
             enriched_dir = self.store.data_dir / "kline_index_enriched"
-            dates = sorted(
-                p.name[5:] for p in enriched_dir.glob("date=*")
-                if p.is_dir() and p.name.startswith("date=")
-            ) if enriched_dir.exists() else []
-            if not dates:
-                self._index_enriched_cache = None
-                self._index_enriched_cache_date = None
+            previous = self._index_enriched_cache
+            generation = self.get_matrix_data_generation("index")
+            latest = self.latest_enriched_date("index")
+            if latest is None:
+                self._set_latest_cache("index", None, None, generation, previous, preserve_live=True)
                 return
-            latest = date.fromisoformat(dates[-1])
-            target_parquet = enriched_dir / f"date={dates[-1]}" / "part.parquet"
-            df_latest = pl.read_parquet(target_parquet, glob=False)
+            df_latest = read_parquet_partition(enriched_dir / f"date={latest.isoformat()}")
             if df_latest.is_empty():
                 return
-
-            from datetime import timedelta
             start_full = latest - timedelta(days=300)
             read_cols = [c for c in ["symbol", "date", "open", "high", "low", "close",
                                      "volume", "amount", "quote_ts"]
@@ -801,7 +795,7 @@ class CacheMixin:
                 priority="background",
             )
             if df_hist.is_empty():
-                self._index_enriched_cache = df_latest.sort(["symbol"])
+                idx_today = df_latest.sort(["symbol"])
             else:
                 df_full = self._compute_index_enriched_range(df_hist)
                 del df_hist
@@ -812,8 +806,8 @@ class CacheMixin:
                 if is_low_memory_budget():
                     idx_today = idx_today.rechunk().shrink_to_fit()
                     trim_native_heap()
-                self._index_enriched_cache = idx_today
-            self._index_enriched_cache_date = latest
+            if self.get_matrix_data_generation("index") == generation:
+                self._set_latest_cache("index", idx_today, latest, generation, previous, preserve_live=True)
         except Exception as e:  # noqa: BLE001
             logger.debug("指数 enriched 缓存刷新跳过: %s", e)
 
@@ -884,6 +878,87 @@ class CacheMixin:
         if root is not None:
             assert_usable(root, asset_type, symbols=symbols, end=end, enriched_only=True)
 
+    def _set_latest_cache(
+        self, asset_type: str, frame: pl.DataFrame | None, day: date | None,
+        generation: str | None = None, previous: pl.DataFrame | None = None,
+        *, pending: pl.DataFrame | None = None, preserve_live: bool = False,
+    ) -> None:
+        """磁盘预热使用开始时的帧做比较，避免覆盖计算期间新到的盘中报价。"""
+        key = _LATEST_KEY[asset_type]
+        if preserve_live and frame is not None:
+            # 只叠加同日待落盘报价，不能让局部报价替代新版本的全市场快照。
+            # 合并期间有新报价时，重新读取待落盘子集，计算始终在锁外。
+            while True:
+                current = self._latest_snapshot(asset_type)
+                live = current.pending
+                if current.frame is not previous and live is None:
+                    return
+                if live is not None and current.day > day:
+                    return
+                pending = live if current.day == day else None
+                merged = frame if pending is None else pl.concat(
+                    [frame, pending], how="diagonal_relaxed",
+                ).unique(subset=["symbol"], keep="last", maintain_order=True)
+                with _LATEST_LOCK:
+                    if getattr(self, key) is not current.frame or getattr(self, key + "_pending", None) is not live:
+                        continue
+                    setattr(self, key, merged)
+                    setattr(self, key + "_date", day)
+                    setattr(self, key + "_generation", generation)
+                    setattr(self, key + "_pending", pending)
+                    return
+        with _LATEST_LOCK:
+            if generation is not None and pending is None and getattr(self, key) is not previous:
+                return
+            if preserve_live:
+                live = getattr(self, key + "_pending", None)
+                if live is not None:
+                    frame = pending = live
+                    day, generation = getattr(self, key + "_date"), None
+            setattr(self, key, frame)
+            setattr(self, key + "_date", day)
+            setattr(self, key + "_generation", generation if frame is not None else None)
+            setattr(self, key + "_pending", pending)
+
+    def _latest_snapshot(self, asset_type: str) -> _LatestSnapshot:
+        key = _LATEST_KEY[asset_type]
+        with _LATEST_LOCK:
+            return _LatestSnapshot(
+                getattr(self, key), getattr(self, key + "_date"),
+                getattr(self, key + "_generation", None), getattr(self, key + "_pending", None),
+            )
+
+    def _cached_latest(
+        self, asset_type: str, snapshot: _LatestSnapshot | None = None,
+        *, allow_pending: bool = True,
+    ) -> tuple[pl.DataFrame | None, date | None]:
+        """预热及已落盘的快照依赖发布版本。待写盘的实时内存可能领先于磁盘。"""
+        frame, day, generation, pending = snapshot or self._latest_snapshot(asset_type)
+        if generation is not None:
+            try:
+                if self.get_matrix_data_generation(asset_type) == generation:
+                    return frame, day
+            except EnrichedGenerationUnavailableError:
+                # 读入口已按日期和标的检查完整性。全市场版本不可用时只禁用快照，
+                # 未受修补影响的标的仍可从自己的分区读取。
+                pass
+            return (pending, day) if allow_pending and pending is not None else (None, None)
+        return frame, day
+
+    def is_enriched_latest_cache_complete(
+        self, asset_type: str, frame: pl.DataFrame, day: date,
+    ) -> bool:
+        """确认指定最新帧属于完整指标缓存及当前发布版本。"""
+        snapshot = self._latest_snapshot(asset_type)
+        if frame is not snapshot.frame or day != snapshot.day or "ma5" not in frame.columns:
+            return False
+        if snapshot.generation is None:
+            return False
+        try:
+            return self.get_matrix_data_generation(asset_type) == snapshot.generation
+        except EnrichedGenerationUnavailableError:
+            return False
+
     def get_enriched_latest(self, *, symbols=None, end=None, refresh: bool = True) -> tuple[pl.DataFrame, date | None]:
         """返回缓存的 enriched 最新日 DataFrame + 日期。refresh=False 仅读已有快照。
 
@@ -891,16 +966,35 @@ class CacheMixin:
         否则首次访问会把异步化想避免的 50s+ 计算拉回同步路径。
         """
         self._assert_daily_usable(symbols=symbols, end=end)
-        if self._enriched_cache is None:
-            if not refresh or self._enriched_warming:
-                return pl.DataFrame(), None
+        snapshot = self._latest_snapshot("stock")
+        frame, day = self._cached_latest("stock", snapshot)
+        if (
+            refresh and self._enriched_warming and symbols is None
+            and frame is snapshot.pending and frame is not None and day is not None
+        ):
+            # 阻塞筛选不能把待落盘报价当成完整宇宙。预热期间直接读取已发布的
+            # 最新分区，再叠加同日待落盘报价，避免同步重算历史指标。
+            published = read_parquet_partition(
+                self.store.data_dir / "kline_daily_enriched" / f"date={day.isoformat()}"
+            )
+            if not published.is_empty():
+                published = published.filter(non_trading_day_filter("kline_daily_enriched"))
+                published = normalize_snapshot_universe(
+                    published, "kline_daily_enriched", self.store.data_dir
+                )
+                frame = pl.concat([published, frame], how="diagonal_relaxed").unique(
+                    subset=["symbol"], keep="last", maintain_order=True
+                )
+        if refresh and not self._enriched_warming and (
+            frame is None or (symbols is None and frame is snapshot.pending)
+        ):
             self._refresh_enriched()
-        if self._enriched_cache is None:
-            return pl.DataFrame(), self._enriched_cache_date
-        frame = self._enriched_cache
+            frame, day = self._cached_latest("stock", allow_pending=False)
+        if frame is None:
+            return pl.DataFrame(), None
         if symbols is not None:
             frame = frame.filter(pl.col("symbol").is_in(symbols))
-        return frame, self._enriched_cache_date
+        return frame, day
 
     def get_enriched_latest_asset(self, asset_type: str, refresh: bool = True) -> tuple[pl.DataFrame, date | None]:
         """按资产类型返回最新 enriched 缓存。stock 保持旧缓存语义。
@@ -909,22 +1003,20 @@ class CacheMixin:
         供行情轮询线程使用 —— 避免在热路径上做重活阻塞股票行情/告警;缓存由 ETF 实时
         flush 焐热, 未焐热(无 ETF 实时数据)时返回空表, 本轮跳过 ETF 评估即可。
         """
-        self._assert_daily_usable(asset_type)
         if asset_type == "stock":
-            return self.get_enriched_latest()
-        if asset_type == "etf":
-            if self._etf_enriched_cache is None and refresh:
+            return self.get_enriched_latest(refresh=refresh)
+        if asset_type not in {"index", "etf"}:
+            return pl.DataFrame(), None
+        self._assert_daily_usable(asset_type)
+        snapshot = self._latest_snapshot(asset_type)
+        frame, day = self._cached_latest(asset_type, snapshot, allow_pending=not refresh)
+        if refresh and (frame is None or frame is snapshot.pending):
+            if asset_type == "etf":
                 self._refresh_etf_enriched()
-            if self._etf_enriched_cache is None:
-                return pl.DataFrame(), self._etf_enriched_cache_date
-            return self._etf_enriched_cache, self._etf_enriched_cache_date
-        if asset_type == "index":
-            if self._index_enriched_cache is None and refresh:
+            else:
                 self._refresh_index_enriched()
-            if self._index_enriched_cache is None:
-                return pl.DataFrame(), self._index_enriched_cache_date
-            return self._index_enriched_cache, self._index_enriched_cache_date
-        return pl.DataFrame(), None
+            frame, day = self._cached_latest(asset_type, allow_pending=False)
+        return (frame, day) if frame is not None else (pl.DataFrame(), None)
 
     def remember_prepared_daily(self, asset_type: str, frame: pl.DataFrame) -> None:
         """保留定向补齐的最新展示行，按已有 generation 验证有效性。"""
@@ -972,23 +1064,26 @@ class CacheMixin:
             return None
         if "date" not in cache.columns:
             return None
+        cutoff = target_date if include_target else target_date - timedelta(days=1)
+        if self._enriched_history_generation is not None and not self._history_is_current(cache, cutoff):
+            return None
         key = (target_date, lookback_days, include_target)
         cached_slice = self._get_history_slice(cache, key)
         if cached_slice is not None:
             return cached_slice
-        from datetime import timedelta
         # 验证缓存覆盖完整范围 (含 warmup)。lookback_days 是交易日语义, 用 ×2 日历日
         # 放宽确保覆盖 (节假日/周末), 与 warmup 60 一起留足余量。
         warmup_start = target_date - timedelta(days=(lookback_days + 60) * 2)
         trading_dates = self._history_trading_dates(cache)
         if not trading_dates or trading_dates[0] > warmup_start or trading_dates[-1] < target_date:
             return None
-        # 只数实际存在的交易日。去掉目标日的旧快照时，仍沿用原窗口的起点。
-        end = bisect_right(trading_dates, target_date)
-        lookback_start = trading_dates[max(0, end - max(0, lookback_days) - 1)]
-        day = pl.col("date")
-        in_window = day <= target_date if include_target else day < target_date
-        window = cache.filter((day >= lookback_start) & in_window)
+        # 目标日尚未落盘时，历史仍只取它之前的 lookback_days 个交易日。
+        end = bisect_right(trading_dates, cutoff)
+        count = max(0, lookback_days) + int(trading_dates[end - 1] == target_date)
+        if not count:
+            return cache.clear()
+        lookback_start = trading_dates[max(0, end - count)]
+        window = cache.filter(pl.col("date").is_between(lookback_start, cutoff))
         self._put_history_slice(cache, key, window)
         return window
 
@@ -1058,6 +1153,18 @@ class CacheMixin:
                 _, dropped = slices.popitem(last=False)
                 total -= dropped.estimated_size()
 
+    def _history_is_current(self, cache: pl.DataFrame | None, end: date) -> bool:
+        if getattr(getattr(self, "store", None), "data_dir", None) is None:
+            return True
+        try:
+            current = self.get_enriched_generation_snapshot("stock")
+        except EnrichedGenerationUnavailableError:
+            return False
+        snapshot = self._enriched_history_snapshot
+        if snapshot is not None and snapshot[0] is cache:
+            return snapshot[1].through(end) == current.through(end)
+        return self._enriched_history_generation == current.generation
+
     def get_enriched_range(
         self,
         start: date,
@@ -1075,18 +1182,8 @@ class CacheMixin:
                 return None
             self._refresh_enriched()
         cache = self._enriched_history_cache
-        data_dir = getattr(getattr(self, "store", None), "data_dir", None)
-        if data_dir is not None:
-            try:
-                current = self.get_enriched_generation_snapshot("stock")
-            except EnrichedGenerationUnavailableError:
-                return None
-            snapshot = self._enriched_history_snapshot
-            if snapshot is not None and snapshot[0] is cache:
-                if snapshot[1].through(end) != current.through(end):
-                    return None
-            elif self._enriched_history_generation != current.generation:
-                return None
+        if not self._history_is_current(cache, end):
+            return None
         if cache is None or cache.is_empty() or "date" not in cache.columns:
             return None
 
@@ -1266,15 +1363,18 @@ class CacheMixin:
 
     def enriched_latest_date(self) -> date | None:
         """返回缓存中的 enriched 最新日期。"""
-        return self._enriched_cache_date
+        self._assert_daily_usable()
+        return self._cached_latest("stock")[1]
 
     def invalidate_enriched_asset(self, asset_type: str) -> None:
         """只失效本次资产的运行时快照; 下次读取按新版本懒加载。"""
+        if asset_type in _LATEST_KEY:
+            self._set_latest_cache(asset_type, None, None)
         if asset_type == "stock":
-            for name in ("_enriched_cache", "_enriched_cache_date", "_enriched_history_cache",
+            for name in ("_enriched_history_cache",
                          "_enriched_history_start", "_enriched_history_generation", "_enriched_history_snapshot", "_live_agg_cache",
                          "_live_agg_cache_date", "_live_agg_check_date"):
                 setattr(self, name, None)
         elif asset_type in {"etf", "index"}:
-            for suffix in ("enriched_cache", "enriched_cache_date", "live_agg_cache", "live_agg_cache_date"):
+            for suffix in ("live_agg_cache", "live_agg_cache_date"):
                 setattr(self, f"_{asset_type}_{suffix}", None)

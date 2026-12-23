@@ -38,10 +38,15 @@ def _memory_admission_ok() -> bool:
         return True
     from app.services.memory_budget import memory_budget, trim_native_heap
 
-    if memory_budget().available_bytes >= _HEAVY_MIN_AVAILABLE_BYTES:
+    budget = memory_budget()
+    minimum = _HEAVY_MIN_AVAILABLE_BYTES
+    if not os.environ.get("TICK_HEAVY_MIN_AVAILABLE_BYTES", "").strip() and 0 < budget.total_bytes < 2.5 * 1024**3:
+        # 在小内存主机上仍须留出超过四分之一的可用空间。
+        minimum = min(minimum, budget.total_bytes // 4 + 1)
+    if budget.available_bytes >= minimum:
         return True
     trim_native_heap()
-    return memory_budget().available_bytes >= _HEAVY_MIN_AVAILABLE_BYTES
+    return memory_budget().available_bytes >= minimum
 
 
 class HeavyJobLimitTimeoutError(TimeoutError):

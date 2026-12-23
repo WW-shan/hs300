@@ -73,8 +73,8 @@ def test_missing_raw_column_fails_closed_in_dataframe_and_matrix():
     assert _decisions(panel, {"enabled": True, "market_cap_min": 1e9}) == (False, False)
 
 
-def test_cap_disabled_does_not_reject_bad_raw_prices():
-    assert _decisions(_panel(float("nan")), {"enabled": True, "price_min": 4}) == (True, True)
+def test_price_limit_rejects_bad_raw_price_even_without_cap_bound():
+    assert _decisions(_panel(float("nan")), {"enabled": True, "price_min": 4}) == (False, False)
 
 
 def test_missing_share_counts_fail_closed_in_matrix_and_dataframe():
@@ -123,3 +123,24 @@ def test_absent_matrix_share_field_fails_closed(prefix, field):
     assert build_basic_filter_mask(
         market, {"enabled": True, f"{prefix}_max": 2e9}
     ).tolist() == [[False]]
+
+
+@pytest.mark.parametrize("bound,expected", [("min", True), ("max", False)])
+def test_price_filter_prefers_supplied_nominal_price_in_both_paths(bound, expected):
+    assert _decisions(_panel(), {f"price_{bound}": 7}) == (expected, expected)
+
+
+@pytest.mark.parametrize("close", [None, float("nan"), float("inf"), -1.0, 0.0])
+@pytest.mark.parametrize("bound", ["min", "max"])
+def test_price_filter_rejects_invalid_close_without_a_nominal_quote(close, bound):
+    panel = _panel(None).with_columns(pl.lit(close, dtype=pl.Float64).alias("close"))
+    assert _decisions(panel, {f"price_{bound}": 4}) == (False, False)
+
+
+def test_daily_matrix_requests_raw_price_for_price_filter_without_cap():
+    strategy = SimpleNamespace(
+        matrix_strategy=SimpleNamespace(required_fields=lambda: {"close"}),
+        basic_filter={}, meta={},
+    )
+    fields = StrategyEngine._matrix_field_columns(strategy, {"basic_filter": {"price_max": 7}}, {})
+    assert "raw_close" in fields

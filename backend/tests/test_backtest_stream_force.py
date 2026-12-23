@@ -189,3 +189,31 @@ def test_ordinary_strategy_rejects_research_provider_id_as_price_basis():
     query = {"strategy_id": "ma_cross", "price_basis": "tivelo.pro.dynamic"}
     assert client.get("/api/backtest/strategy/stream", params=query).status_code == 422
     assert client.post("/api/backtest/strategy/run", json=query).status_code == 422
+
+
+def test_daily_entry_cap_is_preserved_by_http_stream_cancel_and_optimization(monkeypatch):
+    args = ("ma_cross", None, None, None, "open_t+1", None, None,
+            0.0002, 5.0, 10, 1.0, 1_000_000.0, "equal", None, None)
+    assert bt.StrategyBacktestRequest(strategy_id="ma_cross", max_new_positions_per_day=0).max_new_positions_per_day == 0
+    key = bt._make_job_key(*args, max_new_positions_per_day=0)
+    assert key != bt._make_job_key(*args)
+    job = bt._BacktestJob(key)
+    job.cancel_event = threading.Event()
+    monkeypatch.setitem(bt._running_jobs, key, job)
+    client = _client()
+    response = client.post("/api/backtest/strategy/cancel", json={"qs": "strategy_id=ma_cross&max_new_positions_per_day=0"})
+    assert response.status_code == 200 and job.cancel_event.is_set()
+    assert client.get("/api/backtest/strategy/stream?strategy_id=s&max_new_positions_per_day=-1").status_code == 422
+    kwargs = bt._opt_backtest_kwargs("open_t+1", 0.0002, None, None, 5.0, 10, 1.0, 1e6, "equal", "position", 5,
+                                     max_new_positions_per_day=0)
+    assert kwargs["max_new_positions_per_day"] == 0
+
+
+def test_strategy_cancel_rejects_malformed_requests():
+    client = _client()
+    for body in (
+        [], {"qs": {}}, {"qs": "strategy_id=s&max_new_positions_per_day=-1"},
+        {"qs": "strategy_id=s&max_new_positions_per_day=oops"}, {"qs": "strategy_id=s&fees_pct=oops"},
+    ):
+        assert client.post("/api/backtest/strategy/cancel", json=body).status_code == 422
+    assert client.post("/api/backtest/strategy/cancel", content=b"{").status_code == 422

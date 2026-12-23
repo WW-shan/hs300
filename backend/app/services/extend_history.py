@@ -4,7 +4,7 @@
 流程:
   1. 获取当前最早日期
   2. 向前拉日 K batch (start = 最早日期 - offset, end = 最早日期)
-  3. 向前拉除权因子 (同范围)
+  3. 拉取有日 K 的标的从首日到今天的除权因子
   4. 全量重算 enriched
   5. 刷新视图 + 缓存
 
@@ -21,15 +21,15 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from app.data_providers.capability_set import Cap, CapabilitySet
+from app.market_time import cn_today
 from app.parquet import parquet_glob
-from app.repository import KlineRepository
+from app.repository import KlineRepository, enriched_partition_dates
 from app.services import kline_sync
-from app.services.pipeline_jobs import job_store
 
 logger = logging.getLogger(__name__)
 
 
-def _noop(stage: str, pct: int, msg: str, **kwargs) -> None:  # noqa: ARG001
+def _noop(stage: str, pct: int, msg: str, **kwargs) -> None:
     pass
 
 
@@ -46,22 +46,11 @@ def _resolve_universe(capset: CapabilitySet, repo=None) -> list[str]:
     """
     from pathlib import Path
 
-    import polars as pl
-
     from app.config import settings
     from app.tickflow.pools import get_pool
 
-    base: set[str] = set(get_pool("watchlist"))
-    inst_path = Path(settings.data_dir) / "instruments" / "instruments.parquet"
-    if inst_path.exists():
-        try:
-            inst = pl.read_parquet(inst_path, glob=False, columns=["symbol"])
-            base.update(inst["symbol"].to_list())
-        except Exception as e:  # noqa: BLE001
-            logger.warning("instruments 维表读取失败, 标的池仅剩自选: %s", e)
-    if repo is not None:
-        base -= set(repo.get_index_symbol_set()) | set(repo.get_etf_symbol_set())
-    return sorted(base)
+    data_root = repo.store.data_dir if repo is not None else Path(settings.data_dir)
+    return kline_sync.resolve_stock_universe(data_root, get_pool("watchlist"), repo=repo)
 
 
 def _refresh_single_view(repo: KlineRepository, name: str) -> None:
@@ -108,7 +97,7 @@ def run_extend_history(
 
     # 0. 计算时间偏移
     offset = compute_offset(value, unit)
-    today = date.today()
+    today = cn_today()
 
     # 1. 获取当前最早日期
     emit("extend_history", 2, "检查当前数据范围…")
@@ -136,26 +125,49 @@ def run_extend_history(
     emit("extend_history", 10, f"获取日K [{start_str} ~ {end_str}]…")
     logger.info("extend_history: daily K [%s ~ %s], %d symbols", start_str, end_str, len(universe))
 
-    def _daily_chunk(cur: int, tot: int) -> None:
-        emit("extend_history", 10 + int(35 * cur / tot),
-             f"日K 批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
+    def progress(label: str, base: int, width: int):
+        def report(cur: int, total: int) -> None:
+            # 即使本批次为空也要回调，保留取消检查点。
+            fraction = cur / total if total > 0 else 1
+            emit("extend_history", base + int(width * fraction), f"{label}批次 {cur}/{total}",
+                 stage_pct=int(100 * fraction), skip_log=True)
+        return report
 
+    failed: list[str] = []
+    empty: list[str] = []
     written_daily = kline_sync.sync_and_persist_daily_batch(
         universe, repo, capset,
         start_date=datetime.combine(new_start, datetime.min.time()),
         end_date=datetime.combine(earliest, datetime.min.time()),
-        on_chunk_done=_daily_chunk,
+        on_chunk_done=progress("日K ", 10, 35), failed_out=failed, zero_row_out=empty,
     )
-    emit("extend_history", 45, f"日K 完成,写入 {written_daily} 行")
+    missing = set(failed) | set(empty)
+    covered = [s for s in universe if s not in missing] if written_daily else []
+    result = {
+        "asset_type": "stock", "requested_start": start_str, "earliest_before": end_str,
+        "earliest_after": end_str, "history_unchanged": True, "daily_rows": written_daily,
+        "universe_size": len(universe), "symbols_covered": len(covered),
+        "symbols_missing": len(universe) - len(covered), "symbols_failed": len(failed),
+    }
+    if failed:
+        result["error"] = f"日K扩展有 {len(failed)} 只标的拉取失败: {', '.join(failed[:10])}"
+    if not written_daily:
+        result.setdefault("error", f"{start_str} 至 {end_str} 未返回日K，历史起点未变")
+        return result
     logger.info("extend_history: daily K done, %d rows", written_daily)
     _refresh_single_view(repo, "kline_daily")
     _invalidate("daily")
+    stored_start = repo.earliest_daily_date()
+    if not stored_start:
+        raise RuntimeError("历史扩展写入后无法确认日K起点，请检查本地数据")
+    result.update(earliest_after=stored_start.isoformat(), history_unchanged=stored_start >= earliest)
+    emit("extend_history", 45, f"日K 写入 {written_daily} 行，覆盖 {len(covered)}/{len(universe)} 只")
 
     # 4. 拉除权因子 (新范围)
     written_adj = 0
-    adj_start = datetime.combine(new_start, datetime.min.time())
+    adj_start = datetime.combine(stored_start, datetime.min.time())
     adj_end = datetime.combine(today, datetime.min.time())
-    adj_start_str = new_start.strftime("%Y-%m-%d")
+    adj_start_str = stored_start.isoformat()
     adj_end_str = today.strftime("%Y-%m-%d")
 
     from app.services import preferences as _prefs
@@ -165,19 +177,15 @@ def run_extend_history(
         emit("extend_history", 48, f"获取除权因子 [{adj_start_str} ~ {adj_end_str}]…")
         logger.info("extend_history: adj_factor [%s ~ %s]", adj_start_str, adj_end_str)
 
-        def _adj_chunk(cur: int, tot: int) -> None:
-            emit("extend_history", 48 + int(10 * cur / tot),
-                 f"除权因子批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
-
         written_adj, _affected = kline_sync.sync_adj_factor(
-            universe, repo, capset,
+            covered, repo, capset,
             start_time=adj_start, end_time=adj_end,
-            on_chunk_done=_adj_chunk,
+            on_chunk_done=progress("除权因子", 48, 10),
         )
-        emit("extend_history", 60, f"除权因子完成,{written_adj} 行")
         logger.info("extend_history: adj_factor done, %d rows", written_adj)
         _refresh_single_view(repo, "adj_factor")
         _invalidate("adj_factor")
+        emit("extend_history", 60, f"除权因子完成,{written_adj} 行")
     else:
         emit("extend_history", 60, "除权因子跳过(无权限)")
         logger.info("extend_history: adj_factor skipped, no ADJ_FACTOR capability")
@@ -187,41 +195,28 @@ def run_extend_history(
     logger.info("extend_history: full enriched rebuild start")
 
     from app.indicators.pipeline import run_pipeline
-    written_enriched = run_pipeline()
+    written_enriched = run_pipeline(data_dir=repo.store.data_dir, on_batch_done=progress("指标", 65, 26))
 
-    enriched_dir = repo.store.data_dir / "kline_daily_enriched"
-    enriched_days = len(list(enriched_dir.glob("date=*"))) if enriched_dir.exists() else 0
-    emit("extend_history", 92, f"enriched 完成,覆盖 {enriched_days} 天")
-    logger.info("extend_history: enriched done, %d days", enriched_days)
+    enriched_days = len(enriched_partition_dates(repo.store.data_dir, "stock"))
+    logger.info("extend_history: enriched done, %d rows over %d days", written_enriched, enriched_days)
     _refresh_single_view(repo, "kline_enriched")
-    _invalidate("enriched")
-
-    # 6. 刷新视图
-    emit("extend_history", 95, "刷新视图…")
-    _refresh_single_view(repo, "kline_daily")
-    _refresh_single_view(repo, "kline_enriched")
-    _refresh_single_view(repo, "adj_factor")
     _invalidate(None)
 
     # File-backed rebuilds do not update KlineRepository's in-memory history cache.
     repo.clear_cache()
     repo.refresh_cache()
+    emit("extend_history", 95, f"已刷新视图和缓存，增强数据覆盖 {enriched_days} 天")
 
-    # 7. 统计结果
-    daily_dir = repo.store.data_dir / "kline_daily"
-    daily_days = len(list(daily_dir.glob("date=*"))) if daily_dir.exists() else 0
-
-    emit("extend_history", 100, f"完成,已扩展至 {new_start}")
-
-    return {
-        "earliest_before": earliest.isoformat(),
-        "earliest_after": new_start.isoformat(),
-        "daily_rows": written_daily,
-        "daily_days": daily_days,
-        "adj_factor_rows": written_adj,
-        "enriched_days": enriched_days,
-        "universe_size": len(universe),
-    }
+    # 部分成功时先完成已入库标的的增强计算与缓存刷新，再向任务层报告失败。
+    result.update(
+        daily_days=sum(1 for _ in (repo.store.data_dir / "kline_daily").glob("date=*/part.parquet")),
+        adj_factor_rows=written_adj, enriched_days=enriched_days,
+    )
+    summary = f"请求自 {start_str} 起，本地日K自 {stored_start} 起"
+    if failed:
+        result["error"] = f"{result['error']}。{summary}"
+    emit("extend_history", 100, result.get("error", summary))
+    return result
 
 
 ETF_HISTORY_START = date(1990, 1, 1)
@@ -236,7 +231,6 @@ def run_etf_history(
 
     from app.indicators.pipeline import recompute_daily_symbols
     from app.market_time import CN_TZ, cn_now
-    from app.repository import enriched_partition_dates
     from app.services import data_integrity, etf_adjustment, index_sync, preferences
     from app.services.screener import ScreenerService
 

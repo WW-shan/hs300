@@ -65,3 +65,23 @@ def test_selected_provider_missing_daily_reports_unavailable(monkeypatch, repo, 
             list(kline_sync.iter_daily_frames(
                 symbols, capset, start_time=datetime(2026, 6, 1), end_time=datetime(2026, 6, 12),
             ))
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_unrequested_stock_cannot_enter_daily_store(monkeypatch, repo, stream):
+    frame = pl.DataFrame({
+        "symbol": ["600000.SH", "000001.SZ"], "date": [datetime(2026, 6, 1).date()] * 2,
+        "open": [10., 10.], "high": [10., 10.], "low": [10., 10.], "close": [10., 10.],
+        "volume": [10., 10.], "amount": [1e4, 1e4],
+    })
+    provider = SimpleNamespace(get_daily=lambda symbols, start_time, end_time, on_chunk_done: frame)
+    if stream:
+        provider.iter_daily = lambda *a, **kw: iter((frame.head(1), frame.tail(1)))
+    monkeypatch.setattr(custom, "provider_has_dataset", lambda *a: True)
+    monkeypatch.setattr(custom, "get_provider", lambda _: provider)
+    with pytest.raises(kline_sync.ProviderRequestError, match="未请求"):
+        kline_sync.sync_and_persist_daily_batch(
+            ["600000.SH"], repo, object(), provider_name="test", start_date=datetime(2026, 6, 1),
+            end_date=datetime(2026, 6, 12), failed_out=[],
+        )
+    assert not list((repo.store.data_dir / "kline_daily").glob("date=*"))

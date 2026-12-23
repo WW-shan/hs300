@@ -176,6 +176,7 @@ class MinuteSignalReplayer:
             if bindings is not None:
                 scanner, active, resolver = bindings
         sampled_signal = False
+        strategy_reader = getattr(repo, "get_strategy_minutes", None) if price_basis == "qfq" and asset_type == "stock" else None
         reader = (
             repo.get_minute_for_backtest if dynamic or price_basis == "hfq"
             else getattr(repo, "get_persisted_minute_by_dates", None) or repo.get_minute_by_dates
@@ -187,7 +188,10 @@ class MinuteSignalReplayer:
                 if evidence is not None and not history.is_empty():
                     evidence.record_frame(f"minute_replay/{day}", history)
                 return history
-            history = reader(universe, [day], asset_type)
+            history = (
+                strategy_reader(universe, day, asset_type, persisted=True)
+                if callable(strategy_reader) else reader(universe, [day], asset_type)
+            )
             if history.is_empty():
                 return history
             if price_basis == "hfq" and "raw_close" not in history.columns and "close" in history.columns:

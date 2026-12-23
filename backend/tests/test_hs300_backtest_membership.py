@@ -207,14 +207,25 @@ def test_without_hs300_both_symbols_enter_every_date() -> None:
     }
 
 
+@pytest.mark.parametrize("value", [-1, True, 1.5, "1"])
+def test_daily_entry_cap_rejects_non_integer_or_negative_before_reading_prices(value):
+    engine = _EngineStub(_panel())
+    service = StrategyBacktestService(engine, _StrategyEngineStub(_strategy()))
+    config = StrategyBacktestConfig(
+        strategy_id="test", symbols=[MEMBER_A], start=START, end=DATES[-1],
+        max_new_positions_per_day=value,
+    )
+    assert "单日新开仓上限" in (service.run(config).error or "")
+
+
 def test_current_hs300_filter_applies_same_official_list_to_every_date(current_hs300: None) -> None:
     result, engine = _run(hs300=True)
 
     assert result.error is None
     assert _entry_by_date(result, engine) == {
-        "2024-01-31": {MEMBER_A: 1, MEMBER_B: 0},
-        "2024-02-01": {MEMBER_A: 1, MEMBER_B: 0},
-        "2024-02-02": {MEMBER_A: 1, MEMBER_B: 0},
+        "2024-01-31": {MEMBER_A: 1},
+        "2024-02-01": {MEMBER_A: 1},
+        "2024-02-02": {MEMBER_A: 1},
     }
     assert result.config["hs300"] is True
     assert result.config["hs300_scope"] == "current_official"
@@ -228,7 +239,8 @@ def test_current_hs300_filter_limits_data_load_boundary_when_symbols_empty(
 
     assert result.error is None
     assert engine.loaded_symbols == [MEMBER_A]
-    assert result.config["symbols"] == [MEMBER_A]
+    assert result.config["symbols"] is None
+    assert result.resolved_symbols == [MEMBER_A]
 
 
 def test_current_hs300_filter_fails_closed_when_official_unavailable(
@@ -272,9 +284,9 @@ def test_current_hs300_filter_runs_before_scoring_for_matrix_native(
 
     assert result.error is None
     assert _entry_by_date(result, engine) == {
-        "2024-01-31": {MEMBER_A: 1, MEMBER_B: 0},
-        "2024-02-01": {MEMBER_A: 1, MEMBER_B: 0},
-        "2024-02-02": {MEMBER_A: 1, MEMBER_B: 0},
+        "2024-01-31": {MEMBER_A: 1},
+        "2024-02-01": {MEMBER_A: 1},
+        "2024-02-02": {MEMBER_A: 1},
     }
 
 
@@ -405,9 +417,140 @@ def test_strategy_api_uses_current_membership(
     } == {
         "error": None,
         "entries": {
-            "2024-01-31": {MEMBER_A: 1, MEMBER_B: 0},
-            "2024-02-01": {MEMBER_A: 1, MEMBER_B: 0},
-            "2024-02-02": {MEMBER_A: 1, MEMBER_B: 0},
+            "2024-01-31": {MEMBER_A: 1},
+            "2024-02-01": {MEMBER_A: 1},
+            "2024-02-02": {MEMBER_A: 1},
         },
     }
     assert set(body["daily_data_revisions"]) == {"stock", "etf", "index"}
+
+
+def _scoped_config(symbols=None):
+    return StrategyBacktestConfig(
+        strategy_id="test", symbols=symbols, start=START, end=DATES[-1], matching="close_t", hs300=True,
+    )
+
+
+def test_automatic_pool_survives_rerun_and_does_not_mutate_caller(monkeypatch):
+    selected = [MEMBER_A]
+    monkeypatch.setattr("app.hs300.current.load_current_members", lambda **kw: _current(selected))
+    engine = _EngineStub(_panel().with_columns(pl.col("low").alias("raw_low")))
+    service = StrategyBacktestService(engine, _StrategyEngineStub(_strategy()))
+    cfg = _scoped_config()
+    first = service.run(cfg)
+    assert first.error is None and cfg.symbols is None and first.config["symbols"] is None
+    assert first.resolved_symbols == [MEMBER_A]
+    selected[:] = [MEMBER_B]
+    second = service.run(cfg)
+    assert second.error is None and second.resolved_symbols == [MEMBER_B]
+    assert engine.loaded_symbols == [MEMBER_B]
+    assert service.run(_scoped_config([MEMBER_A])).error
+    assert engine.loaded_symbols == [MEMBER_B]
+
+
+def test_panel_optimizer_resolves_members_once_before_loading(monkeypatch):
+    from app.backtest.optimizer import OptimizeConfig, StrategyOptimizer
+
+    calls = []
+
+    def load(**kwargs):
+        calls.append(True)
+        return _current([MEMBER_A] if len(calls) == 1 else [MEMBER_B])
+
+    monkeypatch.setattr("app.hs300.current.load_current_members", load)
+    engine = _EngineStub(_panel().with_columns(pl.col("low").alias("raw_low")))
+    strategy = _strategy()
+    strategy.meta["params"] = [{"id": "k", "type": "int", "default": 1, "min": 1, "max": 10}]
+    service = StrategyBacktestService(engine, _StrategyEngineStub(strategy))
+    opt = StrategyOptimizer(service, service.strategy_engine)
+    out = opt.optimize(OptimizeConfig(
+        strategy_id="test", symbols=None, start=START, end=DATES[-1], param_grid={"k": [1, 2]},
+        objective="total_return", backtest_kwargs={"hs300": True, "matching": "close_t", "mode": "position"},
+    ))
+    assert len(out["results"]) == 2 and not any(r.get("error") for r in out["results"])
+    assert engine.loaded_symbols == [MEMBER_A] and len(calls) == 1
+    assert out["best_backtest"]["config"]["symbols"] is None
+    assert out["best_backtest"]["resolved_symbols"] == [MEMBER_A]
+
+
+def test_matrix_rank_is_computed_inside_intersection_even_with_superset_loader(monkeypatch):
+    from app.strategy.research.factor_rank_research import FactorRankResearchMatrixStrategy
+
+    symbols = [f"{600001+i}.SH" for i in range(10)]
+    panel = pl.concat([
+        _panel().filter(pl.col("symbol") == MEMBER_A).with_columns(
+            pl.lit(sym).alias("symbol"), pl.lit(float(i+1)).alias("turnover_rate"),
+            pl.lit((i+1) * 1000.0).alias("amount"),
+        ) for i, sym in enumerate(symbols)
+    ])
+    monkeypatch.setattr("app.hs300.current.load_current_members", lambda **kw: _current(symbols[:5]))
+    strategy = _strategy(
+        meta={"id": "test", "name": "test", "scoring": {}, "limit": 100,
+              "params": [{"id": "top_rank", "type": "int", "min": 1, "max": 100, "default": 1}]},
+        filter_fn=None, execution_backend="matrix_native",
+        matrix_strategy=FactorRankResearchMatrixStrategy({"amount": 1.0}, {"amount": "high"}),
+        required_features=frozenset({"amount", "turnover_rate"}),
+    )
+    engine = _EngineStub(panel)
+    service = StrategyBacktestService(engine, _StrategyEngineStub(strategy))
+    for pool in (None, symbols[:5], symbols, symbols[:4] + symbols[6:]):
+        expected = symbols[:5] if pool is None else sorted(set(symbols[:5]) & set(pool))
+        cfg = _scoped_config(pool)
+        cfg.params = {"top_rank": 1}
+        for shared in (False, True):
+            prepared = service.prepare_matrix_optimization([cfg]) if shared else None
+            try:
+                result = service.run(cfg, prepared=prepared)
+                assert result.error is None
+                for day in _entry_by_date(result, engine).values():
+                    assert [s for s, signal in day.items() if signal] == [expected[-1]]
+                assert cfg.symbols == pool == result.config["symbols"]
+                assert engine.loaded_symbols == result.resolved_symbols == expected
+            finally:
+                if prepared:
+                    prepared.compute_cache.close()
+
+
+@pytest.mark.parametrize("method", ["walkforward", "robust"])
+def test_multiple_windows_share_one_official_universe_per_task(monkeypatch, method):
+    from app.backtest.robust_optimizer import RobustOptimizeConfig, RobustOptimizeService
+    from app.backtest.strategy import _resolve_hs300_config
+    from app.backtest.walkforward import WalkForwardConfig, WalkForwardService
+
+    calls, pools = [], []
+
+    def load():
+        calls.append(True)
+        return _current([MEMBER_A] if len(calls) == 1 else [MEMBER_B])
+
+    def run(config, **kwargs):
+        pools.append(_resolve_hs300_config(config)[0].symbols)
+        return SimpleNamespace(stats={"sortino": 1.0, "total_return": 0.05, "n_trades": 40}, error=None)
+
+    def optimize(cfg, **kwargs):
+        run(StrategyBacktestConfig(cfg.strategy_id, cfg.symbols, cfg.start, cfg.end, **cfg.backtest_kwargs))
+        return {"best_params": {"p": 1}, "best_score": 1.0}
+
+    monkeypatch.setattr("app.hs300.current.load_current_members", load)
+    engine = SimpleNamespace(cache_stats=lambda: dict.fromkeys(["compute_seconds", "compute_count", "hit_count", "reuse_count"], 0))
+    service = SimpleNamespace(run=run, engine=engine)
+    strategy = _strategy()
+    strategy.meta["params"] = [{"id": "p", "type": "int", "default": 1, "min": 1, "max": 10}]
+    strategies = _StrategyEngineStub(strategy)
+    args = dict(
+        strategy_id="test", symbols=[MEMBER_B, MEMBER_A], start=date(2024, 1, 1), end=date(2024, 12, 31),
+        param_grid={"p": [1, 2]}, backtest_kwargs={"hs300": True},
+    )
+    if method == "walkforward":
+        cfg = WalkForwardConfig(**args, train_days=90, test_days=30, step_days=30)
+        evaluate = WalkForwardService(SimpleNamespace(optimize=optimize), service, strategies).run
+    else:
+        cfg = RobustOptimizeConfig(**args, k_segments=3)
+        evaluate = RobustOptimizeService(service, strategies).robust_optimize
+    for expected in (MEMBER_A, MEMBER_B):
+        pools.clear()
+        result = evaluate(cfg)
+        assert len(pools) >= 4 and all(pool == [expected] for pool in pools)
+        assert result["resolved_symbols"] == [expected]
+    assert len(calls) == 2
+    assert cfg.symbols == [MEMBER_B, MEMBER_A] and cfg.backtest_kwargs == {"hs300": True}

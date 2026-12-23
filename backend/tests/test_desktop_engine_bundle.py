@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -9,8 +10,71 @@ from threading import Barrier
 from zipfile import ZipFile
 
 import pytest
+from packaging.requirements import Requirement
 
-from app.desktop_engines.bundle import Wheel, digest, version_tree
+from app.desktop_engines.bundle import (
+    DISTRIBUTIONS,
+    Wheel,
+    digest,
+    runtime_requirements,
+    version_tree,
+)
+
+
+def test_desktop_probe_loads_alt_fields_from_packaged_script(tmp_path, monkeypatch):
+    from app import config
+    from app.custom.hs300_alt import builder
+    from app.desktop_engines import probe
+
+    assert probe._check_hs300_alt() == len(builder.alt_fields()) > 0
+    monkeypatch.setattr(config, "_IS_FROZEN", True)
+    monkeypatch.setattr(config.sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setattr(builder, "_ALT_MODULE", None)
+    with pytest.raises(FileNotFoundError, match="build_alt_factor_data"):
+        probe._check_hs300_alt()
+
+
+def test_desktop_probe_runs_akshare_scripts_offline(monkeypatch, tmp_path):
+    import akshare
+    import akshare.datasets
+    import requests
+
+    from app.desktop_engines import probe
+
+    def offline(*args, **kwargs):
+        pytest.fail("桌面自检不能请求外部行情")
+
+    monkeypatch.setattr(requests.Session, "request", offline)
+    assert probe._check_akshare() == akshare.__version__
+
+    monkeypatch.setattr(akshare.datasets, "get_ths_js", lambda name: tmp_path / name)
+    with pytest.raises(RuntimeError, match=r"cninfo\.js"):
+        probe._check_akshare()
+    (tmp_path / "cninfo.js").write_text("// No function declared", encoding="utf-8")
+    with pytest.raises(RuntimeError, match=r"cninfo\.js"):
+        probe._check_akshare()
+
+
+def test_desktop_probe_reports_missing_akshare_native_library(monkeypatch):
+    import py_mini_racer
+
+    from app.desktop_engines import probe
+
+    def missing_runtime():
+        raise OSError("missing native library")
+
+    monkeypatch.setattr(py_mini_racer, "MiniRacer", missing_runtime)
+    with pytest.raises(RuntimeError, match=r"AkShare.*missing native library"):
+        probe._check_akshare()
+
+
+def test_desktop_requires_only_extras_available_in_bundled_packages():
+    projects = Path(__file__).resolve().parents[2] / "packages"
+    for requirement in map(Requirement, runtime_requirements(legacy_cpu=False)):
+        if requirement.name in DISTRIBUTIONS:
+            path = projects / requirement.name / "pyproject.toml"
+            project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+            assert requirement.extras <= project.get("optional-dependencies", {}).keys(), requirement.name
 
 
 @pytest.fixture

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 
+from app.data_quality.report_dates import iso_day as _iso_date
 from app.hs300.current import CurrentMembersError, load_current_members
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,8 @@ _EVENT_TOLERANCE = 1e-10
 _REQUEST_LOCK = threading.Lock()
 _SINA_LOCK = threading.Lock()
 _LAST_SINA_REQUEST = 0.0
+
+DebtRatioLookup = dict[str, dict[str, float | None]]
 
 _METRIC_COLUMNS = (
     "eps_basic",
@@ -199,7 +202,7 @@ def _today_cn() -> date:
     return datetime.now(ZoneInfo("Asia/Shanghai")).date()
 
 
-def _latest_report_period(as_of: date) -> date:
+def _latest_closed_report_period(as_of: date) -> date:
     """Use only a report period whose statutory disclosure window has closed."""
     if as_of.month >= 11:
         return date(as_of.year, 9, 30)
@@ -207,11 +210,24 @@ def _latest_report_period(as_of: date) -> date:
         return date(as_of.year, 6, 30)
     if as_of.month >= 5:
         return date(as_of.year, 3, 31)
-    return date(as_of.year - 1, 12, 31)
+    # 上年年报和本年一季报的法定披露窗口均在 4 月底结束。
+    return date(as_of.year - 1, 9, 30)
+
+
+def _open_report_periods(as_of: date) -> list[date]:
+    """报告期已结束且仍在法定披露期内，允许全市场尚未有首份报告。"""
+    year = as_of.year
+    windows = (
+        (date(year - 1, 12, 31), date(year, 4, 30)),
+        (date(year, 3, 31), date(year, 4, 30)),
+        (date(year, 6, 30), date(year, 8, 31)),
+        (date(year, 9, 30), date(year, 10, 31)),
+    )
+    return [period for period, deadline in windows if period < as_of <= deadline]
 
 
 def _financial_report_periods(as_of: date) -> list[date]:
-    latest = _latest_report_period(as_of)
+    latest = _latest_closed_report_period(as_of)
     ends = ((3, 31), (6, 30), (9, 30), (12, 31))
     periods = [
         date(year, month, day)
@@ -220,6 +236,7 @@ def _financial_report_periods(as_of: date) -> list[date]:
         if date(year, month, day) >= _MIN_HISTORY_PERIOD
         and date(year, month, day) <= latest
     ]
+    periods.extend(period for period in _open_report_periods(as_of) if period >= _MIN_HISTORY_PERIOD)
     return periods
 
 
@@ -377,11 +394,6 @@ def _first_value(row: dict[str, Any], *keys: str) -> Any:
     return None
 
 
-def _sina_symbol(symbol: str) -> str:
-    code, exchange = symbol.split(".", 1)
-    return f"{'sh' if exchange == 'SH' else 'sz'}{code}"
-
-
 def _number(value: Any) -> float | None:
     if value is None:
         return None
@@ -394,24 +406,6 @@ def _number(value: Any) -> float | None:
     except (TypeError, ValueError, OverflowError):
         return None
     return parsed if math.isfinite(parsed) else None
-
-
-def _iso_date(value: Any) -> str | None:
-    if value is None:
-        return None
-    if hasattr(value, "to_pydatetime"):
-        value = value.to_pydatetime()
-    if isinstance(value, datetime):
-        return value.date().isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    text = str(value).strip()
-    if not text or text.lower() in {"nan", "nat", "none", "--"}:
-        return None
-    try:
-        return date.fromisoformat(text[:10]).isoformat()
-    except ValueError:
-        return None
 
 
 def _records(frame: Any, *, context: str) -> list[dict[str, Any]]:
@@ -456,7 +450,10 @@ def _factor_rows(frame: Any, symbol: str) -> list[dict[str, Any]]:
         factor = _number(row.get(factor_col))
         if event_date is None or factor is None or factor <= 0:
             raise AkShareProviderError(f"{symbol} qfq-factor 存在非法日期或因子")
-        normalized[date.fromisoformat(event_date)] = factor
+        day = date.fromisoformat(event_date)
+        if day in normalized and normalized[day] != factor:
+            raise AkShareProviderError(f"{symbol} {day} qfq-factor 同日累计因子冲突")
+        normalized[day] = factor
     ordered = sorted(normalized.items())
     events: list[dict[str, Any]] = []
     for (_, previous), (event_date, current) in pairwise(ordered):
@@ -465,6 +462,8 @@ def _factor_rows(frame: Any, symbol: str) -> list[dict[str, Any]]:
         # Sina's cumulative qfq multiplier declines across a corporate-action
         # date; the panel contract stores the reciprocal pre/post event ratio.
         event_factor = previous / current
+        if not math.isfinite(event_factor) or event_factor <= 0:
+            raise AkShareProviderError(f"{symbol} {event_date} qfq-factor 事件因子无效")
         if abs(event_factor - 1.0) <= _EVENT_TOLERANCE:
             continue
         events.append(
@@ -523,6 +522,8 @@ def _canonical_financial_row(
         mappings = _FINANCIAL_COLUMNS[table]
     for source, target in mappings.items():
         output[target] = _number(row.get(source))
+    if table == "balance_sheet":
+        output["debt_to_asset_ratio"] = _balance_debt_ratio(output)
     if table == "metrics":
         revenue = output.get("revenue")
         net_income = output.get("net_income")
@@ -534,9 +535,44 @@ def _canonical_financial_row(
     return output
 
 
-def _validate_financial_rows(rows: list[dict[str, Any]], table: str, period: date) -> None:
-    if not rows:
+def _balance_debt_ratio(row: dict[str, Any]) -> float | None:
+    """Use only values from this disclosure, including for older schemas without a ratio."""
+    ratio = _number(row.get("debt_to_asset_ratio"))
+    if ratio is not None:
+        return ratio
+    assets = _number(row.get("total_assets"))
+    liabilities = _number(row.get("total_liabilities"))
+    if assets and assets > 0 and liabilities is not None:
+        return _number(liabilities / assets * 100.0)
+    return None
+
+
+def _disclosed_debt_ratio(
+    versions: dict[str, float | None] | None, announcement: str | None,
+) -> float | None:
+    """Only copy balance data already public when this metrics version appeared."""
+    if not versions or not announcement:
+        return None
+    day = max((d for d in versions if d <= announcement), default=None)
+    return versions.get(day) if day else None
+
+
+def _remember_debt_ratio(lookup: DebtRatioLookup, row: dict[str, Any]) -> None:
+    day = _iso_date(row["announce_date"])
+    if not day or day <= row["period_end"]:
         return
+    # A later disclosure with a missing ratio supersedes the previous value too.
+    ratio = _balance_debt_ratio(row)
+    versions = lookup.setdefault(row["symbol"], {})
+    if day in versions and versions[day] != ratio:
+        raise AkShareProviderError(f"{row['symbol']} {day} 资产负债率公告版本冲突")
+    versions[day] = ratio
+
+
+def _validate_financial_rows(rows: list[dict[str, Any]], table: str, period: date) -> None:
+    # This endpoint returns the entire market for a closed period, before symbol filtering.
+    if not rows:
+        raise AkShareProviderError(f"AkShare {table} {period} 全市场财务响应为空")
     columns = set().union(*(row.keys() for row in rows))
     if "股票代码" not in columns:
         raise AkShareProviderError(f"AkShare {table} {period} 响应缺少股票代码字段")
@@ -554,6 +590,8 @@ class AkShareProvider:
 
     name = "akshare"
     builtin = True
+    supports_hs300_only = True
+    supports_daily_failed_out = True
 
     def __init__(self, hs300_only: bool = True) -> None:
         self.config = _AkShareConfig()
@@ -636,6 +674,8 @@ class AkShareProvider:
         end_time: datetime | date | str | None,
         asset_type: str = "stock",
         on_chunk_done: Callable[[int, int], None] | None = None,
+        *,
+        failed_out: list[str] | None = None,
     ) -> pl.DataFrame:
         """Return unadjusted daily bars; Sina endpoints return volume in shares."""
         if asset_type not in {"stock", "index", "etf"}:
@@ -701,7 +741,9 @@ class AkShareProvider:
             finally:
                 if on_chunk_done:
                     on_chunk_done(index, len(requested))
-        if failures and not output:
+        if failures and failed_out is not None:
+            failed_out.extend(failures)
+        if len(failures) == len(requested):
             raise AkShareProviderError(
                 f"AkShare {asset_type} 日K请求全部失败 ({len(failures)} symbols)"
             )
@@ -900,7 +942,9 @@ class AkShareProvider:
             return pl.DataFrame(
                 schema={"symbol": pl.String, "trade_date": pl.Date, "ex_factor": pl.Float64}
             )
-        start = _as_date(start_time, date(2023, 7, 1))
+        # 未限定起点时与原始日K的全历史窗口一致。新浪返回完整累计序列，
+        # 必须先转换相邻事件再裁剪，否则会丢掉窗口内第一次除权。
+        start = _as_date(start_time, date(1990, 1, 1))
         end = min(_as_date(end_time, _today_cn()), _today_cn())
         if end < start:
             raise AkShareProviderError("除权因子开始日期晚于结束日期")
@@ -931,7 +975,7 @@ class AkShareProvider:
             try:
                 raw = _call_sina_symbol(
                     ak.stock_zh_a_daily,
-                    symbol=_sina_symbol(symbol),
+                    symbol=_market_source_code(symbol, "stock"),
                     start_date=start.strftime("%Y%m%d"),
                     end_date=end.strftime("%Y%m%d"),
                     adjust="qfq-factor",
@@ -941,8 +985,6 @@ class AkShareProvider:
                     for event in _factor_rows(raw, symbol)
                     if start <= event["trade_date"] <= end
                 )
-            except AkShareProviderError:
-                raise
             except Exception as exc:
                 raise AkShareProviderError(f"AkShare 除权因子 {symbol} 失败: {exc}") from exc
             finally:
@@ -981,11 +1023,15 @@ class AkShareProvider:
             return pl.DataFrame()
 
         as_of = _today_cn()
-        periods = (
-            [_latest_report_period(as_of)]
-            if latest_only
-            else _financial_report_periods(as_of)
-        )
+        open_periods = _open_report_periods(as_of)
+        if latest_only:
+            latest = _latest_closed_report_period(as_of)
+            periods = [latest]
+            if latest.month == 3:
+                periods.insert(0, date(latest.year - 1, 12, 31))
+            periods.extend(open_periods)
+        else:
+            periods = _financial_report_periods(as_of)
         ak = _akshare()
         endpoint = _financial_endpoint(ak, table)
         rows_out: list[dict[str, Any]] = []
@@ -993,34 +1039,34 @@ class AkShareProvider:
             period_key = period.strftime("%Y%m%d")
             raw = _call_akshare(endpoint, date=period_key)
             rows = _records(raw, context=f"{table} {period_key}")
+            if not rows and period in open_periods:
+                continue
             _validate_financial_rows(rows, table, period)
-            debt_ratio: dict[str, float | None] = {}
+            debt_ratio: DebtRatioLookup = {}
             if table == "metrics":
                 balance_endpoint = _financial_endpoint(ak, "balance_sheet")
                 balance_rows = _records(
                     _call_akshare(balance_endpoint, date=period_key),
                     context=f"balance_sheet {period_key}",
                 )
-                _validate_financial_rows(balance_rows, "balance_sheet", period)
+                if balance_rows or period not in open_periods:
+                    _validate_financial_rows(balance_rows, "balance_sheet", period)
                 for balance in balance_rows:
                     symbol = _normalize_symbol(balance.get("股票代码"))
                     if symbol not in requested:
                         continue
-                    value = _number(balance.get("资产负债率"))
-                    if value is None:
-                        assets = _number(balance.get("资产-总资产"))
-                        liabilities = _number(balance.get("负债-总负债"))
-                        if assets and liabilities is not None:
-                            value = liabilities / assets * 100.0
-                    if value is not None:
-                        debt_ratio[symbol] = value
+                    _remember_debt_ratio(
+                        debt_ratio, _canonical_financial_row(balance, "balance_sheet", symbol, period),
+                    )
             for raw_row in rows:
                 symbol = _normalize_symbol(raw_row.get("股票代码"))
                 if symbol not in requested:
                     continue
                 canonical = _canonical_financial_row(raw_row, table, symbol, period)
                 if table == "metrics":
-                    canonical["debt_to_asset_ratio"] = debt_ratio.get(symbol)
+                    canonical["debt_to_asset_ratio"] = _disclosed_debt_ratio(
+                        debt_ratio.get(symbol), canonical["announce_date"],
+                    )
                 rows_out.append(canonical)
 
         if not rows_out:
@@ -1029,9 +1075,11 @@ class AkShareProvider:
             for row in rows_out:
                 for column in _METRIC_COLUMNS:
                     row.setdefault(column, None)
-        return pl.DataFrame(rows_out, infer_schema_length=None).unique(
-            subset=["symbol", "period_end"], keep="last"
-        ).sort(["symbol", "period_end"])
+        numbers = _METRIC_COLUMNS if table == "metrics" else _FINANCIAL_COLUMNS[table].values()
+        return pl.DataFrame(
+            rows_out, infer_schema_length=None,
+            schema_overrides={"announce_date": pl.String, **dict.fromkeys(numbers, pl.Float64)},
+        ).unique().sort(["symbol", "period_end", "announce_date"], nulls_last=True)
 
     def _get_share_history(
         self,
@@ -1121,28 +1169,16 @@ class AkShareProvider:
                 failures.append(symbol)
                 logger.warning("AkShare historical shares failed for %s: %s", symbol, exc)
 
-        if failures and not rows_out:
-            raise AkShareProviderError(
-                f"AkShare CNINFO 股本变动请求全部失败 ({len(failures)} symbols)"
-            )
         if failures:
-            logger.warning(
-                "AkShare CNINFO shares partial failures: %d/%d",
-                len(failures),
-                len(requested),
+            raise AkShareProviderError(
+                f"AkShare CNINFO 股本变动请求失败 ({len(failures)}/{len(requested)} symbols)"
             )
         if not rows_out:
             return pl.DataFrame(schema=schema)
-        frame = pl.DataFrame(rows_out, schema=schema).unique(
-            subset=["symbol", "period_end"], keep="last"
-        )
+        frame = pl.DataFrame(rows_out, schema=schema).unique()
         if latest_only:
-            frame = (
-                frame.sort(["symbol", "announce_date", "period_end"])
-                .group_by("symbol", maintain_order=True)
-                .tail(1)
-            )
-        return frame.sort(["symbol", "period_end"])
+            frame = frame.filter(pl.col("announce_date") == pl.col("announce_date").max().over("symbol"))
+        return frame.sort(["symbol", "period_end", "announce_date", "total_shares", "float_shares"])
 
     def test_dataset(self, dataset: str, symbols: list[str] | None = None) -> dict:
         requested = symbols or ["600000.SH"]

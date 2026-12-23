@@ -7,25 +7,31 @@ import json
 import logging
 import math
 import threading
-from datetime import datetime, time
+from collections import Counter
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from time import monotonic
 from typing import Literal
 
-from app.hs300.current import CACHE_TTL_SECONDS, CurrentMembersError, load_current_members
+from app.hs300.current import CurrentMembersError, intersect_members, read_cached_members
 from app.market_time import CN_TZ, cn_now, in_continuous_session
 from app.services.fs_utils import atomic_write_text
 from app.strategy import paper, paper_auto
+from app.strategy.engine import StrategyDataContext, StrategyResult, scope_strategy_context
 
-from .snapshot import DIFFERENCES, check_revision, digest, make_snapshot
+from .snapshot import DIFFERENCES, check_revision, digest, make_snapshot, requires_current_members
 
 logger = logging.getLogger(__name__)
 PREFIX = "strategy-exec:"
 
 
-def _membership_refresh_required():
-    # Execution ticks hold the service lock: refresh via the current-members API,
-    # never start network work (synchronous or background) from this path.
-    raise CurrentMembersError("请先刷新当前沪深300成分缓存")
+def _account_fees(snapshot: dict) -> dict:
+    # 法定税率随股票卖单执行，不覆盖或校验账户的固定税率。
+    fees = snapshot["fees"]
+    if snapshot.get("stamp_tax_schedule") == "ashare_statutory":
+        return {k: v for k, v in fees.items() if k != "stamp_tax_pct"}
+    return fees
 
 
 class ExecutionService:
@@ -171,6 +177,8 @@ class ExecutionService:
                     raise ValueError("请先创建或解冻模拟账户")
                 positions = paper.load_positions(self.data_dir, account)
                 orders = paper.load_orders(self.data_dir, account)
+                if execution_mode != "shadow" and all(str(o.get("source", "")).startswith(PREFIX) for o in orders):
+                    paper.expire_stale_orders(self.data_dir, orders, now, account)
                 if any(p["qty"] > 0 for p in positions.values()) or any(
                     o["status"] == "pending" for o in orders
                 ):
@@ -181,8 +189,9 @@ class ExecutionService:
                 if legacy and not disable_legacy:
                     raise ValueError("存在启用的旧跟单规则，请确认停用后再绑定")
                 snapshot = preview["snapshot"]
+                account_fees = _account_fees(snapshot)
                 # 已有账务不修改；仅允许首次空账户同步成本参数。
-                if orders and any(acc[k] != v for k, v in snapshot["fees"].items()):
+                if orders and any(acc[k] != v for k, v in account_fees.items()):
                     raise ValueError("账户已有成交记录且费用与新快照不同，请新建账户")
                 if not math.isclose(acc["initial_cash"], snapshot["initial_capital"], abs_tol=0.01):
                     raise ValueError(
@@ -211,14 +220,14 @@ class ExecutionService:
                         paper_auto.set_enabled(self.data_dir, rule["id"], False, account)
                         disabled.append(rule)
                     if not orders and execution_mode != "shadow":
-                        paper.update_settings(self.data_dir, account, **snapshot["fees"])
+                        paper.update_settings(self.data_dir, account, **account_fees)
                     self._save(state)
                 except Exception:
                     for rule in disabled:
                         paper_auto.set_enabled(self.data_dir, rule["id"], True, account)
                     if not orders and execution_mode != "shadow":
                         paper.update_settings(
-                            self.data_dir, account, **{k: acc[k] for k in snapshot["fees"]}
+                            self.data_dir, account, **{k: acc[k] for k in account_fees}
                         )
                     raise
                 return self.get(account)
@@ -247,7 +256,7 @@ class ExecutionService:
         if paper_auto.load_auto_rules(self.data_dir, account, enabled_only=True):
             raise ValueError("检测到启用的旧跟单规则，请停用后恢复快照跟单")
         if state.get("execution_mode") != "shadow" and any(
-            acc[k] != v for k, v in state["snapshot"]["fees"].items()
+            acc[k] != v for k, v in _account_fees(state["snapshot"]).items()
         ):
             raise ValueError("模拟账户费用已改变，请恢复为快照费率后重新启用")
         orders = paper.load_orders(self.data_dir, account)
@@ -255,57 +264,109 @@ class ExecutionService:
             raise ValueError("检测到其他来源委托，已暂停；请使用独立策略账户")
         return acc, paper.load_positions(self.data_dir, account), orders
 
+    def _requires_members(self, snapshot: dict) -> bool:
+        if "requires_current_members" in snapshot:
+            return snapshot["requires_current_members"]
+        # 旧绑定未冻结专用策略的名单要求，沿用原来的识别方式。
+        sid = snapshot["strategy_id"]
+        return requires_current_members(self.engine.get(sid) if self.engine else None, sid)
+
     def _execution_params(self, snapshot: dict, now: datetime) -> dict:
         params = dict(snapshot["params"])
-        strategy = (
-            self.engine.get(snapshot["strategy_id"])
-            if self.engine is not None
-            else None
-        )
-        strategy_path = getattr(strategy, "file_path", None)
-        in_paper_ready = bool(
-            strategy_path
-            and strategy_path.parent.name == "paper_ready"
-            and strategy_path.suffix == ".py"
-        )
-        declared_membership = bool(
-            getattr(strategy, "meta", {}).get("hs300_paper_ready")
-            or getattr(strategy, "meta", {}).get("accepts_current_members_snapshot")
-            or any(
-                isinstance(item, dict)
-                and item.get("id") == "accepts_current_members_snapshot"
-                for item in getattr(strategy, "meta", {}).get("params", [])
-            )
-        )
-        if not (
-            in_paper_ready
-            or declared_membership
-            or snapshot["strategy_id"].startswith("paper_ready_hs300_")
-        ):
+        if not self._requires_members(snapshot):
             return params
-        try:
-            membership = load_current_members(
-                cache_path=self.data_dir / "hs300" / "current_members.json",
-                fetcher=_membership_refresh_required,
-                background_refresh=False,
-            )
-            fetched_at = datetime.fromisoformat(membership.fetched_at)
-            if fetched_at.tzinfo is None or fetched_at.utcoffset() is None:
-                raise ValueError("名单抓取时间缺少时区")
-            age = (now - fetched_at).total_seconds()
-            if not 0 <= age < CACHE_TTL_SECONDS:
-                raise ValueError("名单缓存已过期或抓取时间在未来，请先刷新当前沪深300成分")
-            if membership.source not in {"csindex", "em"}:
-                raise ValueError("名单缓存来源无效，请先刷新当前沪深300成分")
-        except (CurrentMembersError, ValueError) as exc:
-            raise ValueError(f"当前沪深300成分不可用，已停止跟单: {exc}") from exc
+        membership = read_cached_members(self.data_dir / "hs300/current_members.json", now=now)
+        if membership is None:
+            raise CurrentMembersError("当前沪深300成分不可用，请先刷新当前成分缓存")
         if snapshot.get("symbols") is not None and set(snapshot["symbols"]) != set(membership.symbols):
-            raise ValueError("固定股票池与当前成分不一致，请用策略来源重新预览")
+            raise CurrentMembersError("固定股票池与当前成分不一致，请用策略来源重新预览")
         params["current_members_snapshot"] = membership.to_dict()
         return params
 
+    def _entry_pool(self, snapshot: dict, params: dict, now: datetime) -> tuple[list[str] | None, str]:
+        """None 表示全市场，空列表表示禁止入场。持有执行锁时只读名单缓存。"""
+        symbols = snapshot["symbols"]
+        if self._requires_members(snapshot):
+            # 专用策略已经校验完整名单与固定池一致，复用同一轮读取。
+            return sorted(item["symbol"] for item in params["current_members_snapshot"]["members"]), ""
+        if "hs300" not in snapshot:
+            # 旧绑定只保存可自定义的来源名称，无法凭名称还原原始开关。
+            return [], "旧快照无法确认沪深300设置，已暂停买入，请重新预览并绑定"
+        if not snapshot.get("hs300"):
+            return symbols, ""
+        members = read_cached_members(self.data_dir / "hs300/current_members.json", now=now)
+        if members is None:
+            return [], "当前沪深300成分不可用，已暂停买入，请刷新当前成分缓存"
+        try:
+            return intersect_members(symbols, members.symbols), ""
+        except CurrentMembersError:
+            # 回测无交集可直接报错，模拟盘仍需处理已持有股票的卖点。
+            return [], ""
+
+    def _daily_context(
+        self, snapshot: dict, params: dict, day: date, *, exits_only: bool,
+    ) -> StrategyDataContext:
+        sid = snapshot["strategy_id"]
+        overrides = snapshot["overrides"]
+        context = self.screener.build_strategy_context(
+            self.engine, day, [sid], timeframe="1d",
+            params_map={sid: params}, overrides_map={sid: overrides},
+        )
+        frame = context.current
+        if frame is None or frame.is_empty():
+            raise ValueError("当日日线数据为空")
+        if "raw_close" not in frame.columns:
+            raise ValueError("缺少不复权价格，不能下单")
+        if frame["date"].min() != day or frame["date"].max() != day or context.as_of != day:
+            raise ValueError("策略输入日期不一致，已停止下单")
+        if self.engine.get(sid).execution_backend != "matrix_native":
+            signals = overrides["exit_signals"]
+            if not exits_only:
+                signals = overrides["entry_signals"] + signals
+            missing = [
+                s for s in signals
+                if (s if s.startswith(("signal_", "csg_")) else f"signal_{s}") not in frame.columns
+            ]
+            if missing:
+                raise ValueError("买卖信号依赖尚不可用: " + ", ".join(missing))
+        return context
+
+    def _run_scoped(
+        self, snapshot: dict, params: dict, context: StrategyDataContext, pool: list[str] | None,
+    ) -> StrategyResult:
+        scoped = scope_strategy_context(context, pool)
+        if scoped.current.is_empty():
+            # 引擎的 pool=[] 与不限制等价，空交集不得交给引擎扩大范围。
+            return StrategyResult(as_of=context.as_of, strategy_id=snapshot["strategy_id"])
+        result = self.engine.run(
+            snapshot["strategy_id"], scoped, pool=pool, params=params, overrides=snapshot["overrides"],
+        )
+        if result.as_of != context.as_of:
+            raise ValueError("策略结果日期不一致")
+        if pool is not None:
+            allowed = set(pool)
+            for rows in (result.rows, result.entry_signal_hits):
+                if any(row["symbol"] not in allowed for row in rows):
+                    raise ValueError("策略返回了买入股票池以外的标的，已停止下单")
+        return result
+
+    def _outside_exits(
+        self, snapshot: dict, params: dict, context: StrategyDataContext, outside: set[str],
+    ) -> list[dict]:
+        # 调出持仓不参与新池的横截面排名。普通策略的卖点在候选筛选之前就已确定。
+        if self.engine.get(snapshot["strategy_id"]).execution_backend == "matrix_native":
+            if self._requires_members(snapshot) and "current_members_snapshot" not in params:
+                # 专用矩阵信号依赖完整名单，名单不可用时只处理独立的持有期和盘中风控。
+                return []
+            # 仅对池外持仓求卖点。引擎会再次求名单交集，不能把买入限制带入这次计算。
+            exit_params = dict(params)
+            exit_params.pop("current_members_snapshot", None)
+            hits = self._run_scoped(snapshot, exit_params, context, sorted(outside)).exit_signal_hits
+        else:
+            hits = self.engine._collect_signal_hits(context.current, snapshot["overrides"]["exit_signals"])
+        return [hit for hit in hits if hit["symbol"] in outside]
+
     def tick(self, now: datetime | None = None) -> None:
-        now = (now or cn_now()).astimezone(CN_TZ)
         if self.stopping.is_set():
             return
         with self.lock:
@@ -317,7 +378,7 @@ class ExecutionService:
                 try:
                     state = self._load(path.stem)
                     if state and state["enabled"]:
-                        self._tick_account(state, now, results)
+                        self._tick_account(state, (now or cn_now()).astimezone(CN_TZ), results)
                 except Exception:
                     logger.exception("paper execution failed for account %s", path.stem)
 
@@ -326,7 +387,9 @@ class ExecutionService:
             shadow = state.get("execution_mode") == "shadow"
             executor = check_revision(self.data_dir, self.engine, state["snapshot"])
             with paper.PAPER_LOCK:
-                self._check_account(state)
+                _, positions, orders = self._check_account(state)
+                if not shadow:
+                    paper.expire_stale_orders(self.data_dir, orders, now, state["account"])
             if executor is not None:
                 if not shadow:
                     executor.tick(self, state, now, results)
@@ -359,62 +422,8 @@ class ExecutionService:
             ):
                 state.update(status="waiting", message="收盘快照尚未确认，请检查行情源与数据同步")
             else:
-                key = (state["revision"], day)
-                if key not in results:
-                    snapshot = state["snapshot"]
-                    exec_params = self._execution_params(snapshot, now)
-                    context = self.screener.build_strategy_context(
-                        self.engine,
-                        day,
-                        [snapshot["strategy_id"]],
-                        timeframe="1d",
-                        params_map={snapshot["strategy_id"]: exec_params},
-                        overrides_map={snapshot["strategy_id"]: snapshot["overrides"]},
-                    )
-                    if context.current is None or context.current.is_empty():
-                        raise ValueError("当日日线数据为空")
-                    if "raw_close" not in context.current.columns:
-                        raise ValueError("缺少不复权价格，不能下单")
-                    if context.current["date"].min() != day or context.current["date"].max() != day:
-                        raise ValueError("策略输入日期不一致，已停止下单")
-                    if (
-                        self.engine.get(snapshot["strategy_id"]).execution_backend
-                        != "matrix_native"
-                    ):
-                        required = (
-                            snapshot["overrides"]["entry_signals"]
-                            + snapshot["overrides"]["exit_signals"]
-                        )
-                        missing = [
-                            s
-                            for s in required
-                            if (s if s.startswith(("signal_", "csg_")) else f"signal_{s}")
-                            not in context.current.columns
-                        ]
-                        if missing:
-                            raise ValueError("买卖信号依赖尚不可用: " + ", ".join(missing))
-                    result = self.engine.run(
-                        snapshot["strategy_id"],
-                        context,
-                        pool=snapshot["symbols"],
-                        params=exec_params,
-                        overrides=snapshot["overrides"],
-                    )
-                    results[key] = (result, context.current, exec_params)
-                result, frame, exec_params = results[key]
-                check_revision(self.data_dir, self.engine, state["snapshot"])
-                if shadow:
-                    self._record_shadow_observation(state, result, frame, day, now, exec_params)
-                    state.update(
-                        last_bar=day.isoformat(),
-                        status="shadow_recorded",
-                        message="当日无单影子信号已记录（0 委托）",
-                    )
-                else:
-                    self._daily_orders(state, result, frame, day.isoformat())
-                    state.update(
-                        last_bar=day.isoformat(), status="running", message="当日逐股信号已处理"
-                    )
+                pending_buy = any(o["side"] == "buy" and o["status"] == "pending" for o in orders)
+                self._evaluate_daily(state, now, results, positions, pending_buy)
         except Exception as exc:  # noqa: BLE001 — 金融计算无法确定时停用该绑定
             logger.warning(
                 "paper execution paused for %s: %s", state["account"], type(exc).__name__
@@ -429,6 +438,66 @@ class ExecutionService:
         state["checked_at"] = now.isoformat()
         self._save(state)
 
+    def _evaluate_daily(
+        self, state: dict, now: datetime, results: dict, positions: dict, pending_buy: bool,
+    ) -> None:
+        started = monotonic()
+        day = now.date()
+        snapshot = state["snapshot"]
+        shadow = state.get("execution_mode") == "shadow"
+        held = {s for s, p in positions.items() if p["qty"] > 0}
+
+        def entry_scope(at: datetime) -> tuple[dict, list[str] | None, str]:
+            try:
+                params = self._execution_params(snapshot, at)
+            except CurrentMembersError as exc:
+                if shadow or not (held or pending_buy):
+                    raise
+                # 旧单仍可能成交，不能因专用名单校验失败停用后续持仓风控。
+                return dict(snapshot["params"]), [], f"已暂停买入，{exc}"
+            pool, waiting = self._entry_pool(snapshot, params, at)
+            return params, pool, waiting
+
+        params, pool, waiting = entry_scope(now)
+        outside = set()
+        if not shadow and pool is not None:
+            outside = held.difference(pool)
+        if waiting and (not outside or state.get("last_exit_bar") == day.isoformat()):
+            state.update(status="waiting", message=waiting)
+            return
+
+        key = (state["revision"], day, tuple(pool) if pool is not None else None)
+        if key not in results:
+            context = self._daily_context(snapshot, params, day, exits_only=pool == [])
+            results[key] = (self._run_scoped(snapshot, params, context, pool), context)
+        result, context = results[key]
+        if outside:
+            hits = self._outside_exits(snapshot, params, context, outside)
+            result = replace(result, exit_signal_hits=[*result.exit_signal_hits, *hits])
+        check_revision(self.data_dir, self.engine, snapshot)
+        if not waiting and (snapshot.get("hs300") or self._requires_members(snapshot)):
+            # 计算过程中缓存可能换代或过期，不能将旧排名写入影子记录或用于新买单。
+            checked = now + timedelta(seconds=monotonic() - started)
+            _, latest, waiting = entry_scope(checked)
+            if waiting or latest != pool:
+                waiting = waiting or "当前沪深300成分已更新，等待重新计算"
+                result = replace(result, rows=[], entry_signal_hits=[])
+        if shadow:
+            if waiting:
+                state.update(status="waiting", message=waiting)
+                return
+            self._record_shadow_observation(state, result, context.current, day, now, pool)
+            state.update(
+                last_bar=day.isoformat(), status="shadow_recorded",
+                message="当日无单影子信号已记录（0 委托）",
+            )
+        else:
+            self._daily_orders(state, result, context.current, day.isoformat())
+            if waiting:
+                state.update(last_exit_bar=day.isoformat(), status="waiting", message=waiting)
+            else:
+                state.update(last_bar=day.isoformat(), status="running", message="当日逐股信号已处理")
+
     def _record_shadow_observation(
         self,
         state: dict,
@@ -436,7 +505,7 @@ class ExecutionService:
         frame,
         day,
         now: datetime,
-        exec_params: dict | None = None,
+        pool: list[str] | None = None,
     ) -> None:
         rows = result.rows or []
         prices = {
@@ -461,17 +530,6 @@ class ExecutionService:
                 }
             )
         snapshot = state["snapshot"]
-        pool = snapshot.get("symbols")
-        if pool is None and isinstance(exec_params, dict):
-            member_snapshot = exec_params.get("current_members_snapshot")
-            if isinstance(member_snapshot, dict) and isinstance(member_snapshot.get("members"), list):
-                pool = sorted(
-                    {
-                        str(item["symbol"])
-                        for item in member_snapshot["members"]
-                        if isinstance(item, dict) and item.get("symbol")
-                    }
-                )
         pool_count = len(pool) if pool is not None else frame["symbol"].n_unique()
         observation = {
             "date": day.isoformat(),
@@ -555,6 +613,7 @@ class ExecutionService:
             valid_before_ms=valid_before_ms,
             limit_price=limit_price,
             close_if_unfilled=close_if_unfilled,
+            stamp_tax_schedule=state["snapshot"].get("stamp_tax_schedule") if side == "sell" else None,
         )
         message = "已提交委托"
         if limit_price is not None:
@@ -574,6 +633,17 @@ class ExecutionService:
             raise ValueError("策略结果日期不一致")
         entries = {r["symbol"] for r in result.entry_signal_hits}
         exits = {r["symbol"] for r in result.exit_signal_hits}
+        strategy = self.engine.get(snapshot["strategy_id"])
+        descending = strategy.execution_backend == "matrix_native" or strategy.meta.get("descending", True)
+        params = snapshot["params"]
+        industry_cap = int(params.get("max_industry_positions", 0) or 0)
+        industries = params.get("industry_by_symbol")
+        if entries and industry_cap > 0 and industries is None:
+            from app.services.industry_map import load_industry_l1
+
+            loader = getattr(self.engine, "_industry_loader", None)
+            industry_frame = loader() if loader else load_industry_l1(self.data_dir)
+            industries = dict(industry_frame.select("symbol", "industry_l1").iter_rows())
         # 不使用池进出事件；无显式买点的策略由引擎给出候选入场命中。
         with paper.PAPER_LOCK:
             positions_before = paper.load_positions(self.data_dir, state["account"])
@@ -604,16 +674,9 @@ class ExecutionService:
             pending = {
                 o["symbol"] for o in orders if o["side"] == "buy" and o["status"] == "pending"
             }
-            blocked = (
-                held
-                | pending
-                | exits
-                | {
-                    o["symbol"]
-                    for o in orders
-                    if o["side"] == "sell" and str(o.get("created_at", "")).startswith(day)
-                }
-            )
+            # 当日撤销、过期的买单也已使用额度，恢复时先排除这些标的再分配剩余席位。
+            today_orders = [o for o in orders if str(o.get("created_at", "")).startswith(day)]
+            blocked = held | pending | exits | {o["symbol"] for o in today_orders}
             selected = []
             for row in result.rows:
                 symbol = row["symbol"]
@@ -636,11 +699,25 @@ class ExecutionService:
                 if _price(prices.get(symbol)) is None:
                     raise ValueError("入场标的缺少有效不复权价格")
                 selected.append(symbol)
-            # 核心回测以分数降序分配席位；无评分时稳定沿用引擎顺序。
+            # 矩阵分数已统一为降序。稳定排序保留引擎在同分时的顺序。
             if any(not math.isfinite(result.scores.get(s, 0.0)) for s in selected):
                 raise ValueError("入场评分无效，不能确定买入顺序")
-            selected.sort(key=lambda s: result.scores.get(s, 0.0), reverse=True)
+            selected.sort(key=lambda s: result.scores.get(s, 0.0), reverse=descending)
+            if industry_cap > 0 and industries:
+                counts = Counter(industries.get(s, "unclassified") for s in held | pending)
+                admitted = []
+                for symbol in selected:
+                    industry = industries.get(symbol, "unclassified")
+                    if counts[industry] < industry_cap:
+                        counts[industry] += 1
+                        admitted.append(symbol)
+                selected = admitted
             slots = snapshot["max_positions"] - len(held | pending)
+            daily_cap = snapshot.get("max_new_positions_per_day")
+            if daily_cap is not None:
+                # 下单后检查点落盘前重启，当日已发出的买单仍占用单日额度。
+                submitted = sum(o["side"] == "buy" for o in today_orders)
+                slots = min(slots, daily_cap - submitted)
             selected = selected[: max(0, slots)]
             if not selected:
                 return

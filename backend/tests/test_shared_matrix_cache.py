@@ -6,13 +6,22 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pytest
 
-from app.strategy.engine import StrategyDataContext, StrategyDef, StrategyEngine
+from app.strategy.engine import (
+    CompositeChild,
+    CompositeSpec,
+    StrategyDataContext,
+    StrategyDef,
+    StrategyEngine,
+    scope_strategy_context,
+)
 
 
 class _FakeMatrixStrategy:
@@ -26,6 +35,9 @@ class _FakeMatrixStrategy:
 
     def required_fields_for_params(self, params: dict | None = None) -> set[str]:
         return set()
+
+    def required_warmup_bars(self, params: dict) -> int:
+        return 2
 
 
 def _matrix_def(sid: str, fields: set[str]) -> StrategyDef:
@@ -84,6 +96,35 @@ def test_same_fingerprint_returns_cached_matrix():
     assert engine._shared_matrix_cache, "缓存应有一条记录"
 
 
+def test_same_height_member_change_invalidates_shared_matrix_but_pool_order_does_not():
+    engine = _engine_with("m1", {"close"})
+    selected = [("m1", engine.get("m1"))]
+    ctx = _ctx(_history(), "g1")
+    old = scope_strategy_context(ctx, ["600000.SH", "600001.SH"])
+    again = scope_strategy_context(ctx, ["600001.SH", "600000.SH", "600000.SH"])
+    new = scope_strategy_context(ctx, ["000001.SZ", "600001.SH"])
+    assert new.history.height == old.history.height
+    first = engine.build_shared_matrix(old, selected)
+    assert engine.build_shared_matrix(again, selected) is first
+    second = engine.build_shared_matrix(new, selected)
+    assert first.symbols == ("600000.SH",)
+    assert second.symbols == ("000001.SZ",)
+    assert engine.build_shared_matrix(new, selected) is second
+    assert engine.build_shared_matrix(ctx, selected).symbols == ("000001.SZ", "600000.SH")
+
+
+def test_realtime_matrix_scope_change_with_unchanged_live_symbols():
+    engine = _engine_with("m1", {"close"})
+    ctx = _ctx(_history(), "g1")
+    ctx.current = ctx.history.filter((pl.col("date") == ctx.as_of) & (pl.col("symbol") == "600000.SH"))
+    old = scope_strategy_context(ctx, ["600000.SH", "000001.SZ"])
+    new = scope_strategy_context(ctx, ["600000.SH"])
+    first = engine.prepare_realtime_matrix(old, ["m1"])
+    second = engine.prepare_realtime_matrix(new, ["m1"])
+    assert first.symbols == ("000001.SZ", "600000.SH")
+    assert second.symbols == ("600000.SH",)
+
+
 def test_cached_matrix_equals_freshly_built():
     """对拍: 缓存命中对象与绕过缓存现建的对象逐元素相等 (纯优化承诺)。"""
     engine = _engine_with("m1", {"close", "volume"})
@@ -97,6 +138,30 @@ def test_cached_matrix_equals_freshly_built():
     np.testing.assert_array_equal(cached.volume, fresh.volume)
     assert cached.symbols == fresh.symbols
     assert cached.timestamp_labels == fresh.timestamp_labels
+
+
+def test_shared_and_live_matrices_include_configured_composite_and_parameter_fields():
+    engine = _engine_with("single", {"close"})
+    engine._strategies["child"] = _matrix_def("child", {"turnover_rate"})
+    engine._strategies["blend"] = replace(
+        _matrix_def("blend", set()), execution_backend="composite", matrix_strategy=None,
+        composite=CompositeSpec(children=(CompositeChild("single", 1.0),)),
+    )
+    engine.get("child").matrix_strategy.required_fields_for_params = lambda p: {p["by"]} if "by" in p else set()
+    engine._override_loader = lambda sid: {"params": {"by": "amount"}} if sid == "child" else {}
+    overrides = {"blend": {"children": [{"strategy_id": "child"}]}}
+    history = _history().with_columns(turnover_rate=pl.lit(0.07), amount=pl.lit(50.0))
+    ctx = _ctx(history, "g1")
+    ctx.current = history.filter(pl.col("date") == ctx.as_of)
+    ids = ["single", "blend"]
+    shared = engine.build_shared_matrix(ctx, [(sid, engine.get(sid)) for sid in ids], overrides_map=overrides)
+    live = engine.prepare_realtime_matrix(ctx, ids, overrides_map=overrides)
+    for market in (shared, live):
+        assert {"turnover_rate", "amount"} <= set(market.fields)
+    direct = engine.build_shared_matrix(
+        ctx, [("child", engine.get("child"))], overrides_map={"child": {"params": {"by": "amount"}}},
+    )
+    assert "amount" in direct.fields
 
 
 def test_field_union_change_rebuilds():
@@ -153,3 +218,62 @@ def test_remove_strategy_clears_cache():
     assert engine._shared_matrix_cache
     engine.unregister("m1")
     assert not engine._shared_matrix_cache, "删除策略应清空共享矩阵缓存"
+
+
+def test_realtime_matrix_initial_build_and_refresh_agree_on_live_price():
+    engine = _engine_with("m1", {"raw_close"})
+    ctx = _ctx(_history(), "g1")
+    ctx.current = ctx.history.filter(pl.col("date") == ctx.as_of)
+    for _ in range(2):
+        matrix = engine.prepare_realtime_matrix(ctx, ["m1"])
+        assert np.isnan(matrix.fields["raw_close"][:-1]).all()
+        np.testing.assert_array_equal(matrix.fields["raw_close"][-1], matrix.close[-1])
+    assert "raw_close" not in ctx.current.columns
+
+
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize("days", [
+    [date(2026, 3, 6)] * 2, [date(2026, 3, 8)] * 2,
+    [date(2026, 3, 6), date(2026, 3, 7)], [None, date(2026, 3, 7)],
+])
+def test_realtime_rejects_off_day_or_mixed_snapshots_before_pricing_history(days, warm):
+    engine = _engine_with("m1", {"raw_close"})
+    ctx = _ctx(_history(), "g1")
+    ctx.current = ctx.history.tail(2)
+    if warm:
+        engine.prepare_realtime_matrix(ctx, ["m1"])
+    stats = engine.realtime_matrix_stats("stock:1d")
+    broken = replace(ctx, current=ctx.current.with_columns(pl.Series("date", days)))
+    with pytest.raises(ValueError, match="realtime matrix current"):
+        engine.prepare_realtime_matrix(broken, ["m1"])
+    assert engine.realtime_matrix_stats("stock:1d") == stats
+
+
+def test_realtime_matrix_never_reads_future_history_or_reuses_yesterdays_live_prices():
+    engine = _engine_with("m1", {"raw_close"})
+    history = _history(7)
+    ctx = _ctx(history, "g1")
+    ctx.current = history.filter(pl.col("date") == ctx.as_of)
+    first = engine.prepare_realtime_matrix(ctx, ["m1"])
+    assert first.timestamp_labels[-1] == "2026-03-07"
+    np.testing.assert_array_equal(first.field("raw_close")[-1], [15.0, 15.0])
+
+    # 除权后重新投影完成态历史。昨天盘中的最后一笔不能充当今天的历史收盘。
+    corrected = history.with_columns(close=pl.lit(8.0), raw_close=pl.lit(16.0))
+    new = replace(ctx, as_of=date(2026, 3, 8), current=history.tail(2), history=corrected)
+    for context in (new, replace(new, history=None)):
+        market = engine.prepare_realtime_matrix(context, ["m1"])
+        np.testing.assert_array_equal(market.close[-2], [8.0, 8.0])
+        np.testing.assert_array_equal(market.field("raw_close")[-2], [16.0, 16.0])
+        np.testing.assert_array_equal(market.field("raw_close")[-1], [16.0, 16.0])
+
+
+def test_realtime_matrix_out_of_order_bar_cannot_rebuild_over_newer_snapshot():
+    engine = _engine_with("m1", {"raw_close"})
+    history = _history().with_columns(datetime=pl.col("date").cast(pl.Datetime).dt.offset_by("9h30m"))
+    ctx = _ctx(history, "g1")
+    ctx.current = history.tail(2).with_columns(datetime=pl.col("datetime").dt.offset_by("5m"))
+    engine.prepare_realtime_matrix(ctx, ["m1"])
+    with pytest.raises(ValueError, match="older"):
+        engine.prepare_realtime_matrix(replace(ctx, current=history.tail(2)), ["m1"])
+    assert engine.realtime_matrix_stats("stock:1d")["build_count"] == 1

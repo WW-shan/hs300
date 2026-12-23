@@ -42,26 +42,22 @@ def generate_folds(
     if train_days <= 0 or test_days <= 0 or step_days <= 0:
         raise ValueError("train_days / test_days / step_days 必须为正")
 
+    # 保留历史契约，两个参数都是起止日的间距，首尾均计入。先算可用偏移再构造日期，
+    # 避免超长输入或最后一折之后的步进越过 date.max。
+    available = (end - start).days + 1
+    required = train_days + test_days + 2
+    if available < required:
+        raise ValueError(f"数据区间不足以切出至少一折，需 {required} 个自然日，实有 {max(0, available)} 个自然日")
+
     folds: list[Fold] = []
-    i = 0
-    train_start = start
-    while True:
+    for i, offset in enumerate(range(0, available - required + 1, step_days)):
+        train_start = start + timedelta(days=offset)
         train_end = train_start + timedelta(days=train_days)
         # 测试区间从训练末日的次日开始: 回测区间是闭区间, 若 test_start==train_end 则
         # 该日 K 线同时进训练优化与 OOS 首日, 构成前视泄漏。后移一天隔断。
         test_start = train_end + timedelta(days=1)
         test_end = test_start + timedelta(days=test_days)
-        if test_end > end:
-            break
         folds.append(Fold(i, train_start, train_end, test_start, test_end))
-        i += 1
-        train_start = train_start + timedelta(days=step_days)
-
-    if not folds:
-        raise ValueError(
-            f"数据区间不足以切出至少一折 (需 train+test={train_days + test_days}天, "
-            f"实有 {(end - start).days}天)"
-        )
     return folds
 
 
@@ -70,13 +66,48 @@ def _norm(v: float, direction: str) -> float:
     return -v if direction == "min" else v
 
 
-def aggregate_oos(fold_records: list[dict], objective: str, direction: str = "max") -> dict:
+_OPEN, _INTRADAY, _CLOSE = range(3)
+_SESSION_NAMES = ("开盘", "盘中", "收盘")
+_ReturnPoint = tuple[str, int]
+
+
+def _oos_return_window(result, config) -> tuple[_ReturnPoint, _ReturnPoint] | None:
+    """首笔入场至最后离场或期末估值。同一时点交接不重复计收益。"""
+    first = None
+    last = None
+    entry_session = _CLOSE if config.entry_fill == "close_t" else _OPEN
+    scheduled_exit = _OPEN if config.exit_fill in {"open_t", "open_t+1"} else _CLOSE
+    for trade in getattr(result, "trades", ()):
+        entry = (str(trade["entry_date"])[:10], entry_session)
+        # 日线风控退出可能发生在盘中，不能当作开盘前已平仓。
+        scheduled = trade.get("exit_reason") in {"signal", "max_hold", "end"} and not config.minute_fill
+        exit_at = (str(trade["exit_date"])[:10], scheduled_exit if scheduled else _INTRADAY)
+        first = min(first, entry) if first else entry
+        last = max(last, exit_at) if last else exit_at
+    for position in result.stats.get("terminal_valuations", ()):
+        entry = (str(position["entry_date"])[:10], entry_session)
+        mark = (str(position["valuation_date"])[:10], _CLOSE)
+        first = min(first, entry) if first else entry
+        last = max(last, mark) if last else mark
+    if first and last:
+        return first, last
+    if not result.stats.get("n_trades"):
+        return None
+    # 旧引擎只返回汇总时，以上报的净值截止日和测试边界为准。
+    curve = getattr(result, "equity_curve", ())
+    end = str(curve[-1]["date"])[:10] if curve else str(config.end)
+    return (str(config.start), _OPEN if config.entry_fill == "open_t" else _CLOSE), (end, _CLOSE)
+
+
+def aggregate_oos(
+    fold_records: list[dict], objective: str, direction: str = "max", *, compounding_warning: str | None = None,
+) -> dict:
     """从**有效折** (IS 与 OOS 都成功) 聚合: 复利净值 / IS-OOS 退化 / 一致性。
 
     调用方只传有效折 (best_params 非空且 OOS 未 error), 故此处每折 is_score/oos_objective
     均有值, 无需 .get 默认兜底 —— 无效折被伪装成 0 收益混入曾是 H1/H2 的根因。
 
-    - compounded_oos_return: 各折 OOS 总收益复利
+    - compounded_oos_return: 各折 OOS 总收益复利，跨折收益区间重叠时为空
     - degradation: 归一空间下 IS 目标均值 - OOS 目标均值, 正值 = 样本外退化 (过拟合信号),
       对"越小越好"目标 (max_drawdown 等) 方向也正确
     - consistency: OOS 总收益 > 0 的折占比 (与目标方向无关, 直观)
@@ -98,10 +129,11 @@ def aggregate_oos(fold_records: list[dict], objective: str, direction: str = "ma
     n_positive = 0
     for f in fold_records:
         r = float(f["oos_stats"].get("total_return", 0.0) or 0.0)
-        equity *= (1 + r)
         if r > 0:
             n_positive += 1
-        curve.append({"fold": f["index"], "date": str(f["test_end"]), "value": round(equity, 4)})
+        if not compounding_warning:
+            equity *= (1 + r)
+            curve.append({"fold": f["index"], "date": f.get("oos_end", str(f["test_end"])), "value": round(equity, 4)})
 
     is_vals = [f["is_score"] for f in fold_records if f["is_score"] is not None]
     oos_vals = [f["oos_objective"] for f in fold_records if f["oos_objective"] is not None]
@@ -114,7 +146,8 @@ def aggregate_oos(fold_records: list[dict], objective: str, direction: str = "ma
 
     return {
         "n_folds": n,
-        "compounded_oos_return": round(equity - 1.0, 4),
+        "compounded_oos_return": None if compounding_warning else round(equity - 1.0, 4),
+        "compounding_warning": compounding_warning,
         "avg_is_objective": avg_is,
         "avg_oos_objective": avg_oos,
         "degradation": degradation,
@@ -225,6 +258,15 @@ class WalkForwardService:
         progress_cb=None,
         cancel_event=None,
     ) -> dict:
+        from app.backtest.strategy import optimization_universe
+
+        with optimization_universe(cfg) as symbols:
+            result = self._run_windows(cfg, progress_cb, cancel_event)
+            if symbols is not None:
+                result["resolved_symbols"] = symbols
+            return result
+
+    def _run_windows(self, cfg, progress_cb, cancel_event) -> dict:
         from app.backtest.optimizer import OptimizeConfig, default_direction
         from app.backtest.strategy import StrategyBacktestConfig
 
@@ -270,6 +312,8 @@ class WalkForwardService:
         cache_before = self.service.engine.cache_stats()
 
         valid_records: list[dict] = []   # IS 与 OOS 都成功, 计入聚合
+        previous_window: tuple[int, _ReturnPoint] | None = None
+        compounding_warning = None
         skipped: list[dict] = []          # 无优化结果 或 OOS 失败, 不计入聚合 (避免伪装成有效折)
         done = 0
 
@@ -400,6 +444,21 @@ class WalkForwardService:
                     _norm(oos_objective, direction) < _norm(is_score, direction)
                     if (oos_objective is not None and is_score is not None) else None
                 )
+                # 比较有效折的实际持仓时段。全量独立的平仓日可以晚于测试截止日，
+                # 组合模式即便两折共用一天，也可能仅交接或次日才发生首笔成交。
+                window = _oos_return_window(oos_res, oos_cfg)
+                if window:
+                    first, last = window
+                    if previous_window and first < previous_window[1] and not compounding_warning:
+                        previous_index, previous_end = previous_window
+                        compounding_warning = (
+                            f"第 {previous_index + 1} 折收益计算至 {previous_end[0]} {_SESSION_NAMES[previous_end[1]]}，"
+                            f"第 {f.index + 1} 折从 {first[0]} {_SESSION_NAMES[first[1]]} 起持仓。"
+                            "两折收益区间重叠。为避免重复计算，本次不展示复利收益和拼接净值曲线。"
+                        )
+                    previous_window = f.index, last
+                    if last[0] > base["test_end"]:
+                        base["oos_end"] = last[0]
                 valid_records.append({
                     **base,
                     "best_params": best_params,
@@ -420,7 +479,7 @@ class WalkForwardService:
             shared_market_data = None
             _release_between_folds()
 
-        summary = aggregate_oos(valid_records, cfg.objective, direction)
+        summary = aggregate_oos(valid_records, cfg.objective, direction, compounding_warning=compounding_warning)
 
         # 遥测收尾: 本次 WF 累计扫盘耗时 / 命中 / 复用, 与总耗时对比得出 load_panel 占比。
         cache_after = self.service.engine.cache_stats()

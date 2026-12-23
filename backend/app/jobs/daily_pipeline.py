@@ -12,8 +12,9 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
-import os
+import uuid
 from collections.abc import Callable
 from datetime import date as _date
 from pathlib import Path
@@ -25,9 +26,14 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from app.config import settings
 from app.data_providers.capability_set import Cap, CapabilitySet
-from app.indicators.pipeline import filter_halt_days, run_pipeline
+from app.factor_research.locking import FileLock
+from app.indicators.pipeline import (
+    filter_halt_days,
+    find_stale_adjustments,
+    run_pipeline,
+)
 from app.market_time import CN_TZ, cn_now, cn_today
-from app.parquet import parquet_glob
+from app.parquet import date_partition_dirs, parquet_glob, partition_files
 from app.repository import KlineRepository
 from app.services import etf_adjustment, index_sync, instrument_sync, kline_sync
 from app.services import preferences as _prefs
@@ -38,27 +44,24 @@ logger = logging.getLogger(__name__)
 ProgressCb = Callable[..., None]
 
 
-def _prune_partial_enriched_partitions(daily_dir: Path, enriched_dir: Path) -> list[str]:
-    """删除 symbol 覆盖不完整的 enriched 日期分区, 返回被删的日期 (#223)。
+def _find_partial_enriched_partitions(
+    daily_dir: Path, enriched_dir: Path, common_dates: set[str],
+) -> list[str]:
+    """找出 symbol 覆盖不完整的 enriched 日期分区 (#223)。
 
     自选实时路径会在全市场 enriched 生成前提前创建当日分区 (只有几只自选),
     仅按日期目录计数比较会把它误判为完整分区而跳过计算, 造成日K缺失与
     均线错误。按与加工相同的停牌过滤口径检查 symbol 覆盖, 不能直接比较
-    行数: 正常剔除停牌记录会让 enriched 少行, 导致每次管道都删除重算。
-    删除后 run_pipeline(new_dates_only=True) 会把它们当"新日期"全市场补齐。
-    daily 同日分区不存在 (今日日K尚未同步) 时不处理, 留给当日正常流程。
+    行数: 正常剔除停牌记录会让 enriched 少行, 导致每次管道都重算。
     """
-    import shutil
-
-    pruned: list[str] = []
-    for part in enriched_dir.glob("date=*"):
-        daily_part = daily_dir / part.stem
-        if not daily_part.exists():
-            continue
+    partial: list[str] = []
+    for ds in sorted(common_dates):
+        part = enriched_dir / f"date={ds}"
+        daily_part = daily_dir / part.name
         try:
             expected: set[str] = set()
             # 每次只读单文件的停牌判定列, 不加载全历史或指标宽表。
-            for path in daily_part.glob("*.parquet"):
+            for path in partition_files(daily_part):
                 schema = pl.scan_parquet(path, glob=False).collect_schema()
                 if not {"symbol", "open", "high"}.issubset(schema):
                     raise ValueError("daily 缺少 symbol/open/high, 无法判断有效标的覆盖")
@@ -66,40 +69,29 @@ def _prune_partial_enriched_partitions(daily_dir: Path, enriched_dir: Path) -> l
                 daily = pl.read_parquet(path, glob=False, columns=columns)
                 expected.update(filter_halt_days(daily)["symbol"].drop_nulls().to_list())
             actual: set[str] = set()
-            for path in part.glob("*.parquet"):
+            for path in partition_files(part):
                 actual.update(pl.read_parquet(path, glob=False, columns=["symbol"])["symbol"].drop_nulls().to_list())
-        except Exception as e:
+        except (OSError, ValueError, pl.exceptions.PolarsError) as e:
             logger.warning("enriched 覆盖检查跳过 %s, 保留分区: %s", part.name, e)
             continue
         if expected - actual:
-            shutil.rmtree(part, ignore_errors=True)
-            pruned.append(part.stem.split("=")[1])
-    return pruned
+            partial.append(ds)
+    return partial
 
 
-def _prune_stale_price_partitions(
-    daily_dir: Path, enriched_dir: Path, max_dates: int = 5
+def _find_stale_price_partitions(
+    daily_dir: Path, enriched_dir: Path, common_dates: set[str], max_dates: int = 5,
 ) -> list[str]:
-    """删除收盘价与官方日线不一致的 enriched 日期分区。
+    """找出收盘价与官方日线不一致的 enriched 日期分区。
 
     实时 flush 写入的当日分区行数与 daily 相同, 但收盘价可能停留在收盘集合
     竞价前的快照 (实测: TickFlow 实时端点收盘后仍长期返回旧价, 3392/5554 只
     股票当日收盘价与官方日线不符), #223 的行数校验识别不到。对最近若干交易日
     做值级比对: enriched.raw_close 与 daily.close 任一标的差超过半个最小报价
-    单位即删分区, 由后续增量重算按官方日线全市场重建。
+    单位时, 由后续增量重算按官方日线全市场重建。
     """
-    import shutil
-
-    common = sorted(
-        (
-            p.stem.split("=", 1)[1]
-            for p in enriched_dir.glob("date=*")
-            if (daily_dir / p.stem).exists()
-        ),
-        reverse=True,
-    )[:max_dates]
-    pruned: list[str] = []
-    for ds in common:
+    stale: list[str] = []
+    for ds in sorted(common_dates, reverse=True)[:max_dates]:
         try:
             daily = pl.read_parquet(
                 parquet_glob(daily_dir / f"date={ds}", "*.parquet"), columns=["symbol", "close"]
@@ -107,16 +99,15 @@ def _prune_stale_price_partitions(
             enr = pl.read_parquet(
                 parquet_glob(enriched_dir / f"date={ds}", "*.parquet"), columns=["symbol", "raw_close"]
             )
-        except Exception:
+        except (OSError, ValueError, pl.exceptions.PolarsError):
             continue  # 列缺失/不可读 → 交给既有完整性检查兜底
         joined = enr.join(daily, on="symbol", how="inner").drop_nulls()
         if joined.is_empty():
             continue
         bad = joined.filter((pl.col("raw_close") - pl.col("close")).abs() > 0.005)
         if not bad.is_empty():
-            shutil.rmtree(enriched_dir / f"date={ds}", ignore_errors=True)
-            pruned.append(ds)
-    return pruned
+            stale.append(ds)
+    return stale
 
 
 class PipelineStageError(RuntimeError):
@@ -132,8 +123,13 @@ class PipelineStageError(RuntimeError):
         super().__init__("盘后管道部分阶段失败: " + "; ".join(errors))
 
 
-def _noop(stage: str, pct: int, msg: str, **kwargs) -> None:  # noqa: ARG001
+def _noop(stage: str, pct: int, msg: str, **kwargs) -> None:
     pass
+
+
+def _batch_progress(cur: int, total: int, span: int = 100) -> int:
+    """数据源可用 (0, 0) 表示空批次，仍须发进度让调用方检查取消。"""
+    return int(span * cur / total) if total > 0 else span
 
 
 def _invalidate(table: str | None = None) -> None:
@@ -153,42 +149,8 @@ def _resolve_universe(capset: CapabilitySet, repo=None, include_etf: bool = Fals
     repo 传入时过滤自选里的指数 symbol (指数日K走独立 kline_index_* 存储,
     进股票池会污染 kline_daily/kline_minute)。ETF 日K也独立存储，分钟任务另行加回自选 ETF。
     """
-    base: set[str] = set(get_pool("watchlist"))
     data_root = repo.store.data_dir if repo is not None else Path(settings.data_dir)
-    if os.environ.get("HS300_PIPELINE_UNIVERSE_ONLY") == "1":
-        try:
-            from app.hs300.current import default_cache_path, load_current_members
-
-            hs300_snap = load_current_members(
-                cache_path=data_root / "hs300" / "current_members.json"
-                if repo is not None
-                else default_cache_path(),
-                background_refresh=False,
-            )
-            base.update(hs300_snap.symbols)
-            if repo is not None:
-                base -= set(repo.get_index_symbol_set())
-                if not include_etf:
-                    base -= set(repo.get_etf_symbol_set())
-            if base:
-                return sorted(base)
-        except Exception as e:  # noqa: BLE001
-            logger.warning("HS300 专属标的池解析降级至全量维表: %s", e)
-
-    inst_path = Path(settings.data_dir) / "instruments" / "instruments.parquet"
-    if inst_path.exists():
-        try:
-            inst = pl.read_parquet(inst_path, glob=False, columns=["symbol"])
-            base.update(inst["symbol"].to_list())
-        except Exception as e:  # noqa: BLE001
-            logger.warning("instruments 维表读取失败, 标的池仅剩自选: %s", e)
-    else:
-        logger.warning("instruments 维表缺失, 标的池仅剩自选 %d 只", len(base))
-    if repo is not None:
-        base -= set(repo.get_index_symbol_set())
-        if not include_etf:
-            base -= set(repo.get_etf_symbol_set())
-    return sorted(base)
+    return kline_sync.resolve_stock_universe(data_root, get_pool("watchlist"), repo=repo, include_etf=include_etf)
 
 
 def run_instruments_sync(repo: KlineRepository) -> dict:
@@ -294,6 +256,12 @@ def run_now(
     # 供 Step 1.5 除权因子回溯范围对齐: 范围拉取→用日K范围, 非范围→最近N天兜底。
     daily_range_start: _date | None = None
 
+    daily_failed: list[str] = []
+
+    def _daily_chunk_progress(cur: int, tot: int) -> None:
+        emit("sync_daily", 12 + _batch_progress(cur, tot, 33),
+             f"日K 批次 {cur}/{tot}", stage_pct=_batch_progress(cur, tot), skip_log=True)
+
     # A 股日K拉取开关(默认开);关闭时跳过日K同步,保留已有数据。
     # 数据修正(override_start_date)时即使关闭开关也强制拉取 — 修正就是来补数据的。
     pull_a_share = _prefs.get_pipeline_pull_a_share()
@@ -307,23 +275,19 @@ def run_now(
         emit("sync_daily", 12, f"获取日K [{start_date} ~ {today}]…")
         logger.info("sync_daily: [%s ~ %s] repair/override", start_date, today)
 
-        def _daily_chunk_progress(cur: int, tot: int) -> None:
-            emit("sync_daily", 12 + int(33 * cur / tot),
-                 f"日K 批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
         # 完整性修复带了坏 symbol 清单时只拉这些标的 (issue #514);
         # 单票失败也要上浮 (failed_out), 不能只留 WARNING。
         symbols_for_repair = list(override_symbols) if override_symbols else universe
-        repair_failed_symbols: list[str] = []
         written_daily = kline_sync.sync_and_persist_daily_batch(
             symbols_for_repair, repo, capset,
             start_date=_dt.combine(start_date, _dt.min.time()),
             end_date=_dt.combine(today, _dt.min.time()),
             on_chunk_done=_daily_chunk_progress,
-            failed_out=repair_failed_symbols,
+            failed_out=daily_failed,
         )
         if override_symbols:
             emit("sync_daily", 45,
-                 f"日K 完成(定向修复 {len(symbols_for_repair)} 只, 失败 {len(repair_failed_symbols)} 只)")
+                 f"日K 完成(定向修复 {len(symbols_for_repair)} 只, 失败 {len(daily_failed)} 只)")
         else:
             gap_days = (today - start_date).days
             new_daily_days = gap_days
@@ -332,12 +296,8 @@ def run_now(
             "sync_daily: [%s ~ %s] done, symbols=%d(%s) failed=%d",
             start_date, today, len(symbols_for_repair),
             "targeted" if override_symbols else "universe",
-            len(repair_failed_symbols),
+            len(daily_failed),
         )
-        if repair_failed_symbols:
-            preview = ", ".join(repair_failed_symbols[:10])
-            more = "" if len(repair_failed_symbols) <= 10 else f" 等 {len(repair_failed_symbols)} 只"
-            stage_errors.append(f"日K修复有 {len(repair_failed_symbols)} 只标的拉取失败: {preview}{more}")
     elif (
         today_exists
         and stale_day is None
@@ -366,14 +326,12 @@ def run_now(
         logger.info("sync_daily: [%s ~ %s] %s", start_date, today,
                     "refresh today" if today_exists else "gap fill")
 
-        def _daily_chunk_progress(cur: int, tot: int) -> None:
-            emit("sync_daily", 12 + int(33 * cur / tot),
-                 f"日K 批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
         written_daily = kline_sync.sync_and_persist_daily_batch(
             universe, repo, capset,
             start_date=_dt.combine(start_date, _dt.min.time()),
             end_date=_dt.combine(today, _dt.min.time()),
             on_chunk_done=_daily_chunk_progress,
+            failed_out=daily_failed,
         )
         gap_days = (today - start_date).days
         new_daily_days = gap_days
@@ -386,35 +344,24 @@ def run_now(
         emit("sync_daily", 12, f"获取日K [{start_date} ~ {today}]…")
         logger.info("sync_daily: [%s ~ %s] initial fetch", start_date, today)
 
-        def _daily_chunk_progress(cur: int, tot: int) -> None:
-            emit("sync_daily", 12 + int(33 * cur / tot),
-                 f"日K 批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
         written_daily = kline_sync.sync_and_persist_daily_batch(
             universe, repo, capset,
             start_date=_dt.combine(start_date, _dt.min.time()),
             end_date=_dt.combine(today, _dt.min.time()),
             on_chunk_done=_daily_chunk_progress,
+            failed_out=daily_failed,
         )
         new_daily_days = 365
         emit("sync_daily", 45, "日K 完成")
         logger.info("sync_daily: [%s ~ %s] done", start_date, today)
+    if daily_failed:
+        preview = ", ".join(daily_failed[:10])
+        action = "修复" if override_start_date else "同步"
+        stage_errors.append(f"日K{action}有 {len(daily_failed)} 只标的拉取失败: {preview}")
     _invalidate("daily")
 
-    # 完整性修复时删除股票 enriched 的坏分区: 增量重算只算 enriched 里不存在
-    # 的日期, 盘中快照日分区已存在(虽是错的), 不删永远不会被重算。删除后
-    # Step 2 把这些日期当"新日期"重算 (剩余分区最近 60 天做历史前缀, 窗口 ≤5 天回看充足)。
+    # 先保留已发布的分区。除权同步、计算或校验失败时，旧行情仍可用。
     repair_start = override_start_date if override_start_date is not None else stale_day
-    if repair_start is not None:
-        try:
-            from app.services.data_integrity import prune_enriched_partitions
-            pruned = prune_enriched_partitions(
-                repo.store.data_dir, repair_start, "kline_daily_enriched",
-            )
-            if pruned:
-                logger.info("integrity: 已删除 %d 个待重算的 enriched 分区 (≥ %s)", pruned, repair_start)
-        except Exception as e:  # noqa: BLE001
-            logger.warning("enriched prune failed (soft): %s", e)
-
 
     # 单标的新鲜度: 全局 max(date) 会被任一有今日数据的标的"拉高", 掩盖停牌/复牌/
     # 一直拉失败而掉队的个股缺口(全局判据只刷"今天", 永不回补掉队标的的历史缺口)。
@@ -436,13 +383,12 @@ def run_now(
     #     首次会覆盖整个日K区间内的历史除权事件; 补缺口天然只增量(起点=latest_daily≈昨天)
     #   日K实时增量/跳过(分支2/分支1) → 除权兜底拉最近 30 天, 补可能遗漏的新除权
     #     (这两类分支不拉历史日K, 除权不能用日K范围, 只能兜底最近几日)
-    written_adj = 0
     affected_symbols: list[str] = []
     adj_provider = _prefs.get_adj_factor_provider()
     can_sync_adj = capset.has(Cap.ADJ_FACTOR) or adj_provider != "tickflow"
     if can_sync_adj:
         from datetime import datetime, timedelta
-        adj_end = datetime.now()
+        adj_end = cn_now().replace(tzinfo=None)
         if daily_range_start is not None:
             adj_start = datetime.combine(daily_range_start, datetime.min.time())
         else:
@@ -455,114 +401,119 @@ def run_now(
         logger.info("sync_adj: [%s ~ %s] start", adj_start_str, adj_end_str)
 
         def _adj_chunk_progress(cur: int, tot: int) -> None:
-            emit("sync_adj", 50 + int(10 * cur / tot),
-                 f"除权因子批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
-        written_adj, affected_symbols = kline_sync.sync_adj_factor(
+            emit("sync_adj", 50 + _batch_progress(cur, tot, 10),
+                 f"除权因子批次 {cur}/{tot}", stage_pct=_batch_progress(cur, tot), skip_log=True)
+        _, affected_symbols = kline_sync.sync_adj_factor(
             universe, repo, capset,
             start_time=adj_start, end_time=adj_end,
             on_chunk_done=_adj_chunk_progress,
         )
-        if affected_symbols:
-            _refresh_single_view(repo, "adj_factor")
-            emit("sync_adj", 60, f"除权因子完成,新增 {len(affected_symbols)} 只个股")
-            logger.info("sync_adj: [%s ~ %s] done, %d symbols", adj_start_str, adj_end_str, len(affected_symbols))
-        else:
-            emit("sync_adj", 60, "除权因子完成,无新增")
-            logger.info("sync_adj: [%s ~ %s] no new factors", adj_start_str, adj_end_str)
-        _invalidate("adj_factor")
     else:
         skipped.append("sync_adj")
         logger.info("sync_adj skipped: no ADJ_FACTOR capability")
+
+    # 取源返回空、无新事件甚至暂时不可用时，仍可用本地因子恢复上次中断的重算。
+    adj_batch, pending = kline_sync.pending_stock_adjustments(repo.store.data_dir)
+    affected_symbols = sorted(set(affected_symbols).union(pending))
+    if affected_symbols:
+        _refresh_adjustment_view(repo, "adj_factor", required=True)
+        emit("sync_adj", 60, f"除权因子待重算 {len(affected_symbols)} 只个股")
+        logger.info("sync_adj: %d symbols to recompute", len(affected_symbols))
+    elif can_sync_adj:
+        emit("sync_adj", 60, "除权因子完成,无新增")
+        logger.info("sync_adj: [%s ~ %s] no new factors", adj_start_str, adj_end_str)
+    if can_sync_adj or pending:
+        _invalidate("adj_factor")
 
     # Step 2: 计算 enriched
     #   判断策略:
     #     - 首次 (enriched 目录不存在) → 全量
     #     - 往前扩展历史 (新日期 < enriched 已有最早日期) → 全量
     #       前面的除权因子会改变累积因子链,影响后面所有日期的复权价格
-    #     - 往后新增日期或已有历史区间内的缺口
+    #     - 新增日期、已有历史区间内的缺口或待修复的日期
     #       → 增量补新区块(所有标的) + 受除权影响个股全日期重算
     #     - 无新日期 + 有新除权因子 → 增量: 只重算受影响个股的全部日期
     #     - 无新日期 + 无变化 → 跳过
     enriched_dir = repo.store.data_dir / "kline_daily_enriched"
-    enriched_exists = enriched_dir.exists() and any(enriched_dir.glob("date=*"))
     daily_dir = repo.store.data_dir / "kline_daily"
-    daily_days = len(list(daily_dir.glob("date=*"))) if daily_dir.exists() else 0
-    prev_enriched_days = len(list(enriched_dir.glob("date=*"))) if enriched_exists else 0
 
-    # 部分分区修复 (#223) + 收盘价过期分区修复: 删除被实时合并提前创建、覆盖不全
-    # 或收盘价停留在竞价前快照的 enriched 分区, 让下方计数比较与增量计算把它们
-    # 重新当新日期处理 (值级比对以官方日线为准, 实时源不纠错也能自愈)
-    if enriched_exists:
-        partial_pruned = _prune_partial_enriched_partitions(daily_dir, enriched_dir)
-        stale_pruned = _prune_stale_price_partitions(daily_dir, enriched_dir)
-        pruned_dates = sorted(set(partial_pruned) | set(stale_pruned))
-        if pruned_dates:
+    # 盘中分区可能早于当日日 K 出现，不能用日期数量差判断是否缺少历史分区。
+    daily_dates = {p.name[5:] for p in date_partition_dirs(daily_dir)}
+    enriched_dates = {p.name[5:] for p in date_partition_dirs(enriched_dir)}
+    new_dates = daily_dates - enriched_dates
+    backward_extension = bool(enriched_dates and new_dates and min(new_dates) < min(enriched_dates))
+    rebuild_from = None
+    if enriched_dates and not backward_extension:
+        # 仅对两边均有数据的日期安排重算。新增分区由增量管道自行补齐，盘中独有分区保留。
+        common = daily_dates & enriched_dates
+        repairs: set[str] = set()
+        if repair_start is not None:
+            start = repair_start.isoformat()
+            repairs = {day for day in common if day >= start}
+            common -= repairs
+        # 保留旧分区后，已安排重算的日期仍不能占用最近五个完整交易日的核价窗口。
+        partial = _find_partial_enriched_partitions(daily_dir, enriched_dir, common)
+        stale = _find_stale_price_partitions(daily_dir, enriched_dir, common.difference(partial))
+        if partial or stale:
+            detected = sorted(partial + stale)
             logger.warning(
                 "compute_enriched: 发现 %d 个异常 enriched 分区 (覆盖不全 %d / 收盘价过期 %d), "
-                "已删除待重算: %s",
-                len(pruned_dates), len(partial_pruned), len(stale_pruned),
-                ", ".join(pruned_dates[:10]),
+                "待重算: %s", len(detected), len(partial), len(stale), ", ".join(detected[:10]),
             )
-            enriched_exists = enriched_dir.exists() and any(enriched_dir.glob("date=*"))
-            prev_enriched_days = len(list(enriched_dir.glob("date=*"))) if enriched_exists else 0
-
-    # 判断新日期方向: 找 daily 和 enriched 的日期集合做比较
-    forward_incremental = False
-    backward_extension = False
-
-    if daily_days > prev_enriched_days and enriched_exists:
-        daily_dates = sorted(d.stem.split("=")[1] for d in daily_dir.glob("date=*"))
-        enriched_dates = sorted(d.stem.split("=")[1] for d in enriched_dir.glob("date=*"))
-        earliest_enriched = enriched_dates[0]
-        new_dates = set(daily_dates) - set(enriched_dates)
-        if new_dates:
-            # 有新日期早于 enriched 最早日期 → 往前扩展
-            if any(d < earliest_enriched for d in new_dates):
-                backward_extension = True
-            # 包含中间被删的异常分区; 没有新增末日也必须补算。
-            # 往前扩展仍由下方优先走全量分支。
-            forward_incremental = True
+            repairs.update(detected)
+        if repairs:
+            rebuild_from = _date.fromisoformat(min(repairs))
 
     def _enriched_batch_progress(cur: int, tot: int) -> None:
-        emit("compute_enriched", 65 + int(23 * cur / tot),
-             f"计算指标 批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
+        emit("compute_enriched", 65 + _batch_progress(cur, tot, 23),
+             f"计算指标 批次 {cur}/{tot}", stage_pct=_batch_progress(cur, tot), skip_log=True)
 
-    if not enriched_exists or backward_extension:
+    rebuilt_symbols: set[str] = set()
+    if not enriched_dates or backward_extension:
         # 首次 或 往前扩展 → 全量
         emit("compute_enriched", 65, "全量计算 enriched…")
         logger.info("compute_enriched: full rebuild (first=%s, backward=%s, daily=%d, enriched=%d)",
-                    not enriched_exists, backward_extension, daily_days, prev_enriched_days)
-        written_enriched = run_pipeline(on_batch_done=_enriched_batch_progress)
-        new_enriched_days = len(list(enriched_dir.glob("date=*")))
+                    not enriched_dates, backward_extension, len(daily_dates), len(enriched_dates))
+        written_enriched = run_pipeline(
+            data_dir=repo.store.data_dir, on_batch_done=_enriched_batch_progress, rebuilt_symbols=rebuilt_symbols,
+        )
+        new_enriched_days = len(date_partition_dirs(enriched_dir))
         emit("compute_enriched", 88, f"enriched 完成,覆盖 {new_enriched_days} 天")
         logger.info("compute_enriched: full rebuild done, %d days", new_enriched_days)
-    elif forward_incremental:
-        # 往后新增日期: 增量补新区块 + 受影响个股全日期重算
-        symbols_to_recompute = list(set(affected_symbols)) if affected_symbols else []
-        emit("compute_enriched", 65,
-             f"增量计算 enriched (新日期 + {len(symbols_to_recompute)} 只个股重算)…"
-             if symbols_to_recompute else "增量计算 enriched (新日期)…")
-        logger.info("compute_enriched: forward incremental, %d symbols to recompute",
-                    len(symbols_to_recompute))
+    elif new_dates or rebuild_from is not None:
+        # 受除权影响的个股还要更新修复起点之前的历史价格。
+        scope = f"从 {rebuild_from} 起修复" if rebuild_from is not None else "新日期"
+        if affected_symbols:
+            scope += f" + {len(affected_symbols)} 只个股重算"
+        emit("compute_enriched", 65, f"增量计算 enriched ({scope})…")
+        logger.info("compute_enriched: %s", scope)
         written_enriched = run_pipeline(
+            data_dir=repo.store.data_dir,
             new_dates_only=True,
-            symbols=symbols_to_recompute or None,
+            symbols=affected_symbols or None,
+            rebuilt_symbols=rebuilt_symbols,
             on_batch_done=_enriched_batch_progress,
+            **({"rebuild_from": rebuild_from} if rebuild_from is not None else {}),
         )
-        new_enriched_days = len(list(enriched_dir.glob("date=*")))
+        new_enriched_days = len(date_partition_dirs(enriched_dir))
         emit("compute_enriched", 88, f"enriched 完成,覆盖 {new_enriched_days} 天")
         logger.info("compute_enriched: forward incremental done, %d days", new_enriched_days)
     elif affected_symbols:
         # 无新日期,仅除权因子变更 → 只重算受影响个股的全部日期
         emit("compute_enriched", 65, f"增量计算 enriched ({len(affected_symbols)} 只个股)…")
         logger.info("compute_enriched: adj_factor incremental, %d symbols", len(affected_symbols))
-        written_enriched = run_pipeline(symbols=affected_symbols, on_batch_done=_enriched_batch_progress)
+        written_enriched = run_pipeline(
+            data_dir=repo.store.data_dir, symbols=affected_symbols, on_batch_done=_enriched_batch_progress,
+            rebuilt_symbols=rebuilt_symbols,
+        )
         emit("compute_enriched", 88, f"enriched 完成,{len(affected_symbols)} 只个股")
     else:
         written_enriched = 0
         logger.info("compute_enriched: skip (no new daily, no adj_factor changes)")
-    _refresh_single_view(repo, "kline_enriched")
+    _refresh_adjustment_view(repo, "kline_enriched", required=bool(affected_symbols and written_enriched))
     _invalidate("enriched")
+    if adj_batch and written_enriched:
+        _acknowledge_adjustments(repo.store.data_dir, adj_batch, pending, rebuilt_symbols)
     from app.services.memory_budget import is_low_memory_budget, trim_native_heap
 
     if is_low_memory_budget():
@@ -591,10 +542,7 @@ def run_now(
                 index_count = index_sync.sync_index_instruments(repo, pull_index=True, pull_etf=False)
                 emit("sync_index", 88, f"指数维表完成,{index_count} 只")
                 index_dir = repo.store.data_dir / "kline_index_enriched"
-                index_dates = sorted(
-                    d.name[5:] for d in index_dir.glob("date=*")
-                    if d.is_dir() and d.name.startswith("date=")
-                ) if index_dir.exists() else []
+                index_dates = [d.name[5:] for d in date_partition_dirs(index_dir)]
                 # 数据修正模式下用传入起点; 否则用本地指数最新日期补到今天;
                 # 完整性修复时起点再提前到最早坏日 (实时写过今天的指数分区时,
                 # "最新日期=今天"会让停机日的快照/缺口永久留存)
@@ -607,7 +555,7 @@ def run_now(
 
                 def _index_chunk(cur: int, tot: int) -> None:
                     emit("sync_index", 88, f"指数日K批次 {cur}/{tot}",
-                         stage_pct=int(100 * cur / tot) if tot else 100, skip_log=cur < tot)
+                         stage_pct=_batch_progress(cur, tot), skip_log=cur < tot)
 
                 written_index_daily = index_sync.sync_and_persist_index_daily(
                     repo,
@@ -645,10 +593,7 @@ def run_now(
                 if not etf_symbols:
                     raise ValueError("ETF 标的列表为空，请检查标的信息来源")
                 etf_dir = repo.store.data_dir / "kline_etf_enriched"
-                etf_dates = sorted(
-                    d.name[5:] for d in etf_dir.glob("date=*")
-                    if d.is_dir() and d.name.startswith("date=")
-                ) if etf_dir.exists() else []
+                etf_dates = [d.name[5:] for d in date_partition_dirs(etf_dir)]
                 if override_start_date is not None:
                     etf_start = override_start_date
                 else:
@@ -677,7 +622,7 @@ def run_now(
 
                 def _etf_chunk(cur: int, tot: int) -> None:
                     emit("sync_etf", 89, f"ETF 日K批次 {cur}/{tot}",
-                         stage_pct=int(100 * cur / tot) if tot else 100, skip_log=cur < tot)
+                         stage_pct=_batch_progress(cur, tot), skip_log=cur < tot)
 
                 written_etf_daily = index_sync.sync_and_persist_etf_daily(
                     repo,
@@ -725,9 +670,9 @@ def run_now(
         logger.info("sync_minute: [%s ~ %s] start", minute_start, today)
         minute_symbols = _resolve_minute_symbols(capset, repo)
         def _minute_chunk_progress(cur: int, tot: int, seg_label: str = "") -> None:
-            emit("sync_minute", 90 + int(3 * cur / tot),
+            emit("sync_minute", 90 + _batch_progress(cur, tot, 3),
                  f"分钟K 批次 {cur}/{tot}" + (f" [{seg_label}]" if seg_label else ""),
-                 stage_pct=int(100 * cur / tot), skip_log=True)
+                 stage_pct=_batch_progress(cur, tot), skip_log=True)
         def _minute_check(index: int, total: int) -> None:
             emit("sync_minute", 93, f"核对分钟覆盖 {index}/{total} 个分区", skip_log=True)
 
@@ -776,7 +721,7 @@ def run_now(
             if regime_days:
                 try:
                     _push_phase_change_alert(repo.store.data_dir)
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     logger.warning("phase change alert failed (soft): %s", e)
         except Exception as e:  # noqa: BLE001
             logger.warning("compute_regime failed (soft): %s", e)
@@ -800,7 +745,7 @@ def run_now(
             if mainline_rows:
                 logger.info("compute_mainline: %d rows", mainline_rows)
             emit("compute_mainline", 94, f"市场主线 {mainline_rows} 行")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning("compute_mainline failed (soft): %s", e)
             stage_errors.append(f"compute_mainline: {e}")
             skipped.append("mainline")
@@ -878,11 +823,11 @@ def run_now(
                         repo.store.data_dir, today.isoformat(), account_id=acc_id))
                 if settle_events:
                     alert_store.append_many(repo.store.data_dir, settle_events)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.warning("模拟盘结算成交留痕失败: %s", e)
         failed = sum("error" in item for item in totals["accounts"])
         emit("paper_settle", 94, f"模拟盘有 {failed} 个账户未完成结算" if failed else "模拟盘结算完成")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning("paper_settle failed (soft): %s", e)
         stage_errors.append(f"paper_settle: {e}")
 
@@ -986,8 +931,8 @@ def run_adj_factor_sync(
     emit("resolve_universe", 10, f"标的池规模:{len(universe) + len(etfs)} 只")
 
     def _adj_chunk_progress(cur: int, tot: int) -> None:
-        emit("sync_adj", 10 + int(55 * cur / tot),
-             f"除权因子批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
+        emit("sync_adj", 10 + _batch_progress(cur, tot, 55),
+             f"除权因子批次 {cur}/{tot}", stage_pct=_batch_progress(cur, tot), skip_log=True)
 
     # 按需窗口: 钳到本地日K起点。前复权里早于任一根已存K线的事件在
     # cum/total 两侧同时出现、恰好抵消, 对所有已存价格零影响 (见
@@ -1003,30 +948,43 @@ def run_adj_factor_sync(
     emit("sync_adj", 10, f"获取除权因子 [{window_label}, {len(universe)} 只]…")
     written_adj, affected = kline_sync.sync_adj_factor(
         universe, repo, capset,
-        start_time=start, end_time=datetime.now(),
+        start_time=start, end_time=cn_now().replace(tzinfo=None),
         on_chunk_done=_adj_chunk_progress,
     )
-    affected = sorted(set(affected))
-    _refresh_single_view(repo, "adj_factor")
-    emit("sync_adj", 65,
-         f"除权因子完成,新增 {written_adj} 行,因子变更 {len(affected)} 只")
+    adj_batch, pending = kline_sync.pending_stock_adjustments(repo.store.data_dir)
+    affected = sorted(set(affected).union(pending))
+    _refresh_adjustment_view(repo, "adj_factor", required=bool(affected))
     _invalidate("adj_factor")
 
-    # enriched 局部重算: 与管道「无新日期 + 有新除权因子」分支同语义 (只重算受影响个股)
     enriched_dir = repo.store.data_dir / "kline_daily_enriched"
-    enriched_exists = enriched_dir.exists() and any(enriched_dir.glob("date=*"))
+    enriched_exists = bool(date_partition_dirs(enriched_dir))
+    # 旧库没有待重算批次。只在用户手动全历史同步时核对请求过的股票。
+    unchecked = sorted(set(universe).difference(affected))
+    if enriched_exists and unchecked:
+        emit("sync_adj", 65, f"核对 {len(unchecked)} 只个股历史复权价格…")
+        stale = find_stale_adjustments(repo.store.data_dir, unchecked)
+        affected = sorted(set(affected).union(stale))
+    emit("sync_adj", 65, f"除权因子完成,新增 {written_adj} 行,待重算 {len(affected)} 只")
+
+    # enriched 局部重算: 与管道「无新日期 + 有新除权因子」分支同语义 (只重算受影响个股)
     written_enriched = 0
     if affected and enriched_exists:
         def _enriched_batch_progress(cur: int, tot: int) -> None:
-            emit("compute_enriched", 65 + int(30 * cur / tot),
-                 f"计算指标 批次 {cur}/{tot}", stage_pct=int(100 * cur / tot), skip_log=True)
+            emit("compute_enriched", 65 + _batch_progress(cur, tot, 30),
+                 f"计算指标 批次 {cur}/{tot}", stage_pct=_batch_progress(cur, tot), skip_log=True)
 
         emit("compute_enriched", 65, f"增量计算 enriched ({len(affected)} 只个股)…")
         logger.info("compute_enriched: adj_factor incremental (standalone), %d symbols", len(affected))
-        written_enriched = run_pipeline(symbols=affected, on_batch_done=_enriched_batch_progress)
-        _refresh_single_view(repo, "kline_enriched")
+        rebuilt_symbols: set[str] = set()
+        written_enriched = run_pipeline(
+            data_dir=repo.store.data_dir, symbols=affected, on_batch_done=_enriched_batch_progress,
+            rebuilt_symbols=rebuilt_symbols,
+        )
+        _refresh_adjustment_view(repo, "kline_enriched", required=bool(written_enriched))
         emit("compute_enriched", 95, f"enriched 完成,{len(affected)} 只个股")
         _invalidate("enriched")
+        if adj_batch and written_enriched:
+            _acknowledge_adjustments(repo.store.data_dir, adj_batch, pending, rebuilt_symbols)
     elif affected:
         logger.info("standalone adj sync: enriched 未构建, 跳过局部重算 (交由盘后管道全量计算)")
 
@@ -1083,7 +1041,34 @@ def _refresh_views(repo: KlineRepository) -> None:
     repo.rebuild_views()
 
 
-def _refresh_single_view(repo: KlineRepository, name: str) -> None:
+def _acknowledge_adjustments(data_dir: Path, batch: str, pending: list[str], rebuilt: set[str]) -> None:
+    """只确认已提交的标的，保留缺少原始历史的代码供后续同步重试。"""
+    if not rebuilt.intersection(pending):
+        return
+    if rebuilt.issuperset(pending):
+        kline_sync.mark_stock_adjustments_rebuilt(data_dir, batch)
+        return
+
+    # 与因子发布共用锁和原子写入；部分完成时换批次号，使旧任务无法确认余下代码。
+    out = data_dir / "adj_factor" / "all.parquet"
+    with kline_sync._factor_write_lock, FileLock(out.parent / ".write.lock"):
+        current, symbols = kline_sync.pending_stock_adjustments(data_dir)
+        if current != batch:
+            return
+        metadata = pl.read_parquet_metadata(out)
+        metadata.pop("ARROW:schema", None)
+        metadata["stock_adjustment_batch"] = uuid.uuid4().hex
+        metadata["stock_adjustment_symbols"] = json.dumps(sorted(set(symbols) - rebuilt))
+        kline_sync._atomic_write_parquet(pl.read_parquet(out, glob=False), out, metadata=metadata)
+
+
+def _refresh_adjustment_view(repo: KlineRepository, name: str, *, required: bool) -> None:
+    """空库允许缺表。重算有数据时，DuckDB 刷新返回失败不得确认本批次。"""
+    if _refresh_single_view(repo, name) is False and required:
+        raise RuntimeError(f"刷新 {name} 视图失败，请重试除权同步")
+
+
+def _refresh_single_view(repo: KlineRepository, name: str) -> bool | None:
     """刷新单个 DuckDB 视图。"""
     d = repo.store.data_dir
     paths = {
@@ -1104,7 +1089,7 @@ def _refresh_single_view(repo: KlineRepository, name: str) -> None:
     path = paths.get(name)
     if not path:
         return
-    repo.refresh_view(name, path)
+    return repo.refresh_view(name, path)
 
 
 def _resolve_minute_symbols(capset: CapabilitySet, repo=None) -> list[str]:
@@ -1267,7 +1252,7 @@ async def _run_scheduled_review(repo) -> None:
         # 失败静默降级, 不影响已归档的报告。
         if _prefs.get_review_push_mode() == "auto":
             _maybe_push_review(content, meta)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         logger.exception("scheduled review failed: %s", e)
         # 兜底: 异常时通知前端停止「生成中」状态, 避免页面卡在 streaming
         try:
@@ -1453,7 +1438,7 @@ def _repair_etf_adjustments(repo: KlineRepository, capset: CapabilitySet, on_pro
         if capset.has(Cap.ADJ_FACTOR) or _prefs.get_adj_factor_provider() != "tickflow":
             _, changed = index_sync.sync_etf_adj_factor(
                 symbols, repo, capset, end_time=now,
-                on_chunk_done=lambda i, n: emit("sync_adj", 5 + int(40 * i / n), f"核对 ETF 除权因子 {i}/{n}"),
+                on_chunk_done=lambda i, n: emit("sync_adj", 5 + _batch_progress(i, n, 40), f"核对 ETF 除权因子 {i}/{n}"),
             )
         else:
             emit("sync_adj", 15, "无在线除权因子权限，使用本地因子和已核实的 ETF 公告")
@@ -1472,7 +1457,7 @@ def _repair_etf_adjustments(repo: KlineRepository, capset: CapabilitySet, on_pro
     with qs.paused() if qs else contextlib.nullcontext():
         repaired = etf_adjustment.reconcile(
             repo, symbols,
-            lambda i, n: emit("compute_enriched", 50 + int(49 * i / n), f"检查 ETF 前复权 {i}/{n}"),
+            lambda i, n: emit("compute_enriched", 50 + _batch_progress(i, n, 49), f"检查 ETF 前复权 {i}/{n}"),
         )
     if repaired:
         _invalidate("etf_enriched")

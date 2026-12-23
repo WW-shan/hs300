@@ -300,24 +300,19 @@ def test_attach_fundamental_factors_drops_intermediate_snapshot_columns(
     assert out["ep_latest"][0] == pytest.approx(1.2 / 40.0)
 
 
-def _seed_factor_fixture(root: Path, n_days: int = 85, n_symbols: int = 8) -> tuple[list[str], list[date]]:
-    symbols = [f"{i:06d}.{'SH' if i % 2 == 0 else 'SZ'}" for i in range(1, n_symbols + 1)]
-    hs300_dir = root / "hs300"
-    hs300_dir.mkdir(parents=True, exist_ok=True)
-    # Put first 6 symbols into official current_members.json so hs300=True filters 8 -> 6!
-    import json
+def _seed_official_members(root: Path, symbols: list[str]) -> None:
+    from app.hs300 import current
 
-    (hs300_dir / "current_members.json").write_text(
-        json.dumps(
-            {
-                "as_of": "2026-12-21",
-                "source": "csindex",
-                "count": 6,
-                "members": [{"symbol": s, "name": f"M{idx}"} for idx, s in enumerate(symbols[:6])],
-            }
-        ),
-        encoding="utf-8",
-    )
+    members = symbols + [f"{600000+i}.SH" for i in range(300 - len(symbols))]
+    current._write_cache(root / "hs300" / "current_members.json", current.CurrentMembers(
+        as_of="2020-01-01", source="csindex", fetched_at=current._now_iso(),
+        members=tuple({"symbol": s, "name": f"M{i}"} for i, s in enumerate(members)),
+    ))
+
+
+def _seed_factor_fixture(root: Path, n_days: int = 85, n_symbols: int = 8) -> tuple[list[str], list[date]]:
+    symbols = [f"{i:06d}.SZ" for i in range(1, n_symbols + 1)]
+    _seed_official_members(root, symbols[:6])
 
     # PIT financials (5 continuous quarters)
     periods = [
@@ -637,6 +632,7 @@ def test_hs300_alt_incremental_clears_ext_cache_and_low_memory_kline_sync_chunks
     _force_low_memory(monkeypatch, True)
 
     symbols = [f"{i:06d}.SZ" for i in range(1, 6)]
+    _seed_official_members(tmp_path, symbols)
     inst_dir = tmp_path / "instruments"
     inst_dir.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(
@@ -676,13 +672,17 @@ def test_hs300_alt_incremental_clears_ext_cache_and_low_memory_kline_sync_chunks
             ]
         ).write_parquet(p)
 
-    # Pre-populate _frame_cache and ensure sync_hs300_alt_incremental flushes it
-    ext_factors._frame_cache[("dummy", "alt_hs300", "timeseries", ("x",))] = ((), pl.DataFrame({"x": [1.0]}))
+    # Incremental refresh invalidates only the data directory that was written.
+    active_key = (str(tmp_path), "alt_hs300", "timeseries", ("x",))
+    unrelated_key = (str(tmp_path / "other"), *active_key[1:])
+    for key in (active_key, unrelated_key):
+        ext_factors._frame_cache[key] = ((), pl.DataFrame({"x": [1.0]}))
     summary = sync_hs300_alt_incremental(
         tmp_path, target_date=days[-1], force_target_date=True, refresh_online=False
     )
     assert summary["written_days"] > 0
-    assert len(ext_factors._frame_cache) == 0
+    assert active_key not in ext_factors._frame_cache
+    assert unrelated_key in ext_factors._frame_cache
 
     # Verify low-memory TickFlow sync_and_persist_daily_batch streams >500 symbols in <=500 batches
     store = DataStore(data_dir=tmp_path)

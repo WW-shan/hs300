@@ -8,7 +8,7 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -112,6 +112,7 @@ class FactorResult:
     yearly_ic: list[dict] = field(default_factory=list)
     ic_decay: list[dict] = field(default_factory=list)
     regime_stats: list[dict] = field(default_factory=list)
+    resolved_symbols: list[str] | None = None
 
 
 @dataclass
@@ -173,14 +174,17 @@ class FactorBatchResult:
     n_symbols: int = 0
     n_dates: int = 0
     error: str | None = None
+    resolved_symbols: list[str] | None = None
 
 
-def _current_hs300_symbols() -> list[str]:
+def _current_hs300_symbols(config: FactorConfig | FactorBatchConfig) -> list[str]:
     """官方当前沪深300名单; 用于限定因子面板的数据加载边界。"""
-    from app.hs300.current import CurrentMembersError, current_symbols
+    from app.hs300.current import CurrentMembersError, current_symbols, intersect_members
 
+    if config.asset_type != "stock":
+        raise ValueError("HS300 成分过滤仅支持股票")
     try:
-        return current_symbols()
+        return intersect_members(config.symbols, current_symbols())
     except CurrentMembersError as exc:
         raise ValueError(f"HS300 当前成分不可用: {exc}") from exc
 
@@ -289,9 +293,17 @@ class FactorBacktestService:
         with shared_heavy_job_limiter.slot("exclusive"):
             self._release_low_memory_transient_caches(post_run=False)
             try:
-                return self._with_snapshot_retry(
-                    lambda: self._run(config, regime_by_date=regime_by_date)
+                try:
+                    scoped = replace(config, symbols=_current_hs300_symbols(config)) if getattr(config, "hs300", False) else config
+                except ValueError as exc:
+                    return self._error_result(config, uuid.uuid4().hex[:10], time.perf_counter(), str(exc))
+                result = self._with_snapshot_retry(
+                    lambda: self._run(scoped, regime_by_date=regime_by_date)
                 )
+                if scoped is not config:
+                    result.config["symbols"] = config.symbols
+                    result.resolved_symbols = scoped.symbols
+                return result
             finally:
                 self._release_low_memory_transient_caches(post_run=True)
 
@@ -305,11 +317,6 @@ class FactorBacktestService:
 
         t0 = time.perf_counter()
         run_id = uuid.uuid4().hex[:10]
-        if config.hs300 and config.symbols is None:
-            try:
-                config.symbols = _current_hs300_symbols()
-            except ValueError as exc:
-                return self._error_result(config, run_id, t0, str(exc))
         generation = self._data_generation(config.asset_type)
         if is_low_memory_budget():
             return self._run_low_memory(
@@ -340,11 +347,6 @@ class FactorBacktestService:
             config,
             trading_dates=trading_dates,
         )
-        if config.hs300:
-            try:
-                panel = self._apply_hs300_membership(panel, config)
-            except ValueError as exc:
-                return self._error_result(config, run_id, t0, str(exc))
         evaluate_kwargs = (
             {"regime_by_date": regime_by_date}
             if regime_by_date is not None
@@ -370,9 +372,20 @@ class FactorBacktestService:
         with shared_heavy_job_limiter.slot("exclusive"):
             self._release_low_memory_transient_caches(post_run=False)
             try:
-                return self._with_snapshot_retry(
-                    lambda: self._run_batch(config, regime_by_date=regime_by_date)
+                try:
+                    scoped = replace(config, symbols=_current_hs300_symbols(config)) if getattr(config, "hs300", False) else config
+                except ValueError as exc:
+                    return FactorBatchResult(
+                        run_id=uuid.uuid4().hex[:10], config=self._batch_config_to_dict(config, config.factor_names),
+                        error=str(exc),
+                    )
+                result = self._with_snapshot_retry(
+                    lambda: self._run_batch(scoped, regime_by_date=regime_by_date)
                 )
+                if scoped is not config:
+                    result.config["symbols"] = config.symbols
+                    result.resolved_symbols = scoped.symbols
+                return result
             finally:
                 self._release_low_memory_transient_caches(post_run=True)
 
@@ -394,16 +407,6 @@ class FactorBacktestService:
                 error="至少选择一个因子",
             )
 
-        if config.hs300 and config.symbols is None:
-            try:
-                config.symbols = _current_hs300_symbols()
-            except ValueError as exc:
-                return FactorBatchResult(
-                    run_id=run_id,
-                    config=result_config,
-                    error=str(exc),
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
-                )
         generation = self._data_generation(config.asset_type)
         from app.services.memory_budget import is_low_memory_budget
 
@@ -438,16 +441,6 @@ class FactorBacktestService:
             config,
             trading_dates=trading_dates,
         )
-        if config.hs300:
-            try:
-                panel = self._apply_hs300_membership(panel, config)
-            except ValueError as exc:
-                return FactorBatchResult(
-                    run_id=run_id,
-                    config=result_config,
-                    error=str(exc),
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
-                )
 
         metadata = {item["id"]: item for item in _factor_columns_view()}
         fundamentals_missing = (
@@ -696,6 +689,8 @@ class FactorBacktestService:
             config.end,
             **load_kwargs,
         )
+        if config.hs300 and not panel.is_empty():
+            panel = panel.filter(pl.col("symbol").is_in(config.symbols))
         if hasattr(self.engine, "clear_panel_cache"):
             self.engine.clear_panel_cache()
         if panel.is_empty():
@@ -782,7 +777,7 @@ class FactorBacktestService:
             out = base_panel.select(cols).filter(
                 (pl.col("date") >= config.start) & (pl.col("date") <= config.end)
             )
-            return self._apply_hs300_membership(out, config) if config.hs300 else out
+            return out
 
         f_warmup = factor_warmup_bars([factor_name])
         f_ordered = factor_calculation_order([factor_name])
@@ -841,7 +836,7 @@ class FactorBacktestService:
                     return formal.select(eval_keep)
             out = formal.select(eval_keep).with_columns(series.alias(factor_name))
             del formal, series
-            return self._apply_hs300_membership(out, config) if config.hs300 else out
+            return out
 
         f_start = self._factor_load_start(config, [factor_name])
         work_all = base_panel.filter(
@@ -868,7 +863,7 @@ class FactorBacktestService:
                     .filter(pl.col("date") >= config.start)
                 )
                 del work, work_all
-                return self._apply_hs300_membership(out, config) if config.hs300 else out
+                return out
 
             all_syms = work_all["symbol"].unique(maintain_order=True).to_list()
             parts: list[pl.DataFrame] = []
@@ -901,7 +896,7 @@ class FactorBacktestService:
                 )
             )
             del parts
-            return self._apply_hs300_membership(out, config) if config.hs300 else out
+            return out
 
         # Mode 3: Custom/composite factor with lookback (e.g. uf_r814a_strict_past_r775)
         # Stage topological dependencies one by one and drop dead intermediate columns promptly.
@@ -1028,7 +1023,7 @@ class FactorBacktestService:
             .filter(pl.col("date") >= config.start)
         )
         del final_series, work_all
-        return self._apply_hs300_membership(out, config) if config.hs300 else out
+        return out
 
     def _run_low_memory(
         self,
@@ -1105,18 +1100,6 @@ class FactorBacktestService:
                 error="无数据, 请检查日期范围或先运行盘后管道",
                 elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
             )
-        if config.hs300:
-            try:
-                from app.backtest.strategy import _hs300_membership_frame
-
-                _hs300_membership_frame(config.start, config.end)
-            except ValueError as exc:
-                return FactorBatchResult(
-                    run_id=run_id,
-                    config=result_config,
-                    error=str(exc),
-                    elapsed_ms=round((time.perf_counter() - t0) * 1000, 1),
-                )
 
         metadata = {item["id"]: item for item in _factor_columns_view()}
         needed_funds = sorted(_fundamental_dependency_closure(factor_names))
@@ -1271,6 +1254,8 @@ class FactorBacktestService:
             config.end,
             **load_kwargs,
         )
+        if config.hs300 and not panel.is_empty():
+            panel = panel.filter(pl.col("symbol").is_in(config.symbols))
         if panel.is_empty():
             return panel
 
@@ -1317,16 +1302,8 @@ class FactorBacktestService:
         panel: pl.DataFrame,
         config: FactorConfig | FactorBatchConfig,
     ) -> pl.DataFrame:
-        """只保留官方当前沪深300成分 (整段回测同一份名单)。
-
-        必须在 _attach_shared_next_return 之后调用, 保证下期收益仍按调用方
-        的完整价格轴计算。复用策略回测同一套当前成分解析与面板掩码, 禁止
-        第二套成分口径; 历史回测中的幸存者偏差由调用方提示。
-        """
-        from app.backtest.strategy import _hs300_membership_frame, _hs300_panel_row_mask
-
-        membership = _hs300_membership_frame(config.start, config.end)
-        return panel.filter(_hs300_panel_row_mask(panel, membership))
+        """独立调用时应用与面板加载相同的当前股票池。"""
+        return panel.filter(pl.col("symbol").is_in(_current_hs300_symbols(config)))
 
     def _global_trading_dates(
         self,
@@ -1440,7 +1417,9 @@ class FactorBacktestService:
                 pl.col("_forward_return_1d").alias("_next_return")
             )
         else:
-            base = FactorBacktestService._calc_period_return(base, config.rebalance)
+            base = FactorBacktestService._calc_period_return(
+                base, config.rebalance, trading_dates=all_dates
+            )
 
         returns_lookup = base.select(["symbol", "date", "_next_return", *forward_columns])
         del base
@@ -1827,14 +1806,20 @@ class FactorBacktestService:
     # ── 调仓期收益 ──
 
     @staticmethod
-    def _calc_period_return(panel: pl.DataFrame, rebalance: str) -> pl.DataFrame:
+    def _calc_period_return(
+        panel: pl.DataFrame,
+        rebalance: str,
+        trading_dates: list[date] | None = None,
+    ) -> pl.DataFrame:
         """计算到下个调仓日的收益。
 
         weekly: 下个周调仓日 close / 今日 close - 1
         monthly: 下个月调仓日 close / 今日 close - 1
         只在调仓日标记行有效，其他行为 null。
         """
-        all_dates = sorted(panel["date"].unique().to_list())
+        all_dates = sorted(
+            set(trading_dates) if trading_dates is not None else set(panel["date"].unique().to_list())
+        )
         if rebalance == "weekly":
             rebalance_dates = set()
             seen_weeks: set[tuple[int, int]] = set()
@@ -1991,8 +1976,11 @@ class FactorBacktestService:
     @staticmethod
     def _calc_group_nav(panel: pl.DataFrame, config: FactorConfig) -> list[dict]:
         """Calculate group NAV with the configured cross-sectional weighting."""
-        eligible = panel.filter(
-            pl.col("_next_return").is_not_null() & pl.col("_group").is_not_null()
+        valid_dates = panel.filter(pl.col("_next_return").is_not_null()).select("date").unique()
+        eligible = (
+            panel.filter(pl.col("_group").is_not_null())
+            .join(valid_dates, on="date", how="inner")
+            .with_columns(pl.col("_next_return").fill_null(0.0))
         )
         if config.weight == "factor_weight":
             group_ret = (
@@ -2044,8 +2032,10 @@ class FactorBacktestService:
 
     @staticmethod
     def _calc_turnover(panel: pl.DataFrame, config: FactorConfig) -> float | None:
-        eligible = panel.filter(
-            pl.col("_next_return").is_not_null() & pl.col("_group").is_not_null()
+        valid_dates = panel.filter(pl.col("_next_return").is_not_null()).select("date").unique()
+        eligible = (
+            panel.filter(pl.col("_group").is_not_null())
+            .join(valid_dates, on="date", how="inner")
         )
         if eligible.is_empty():
             return None
@@ -2135,15 +2125,15 @@ class FactorBacktestService:
             peak = np.maximum(np.maximum.accumulate(arr), 1.0)
             max_dd = float(np.min((arr - peak) / peak))
 
-            # 周期收益序列 (向量化): nav[t]/nav[t-1] - 1, 仅保留 nav[t-1] > 0 的样本
-            prev = arr[:-1]
+            # 首个净值点已包含首期收益，和多空组合一样从初始净值 1 开始。
+            prev = np.concatenate(([1.0], arr[:-1]))
             with np.errstate(divide="ignore", invalid="ignore"):
-                rets = arr[1:] / prev - 1.0
+                rets = arr / prev - 1.0
             rets = rets[prev > 0]
             if rets.size:
                 # 样本标准差 (ddof=1), 与 engine 的 Sharpe 口径一致
-                std = float(np.std(rets, ddof=1))
-                sharpe = float(np.mean(rets) / std) * np.sqrt(_ann) if std > 0 else 0.0
+                std = float(np.std(rets, ddof=1)) if rets.size > 1 else 0.0
+                sharpe = float(np.mean(rets) / std) * np.sqrt(_ann) if std > 1e-8 else 0.0
                 win_rate = float(np.mean(rets > 0))
             else:
                 sharpe = 0.0
@@ -2212,7 +2202,7 @@ class FactorBacktestService:
             config.rebalance,
             252,
         )
-        ls_std = float(np.std(ls_ret, ddof=1))  # 样本标准差, 与 engine 口径一致
+        ls_std = float(np.std(ls_ret, ddof=1)) if ls_ret.size > 1 else 0.0
         sharpe = (
             float(np.mean(ls_ret) / ls_std) * np.sqrt(ann_factor)
             if ls_std > 1e-8

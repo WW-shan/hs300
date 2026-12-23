@@ -67,8 +67,8 @@ def test_v1_to_v6_files_are_byte_frozen() -> None:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
 
 
-def test_v7_registers_r664_candidates_without_rewriting_v4() -> None:
-    store = FactorSetStore(DATA)
+def test_v7_registers_r664_candidates_without_rewriting_v4(frozen_factor_store) -> None:
+    store = frozen_factor_store
     v4 = store.load_version(SET_ID, 4)
     v7 = store.load_version(SET_ID, 7)
 
@@ -179,7 +179,7 @@ def test_v7_records_taxonomy_data_and_extension_config_hashes() -> None:
     )
 
 
-def test_independent_resolver_bindings_agree_for_all_three_candidates() -> None:
+def test_independent_resolver_bindings_agree_for_all_three_candidates(frozen_factor_data: Path) -> None:
     module = _script_module()
     expected = {
         "ext_alt_hs300_price_delay_60d": (
@@ -192,20 +192,20 @@ def test_independent_resolver_bindings_agree_for_all_three_candidates() -> None:
             "sha256:2fac641ba2bab922b479ccf74c7ab236d9de6417352bb94654b8e125929c0757"
         ),
     }
-    assert module._independent_resolver_fingerprints(DATA) == expected
-    assert module._independent_resolver_fingerprints(DATA / "factor_research") == expected
+    assert module._independent_resolver_fingerprints(frozen_factor_data) == expected
+    assert module._independent_resolver_fingerprints(frozen_factor_data / "factor_research") == expected
 
 
-def test_build_version_accepts_factor_research_child_root() -> None:
+def test_build_version_accepts_factor_research_child_root(frozen_factor_data: Path) -> None:
     module = _script_module()
     audit = ROOT / "docs" / "research-audits" / "2026-12-11-r664-candidate-binding.md"
     normal = module.build_version(
-        DATA,
+        frozen_factor_data,
         created_at="2026-12-11T00:00:00Z",
         candidate_audit=audit,
     )
     nested = module.build_version(
-        DATA / "factor_research",
+        frozen_factor_data / "factor_research",
         created_at="2026-12-11T00:00:00Z",
         candidate_audit=audit,
     )
@@ -246,20 +246,20 @@ def test_v7_sidecar_matches_file() -> None:
     assert parts[0] == hashlib.sha256(version_path.read_bytes()).hexdigest()
 
 
-def test_generator_reproduces_v7_with_bound_audit() -> None:
+def test_generator_reproduces_v7_with_bound_audit(frozen_factor_data: Path) -> None:
     audit = ROOT / "docs" / "research-audits" / "2026-12-11-r664-candidate-binding.md"
     v7 = FactorSetStore(DATA).load_version(SET_ID, 7)
     rebuilt = _script_module().build_version(
-        DATA,
+        frozen_factor_data,
         created_at=v7.created_at,
         candidate_audit=audit,
     )
     assert rebuilt.model_dump(mode="json") == v7.model_dump(mode="json")
 
 
-def test_generator_builds_identical_versions_for_fixed_timestamp() -> None:
+def test_generator_builds_identical_versions_for_fixed_timestamp(frozen_factor_data: Path) -> None:
     module = _script_module()
-    first = module.build_version(DATA, created_at="2026-12-11T00:00:00Z")
-    second = module.build_version(DATA, created_at="2026-12-11T00:00:00Z")
+    first = module.build_version(frozen_factor_data, created_at="2026-12-11T00:00:00Z")
+    second = module.build_version(frozen_factor_data, created_at="2026-12-11T00:00:00Z")
     assert first.model_dump(mode="json") == second.model_dump(mode="json")
     assert first.content_sha256 == second.content_sha256

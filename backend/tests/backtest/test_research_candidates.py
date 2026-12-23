@@ -239,3 +239,27 @@ def test_candidate_corrupt_file_fails_closed(tmp_path):
     with pytest.raises(CandidateStoreError, match="损坏"):
         _create(store)
     assert path.read_text(encoding="utf-8") == "{broken"
+
+
+@pytest.mark.parametrize("kind", ["strategy", "factor"])
+def test_candidate_preserves_hs300_request_and_validates_derived_scope(tmp_path, kind):
+    store = CandidateStore(tmp_path)
+    config = {"hs300": True, "hs300_scope": "current_official", "symbols": None}
+    if kind == "strategy":
+        config.update(max_new_positions_per_day=0, audit_future_leak=False)
+    else:
+        config.update(commission_pct=0.00025, stamp_tax_pct=0.0005)
+    kwargs = dict(kind=kind, name="动态成分", source_id="demo", metrics={}, data_as_of=None)
+    store.create(**kwargs, config=config)
+    assert store.list()[0]["config"] == config
+    for invalid in ({"hs300_scope": None}, {"hs300": False}, {"hs300": "false"}, {"asset_type": "etf"}):
+        with pytest.raises(CandidateValidationError):
+            store.create(**kwargs, config={**config, **invalid})
+    for symbols in ([], [" "], [","], [None], ["600000.SH", ""], "600000.SH"):
+        with pytest.raises(CandidateValidationError, match="symbols"):
+            store.create(**kwargs, config={**config, "symbols": symbols})
+    if kind == "strategy":
+        for cap in (-1, True, 1.5):
+            with pytest.raises(CandidateValidationError):
+                store.create(**kwargs, config={**config, "max_new_positions_per_day": cap})
+    assert len(store.list()) == 1

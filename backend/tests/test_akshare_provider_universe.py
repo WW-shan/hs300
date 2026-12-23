@@ -181,3 +181,38 @@ def test_empty_symbols_return_empty_schema_without_membership_lookup(monkeypatch
     assert frame.is_empty()
     assert frame.columns == ["symbol", "trade_date", "ex_factor"]
     assert progress == [(0, 0)]
+
+
+def test_system_sync_uses_requested_universe_without_mutating_provider(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import polars as pl
+
+    from app.data_providers import custom
+    from app.indicators.pipeline import _apply_adj_factor
+    from app.services import financial_sync, kline_sync, preferences
+
+    provider, _ = _patch_factor_endpoint(monkeypatch)
+    from app.data_providers.custom.managed import ManagedProvider
+
+    source = provider.AkShareProvider()
+    managed = ManagedProvider(source)
+    symbols = ["600000.SH", "000001.SZ"]
+    monkeypatch.setattr(provider, "_current_hs300_symbols", lambda: {symbols[0]})
+    monkeypatch.setattr(custom, "get_provider", lambda name: managed)
+    monkeypatch.setattr(custom, "provider_has_dataset", lambda *a: True)
+    monkeypatch.setattr(preferences, "get_adj_factor_provider", lambda: source.name)
+    monkeypatch.setattr(preferences, "get_financial_provider", lambda: source.name)
+    repo = SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path))
+    cap = SimpleNamespace(has=lambda *args: True)
+    start, end = date(2023, 7, 1), date(2023, 7, 4)
+    _, updated = kline_sync.sync_adj_factor(symbols, repo, cap, start_time=start, end_time=end)
+    assert set(updated) == set(symbols)
+    factors = pl.read_parquet(tmp_path / "adj_factor" / "all.parquet")
+    raw = pl.DataFrame({"symbol": [s for s in symbols for _ in range(2)], "date": [start, end] * 2, "close": [20.0, 10.0] * 2})
+    assert _apply_adj_factor(raw, factors)["close"].to_list() == [10.0] * 4
+    assert kline_sync.fetch_adj_factor_single(symbols[1])["ex_factor"].item() == 2.0
+    _patch_share_endpoint(monkeypatch)
+    shares = financial_sync._fetch_table("shares", symbols, cap, latest_only=False)
+    assert set(shares["symbol"]) == set(symbols)
+    assert source.hs300_only is True

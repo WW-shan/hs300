@@ -12,7 +12,8 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -29,6 +30,7 @@ from app.backtest.dynamic_daily import REPLAY_SCALE, current_replay
 from app.backtest.engine import (
     BacktestEngine,
     MatcherConfig,
+    MinuteFillDataError,
     SimResult,
     SimulationOptions,
     history_load_start,
@@ -43,11 +45,13 @@ from app.backtest.matrix import (
     MatrixPrewarmCancelledError,
     MatrixStrategyPipeline,
     PanelMatrixEncoding,
+    SignalMatrix,
     apply_time_masks,
     build_market_matrix,
     build_market_matrix_from_encoding,
     build_market_matrix_from_signals,
     encode_panel_matrix,
+    select_market_symbols,
     slice_market_data_matrix,
     slice_signal_matrix,
 )
@@ -191,10 +195,10 @@ _OVERLAY_NP_OPS = {
 }
 
 
-def _overlay_numeric_fields(overrides: dict) -> set[str]:
-    """叠加条件 (overlay_filter) 引用的数值字段集合, 含 field: 右值引用。
+def _overlay_fields(overrides: dict, *, matrix: bool) -> set[str]:
+    """叠加条件 (overlay_filter) 引用的字段集合, 含 field: 右值引用。
 
-    matrix 路径专用: 矩阵 fields 是 float 数组, 字符串扩展列进不了矩阵 —
+    矩阵 fields 是 float 数组, 字符串扩展列进不了矩阵 —
     引用字符串字段时抛 ValueError (保存期校验已拦, 这里是运行期双保险)。
     """
     conditions = (overrides or {}).get("overlay_filter")
@@ -202,7 +206,7 @@ def _overlay_numeric_fields(overrides: dict) -> set[str]:
         return set()
     from app.factors.ext_factors import ext_string_fields
 
-    string_fields = ext_string_fields()
+    string_fields = ext_string_fields() if matrix else frozenset()
     fields: set[str] = set()
     for i, c in enumerate(conditions):
         if not isinstance(c, dict):
@@ -222,6 +226,14 @@ def _overlay_numeric_fields(overrides: dict) -> set[str]:
                 )
             fields.add(col)
     return fields
+
+
+def _filter_entries(signals: SignalMatrix, mask: np.ndarray) -> SignalMatrix:
+    """保留只读的信号矩阵和所有退出信号。"""
+    entry = signals.entry.copy()
+    entry[~mask] = 0
+    entry.flags.writeable = False
+    return replace(signals, entry=entry)
 
 
 class StrategyDependencyResolver:
@@ -272,6 +284,9 @@ class StrategyDependencyResolver:
             required_features.add(str(order_by))
 
         required_features.update(_basic_filter_dependencies(basic_filter))
+        overlay_fields = _overlay_fields(overrides, matrix=False)
+        required_features.update(overlay_fields)
+        required_features.update(scoring_dependencies(dict.fromkeys(overlay_fields, 1.0)))
         filter_features, filter_resolved = _filter_dependencies(strategy, params)
         required_features.update(filter_features)
         embedded_signals = {
@@ -304,9 +319,8 @@ class StrategyDependencyResolver:
         for signal in required_signals:
             required_features.update(signal_dependencies.get(signal, ()))
 
-        from app.factors.ext_factors import ext_factor_ids
-
-        ext_columns = frozenset(required_features & ext_factor_ids())
+        # 条件还可引用未注册为数值因子的文本或中文扩展字段。
+        ext_columns = frozenset(name for name in required_features if name.startswith("ext_"))
         indicator_columns = frozenset(required_features & set(INDICATOR_COLUMNS))
         base_columns = _resolve_base_columns(required_features | set(_EXECUTION_COLUMNS))
         # 涨跌停族: 显式请求连板/判定价列, 或引用了判定价的自定义信号
@@ -387,11 +401,10 @@ class StrategyDependencyResolver:
             required_features.add(str(order_by))
         # 叠加条件字段并入矩阵列: 基础指标列来自 enriched 分区; ext_* 时序数值列
         # 由引擎在矩阵加载后按 (日期, 标的) 对齐注入, 供入场掩码按 (时间, 标的) 评估。
-        overlay_fields = _overlay_numeric_fields(overrides)
+        overlay_fields = _overlay_fields(overrides, matrix=True)
+        required_features.update(overlay_fields)
+        required_features.update(scoring_dependencies(dict.fromkeys(overlay_fields, 1.0)))
 
-        from app.factors.ext_factors import ext_factor_ids
-
-        ext_columns = frozenset(required_features & ext_factor_ids())
         base_columns = _resolve_base_columns(required_features | set(_EXECUTION_COLUMNS))
         base_columns = frozenset(set(base_columns) | set(_LIMIT_BASE_COLUMNS))
         instrument_columns = frozenset(required_features & set(_INSTRUMENT_COLUMNS))
@@ -403,7 +416,7 @@ class StrategyDependencyResolver:
             scoring_warmup_bars(parameter_scoring),
             scoring_warmup_bars({name: 1.0 for name in neutralize_style_columns}),
         )
-        ext_columns = {field for field in required_features if field.startswith("ext_")}
+        ext_columns = frozenset(name for name in required_features if name.startswith("ext_"))
         matrix_columns = set(base_columns) | set(instrument_columns) | overlay_fields | ext_columns | {
             "signal_limit_up",
             "signal_limit_down",
@@ -603,6 +616,8 @@ def _basic_filter_dependencies(config: dict) -> set[str]:
     if not config or not config.get("enabled", True):
         return set()
     dependencies = {"symbol", "close"}
+    if any(config.get(key) is not None for key in ("price_min", "price_max")):
+        dependencies.add("raw_close")
     if any(config.get(key) is not None for key in ("amount_min", "amount_max")):
         dependencies.add("amount")
     if any(config.get(key) is not None for key in ("turnover_min", "turnover_max")):
@@ -729,6 +744,7 @@ class StrategyBacktestConfig:
     def __post_init__(self) -> None:
         if self.asset_type == "etf":
             self.stamp_tax_pct = 0.0
+            self.stamp_tax_schedule = None
         if self.price_basis not in ("qfq", "hfq", "dynamic"):
             raise ValueError("无效的策略回测复权方式")
         if self.entry_fill is None:
@@ -745,8 +761,10 @@ def _resolve_position_policy(
     每次回测解析一次 (注册表有目录签名缓存); 策略不存在/不可用直接抛
     ValueError — fail-closed 拒绝运行, 不静默回退等权 (见引擎侧兜底注释)。
     """
-    if config.position_sizing != "policy" or not config.position_policy:
+    if config.position_sizing != "policy":
         return None, None
+    if not config.position_policy:
+        raise ValueError("请选择自定义仓位策略")
     from app.backtest import position_policies  # 按需导入: 默认路径零加载成本
 
     policy = position_policies.get_policy(settings.data_dir, config.position_policy)
@@ -776,6 +794,7 @@ class StrategyBacktestResult:
     elapsed_ms: float = 0.0
     error: str | None = None
     evidence: dict | None = None
+    resolved_symbols: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -910,6 +929,7 @@ class PreparedMatrixBacktest:
     reference_price: np.ndarray | None
     prepare_timing_ms: dict[str, float]
     compute_cache: MatrixComputeCache
+    hs300_membership: pl.DataFrame | None = None
 
 
 def _hs300_membership_frame(_start: date, _end: date) -> pl.DataFrame:
@@ -935,6 +955,43 @@ def _hs300_membership_frame(_start: date, _end: date) -> pl.DataFrame:
         },
         schema={"effective_date": pl.Date, "symbol": pl.String},
     )
+
+
+_OPTIMIZATION_MEMBERS = ContextVar[pl.DataFrame | None]("hs300_optimization_members", default=None)
+
+
+@contextmanager
+def optimization_universe(cfg):
+    """一次多窗口优化只解析一次名单，训练、验证和全窗复测共用。"""
+    if not cfg.backtest_kwargs.get("hs300"):
+        yield None
+        return
+    from app.hs300.current import intersect_members
+
+    membership = _hs300_membership_frame(cfg.start, cfg.end)
+    symbols = intersect_members(cfg.symbols, membership["symbol"].to_list())
+    token = _OPTIMIZATION_MEMBERS.set(membership)
+    try:
+        yield symbols
+    finally:
+        _OPTIMIZATION_MEMBERS.reset(token)
+
+
+def _resolve_hs300_config(
+    config: StrategyBacktestConfig, membership: pl.DataFrame | None = None,
+) -> tuple[StrategyBacktestConfig, pl.DataFrame | None]:
+    if not config.hs300:
+        return config, None
+    if config.asset_type != "stock":
+        raise ValueError("HS300 成分过滤仅支持股票")
+    from app.hs300.current import intersect_members
+
+    if membership is None:
+        membership = _OPTIMIZATION_MEMBERS.get()
+    if membership is None:
+        membership = _hs300_membership_frame(config.start, config.end)
+    symbols = intersect_members(config.symbols, membership["symbol"].to_list())
+    return replace(config, symbols=symbols), membership
 
 
 def _hs300_member_sets(
@@ -1039,6 +1096,16 @@ class PreparedPanelBacktest:
     sim_end: date
     # sim 半边的参数无关矩阵编码 (P2a-2); None = 未启用 (回退逐组建矩阵)
     sim_encoding: PanelMatrixEncoding | None = None
+    hs300_membership: pl.DataFrame | None = None
+
+
+@dataclass(frozen=True)
+class _CompositeChildPlan:
+    strategy: StrategyDef
+    params: dict
+    pipeline: MatrixPipelineConfig
+    weight: float
+    overlay: list[dict] | None
 
 
 class StrategyBacktestService:
@@ -1084,27 +1151,16 @@ class StrategyBacktestService:
         basic_filter: dict,
         overrides: dict,
         asset_type: str = "stock",
-    ) -> tuple[ResolvedFeaturePlan, list[tuple[StrategyDef, dict, dict]]]:
+    ) -> tuple[ResolvedFeaturePlan, list[_CompositeChildPlan]]:
         """解析 composite 回测的特征计划: 所有子策略 feature_plan 的并集。
 
-        返回 (合并 feature_plan, [(子策略定义, 子params, 子pipeline_config_dict), ...])。
+        子策略参数、权重与过滤条件随计划保存，供本次回测与复核共用。
         子策略必须全为 matrix_native, 否则 fail-closed(首版硬约束)。
         """
-        from app.strategy import composite as composite_mod
-        from app.strategy.engine import _parse_composite_children
-
-        assert strategy.composite is not None
-        # 权重: override.children 优先, 否则 META 声明。
-        override_children = overrides.get("children")
-        if isinstance(override_children, list) and override_children:
-            spec = _parse_composite_children(override_children)
-            children = spec.children
-        else:
-            children = strategy.composite.children
-
+        children = self.strategy_engine.resolve_composite_children(strategy, overrides)
         resolver = StrategyDependencyResolver()
         plans: list[ResolvedFeaturePlan] = []
-        resolved_children: list[tuple[StrategyDef, dict, dict]] = []
+        resolved_children: list[_CompositeChildPlan] = []
         for child in children:
             child_def = self.strategy_engine.get(child.strategy_id)
             if child_def.execution_backend != "matrix_native":
@@ -1115,15 +1171,7 @@ class StrategyBacktestService:
             if child_def.matrix_strategy is None:
                 raise ValueError(f"子策略 {child.strategy_id!r} 未注册矩阵策略")
             # 加载子策略的用户 override(参数/评分等), 保证回测与单独跑子策略同口径。
-            child_override: dict = {}
-            loader = getattr(self.strategy_engine, "_override_loader", None)
-            if loader is not None:
-                try:
-                    loaded = loader(child.strategy_id)
-                    if isinstance(loaded, dict):
-                        child_override = dict(loaded)
-                except Exception:
-                    pass
+            child_override = self.strategy_engine.child_overrides(child.strategy_id)
             child_params = self.strategy_engine.resolve_params(child_def, overrides=child_override)
             child_plan = resolver.resolve(
                 child_def,
@@ -1146,17 +1194,16 @@ class StrategyBacktestService:
                 descending=bool(child_def.meta.get("descending", True)),
                 protect_strategy_cache=False,
             )
-            resolved_children.append((child_def, child_params, child_pipeline_cfg))
+            resolved_children.append(_CompositeChildPlan(
+                child_def, child_params, child_pipeline_cfg, child.weight,
+                StrategyEngine._effective_overlay(child_override),
+            ))
 
-        merged_plan = _merge_resolved_feature_plans(plans)
-        # composite 模块用于合并时读取权重列表(顺序对齐 resolved_children)。
-        self._composite_children_weights = [(c.strategy_id, c.weight) for c in children]
-        _ = composite_mod  # 确保模块可导入(回测时由调用方使用)
-        return merged_plan, resolved_children
+        return _merge_resolved_feature_plans(plans), resolved_children
 
     def _generate_composite_signal_matrix(
         self,
-        resolved_children: list[tuple[StrategyDef, dict, dict]],
+        resolved_children: list[_CompositeChildPlan],
         market_data: MarketDataMatrix,
         merge_mode: str,
         min_confirm: int,
@@ -1174,22 +1221,23 @@ class StrategyBacktestService:
 
         t_signals = time.perf_counter()
         sigs = []
-        for child_def, child_params, child_pipeline_cfg in resolved_children:
+        for child in resolved_children:
             try:
                 child_sig = MatrixStrategyPipeline().run(
-                    child_def.matrix_strategy,
-                    market_data,
-                    child_params,
-                    child_pipeline_cfg,
+                    child.strategy.matrix_strategy, market_data, child.params, child.pipeline,
                 )
+                # 子策略条件只限制本子策略的入场，合并时再按实际命中计算共振、评分与退出来源。
+                if child.overlay:
+                    mask, error = self._overlay_matrix_mask(market_data, child.overlay)
+                    if error:
+                        raise ValueError(error)
+                    child_sig = _filter_entries(child_sig, mask)
             except (TypeError, ValueError) as e:
-                raise ValueError(f"子策略 {child_def.meta.get('id')} 信号计算失败: {e}") from e
+                raise ValueError(f"子策略 {child.strategy.meta.get('id')} 信号计算失败: {e}") from e
             sigs.append(child_sig)
         timing_ms["strategy_signals"] = round((time.perf_counter() - t_signals) * 1000, 1)
 
-        children_weights = getattr(self, "_composite_children_weights", None) or [
-            (cd.meta.get("id", ""), 1.0) for cd, _, _ in resolved_children
-        ]
+        children_weights = [(c.strategy.meta["id"], c.weight) for c in resolved_children]
         return composite_mod.merge_signal_matrices(
             market_data.shape,
             sigs,
@@ -1216,11 +1264,11 @@ class StrategyBacktestService:
         if not configs:
             raise ValueError("optimizer preparation requires at least one backtest config")
 
-        signature = self._matrix_prepare_signature(configs[0])
-        if any(self._matrix_prepare_signature(config) != signature for config in configs[1:]):
+        first, membership = _resolve_hs300_config(configs[0])
+        signature = self._matrix_prepare_signature(first)
+        if any(self._matrix_prepare_signature(_resolve_hs300_config(c, membership)[0]) != signature for c in configs[1:]):
             raise ValueError("optimizer trials must share strategy, universe, range and overrides")
 
-        first = configs[0]
         strategy = self.strategy_engine.get(first.strategy_id)
         if strategy.execution_backend != "matrix_native":
             raise ValueError("shared MarketDataMatrix preparation requires matrix_native strategy")
@@ -1315,6 +1363,8 @@ class StrategyBacktestService:
                     self.engine.repo.store.data_dir, first.asset_type,
                 ).matrix(market_data)
             direct_load_ms = 0.0
+        if membership is not None:
+            market_data = select_market_symbols(market_data, first.symbols)
         timing_ms["load_panel"] = direct_load_ms
         timing_ms["market_data_matrix_build"] = 0.0
         timing_ms["market_data_direct_load"] = direct_load_ms
@@ -1378,6 +1428,7 @@ class StrategyBacktestService:
         compute_cache = MatrixComputeCache(max_bytes=effective_cache_bytes)
         return PreparedMatrixBacktest(
             signature=signature,
+            hs300_membership=membership,
             market_data=market_data,
             feature_width=feature_width,
             load_start=load_start,
@@ -1405,11 +1456,11 @@ class StrategyBacktestService:
         if not configs:
             raise ValueError("optimizer preparation requires at least one backtest config")
 
-        signature = self._matrix_prepare_signature(configs[0])
-        if any(self._matrix_prepare_signature(config) != signature for config in configs[1:]):
+        first, membership = _resolve_hs300_config(configs[0])
+        signature = self._matrix_prepare_signature(first)
+        if any(self._matrix_prepare_signature(_resolve_hs300_config(c, membership)[0]) != signature for c in configs[1:]):
             raise ValueError("optimizer trials must share strategy, universe, range and overrides")
 
-        first = configs[0]
         strategy = self.strategy_engine.get(first.strategy_id)
         if not _panel_backend(strategy.execution_backend):
             raise ValueError("shared feature panel preparation requires a panel-path strategy")
@@ -1456,6 +1507,8 @@ class StrategyBacktestService:
             first.symbols, load_start, load_end, feature_plan, asset_type=first.asset_type,
             **({"price_basis": first.price_basis} if first.price_basis == "hfq" else {}),
         )
+        if membership is not None and not panel.is_empty():
+            panel = panel.filter(pl.col("symbol").is_in(first.symbols))
         if panel.is_empty():
             raise ValueError("共享特征面板无数据，请检查日期范围或先运行盘后管道")
 
@@ -1486,6 +1539,7 @@ class StrategyBacktestService:
 
         return PreparedPanelBacktest(
             signature=signature,
+            hs300_membership=membership,
             panel=panel,
             columns=frozenset(panel.columns),
             load_start=load_start,
@@ -1562,6 +1616,8 @@ class StrategyBacktestService:
             **result.config,
             "params": self._normalize_params(config.params or {}, strategy),
         }
+        if result.resolved_symbols is not None:
+            effective["resolved_symbols"] = result.resolved_symbols
         result.evidence = recorder.finish(result, effective)
         try:
             # 保存状态是结果的一部分；写入失败时不会宣称记录已经落盘。
@@ -1586,10 +1642,15 @@ class StrategyBacktestService:
         evidence=None,
     ) -> StrategyBacktestResult:
         with ExitStack() as replay_scope:
-            return self._run(
+            result = self._run(
                 config, progress_cb, cancel_event, prepared, result_policy, prepared_panel, evidence,
                 replay_scope=replay_scope,
             )
+            if config.hs300:
+                if result.error is None:
+                    result.resolved_symbols = result.config["symbols"]
+                result.config["symbols"] = config.symbols
+            return result
 
     def _run(
         self,
@@ -1617,6 +1678,10 @@ class StrategyBacktestService:
                 error=msg,
                 elapsed_ms=(time.perf_counter() - t0) * 1000,
             )
+
+        daily_cap = config.max_new_positions_per_day
+        if daily_cap is not None and (type(daily_cap) is not int or daily_cap < 0):
+            return _err("单日新开仓上限须为非负整数")
 
         # 获取策略定义
         try:
@@ -1779,15 +1844,12 @@ class StrategyBacktestService:
             if s.execution_backend == "minute_filter":
                 return _err("HS300 成分过滤暂不支持分钟策略回测")
             try:
-                hs300_membership = _hs300_membership_frame(config.start, config.end)
+                shared = prepared if prepared is not None else prepared_panel
+                config, hs300_membership = _resolve_hs300_config(
+                    config, shared.hs300_membership if shared is not None else None,
+                )
             except ValueError as e:
                 return _err(str(e))
-            # 名单只用于限定数据加载边界; 真正的候选过滤在评分/成交前由掩码完成。
-            # 用户显式传入 symbols 时保留用户池, 与 HS300 取交集由掩码处理。
-            if config.symbols is None:
-                config.symbols = sorted(
-                    set(hs300_membership.get_column("symbol").to_list())
-                )
 
         if s.execution_backend == "minute_filter":
             # 分钟策略回测: 逐交易日回放 filter_minute_history (与实盘策略同源),
@@ -1910,15 +1972,8 @@ class StrategyBacktestService:
                 if prepared is not None:
                     if s.execution_backend != "matrix_native":
                         return _err("共享基础矩阵只能用于 matrix_native 策略")
-                    # Two valid preparation modes must remain compatible:
-                    # - explicit pool (P5/P8 research): the signature carries symbols;
-                    # - HS300 auto-expansion: prepare used symbols=None, while run()
-                    #   fills the current official list only to bound data loading.
-                    # Compare the explicit form first, then the auto-expanded form.
-                    signature_config = replace(config, symbols=config.symbols)
-                    signature = self._matrix_prepare_signature(signature_config)
-                    if prepared.signature != signature:
-                        auto_hs300_config = replace(config, symbols=None) if config.hs300 else None
+                    if prepared.signature != self._matrix_prepare_signature(config):
+                        # 历史研究可能只重放共享池中确有行情的标的。
                         requested_symbols = (
                             prepared.signature[1]
                             if len(prepared.signature) > 1 and isinstance(prepared.signature[1], tuple)
@@ -1934,11 +1989,7 @@ class StrategyBacktestService:
                                 replace(config, symbols=list(requested_symbols))
                             )
                         )
-                        if not active_market_symbols_match and (
-                            auto_hs300_config is None
-                            or prepared.signature
-                            != self._matrix_prepare_signature(auto_hs300_config)
-                        ):
+                        if not active_market_symbols_match:
                             return _err("共享基础矩阵与当前回测配置不匹配")
                     load_start = prepared.load_start
                     load_end = prepared.load_end
@@ -1988,6 +2039,8 @@ class StrategyBacktestService:
                             config.symbols, load_start, load_end, feature_plan,
                             asset_type=config.asset_type, **cache_options, **direct_basis,
                         )
+                        if hs300_membership is not None:
+                            market_data = select_market_symbols(market_data, config.symbols)
                         if dynamic:
                             market_data = replay.continuous_market(
                                 dynamic_daily.attach_exchange_matrix(market_data, dynamic_quotes),
@@ -2058,6 +2111,8 @@ class StrategyBacktestService:
                             # 交互单次 worker 任务不跨折复用原始面板，加载完特征后立即释放 PanelCache 中的原始副本。
                             self.engine.clear_panel_cache()
                         timing_ms["load_panel"] = round((time.perf_counter() - t_load) * 1000, 1)
+                    if hs300_membership is not None and prepared_panel is None and not panel.is_empty():
+                        panel = panel.filter(pl.col("symbol").is_in(config.symbols))
                     if panel.is_empty():
                         return _err("无数据，请检查日期范围或先运行盘后管道")
                     if "industry_l1" in s.required_features:
@@ -2212,8 +2267,8 @@ class StrategyBacktestService:
             if hs300_membership is not None:
                 membership_mask = _hs300_matrix_mask(market_data, hs300_membership)
                 composite_children_resolved = [
-                    (child, child_params, replace(child_config, asset_mask=membership_mask))
-                    for child, child_params, child_config in composite_children_resolved
+                    replace(child, pipeline=replace(child.pipeline, asset_mask=membership_mask))
+                    for child in composite_children_resolved
                 ]
 
             merge_mode = str(params.get("merge_mode") or "union")
@@ -2402,6 +2457,8 @@ class StrategyBacktestService:
                             str(row["symbol"]): str(row["industry_l1"])
                             for row in industry_frame.iter_rows(named=True)
                         }
+                matcher_config.industry_by_symbol = industry_by_symbol
+                matcher_config.max_industry_positions = max_industry_positions
                 pipeline_config = MatrixPipelineConfig(
                     basic_filter=basic_filter,
                     scoring=scoring,
@@ -2492,18 +2549,7 @@ class StrategyBacktestService:
                 )
                 if overlay_err is not None:
                     return _err(overlay_err)
-                # np.where 产物可写, 须恢复只读不变量 (SignalMatrix 校验会拒)。
-                # 该路径此前被"扩展字段不可用"挡在更早阶段, 普通列叠加同样会触发。
-                overlay_entry = np.where(
-                    overlay_mask[start_id:stop_id],
-                    sim_signal_matrix.entry,
-                    0,
-                ).astype(sim_signal_matrix.entry.dtype)
-                overlay_entry.flags.writeable = False
-                sim_signal_matrix = replace(
-                    sim_signal_matrix,
-                    entry=overlay_entry,
-                )
+                sim_signal_matrix = _filter_entries(sim_signal_matrix, overlay_mask[start_id:stop_id])
             timing_ms["signals_score"] = round((time.perf_counter() - t_signal) * 1000, 1)
             if extension_filters:
                 from app.backtest.entry_filtering import apply_matrix_entry_filter
@@ -2785,23 +2831,26 @@ class StrategyBacktestService:
         t_sim = time.perf_counter()
 
         # 撮合 — 两条生产路径共享同一只读 MarketMatrix。
-        if config.mode == "full":
-            result = self.engine.simulate_independent_market_matrix(
-                market_matrix,
-                opening_coverage["fillable"] if opening_order else raw_candidates,
-                matcher_config,
-                progress_cb,
-                cancel_event,
-                result_policy.simulation_options(),
-            )
-        else:
-            result = self.engine.simulate_market_matrix(
-                market_matrix,
-                matcher_config,
-                progress_cb,
-                cancel_event,
-                result_policy.simulation_options(),
-            )
+        try:
+            if config.mode == "full":
+                result = self.engine.simulate_independent_market_matrix(
+                    market_matrix,
+                    opening_coverage["fillable"] if opening_order else raw_candidates,
+                    matcher_config,
+                    progress_cb,
+                    cancel_event,
+                    result_policy.simulation_options(),
+                )
+            else:
+                result = self.engine.simulate_market_matrix(
+                    market_matrix,
+                    matcher_config,
+                    progress_cb,
+                    cancel_event,
+                    result_policy.simulation_options(),
+                )
+        except MinuteFillDataError as exc:
+            return _err(str(exc))
         timing_ms["simulate"] = round((time.perf_counter() - t_sim) * 1000, 1)
         timing_ms["statistics"] = float(result.stats.pop("statistics_ms", 0.0))
 
@@ -2875,11 +2924,8 @@ class StrategyBacktestService:
             **(
                 {
                     "composite_children": [
-                        {
-                            "id": cid,
-                            "weight": cw,
-                        }
-                        for cid, cw in getattr(self, "_composite_children_weights", [])
+                        {"id": child.strategy.meta["id"], "weight": child.weight}
+                        for child in composite_children_resolved
                     ]
                 }
                 if s.execution_backend == "composite"
@@ -2957,11 +3003,19 @@ class StrategyBacktestService:
                 elapsed_ms=(time.perf_counter() - t0) * 1000,
             )
 
+        # 分钟策略直接回放盘中信号，minute_fill 只适用于日线策略的成交细化。
+        if config.minute_fill:
+            config = replace(config, minute_fill=False)
+        if config.regime_filter is not None and not (
+            config.regime_filter.get("states") or config.regime_filter.get("min_score") is not None
+        ):
+            config = replace(config, regime_filter=None)
         if not hasattr(minute_strategy, "run_minute_backtest"):
             return _err("分钟回测需要 Tivelo Backtest 0.1.0a5 或更高版本，请升级回测引擎")
         etf = config.asset_type == "etf"
         if config.asset_type not in {"stock", "etf"}:
             return _err("分钟策略回测仅支持 A 股和 ETF")
+        daily_cap = config.max_new_positions_per_day
         if etf and "etf" not in s.meta.get("asset_types", ()):
             return _err("该分钟策略未声明支持 ETF")
         if etf:
@@ -3001,6 +3055,8 @@ class StrategyBacktestService:
                 return _err("动态分钟卖点不叠加日线止盈止损或涨停锁仓，请关闭后重试")
             if config.position_sizing == "policy" or config.position_policy or config.regime_filter:
                 return _err("动态分钟卖点不支持自定义仓位策略或市场环境过滤")
+            if config.mode == "position" and daily_cap is not None:
+                return _err("动态分钟卖点不支持单日新开仓上限")
         if next_limit:
             if config.exit_fill != "open_t+1" and not minute_exit:
                 return _err("下一分钟限价策略请使用开盘退出口径")
@@ -3150,6 +3206,40 @@ class StrategyBacktestService:
         if minute_exit:
             runner = execution.minute_runner(self.engine.repo, params, details, evidence)
         try:
+            replay_inputs = adapter.inputs(
+                s, panel=panel, minute_days=minute_days, params=params, overrides=overrides,
+                symbols=config.symbols, evidence=evidence, price_basis=config.price_basis,
+                asset_type=config.asset_type,
+            )
+            if config.regime_filter:
+                from app.repository import enriched_partition_dates
+
+                # 停牌或缺分钟分区不改变市场的 T-1。全量模式尾部只卖出，不要求环境数据。
+                data_dir = getattr(getattr(self.engine.repo, "store", None), "data_dir", None)
+                market_days = set(panel["date"].unique().to_list()) | set(minute_days)
+                if data_dir is not None:
+                    market_days.update(enriched_partition_dates(data_dir, "stock", load_start, config.end))
+                dates = sorted(day for day in market_days if day <= config.end)
+                labels = tuple(str(day) for day in dates)
+                config = self._clamp_regime_formal_start(config, labels)
+                mask = self._build_regime_mask(
+                    labels, config.regime_filter, data_dir, required_start=config.start,
+                    required_end=config.end, evidence=evidence, inputs=inputs,
+                )
+                if mask is not None:
+                    allowed_dates = {
+                        day for day, allowed in zip(dates, mask, strict=True) if allowed and day >= config.start
+                    }
+                    evaluate_day = replay_inputs["evaluate_day"]
+
+                    def filtered_day(day, history, current, daily_history):
+                        signals = evaluate_day(day, history, current, daily_history)
+                        if signals is None or day in allowed_dates:
+                            return signals
+                        # 保留审计、日线卖点与缺失分区统计，仅移除当日开仓信号。
+                        return [], {}
+
+                    replay_inputs["evaluate_day"] = filtered_day
             run = runner(
                 panel, matcher_config,
                 start=config.start, end=config.end, simulation_end=sim_end, mode=config.mode,
@@ -3159,11 +3249,7 @@ class StrategyBacktestService:
                     (lambda frame: evidence.record_frame("minute_daily_features", frame))
                     if evidence is not None else None
                 ),
-                **adapter.inputs(
-                    s, panel=panel, minute_days=minute_days, params=params, overrides=overrides,
-                    symbols=config.symbols, evidence=evidence, price_basis=config.price_basis,
-                    asset_type=config.asset_type,
-                ),
+                **replay_inputs,
             )
         except TiveloError as exc:
             return _err("cancelled" if exc.code == ErrorCode.CANCELLED else str(exc))
@@ -3675,6 +3761,10 @@ class StrategyBacktestService:
         """
         if REPLAY_SCALE in market_data.fields:
             return current_replay().overlay_matrix_mask(market_data, conditions, cls._overlay_matrix_mask)
+        # 行情矩阵的 OHLCV 是独立数组，不在 fields 中。给两套条件求值器提供相同视图。
+        if isinstance(market_data, MarketDataMatrix):
+            core = {name: market_data.field(name) for name in ("open", "high", "low", "close", "volume")}
+            market_data = replace(market_data, fields={**market_data.fields, **core})
         if HAS_SHARED_RESEARCH:
             from tivelo_backtest.research.overlays import overlay_matrix_mask
             return overlay_matrix_mask(market_data, conditions)
