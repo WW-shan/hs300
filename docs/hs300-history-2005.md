@@ -15,7 +15,7 @@ done
 python scripts/prepare_hs300_history_2005.py --source "$D" --seed
 ```
 
-生成 `initial.csv`、`events.csv` 和 `symbols.txt`。同一生效日批量换股，不能在公告后的下一交易日提前换股。以下三份公告需按摘牌日调整。
+生成 `initial.csv`、`events.csv` 和 `symbols.txt`。构建时再次核对前两份文件的字节摘要，须保留脚本生成的换行和顺序。同一生效日批量换股，不能在公告后的下一交易日提前换股。以下三份公告需按摘牌日调整。
 
 - [公告 92](https://www.szse.cn/disclosure/notice/t20060414_499565.html) 要求依摘牌顺序调入。深市三只于 [2006-04-21](https://finance.sina.cn/sa/2006-04-20/detail-ikkntiam0137695.d.html) 退出，600002 于 [04-24](https://finance.sina.cn/sa/2006-04-21/detail-ikknscsi3299872.d.html) 退出，最后调入 600627。
 - [公告 792](https://www.csindex.com.cn/csindex-home/announcement/queryAnnouncementById?id=792) 的百联股份于 [2011-08-23](https://www.sse.com.cn/aboutus/publication/factbook/documents/c/10170570/files/9a7b8e0d00e84d358d02fbba056f7bda.pdf#page=117) 终止上市。

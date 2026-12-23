@@ -167,6 +167,10 @@ def test_build_snapshot_and_reject_overwrite(tmp_path, monkeypatch):
         m.build(source, out)
     with pytest.raises(ValueError, match="outside"):
         m.build(source, source / "inside")
+    bars = source / "bars.parquet"
+    pl.read_parquet(bars).with_columns(pl.lit(2100.00005).alias("volume")).write_parquet(bars)
+    with pytest.raises(ValueError, match="whole shares"):
+        m.build(source, tmp_path / "fractional")
 
 
 def test_identity_change_and_calendar_gaps(tmp_path):
@@ -206,3 +210,22 @@ def test_delistings_do_not_use_the_session_after_announcement():
         "2015-05-20",
         "2015-01-26",
     ]
+
+
+def test_reject_shifted_rebalance_batch(tmp_path, monkeypatch):
+    import hashlib
+
+    (tmp_path / "calendar.csv").write_text("date\n" + "\n".join(CALENDAR))
+    monkeypatch.setattr(m, "CALENDAR_SHA", hashlib.sha256("\n".join(CALENDAR).encode()).hexdigest())
+    # The rescheduled batch still passes the generic replay checks.
+    shifted = _events(("000001", "remove"), ("600000", "add"), effective="2005-04-13")
+    assert "000001" in m.replay(CALENDAR, INITIAL, shifted)["2005-04-12"]
+    (tmp_path / "initial.csv").write_text("code\n" + "\n".join(INITIAL))
+    (tmp_path / "events.csv").write_text(
+        "publish_date,effective_date,code,action\n"
+        + "".join("{publish_date},{effective_date},{code},{action}\n".format(**x) for x in shifted)
+    )
+    original = (tmp_path / "events.csv").read_bytes().replace(b"2005-04-13", b"2005-04-12")
+    monkeypatch.setattr(m, "SEED_HASHES", {"events.csv": hashlib.sha256(original).hexdigest()})
+    with pytest.raises(ValueError, match="pinned"):
+        m.membership(tmp_path)

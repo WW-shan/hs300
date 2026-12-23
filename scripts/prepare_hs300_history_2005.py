@@ -150,10 +150,20 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+# Byte-identical CSV output of seed(), including its effective-date corrections.
+SEED_HASHES = {
+    "initial.csv": "77e034c058e04d376b7e47cda7cfc0494fe9e8aec8691540992197f7fd1ce6af",
+    "events.csv": "14a20cf7a158214e01a2a2f5937e7f7c01053c1e7ab9f0e74a2baabaff404d91",
+}
+
+
 def membership(source: Path) -> pl.DataFrame:
     days = [row["date"] for row in _rows(source / "calendar.csv")]
     if hashlib.sha256("\n".join(days).encode()).hexdigest() != CALENDAR_SHA:
         raise ValueError("expected the complete 2005-04-08 to 2017-12-29 trading calendar")
+    for name, expected in SEED_HASHES.items():
+        if _sha(source / name) != expected:
+            raise ValueError(f"{name} differs from the pinned seed; regenerate with --seed")
     initial = [r["code"] for r in _rows(source / "initial.csv")]
     events = _rows(source / "events.csv")
     if len(events) != 1212:
@@ -248,13 +258,12 @@ def build(source: Path, output: Path) -> dict:
                 pl.col(k).cast(pl.Float64).alias("raw_" + k)
                 for k in ("open", "high", "low", "close")
             ],
-            (pl.col("volume").cast(pl.Float64) / 100).alias("volume_lots"),
+            pl.col("volume").cast(pl.Float64),
         )
     )
-    if bars.filter(
-        (pl.col("volume_lots") * 100 - (pl.col("volume_lots") * 100).round(0)).abs() > 0.0001
-    ).height:
+    if bars.filter(pl.col("volume") != pl.col("volume").floor()).height:
         raise ValueError("volume must be in whole shares")
+    bars = bars.with_columns((pl.col("volume") / 100).alias("volume_lots")).drop("volume")
     panel = align(members, bars, halts)
     if any(_sha(source / n) != v for n, v in hashes.items()):
         raise ValueError("input changed while building snapshot")
