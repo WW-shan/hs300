@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import polars as pl
 import pytest
+
 from app.backtest.factor import FactorBacktestService, FactorBatchConfig
 from app.hs300.current import CurrentMembersError
 from tests import test_hs300_factor_membership as sample

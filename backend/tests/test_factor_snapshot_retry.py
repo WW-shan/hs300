@@ -10,12 +10,13 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from app.api import backtest as backtest_api
 from app.backtest.factor import FactorBacktestService, FactorBatchConfig, FactorConfig
 from app.enriched_generation import EnrichedGenerationUnavailableError
 from app.services import preferences
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 
 class _FakeEngine:
