@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import polars as pl
 import pytest
+
 from app.backtest.fundamentals import (
     attach_fundamental_factors,
     build_fundamental_matrices,
@@ -89,6 +90,28 @@ def test_raw_and_reused_backfill_agree(tmp_path, monkeypatch, day, expected):
         backfill.backfill_financials(tmp_path, min_rows_per_period=1)
         assert fetched == ["metrics"]
         assert pl.read_parquet(path)["debt_to_asset_ratio"].item() == expected
+
+
+@pytest.mark.parametrize(
+    "balance,expected",
+    [
+        pytest.param(_balance("2026-08-20", 0.0), 0.0, id="reported-zero"),
+        pytest.param(
+            _balance("2026-08-20").with_columns(pl.lit(0.0).alias("资产-总资产")),
+            None,
+            id="zero-assets",
+        ),
+        pytest.param(_balance(None, 60.0), None, id="unknown-date"),
+        pytest.param(_balance("2026-08-20").head(0), None, id="no-balances"),
+    ],
+)
+def test_zero_ratio_is_distinct_from_unavailable_data(tmp_path, monkeypatch, balance, expected):
+    _write_reports(tmp_path, monkeypatch, "2026-08-25", balance)
+    _assert_ratios(
+        tmp_path,
+        [date(2026, 8, d) for d in (20, 21, 26)],
+        [None, expected, expected],
+    )
 
 
 @pytest.mark.parametrize("reverse", [False, True])

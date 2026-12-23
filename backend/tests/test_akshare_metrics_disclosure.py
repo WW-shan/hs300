@@ -1,4 +1,5 @@
 import pandas as pd
+
 from app.plugins.akshare.provider import (
     _debt_ratio_as_of,
     _DebtRatios,

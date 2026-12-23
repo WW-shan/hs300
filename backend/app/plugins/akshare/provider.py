@@ -20,6 +20,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import polars as pl
+
 from app.hs300.current import CurrentMembersError, load_current_members
 
 logger = logging.getLogger(__name__)
