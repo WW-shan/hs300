@@ -305,6 +305,29 @@ def test_factor_v2_metrics_and_defaults_are_backward_compatible():
     assert result.long_short_stats["executable_short"] is False
 
 
+def test_factor_weighted_group_and_spread_nav_keep_suspended_constituents_flat():
+    first_day = date(2026, 1, 6)
+    second_day = date(2026, 1, 7)
+    panel = pl.DataFrame(
+        [
+            {"date": first_day, "_group": "Q1", "_factor_strength": 1.0, "_next_return": 0.0},
+            {"date": first_day, "_group": "Q2", "_factor_strength": 1.0, "_next_return": 0.0},
+            {"date": second_day, "_group": "Q1", "_factor_strength": 1.0, "_next_return": None},
+            {"date": second_day, "_group": "Q1", "_factor_strength": 3.0, "_next_return": None},
+            {"date": second_day, "_group": "Q2", "_factor_strength": 3.0, "_next_return": 0.2},
+            {"date": second_day, "_group": "Q2", "_factor_strength": 1.0, "_next_return": None},
+        ]
+    )
+    config = _config(weight="factor_weight")
+
+    group_nav = FactorBacktestService._calc_group_nav(panel, config)
+    long_short_nav, _ = FactorBacktestService._calc_long_short(group_nav, config)
+
+    assert group_nav[-1]["Q1"] == pytest.approx(1.0)
+    assert group_nav[-1]["Q2"] == pytest.approx(1.15)
+    assert long_short_nav[-1]["value"] == pytest.approx(1.075)
+
+
 def test_factor_regime_stats_accept_injected_t_minus_one_mapping(tmp_path):
     panel = _daily_panel(days=5)
     market_dates = [date(2026, 1, 2), *panel["date"].unique().sort().to_list()]

@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from tivelo_backtest.legacy.simulator import LegacySimulator, MatcherConfig
-from tivelo_backtest.research.matrix import build_market_data_matrix
+from tivelo_backtest.research.matrix import LEGACY_PRICE_SCALE, build_market_data_matrix
 
 DAYS = [date(2025, 1, i) for i in (6, 7, 8, 9, 10)]
 INDEPENDENT = "simulate_independent_candidates"
@@ -58,6 +58,16 @@ def test_missing_session_keeps_delayed_exit():
     assert (trade.exit_date, trade.blocked_exit_days) == (str(DAYS[3]), 1)
 
 
+def test_consecutive_missing_sessions_keep_original_delayed_exit_signal():
+    missing = (pl.col("symbol") == "A") & pl.col("date").is_in(DAYS[2:4])
+    frame = panel("AB").filter(~missing)
+
+    trade, = simulate(frame, INDEPENDENT).trades
+
+    assert (trade.exit_reason, trade.exit_signal_date) == ("signal", str(DAYS[1]))
+    assert (trade.exit_date, trade.blocked_exit_days) == (str(DAYS[4]), 2)
+
+
 @pytest.mark.parametrize("path", [INDEPENDENT, PORTFOLIO])
 @pytest.mark.parametrize(("asset_type", "price", "tick"), [("stock", 1100.0, .01), ("etf", 100.0, .001)])
 def test_five_ticks_are_not_one_price(path, asset_type, price, tick):
@@ -68,11 +78,50 @@ def test_five_ticks_are_not_one_price(path, asset_type, price, tick):
     assert (trade.exit_date, trade.blocked_exit_days) == (str(DAYS[2]), 0)
 
 
+@pytest.mark.parametrize("path", [INDEPENDENT, PORTFOLIO])
+@pytest.mark.parametrize("scale", [pytest.param(0.5, id="qfq"), pytest.param(2.0, id="hfq")])
+@pytest.mark.parametrize(("ticks", "expected_exit_index", "expected_blocked_days"), [
+    (1, 3, 1),
+    (5, 2, 0),
+    (11, 2, 0),
+])
+def test_one_price_tick_boundary_uses_adjustment_scale(
+    path, scale, ticks, expected_exit_index, expected_blocked_days,
+):
+    price = 10.0 * scale
+    day = pl.col("date") == DAYS[2]
+    frame = panel(price=price).with_columns(
+        pl.lit(scale).alias(LEGACY_PRICE_SCALE),
+        day.alias("signal_limit_down"),
+        pl.when(day).then(price - ticks * 0.01 * scale).otherwise(price).alias("low"),
+    )
+
+    trade, = simulate(frame, path, initial_capital=200000).trades
+
+    assert (trade.exit_date, trade.blocked_exit_days) == (
+        str(DAYS[expected_exit_index]),
+        expected_blocked_days,
+    )
+
+
 @pytest.mark.parametrize(("capital", "lots"), [(1005, 1), (100500, 100), (100499.99, 99), (1004.99, 0)])
 def test_affordable_lots(capital, lots):
     result = simulate(panel(price=10.05), PORTFOLIO, initial_capital=capital)
     assert sum(t.lots for t in result.trades) == lots
     assert sum(t.entry_value for t in result.trades) <= capital
+
+
+@pytest.mark.parametrize(("capital", "lots"), [(1006.00, 0), (1006.01, 1)])
+def test_affordable_lot_boundary_includes_commission(capital, lots):
+    result = simulate(
+        panel(price=10.05),
+        PORTFOLIO,
+        initial_capital=capital,
+        commission_pct=0.001,
+    )
+
+    assert sum(trade.lots for trade in result.trades) == lots
+    assert sum(trade.entry_value for trade in result.trades) <= capital
 
 
 @pytest.mark.parametrize("path", [INDEPENDENT, INDEPENDENT + "_legacy"])
