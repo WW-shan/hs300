@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import require_management
 from app.backtest.minute_trigger import MINUTE_EXIT_TRIGGER_SIGNALS
+from app.hs300.current import CurrentMembersError
 from app.services import strategy_pool
 from app.services.fs_utils import atomic_write_text
 from app.services.ndjson_heartbeat import with_heartbeat
@@ -412,7 +413,7 @@ def get_strategy(strategy_id: str, request: Request):
 @router.post("/run")
 def run_strategy(req: RunRequest, request: Request):
     engine = _get_engine(request)
-    _get_public_strategy(engine, req.strategy_id)
+    strategy = _get_public_strategy(engine, req.strategy_id)
     data_dir = _data_dir(request)
 
     # 读取用户覆盖配置
@@ -444,13 +445,25 @@ def run_strategy(req: RunRequest, request: Request):
             params_map={req.strategy_id: params},
             overrides_map={req.strategy_id: overrides or {}},
         )
+        current_members_kwargs = (
+            {"require_current_members": True}
+            if req.as_of is None and (
+                engine.requires_current_members(req.strategy_id, overrides)
+                if hasattr(engine, "requires_current_members")
+                else StrategyEngine.definition_requires_current_members(strategy, req.strategy_id)
+            )
+            else {}
+        )
         result = engine.run(
             req.strategy_id,
             context,
             pool=req.pool,
             params=params,
             overrides=overrides or None,
+            **current_members_kwargs,
         )
+    except CurrentMembersError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -493,12 +506,30 @@ def run_all(req: RunAllRequest, request: Request):
         overrides_map={sid: all_overrides.get(sid, {}) for sid in strategy_ids},
     )
     results: dict[str, dict] = {}
-    for sid, result in engine.run_all(
-        context,
-        params_map=params_map,
-        overrides_map={sid: all_overrides.get(sid, {}) for sid in strategy_ids},
-        strategy_ids=strategy_ids,
-    ).items():
+    current_members_kwargs = (
+        {"require_current_members": True}
+        if req.as_of is None and any(
+            (
+                engine.requires_current_members(sid, all_overrides.get(sid, {}))
+                if hasattr(engine, "requires_current_members")
+                else StrategyEngine.definition_requires_current_members(engine.get(sid), sid)
+            )
+            for sid in strategy_ids
+        )
+        else {}
+    )
+    try:
+        engine_results = engine.run_all(
+            context,
+            params_map=params_map,
+            overrides_map={sid: all_overrides.get(sid, {}) for sid in strategy_ids},
+            strategy_ids=strategy_ids,
+            **current_members_kwargs,
+        )
+    except CurrentMembersError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+
+    for sid, result in engine_results.items():
         results[sid] = {"total": result.total, "as_of": str(as_of)}
 
     return {"as_of": str(as_of), "results": results}

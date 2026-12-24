@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.db_safe import quote_ident
+from app.hs300.current import CurrentMembersError
 from app.market_time import cn_today
 from app.price_limits import daily_candle_events
 from app.repository import enriched_partition_dates
@@ -30,7 +31,7 @@ from app.services.screener import ScreenerService
 from app.services.shared_work import WorkBusyError
 from app.services.trading_day import announced_weekday_closures
 from app.strategy import config as strategy_config
-from app.strategy.engine import scope_strategy_context
+from app.strategy.engine import StrategyEngine, scope_strategy_context
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,13 @@ class PresetRequest(BaseModel):
     # True 时服务端用官方当前沪深300名单限定 pool (动态, 不读快照归档)。
     hs300: bool = False
     ensure: bool = False
+
+
+def _requires_current_members(engine, strategy_id: str, overrides: dict | None = None) -> bool:
+    resolver = getattr(engine, "requires_current_members", None)
+    if callable(resolver):
+        return bool(resolver(strategy_id, overrides))
+    return StrategyEngine.definition_requires_current_members(engine.get(strategy_id), strategy_id)
 
 
 def _scope_pool(pool: list[str] | None, hs300: bool, asset_type: str = "stock") -> list[str] | None:
@@ -691,7 +699,7 @@ def run_preset(req: PresetRequest, request: Request):
         meta = engine.get(req.strategy_id).meta
         if meta.get("research_only"):
             raise ValueError(f"unknown strategy: {req.strategy_id}")
-        implicit_hs300 = req.pool is None and meta.get("hs300_paper_ready") is True
+        implicit_hs300 = _requires_current_members(engine, req.strategy_id, overrides)
         scoped_pool = _scope_pool(req.pool, req.hs300 or implicit_hs300, req.asset_type)
         params = dict(overrides.get("params") or {})
         key = (str(as_of), identity, screener_work.source_version(repo, req.asset_type, req.timeframe, as_of),
@@ -710,11 +718,20 @@ def run_preset(req: PresetRequest, request: Request):
                     pool=scoped_pool,
                     params=params,
                     overrides=overrides or None,
+                    **({"require_current_members": True}
+                       if req.as_of is None and _requires_current_members(engine, req.strategy_id, overrides)
+                       else {}),
                 )
+                if req.hs300 or implicit_hs300:
+                    latest_scope = _scope_pool(req.pool, True, req.asset_type)
+                    if latest_scope != scoped_pool:
+                        raise CurrentMembersError("当前沪深300成分已更新，请重新运行筛选")
                 screener_work.assert_current(repo, engine, req.asset_type, identity)
                 return result
 
         result = copy.deepcopy(screener_work.single_work.run(key, compute, ttl_s=6 if req.ensure else 0))
+    except CurrentMembersError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
         status_code = 404 if "unknown strategy" in str(e) else 400
         raise HTTPException(status_code=status_code, detail=str(e)) from e
@@ -1165,6 +1182,8 @@ def run_all(request: Request, body: dict | None = None):
     t_total = time.perf_counter()
 
     body = body or {}
+    raw_date = body.get("as_of")
+    default_latest = raw_date is None or raw_date == ""
     repo = request.app.state.repo
     revision = reset_revision(repo.store.data_dir)
     asset_type = str(body.get("asset_type") or "stock")
@@ -1181,8 +1200,7 @@ def run_all(request: Request, body: dict | None = None):
         raise HTTPException(status_code=503, detail="策略引擎未初始化")
 
     # 解析日期
-    raw_date = body.get("as_of")
-    if raw_date:
+    if not default_latest:
         # 与 /custom、/preset 的 `as_of: date` 同口径: 只收 ISO 日期字符串。
         # 非字符串原样透传会让 str(as_of) 把 "20260904" 之类写进 strategy_cache.json,
         # 与其它入口写的 "2026-09-04" 不是同一格式, 后续按 as_of 比对缓存永远失配。
@@ -1229,18 +1247,18 @@ def run_all(request: Request, body: dict | None = None):
     if not all_ids:
         return {"as_of": str(as_of), "results": {}}
 
-    implicit_ids = {
-        sid for sid in all_ids
-        if scoped_pool is None and engine.get(sid).meta.get("hs300_paper_ready") is True
-    }
-    hs300_pool = _scope_pool(None, True, asset_type) if implicit_ids else None
-    pools = {sid: hs300_pool if sid in implicit_ids else scoped_pool for sid in all_ids}
-    scope_key = tuple((sid, tuple(pools[sid]) if pools[sid] is not None else None) for sid in sorted(all_ids))
-
-    # 批量预加载所有 override 配置
+    # 批量预加载所有 override 配置。Composite 子策略范围也以更新后的 children 为准。
     t0 = time.perf_counter()
     all_overrides = strategy_config.list_overrides(data_dir)
     logger.info("run_all: list_overrides took %.1fms (%d overrides)", (time.perf_counter() - t0) * 1000, len(all_overrides))
+
+    implicit_ids = {
+        sid for sid in all_ids
+        if _requires_current_members(engine, sid, all_overrides.get(sid, {}))
+    }
+    hs300_pool = _scope_pool(scoped_pool, True, asset_type) if implicit_ids else None
+    pools = {sid: hs300_pool if sid in implicit_ids else scoped_pool for sid in all_ids}
+    scope_key = tuple((sid, tuple(pools[sid]) if pools[sid] is not None else None) for sid in sorted(all_ids))
 
     params_map = {
         sid: dict((all_overrides.get(sid) or {}).get("params") or {})
@@ -1289,10 +1307,22 @@ def run_all(request: Request, body: dict | None = None):
                 ([sid for sid in all_ids if sid in implicit_ids], hs300_pool),
             ):
                 if ids:
+                    current_members_kwargs = (
+                        {"require_current_members": True}
+                        if default_latest and any(
+                            _requires_current_members(engine, sid, all_overrides.get(sid, {})) for sid in ids
+                        )
+                        else {}
+                    )
                     result.update(engine.run_all(
                         scope_strategy_context(context, selected_pool), params_map=params_map,
                         overrides_map=overrides_map, strategy_ids=ids,
+                        **current_members_kwargs,
                     ))
+            if implicit_ids:
+                latest_hs300_pool = _scope_pool(scoped_pool, True, asset_type)
+                if latest_hs300_pool != hs300_pool:
+                    raise CurrentMembersError("当前沪深300成分已更新，请重新运行筛选")
             screener_work.assert_current(repo, engine, asset_type, identity)
             return result
 
@@ -1301,6 +1331,8 @@ def run_all(request: Request, body: dict | None = None):
             (identity, asset_type, timeframe, str(as_of), tuple(sorted(all_ids)), version, scope_key, revision), compute,
             ttl_s=6 if body.get("ensure") is True else 0,
         )
+    except CurrentMembersError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

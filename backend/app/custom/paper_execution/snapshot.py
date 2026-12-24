@@ -134,18 +134,7 @@ def minute_execution(strategy):
 
 def requires_current_members(strategy, strategy_id: str) -> bool:
     """专用策略除入场范围外还要求注入完整、有效的当前名单。"""
-    path = getattr(strategy, "file_path", None)
-    meta = getattr(strategy, "meta", {})
-    return bool(
-        strategy_id.startswith("paper_ready_hs300_")
-        or (path and path.parent.name == "paper_ready" and path.suffix == ".py")
-        or meta.get("hs300_paper_ready")
-        or meta.get("accepts_current_members_snapshot")
-        or any(
-            isinstance(item, dict) and item.get("id") == "accepts_current_members_snapshot"
-            for item in meta.get("params", [])
-        )
-    )
+    return StrategyEngine.definition_requires_current_members(strategy, strategy_id)
 
 
 def make_snapshot(data_dir: Path, engine, source: dict, account: dict | None = None) -> dict:

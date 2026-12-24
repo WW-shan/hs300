@@ -333,6 +333,7 @@ class ExecutionService:
 
     def _run_scoped(
         self, snapshot: dict, params: dict, context: StrategyDataContext, pool: list[str] | None,
+        *, allow_nonmember_exits: bool = False, current_members_now: datetime | None = None,
     ) -> StrategyResult:
         scoped = scope_strategy_context(context, pool)
         if scoped.current.is_empty():
@@ -340,6 +341,9 @@ class ExecutionService:
             return StrategyResult(as_of=context.as_of, strategy_id=snapshot["strategy_id"])
         result = self.engine.run(
             snapshot["strategy_id"], scoped, pool=pool, params=params, overrides=snapshot["overrides"],
+            allow_nonmember_exits=allow_nonmember_exits,
+            current_members_cache_path=self.data_dir / "hs300" / "current_members.json",
+            current_members_now=current_members_now,
         )
         if result.as_of != context.as_of:
             raise ValueError("策略结果日期不一致")
@@ -361,7 +365,9 @@ class ExecutionService:
             # 仅对池外持仓求卖点。引擎会再次求名单交集，不能把买入限制带入这次计算。
             exit_params = dict(params)
             exit_params.pop("current_members_snapshot", None)
-            hits = self._run_scoped(snapshot, exit_params, context, sorted(outside)).exit_signal_hits
+            hits = self._run_scoped(
+                snapshot, exit_params, context, sorted(outside), allow_nonmember_exits=True,
+            ).exit_signal_hits
         else:
             hits = self.engine._collect_signal_hits(context.current, snapshot["overrides"]["exit_signals"])
         return [hit for hit in hits if hit["symbol"] in outside]
@@ -469,7 +475,9 @@ class ExecutionService:
         key = (state["revision"], day, tuple(pool) if pool is not None else None)
         if key not in results:
             context = self._daily_context(snapshot, params, day, exits_only=pool == [])
-            results[key] = (self._run_scoped(snapshot, params, context, pool), context)
+            results[key] = (
+                self._run_scoped(snapshot, params, context, pool, current_members_now=now), context,
+            )
         result, context = results[key]
         if outside:
             hits = self._outside_exits(snapshot, params, context, outside)

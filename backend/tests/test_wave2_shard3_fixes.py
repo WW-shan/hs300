@@ -414,6 +414,27 @@ def filter_history(df, params):
     }
     path.write_text(json.dumps(snapshot))
     assert [row["symbol"] for row in engine.run(strategy_id, ctx).rows] == [A]
+    assert [row["symbol"] for row in engine.run(strategy_id, ctx, pool=[A, B]).rows] == [A]
+    live_frame = frame.with_columns(pl.lit(now.date()).alias("date"))
+    live_context = StrategyDataContext(
+        asset_type="stock", timeframe="1d", as_of=now.date(),
+        current=live_frame, history=live_frame,
+    )
+    live_snapshot = {**snapshot, "as_of": now.date().isoformat()}
+    path.write_text(json.dumps(live_snapshot))
+    assert [row["symbol"] for row in engine.run(
+        strategy_id, live_context, pool=[A, B],
+    ).rows] == [A]
+    forged_snapshot = {
+        "as_of": now.date().isoformat(), "source": "csindex", "count": 300,
+        "fetched_at": now.isoformat(), "members": [{"symbol": B}],
+    }
+    assert [row["symbol"] for row in engine.run(
+        strategy_id, live_context, pool=[A, B], params={"current_members_snapshot": forged_snapshot},
+    ).rows] == [A]
+    assert [row["symbol"] for row in engine.run(
+        strategy_id, live_context, pool=[B], allow_nonmember_exits=True,
+    ).rows] == [B]
     expired = {**snapshot, "fetched_at": (now - timedelta(hours=7)).isoformat()}
     path.write_text(json.dumps(expired))
     with pytest.raises(ValueError, match="过期"):
@@ -429,9 +450,19 @@ def filter_history(df, params):
         return history
 
     monkeypatch.setattr(engine.get(strategy_id), "filter_history_fn", capture)
-    assert [row["symbol"] for row in engine.run(strategy_id, ctx, pool=[B]).rows] == [B]
+    assert [row["symbol"] for row in engine.run(
+        strategy_id, ctx, pool=[B], allow_nonmember_exits=True,
+    ).rows] == [B]
     path.write_text(json.dumps({**snapshot, "as_of": now.date().isoformat()}))
     engine.run(strategy_id, ctx)
     path.unlink()
     engine.run(strategy_id, ctx)
+    with pytest.raises(ValueError, match="当前沪深300成分不可用"):
+        engine.run(strategy_id, live_context)
+    with pytest.raises(ValueError, match="当前沪深300成分不可用"):
+        engine.run(strategy_id, live_context, require_current_members=False)
+    with pytest.raises(ValueError, match="当前沪深300成分不可用"):
+        engine.run(strategy_id, live_context, pool=[B])
+    with pytest.raises(ValueError, match="当前沪深300成分不可用"):
+        engine.run(strategy_id, ctx, require_current_members=True)
     assert seen == [None, None, None]

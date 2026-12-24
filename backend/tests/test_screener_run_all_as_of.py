@@ -10,11 +10,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from types import SimpleNamespace
 
+import polars as pl
 import pytest
 from fastapi import HTTPException
 
 from app.api import screener as screener_api
+from app.hs300.current import CurrentMembersError
 from app.services import strategy_cache
+from app.strategy.engine import StrategyDataContext
 
 AS_OF = "2026-09-04"
 
@@ -27,13 +30,27 @@ class _FakeResult:
 
 
 class _FakeEngine:
+    def __init__(self):
+        self.require_members = False
+        self.received_require_current_members = False
+        self.raise_on_required_members = True
+
     def has(self, sid: str) -> bool:
         return sid == "s1"
 
     def get(self, sid: str):
         return SimpleNamespace(meta={})
 
-    def run_all(self, context, params_map=None, overrides_map=None, *, strategy_ids=None, parallel=True):
+    def requires_current_members(self, sid: str, overrides=None) -> bool:
+        return self.require_members and sid == "s1"
+
+    def run_all(
+        self, context, params_map=None, overrides_map=None, *, strategy_ids=None,
+        parallel=True, require_current_members=False,
+    ):
+        self.received_require_current_members = require_current_members
+        if require_current_members and self.raise_on_required_members:
+            raise CurrentMembersError("当前沪深300成分不可用")
         return {sid: _FakeResult() for sid in (strategy_ids or [])}
 
 
@@ -46,7 +63,12 @@ class _FakeService:
         return date.fromisoformat(AS_OF)
 
     def build_strategy_context(self, *args, **kwargs):
-        return SimpleNamespace()
+        as_of = args[1]
+        frame = pl.DataFrame({"symbol": ["000001.SZ"], "date": [as_of], "close": [1.0]})
+        return StrategyDataContext(
+            asset_type=self.asset_type, timeframe=kwargs.get("timeframe", "1d"),
+            as_of=as_of, current=frame, history=frame,
+        )
 
 
 def _request(tmp_path):
@@ -76,7 +98,7 @@ def test_malformed_as_of_string_is_rejected(tmp_path, bad):
     assert excinfo.value.status_code == 400
 
 
-@pytest.mark.parametrize("bad", [20260904, 2026, 1.5, True, ["2026-09-04"]])
+@pytest.mark.parametrize("bad", [20260904, 2026, 1.5, True, False, 0, ["2026-09-04"]])
 def test_non_string_as_of_is_rejected_and_never_reaches_cache(tmp_path, bad):
     """JSON 数字等非字符串 as_of 不得被当成日期用作缓存键。
 
@@ -102,6 +124,41 @@ def test_valid_as_of_still_runs_and_writes_iso_cache(tmp_path):
 def test_missing_as_of_falls_back_to_latest_date(tmp_path):
     resp = screener_api.run_all(_request(tmp_path), _body(None))
     assert resp["as_of"] == AS_OF
+
+
+def test_empty_as_of_with_explicit_pool_still_requires_current_members(tmp_path, monkeypatch):
+    request = _request(tmp_path)
+    engine = request.app.state.strategy_engine
+    engine.require_members = True
+    monkeypatch.setattr(screener_api, "_scope_pool", lambda pool, *_args: pool)
+
+    with pytest.raises(HTTPException) as excinfo:
+        screener_api.run_all(
+            request,
+            {**_body(""), "pool": ["000001.SZ"]},
+        )
+
+    assert engine.received_require_current_members is True
+    assert excinfo.value.status_code == 503
+
+
+def test_current_members_change_during_screener_run_discards_result(tmp_path, monkeypatch):
+    request = _request(tmp_path)
+    engine = request.app.state.strategy_engine
+    engine.require_members = True
+    engine.raise_on_required_members = False
+    snapshots = iter([["000001.SZ"], ["000002.SZ"]])
+
+    def changing_scope(pool, hs300, _asset_type="stock"):
+        return next(snapshots) if hs300 else pool
+
+    monkeypatch.setattr(screener_api, "_scope_pool", changing_scope)
+
+    with pytest.raises(HTTPException) as excinfo:
+        screener_api.run_all(request, _body(None))
+
+    assert excinfo.value.status_code == 503
+    assert "成分已更新" in str(excinfo.value.detail)
 
 
 def test_undated_minute_run_reports_the_minute_partition_it_actually_uses(tmp_path):

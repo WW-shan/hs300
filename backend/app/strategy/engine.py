@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -771,6 +771,39 @@ class StrategyEngine:
             raise ValueError(error)
         return spec.children
 
+    @staticmethod
+    def definition_requires_current_members(strategy: StrategyDef | None, strategy_id: str) -> bool:
+        """Return the shared HS300 membership contract for a strategy definition."""
+        path = getattr(strategy, "file_path", None)
+        meta = getattr(strategy, "meta", {})
+        if not isinstance(meta, dict):
+            meta = {}
+        raw_params = meta.get("params")
+        params = raw_params if isinstance(raw_params, list) else ()
+        return bool(
+            strategy_id.startswith("paper_ready_hs300_")
+            or (path and path.parent.name == "paper_ready" and path.suffix == ".py")
+            or meta.get("hs300_paper_ready")
+            or meta.get("accepts_current_members_snapshot")
+            or any(
+                isinstance(item, dict) and item.get("id") == "accepts_current_members_snapshot"
+                for item in params
+            )
+        )
+
+    def requires_current_members(self, strategy_id: str, overrides: dict | None = None) -> bool:
+        """Whether a strategy or one of its direct composite children requires HS300 scope."""
+        strategy = self.get(strategy_id)
+        if self.definition_requires_current_members(strategy, strategy_id):
+            return True
+        if strategy.execution_backend != "composite":
+            return False
+        children = self.resolve_composite_children(strategy, overrides or {})
+        return any(
+            self.requires_current_members(child.strategy_id)
+            for child in children
+        )
+
     def child_overrides(self, child_id: str, shared_basic_filter: dict | None = None) -> dict:
         """读取子策略配置，保持加载器缺失或异常时使用默认值的行为。"""
         overrides: dict = {}
@@ -1061,6 +1094,11 @@ class StrategyEngine:
         pool: list[str] | None = None,
         params: dict | None = None,
         overrides: dict | None = None,
+        *,
+        allow_nonmember_exits: bool = False,
+        require_current_members: bool | None = None,
+        current_members_cache_path: Path | None = None,
+        current_members_now: datetime | None = None,
     ) -> StrategyResult:
         """执行策略: 基础过滤 → 策略过滤 → 评分排序
 
@@ -1078,22 +1116,54 @@ class StrategyEngine:
         as_of = context.as_of
         overrides = overrides or {}
         params = self.resolve_params(s, params, overrides)
-        if s.meta.get("hs300_paper_ready") and pool is None and "current_members_snapshot" not in params:
-            # 矩阵与 filter_history 共用当前成分。显式股票池也用于评估调出持仓的卖点。
-            root = self._user_data_dir()
-            if root is not None:
-                path = root / "hs300" / "current_members.json"
-                if path.exists():
-                    from app.hs300.current import CACHE_TTL_SECONDS, _is_fresh, _read_cache
+        strategy_requires_current_members = self.requires_current_members(strategy_id, overrides)
+        force_current_members = False
+        if strategy_requires_current_members and not allow_nonmember_exits:
+            # Realtime monitoring and live paper runs use today's as_of. They must
+            # fail closed if the official current-universe cache is missing, even
+            # when a caller supplies a pool that may be the full market. Historical
+            # research keeps the strategy's declared historical fallback when a
+            # snapshot newer than its evaluation date is unavailable.
+            from app.market_time import cn_today
 
-                    members = _read_cache(path)
-                    if members is None:
-                        raise ValueError("当前沪深300成分缓存无效，请刷新当前成分")
-                    # 历史研究不回填未来名单，仍按策略约定处理其历史快照。
-                    if as_of >= date.fromisoformat(members.as_of):
-                        if not _is_fresh(members.fetched_at, CACHE_TTL_SECONDS):
-                            raise ValueError("当前沪深300成分缓存已过期，请刷新当前成分")
-                        params = {**params, "current_members_snapshot": members.to_dict()}
+            force_current_members = as_of >= cn_today() or require_current_members is True
+            needs_snapshot = force_current_members or "current_members_snapshot" not in params
+            if needs_snapshot:
+                from app.hs300.current import CurrentMembersError
+
+                cache_path = current_members_cache_path
+                if cache_path is None:
+                    root = self._user_data_dir()
+                    cache_path = root / "hs300" / "current_members.json" if root is not None else None
+                if cache_path is None:
+                    if force_current_members:
+                        raise CurrentMembersError("当前沪深300成分不可用，请先刷新当前成分缓存")
+                else:
+                    if not cache_path.exists():
+                        if force_current_members:
+                            raise CurrentMembersError("当前沪深300成分不可用，请先刷新当前成分缓存")
+                    else:
+                        from app.hs300.current import CACHE_TTL_SECONDS, _is_fresh, _read_cache
+
+                        members = _read_cache(cache_path)
+                        if members is None:
+                            raise CurrentMembersError("当前沪深300成分缓存无效，请刷新当前成分")
+                        snapshot_is_historical_for_as_of = as_of >= date.fromisoformat(members.as_of)
+                        if force_current_members or snapshot_is_historical_for_as_of:
+                            if not _is_fresh(
+                                members.fetched_at, CACHE_TTL_SECONDS, current_members_now,
+                            ):
+                                raise CurrentMembersError("当前沪深300成分缓存已过期，请刷新当前成分")
+                            if force_current_members:
+                                # The live official universe is also used for the latest
+                                # persisted bar on weekends or before today's bar exists.
+                                members_set = set(members.symbols)
+                                pool = sorted(
+                                    members_set if pool is None else members_set.intersection(pool)
+                                )
+                                if not pool:
+                                    return StrategyResult(as_of=as_of, strategy_id=strategy_id)
+                            params = {**params, "current_members_snapshot": members.to_dict()}
         if s.meta.get("entry_execution") == "post_auction":
             from app.market_time import cn_now
             from app.strategy_library import required_adapter
@@ -1150,6 +1220,7 @@ class StrategyEngine:
                 params=params,
                 overrides=overrides,
                 started_at=t0,
+                require_current_members=force_current_members,
             )
 
         scoring = effective_scoring(s.meta.get("scoring"), overrides)
@@ -1466,6 +1537,7 @@ class StrategyEngine:
         *,
         strategy_ids: list[str] | None = None,
         parallel: bool = True,
+        require_current_members: bool = False,
     ) -> dict[str, StrategyResult]:
         """批量执行策略；当前数据、历史和矩阵均来自同一个调用上下文。
 
@@ -1504,6 +1576,11 @@ class StrategyEngine:
 
         def _execute(sid: str) -> tuple[str, StrategyResult]:
             started = time.perf_counter()
+            current_members_kwargs = (
+                {"require_current_members": True}
+                if require_current_members and self.requires_current_members(sid, overrides_map.get(sid))
+                else {}
+            )
             result = self.run(
                 sid,
                 replace(
@@ -1514,6 +1591,7 @@ class StrategyEngine:
                 ),
                 params=params_map.get(sid),
                 overrides=overrides_map.get(sid),
+                **current_members_kwargs,
             )
             elapsed_ms = (time.perf_counter() - started) * 1000
             # >=1s 打 INFO 供热点归因 (哪些策略吃掉了 run_all 的大头), 其余 DEBUG 防噪。
@@ -2004,6 +2082,7 @@ class StrategyEngine:
         params: dict | None = None,
         overrides: dict | None = None,
         started_at: float,
+        require_current_members: bool = False,
     ) -> StrategyResult:
         """叠加策略: 调度各子策略(共享 context)→ 合并结果。
 
@@ -2027,6 +2106,13 @@ class StrategyEngine:
 
         # 共享 context 跑所有子策略。run_all 内部对 matrix_native 子策略会
         # 合并 field_columns 构建超集矩阵, 一次加载。
+        child_current_members_kwargs = (
+            {"require_current_members": True}
+            if require_current_members and any(
+                self.requires_current_members(cid, overrides_map.get(cid)) for cid in child_ids
+            )
+            else {}
+        )
         child_results = self.run_all(
             scope_strategy_context(context, pool or None),
             params_map={},
@@ -2035,6 +2121,7 @@ class StrategyEngine:
             # 嵌套调用串行: 父级 worker 已并发, 子级再开池会使线程总数随叠加
             # 层数放大 (4×4×...), 超出并发闸与核数的合理范围。
             parallel=False,
+            **child_current_members_kwargs,
         )
         ordered_results = [child_results[cid] for cid in child_ids]
 

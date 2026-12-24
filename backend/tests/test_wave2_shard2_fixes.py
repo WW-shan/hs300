@@ -379,7 +379,7 @@ def test_paper_outside_holdings_exit_without_reapplying_current_index(tmp_path, 
     monkeypatch.setattr(service, "_run_scoped", run)
     context = object()
     assert service._outside_exits(snapshot, params, context, {"out"}) == hits
-    run.assert_called_once_with(snapshot, {"p": 1}, context, ["out"])
+    run.assert_called_once_with(snapshot, {"p": 1}, context, ["out"], allow_nonmember_exits=True)
     assert "current_members_snapshot" in params
     assert service._outside_exits(snapshot, {}, context, {"out"}) == []
     assert run.call_count == 1

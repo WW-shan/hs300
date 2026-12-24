@@ -693,7 +693,10 @@ def _run_strategy(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         ctx.engine, as_of, [strategy_id], overrides_map={strategy_id: overrides},
         timeframe=timeframe, current=current, params_map={strategy_id: args.get("params") or {}},
     )
-    result = ctx.engine.run(strategy_id, context, overrides=overrides or None, params=args.get("params"))
+    result = ctx.engine.run(
+        strategy_id, context, overrides=overrides or None, params=args.get("params"),
+        require_current_members=True,
+    )
     rows = [_clean_obj(r) for r in (getattr(result, "rows", None) or [])][:30]
     return {
         "strategy_id": strategy_id,
