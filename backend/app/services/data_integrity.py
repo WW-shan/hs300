@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -41,6 +42,11 @@ from tivelo_data.legacy.daily_validation import (
 from app.market_time import CN_TZ, cn_today
 
 logger = logging.getLogger(__name__)
+
+# asyncio tasks are weakly held by the event loop.  Retain auto-repair tasks
+# until completion so a long repair cannot disappear after launch_integrity_repair
+# returns.
+_background_tasks: set[asyncio.Task[None]] = set()
 
 # 扫描窗口: 最近 N 个自然日内、今天之前的交易日
 SCAN_WINDOW_DAYS = 7
@@ -273,7 +279,7 @@ def _partition_snapshot_defects(
                 active_symbols.update(active["symbol"].drop_nulls().to_list())
             elif active.height > 0:
                 return None  # 无 symbol 列却存在成交残留, 无法定位 → 整分区保守判坏
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.debug("snapshot residue scan skipped %s: %s", path, e)
             return None
 
@@ -630,7 +636,6 @@ def launch_integrity_repair(
     调度自适应: 调用方在事件循环内 (API 端点) → executor 后台执行;
     无事件循环 (boot Timer 线程) → 独立 daemon 线程执行。
     """
-    import asyncio
     import threading
 
     repo = getattr(app_state, "repo", None)
@@ -700,7 +705,7 @@ def launch_integrity_repair(
                 job_store.succeed(job_id, result)
         except JobCancelledError:
             pass  # 已由 terminate() 标记失败
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.exception("integrity repair failed: job_id=%s", job_id)
             job_store.fail(job_id, str(e))
         finally:
@@ -716,7 +721,9 @@ def launch_integrity_repair(
         async def task() -> None:
             await loop.run_in_executor(None, _execute)
 
-        asyncio.create_task(task())
+        background_task = asyncio.create_task(task())
+        _background_tasks.add(background_task)
+        background_task.add_done_callback(_background_tasks.discard)
     except RuntimeError:
         threading.Thread(
             target=_execute, daemon=True, name=f"integrity-repair-{job_id[:8]}"

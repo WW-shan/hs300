@@ -684,6 +684,23 @@ def test_r666_helper_amendment_preserves_statistical_screen_type() -> None:
     assert r666_errors == []
 
 
+def test_versioned_monthly_nav_replays_have_evidence_local_bindings() -> None:
+    module = _load_audit_module()
+    root = Path(__file__).resolve().parents[2]
+
+    payload = module.audit_repository(root)
+
+    rows = {row["path"]: row for row in payload["runners"]}
+    expected = {
+        "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/run_r343_gold_trend_proxy_v2.py",
+        "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/run_r344_extended_window_v2.py",
+        "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/run_r349_defensive_dual_momentum_v2.py",
+    }
+    assert payload["errors"] == []
+    assert {path for path, row in rows.items() if row["status"] == "versioned_replay_helper"} >= expected
+    assert all(rows[path]["contract_required"] is False for path in expected)
+
+
 def test_descriptive_failed_attempt_does_not_scan_recovery_suffixes(
     tmp_path: Path,
 ) -> None:

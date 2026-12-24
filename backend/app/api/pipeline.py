@@ -19,6 +19,10 @@ from app.services.pipeline_jobs import (
 
 # 长时间任务专用线程池（隔离于 FastAPI 默认线程池，防止阻塞请求处理）
 _long_task_executor = _cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="long-task")
+# Keep strong references until background jobs finish.  The event loop only
+# keeps weak references to tasks, so an unreferenced task can be collected
+# before a long pipeline completes.
+_background_tasks: set[asyncio.Task[None]] = set()
 
 logger = logging.getLogger(__name__)
 
@@ -96,14 +100,16 @@ async def _submit_job(repo, quote_service, make_run) -> dict:
             # 已被 reap/手动取消终止: job 状态已由 terminate() 写为 failed,
             # 拉取线程在分块回调处自行退出, 这里无需(也无法)再写状态。
             logger.warning("pipeline job %s cancelled", job_id)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.exception("pipeline job failed")
             job_store.fail(job_id, str(e))
             invalidate_storage_cache()
         finally:
             release_run_slot(job_id)
 
-    asyncio.create_task(task())
+    background_task = asyncio.create_task(task())
+    _background_tasks.add(background_task)
+    background_task.add_done_callback(_background_tasks.discard)
     return {"job_id": job_id, "reused": False}
 
 

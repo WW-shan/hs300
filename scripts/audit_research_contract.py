@@ -15,14 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "backend") not in sys.path:
     sys.path.insert(0, str(ROOT / "backend"))
 
-from app.factor_research.research_contract import (  # noqa: E402
+from app.factor_research.research_contract import (
     PROSPECTIVE_FORMAL_GOVERNANCE_EFFECTIVE_AT,
     STANDARD_VALIDATION_EFFECTIVE_AT,
     ResearchPreregistration,
     ResearchResultEnvelope,
     validate_result_for_preregistration,
 )
-from app.factor_research.trial_registry import TrialRegistry  # noqa: E402
+from app.factor_research.trial_registry import TrialRegistry
 
 RESEARCH = ROOT / "data/factor_research/research"
 GRANDFATHER = RESEARCH / "research_contract_grandfather_2026-11-24.json"
@@ -30,6 +30,16 @@ DECLARATION_AMENDMENT = RESEARCH / "research_contract_declaration_amendment.json
 SUPERSEDED_UNRUN = RESEARCH / "r804_superseded_unrun_amendment.json"
 UNRUN_DISPOSITION = RESEARCH / "r804_unrun_disposition_amendment.json"
 OUTPUT = RESEARCH / "research_contract_audit_2026-11-24.json"
+# These corrected monthly NAV replays are versioned evidence helpers.  Their
+# preregistrations intentionally use the replay-specific evidence schema rather
+# than the prospective ResearchPreregistration model.  Keep their own artifact
+# hash binding in the audit instead of treating them as undeclared research
+# runners.
+VERSIONED_REPLAY_HELPERS = {
+    "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/run_r343_gold_trend_proxy_v2.py": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r343_gold_trend_proxy_v2_preregistration.json",
+    "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/run_r344_extended_window_v2.py": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r344_extended_window_v2_preregistration.json",
+    "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/run_r349_defensive_dual_momentum_v2.py": "data/strategies/ai/.iterations/ai_hs300_multi_factor_rank/evidence/r349_defensive_dual_momentum_v2_preregistration.json",
+}
 PYTHON311_RUNNER_COMPATIBILITY_ATTESTATION = (
     "docs/research-audits/2026-12-24-python311-runner-compatibility-attestation.json"
 )
@@ -178,6 +188,64 @@ def top_level_assignments(path: Path) -> dict[str, Any]:
 
 def _relative(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
+
+
+def _versioned_replay_helper_row(
+    root: Path, relative: str, path: Path, current: str
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Validate a replay helper's evidence-local binding.
+
+    The R343-v2/R344-v2/R349-v2 files predate the current typed contract
+    envelope and are covered by their own preregistration ``artifact_sha256``
+    record plus result sidecar.  They are evidence helpers, not additional
+    prospective experiments.
+    """
+    prereg_rel = VERSIONED_REPLAY_HELPERS.get(relative)
+    if prereg_rel is None:
+        return None, None
+    prereg_path = root / prereg_rel
+    if not prereg_path.is_file():
+        return None, f"versioned_replay_helper_preregistration_missing:{relative}"
+    prereg_sidecar = prereg_path.with_name(prereg_path.name + ".sha256")
+    if (
+        not prereg_sidecar.is_file()
+        or prereg_sidecar.read_text(encoding="ascii").split()[:1] != [digest(prereg_path)]
+    ):
+        return None, f"versioned_replay_helper_preregistration_sidecar_invalid:{relative}"
+    try:
+        payload = json.loads(prereg_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None, f"versioned_replay_helper_preregistration_invalid:{relative}"
+    artifact = payload.get("artifact_sha256")
+    if not isinstance(artifact, dict) or artifact.get("runner") != current:
+        return None, f"versioned_replay_helper_runner_hash_mismatch:{relative}"
+    stem = prereg_path.name.removesuffix("_preregistration.json")
+    result_path = prereg_path.with_name(stem + ".json")
+    result_sidecar = result_path.with_name(result_path.name + ".sha256")
+    if not result_path.is_file() or not result_sidecar.is_file():
+        return None, f"versioned_replay_helper_result_missing:{relative}"
+    if result_sidecar.read_text(encoding="ascii").split()[0] != digest(result_path):
+        return None, f"versioned_replay_helper_result_sidecar_invalid:{relative}"
+    try:
+        result_payload = json.loads(result_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None, f"versioned_replay_helper_result_invalid:{relative}"
+    if (
+        not isinstance(result_payload, dict)
+        or result_payload.get("preregistration_sha256") != digest(prereg_path)
+        or result_payload.get("runner_sha256") != current
+    ):
+        return None, f"versioned_replay_helper_result_binding_invalid:{relative}"
+    return (
+        {
+            "path": relative,
+            "sha256": current,
+            "status": "versioned_replay_helper",
+            "preregistration": prereg_rel,
+            "contract_required": False,
+        },
+        None,
+    )
 
 
 _STANDARD_PARAMETER_MODULE = "app.factor_research.standard_parameter_mc"
@@ -609,7 +677,7 @@ def _load_unrun_disposition(root: Path) -> tuple[dict[str, str], list[str]]:
         superseded: dict[str, str] = {}
         for item in rows:
             if not isinstance(item, dict):
-                raise ValueError("study row")
+                raise TypeError("study row")
             for key in ("research_id", "runner", "preregistration", "preregistration_sha256", "status"):
                 if key not in item or not isinstance(item[key], str) or not item[key]:
                     raise ValueError("study row fields")
@@ -1059,6 +1127,12 @@ def audit_repository(root: Path) -> dict[str, Any]:
             continue
         if relative in frozen:
             errors.append(f"grandfathered_runner_changed:{relative}")
+        replay_row, replay_error = _versioned_replay_helper_row(root, relative, path, current)
+        if replay_error is not None:
+            errors.append(replay_error)
+        if replay_row is not None:
+            rows.append(replay_row)
+            continue
         helper_owner = assigned.get("RESEARCH_CONTRACT_HELPER_FOR")
         if (
             isinstance(helper_owner, str)

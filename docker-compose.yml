@@ -38,11 +38,13 @@ services:
     restart: unless-stopped
     # Keep the probe independent of the API sync-route worker pool. /health is
     # an async endpoint and remains available while a long business request is
-    # running. Docker exposes the result for the VPS monitor and load balancer.
+    # running. A low-memory VPS can briefly delay process scheduling while a
+    # backtest is active, so leave enough headroom to avoid false unhealthy
+    # transitions while still detecting a genuinely stalled worker.
     healthcheck:
       test:
-        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3018/health', timeout=3).read()"]
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3018/health', timeout=10).read()"]
       interval: 30s
-      timeout: 5s
+      timeout: 15s
       retries: 3
       start_period: 60s

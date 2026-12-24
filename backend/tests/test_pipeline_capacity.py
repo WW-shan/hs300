@@ -255,6 +255,9 @@ def test_manual_pipeline_holds_capacity_through_refresh_off_event_loop(capacity,
 
     def refresh():
         assert limiter.in_use == 2
+        # The event-loop task must stay strongly referenced while the worker
+        # is blocked in the executor.
+        assert pipeline._background_tasks
         refreshing.set()
         assert finish.wait(3)
 
