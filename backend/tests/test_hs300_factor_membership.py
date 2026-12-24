@@ -319,3 +319,60 @@ def test_factor_scope_is_resolved_once_per_run_and_preserves_input(monkeypatch, 
         selected[:] = [MEMBER_A, MEMBER_B]
     config.symbols = [MEMBER_C]
     assert run(config).error and config.symbols == [MEMBER_C]
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_factor_membership_snapshot_survives_generation_retry(monkeypatch, batch):
+    from app.enriched_generation import EnrichedGenerationUnavailableError
+    from app.services import memory_budget
+
+    members = [MEMBER_A, MEMBER_C]
+    membership_reads = []
+
+    def load_members(**_kwargs):
+        membership_reads.append(tuple(members))
+        return _current(members)
+
+    monkeypatch.setattr("app.hs300.current.load_current_members", load_members)
+    monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda: False)
+    monkeypatch.setattr(FactorBacktestService, "_SNAPSHOT_RETRY_SLEEP_S", 0.0)
+    engine = _EngineStub(_panel())
+    service = FactorBacktestService(engine)
+    original_load = service._load_factor_panel
+    load_scopes = []
+
+    def fail_first_panel_read(config, factor_names, *, expected_generation=None, warmup_bars=1):
+        load_scopes.append(list(config.symbols or []))
+        if len(load_scopes) == 1:
+            members[:] = [MEMBER_B, MEMBER_C]
+            raise EnrichedGenerationUnavailableError("generation changed during panel read")
+        return original_load(
+            config,
+            factor_names,
+            expected_generation=expected_generation,
+            warmup_bars=warmup_bars,
+        )
+
+    monkeypatch.setattr(service, "_load_factor_panel", fail_first_panel_read)
+    if batch:
+        config = FactorBatchConfig(
+            factor_names=["turnover_rate"],
+            symbols=None,
+            start=START,
+            end=END,
+            n_groups=2,
+            rebalance="daily",
+            hs300=True,
+        )
+        result = service.run_batch(config)
+    else:
+        config = _config(hs300=True, symbols=None)
+        result = service.run(config)
+
+    assert result.error is None
+    assert len(membership_reads) == 1
+    assert load_scopes == [[MEMBER_A, MEMBER_C], [MEMBER_A, MEMBER_C]]
+    assert engine.loaded_symbols == [MEMBER_A, MEMBER_C]
+    assert config.symbols is None
+    assert result.config["symbols"] is None
+    assert result.resolved_symbols == [MEMBER_A, MEMBER_C]
