@@ -1059,24 +1059,24 @@ def test_side_table_revision_keeps_all_legacy_metrics_without_periods(tmp_path: 
     assert daily["debt_ratio_latest"].to_list() == [None, 40.0, 40.0, 35.0, 35.0]
 
 
-def test_metrics_debt_fallback_requires_an_absent_balance_file(tmp_path: Path):
-    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).tail(1)
-    panel = _daily_panel(date(2025, 4, 16), 1)
-    market = build_market_data_matrix(panel)
-    for case in ("absent", "no_announce_column", "corrupt"):
-        root = tmp_path / case
-        _write_tables(root, metrics=metrics)
-        if case == "no_announce_column":
-            _write_tables(root, balance=_balance_frame().tail(1).drop("announce_date"))
-        if case == "corrupt":
-            path = root / "financials/balance_sheet/part.parquet"
-            path.parent.mkdir()
-            path.write_bytes(b"invalid parquet")
-        snapshot = load_fundamental_snapshot(root)
-        names = ["roe_latest", "debt_ratio_latest"]
-        daily = attach_fundamental_factors(panel, snapshot, names)
-        matrix = build_fundamental_matrices(market, snapshot, names)
-        assert daily["roe_latest"].item() == matrix["roe_latest"].item() == 10.0
-        expected = 40.0 if case == "absent" else None
-        assert daily["debt_ratio_latest"].item() == expected, case
-        np.testing.assert_equal(matrix["debt_ratio_latest"].item(), expected if expected is not None else np.nan)
+def test_metrics_only_debt_ratio_without_disclosure_provenance_is_hidden(tmp_path: Path):
+    # Legacy metrics-only files may contain debt copied from a balance sheet
+    # disclosed after the metrics row. Without a balance disclosure date, the
+    # value cannot be safely assigned to the metrics announcement date.
+    metrics = _metrics_frame(announce=BALANCE_ANNOUNCE).tail(1).with_columns(
+        pl.lit("2026-06-30").alias("period_end"),
+        pl.lit("2026-08-25").alias("announce_date"),
+        pl.lit(60.0).alias("debt_to_asset_ratio"),
+    )
+    panel = _daily_panel(date(2026, 8, 26), 1)
+    _write_tables(tmp_path, metrics=metrics)
+
+    snapshot = load_fundamental_snapshot(tmp_path)
+    daily = attach_fundamental_factors(panel, snapshot, ["roe_latest", "debt_ratio_latest"])
+    matrix = build_fundamental_matrices(
+        build_market_data_matrix(panel), snapshot, ["roe_latest", "debt_ratio_latest"]
+    )
+
+    assert daily["roe_latest"].item() == matrix["roe_latest"].item() == 10.0
+    assert daily["debt_ratio_latest"].item() is None
+    assert np.isnan(matrix["debt_ratio_latest"].item())

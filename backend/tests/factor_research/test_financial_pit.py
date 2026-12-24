@@ -510,7 +510,14 @@ def test_debt_audit_distinguishes_missing_and_unusable_balance_files(tmp_path: P
     debt = result["factors"]["debt_ratio_latest"]
     assert result["factors"]["roe_latest"]["verified"]
     if layout == "absent":
-        assert debt["verified"] and debt["audit_scope"] == "raw_metrics"
+        # A metrics-only snapshot cannot prove when the balance-sheet ratio was
+        # disclosed.  The loader therefore hides the copied value and the PIT
+        # audit must fail closed instead of treating metrics publication as the
+        # debt-ratio disclosure date.
+        assert not debt["verified"]
+        assert debt["audit_scope"] == "raw_metrics"
+        assert debt["non_null_rows"] == 0
+        assert debt["mismatch_count"] == 3
     else:
         assert not debt["verified"] and debt["audit_scope"] == "raw_balance_sheet"
         assert debt["non_null_rows"] == debt["mismatch_count"] == 0

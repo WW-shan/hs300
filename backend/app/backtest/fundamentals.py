@@ -1011,8 +1011,9 @@ def load_fundamental_snapshot(
     windows = _version_windows(tables)
     snapshot, balance, cash, income = tables.values()
     del tables, metrics
-    # 仅完全没有资产负债表的旧库允许从业绩表读取负债率。
-    has_balance = balance is not None or (data_dir / "financials/balance_sheet/part.parquet").exists()
+    # Older metrics-only files may hold a ratio copied from a later balance-sheet
+    # disclosure. Without the source disclosure date it cannot be PIT-gated.
+    balance_loaded = balance is not None
     if balance is None:
         snapshot = snapshot.with_columns([
             pl.lit(None, dtype=pl.Date).alias("_announce_balance"),
@@ -1057,7 +1058,7 @@ def load_fundamental_snapshot(
         )
     del income
 
-    if has_balance:
+    if balance_loaded:
         # 资产负债表存在时只读取该表可见版本。无日期的资产数据不能借用业绩表公告日。
         snapshot = snapshot.with_columns(
             pl.coalesce(
@@ -1065,8 +1066,13 @@ def load_fundamental_snapshot(
                 pl.when(pl.col("total_assets") > 0).then(100 * pl.col("total_liabilities") / pl.col("total_assets")),
             ).alias("debt_to_asset_ratio")
         )
+    else:
+        # Legacy metrics snapshots have no independent date for this copied field.
+        snapshot = snapshot.with_columns(
+            pl.lit(None, dtype=pl.Float64).alias("debt_to_asset_ratio")
+        )
     snapshot = snapshot.with_columns(
-        pl.col("_announce_balance" if has_balance else "_announce_metrics").alias("_announce_debt_ratio"),
+        pl.col("_announce_balance").alias("_announce_debt_ratio"),
         pl.col("_announce_metrics").alias("_announce"),
     ).sort(["symbol", "period_end", "_announce_metrics"])
     snapshot = _derive_ttm_factors(snapshot)
