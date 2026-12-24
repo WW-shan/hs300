@@ -19,6 +19,10 @@ from pathlib import Path
 
 SOURCE = "akshare.stock_zh_a_daily"
 FALLBACK_SOURCE = "akshare.stock_zh_a_hist"
+RAW_SINA_SOURCE = "sina.stock_history_klc2"
+RAW_SINA_ENDPOINT = (
+    "https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
+)
 START, END = "20050408", "20171229"
 FIELDS = ["date", "code", "open", "high", "low", "close", "volume"]
 
@@ -35,6 +39,33 @@ def fetch_daily_fallback(**params):
     return ak.stock_zh_a_hist(**params)
 
 
+def fetch_raw_sina(**params):
+    """Fetch and decode Sina's encrypted history without the fragile share endpoint."""
+    import pandas as pd
+    import py_mini_racer
+    import requests
+    from akshare.stock.cons import hk_js_decode
+
+    symbol = params.get("symbol")
+    endpoint = params.get("endpoint")
+    if (
+        not isinstance(symbol, str)
+        or endpoint != RAW_SINA_ENDPOINT.format(symbol=symbol)
+    ):
+        raise ValueError("invalid raw Sina request parameters")
+    response = requests.get(endpoint, timeout=30)
+    response.raise_for_status()
+    match = re.search(r'=\s*[\"\']([^\"\']+)[\"\']\s*;', response.text)
+    if match is None:
+        raise ValueError("raw Sina response has no encrypted payload")
+    runtime = py_mini_racer.MiniRacer()
+    runtime.eval(hk_js_decode)
+    records = runtime.call("d", match.group(1))
+    if not isinstance(records, list):
+        raise TypeError("raw Sina decoder returned an invalid payload")
+    return pd.DataFrame(records)
+
+
 def request_params(code):
     return {"code": code, "start_date": START, "end_date": END, "adjust": ""}
 
@@ -42,15 +73,41 @@ def request_params(code):
 def source_params(code, source):
     if source == SOURCE:
         symbol = ("sh" if code.startswith("6") else "sz") + code
-        return dict(symbol=symbol, start_date=START, end_date=END, adjust="")
+        return {"symbol": symbol, "start_date": START, "end_date": END, "adjust": ""}
     if source == FALLBACK_SOURCE:
-        return dict(symbol=code, period="daily", start_date=START, end_date=END, adjust="")
+        return {
+            "symbol": code, "period": "daily", "start_date": START,
+            "end_date": END, "adjust": "",
+        }
+    if source == RAW_SINA_SOURCE:
+        symbol = ("sh" if code.startswith("6") else "sz") + code
+        return {"symbol": symbol, "endpoint": RAW_SINA_ENDPOINT.format(symbol=symbol)}
     raise ValueError("unknown history source")
 
 
 def normalize_records(code, source, records):
     if source == SOURCE:
         return records
+    if source == RAW_SINA_SOURCE:
+        normalized = []
+        for row in records:
+            raw_day = str(row.get("date", ""))[:10]
+            try:
+                day = date.fromisoformat(raw_day)
+            except ValueError as exc:
+                raise ValueError("invalid raw Sina date") from exc
+            if not START <= day.strftime("%Y%m%d") <= END:
+                continue
+            normalized.append({
+                "date": day.isoformat(),
+                "code": code,
+                "open": row.get("open"),
+                "high": row.get("high"),
+                "low": row.get("low"),
+                "close": row.get("close"),
+                "volume": row.get("volume"),
+            })
+        return normalized
     if source != FALLBACK_SOURCE:
         raise ValueError("unknown history source")
     normalized = []
@@ -193,9 +250,14 @@ def _recover_pending(path, sidecar):
 
 
 def _valid_attempts(code, source, attempts):
-    if source not in (SOURCE, FALLBACK_SOURCE) or not isinstance(attempts, list):
+    source_sequences = {
+        SOURCE: [SOURCE],
+        FALLBACK_SOURCE: [SOURCE, FALLBACK_SOURCE],
+        RAW_SINA_SOURCE: [SOURCE, FALLBACK_SOURCE, RAW_SINA_SOURCE],
+    }
+    expected_sources = source_sequences.get(source)
+    if expected_sources is None or not isinstance(attempts, list):
         return False
-    expected_sources = [SOURCE] if source == SOURCE else [SOURCE, FALLBACK_SOURCE]
     if len(attempts) != len(expected_sources):
         return False
     for index, expected_source in enumerate(expected_sources):
@@ -260,7 +322,11 @@ def cached(path, sidecar, request):
         raise ValueError("缓存不一致")
     stamp = datetime.fromisoformat(meta["fetched_at_utc"])
     source = meta.get("source")
-    expected_params = source_params(path.stem, source) if source in (SOURCE, FALLBACK_SOURCE) else None
+    expected_params = (
+        source_params(path.stem, source)
+        if source in (SOURCE, FALLBACK_SOURCE, RAW_SINA_SOURCE)
+        else None
+    )
     legacy_sina = source == SOURCE and "request_params" not in meta
     valid_provenance = (
         meta.get("params") == expected_params
@@ -291,14 +357,14 @@ def save(path, sidecar, data, source, params, request, attempts):
             raise FileExistsError(target)
     transaction_id = uuid.uuid4().hex
     temp_csv, temp_sidecar, temp_pending = _transaction_paths(path, transaction_id)
-    meta = dict(
-        source=source,
-        params=params,
-        request_params=request,
-        attempts=attempts,
-        sha256=sha256(data).hexdigest(),
-        fetched_at_utc=datetime.now(UTC).isoformat(),
-    )
+    meta = {
+        "source": source,
+        "params": params,
+        "request_params": request,
+        "attempts": attempts,
+        "sha256": sha256(data).hexdigest(),
+        "fetched_at_utc": datetime.now(UTC).isoformat(),
+    }
     sidecar_data = json.dumps(meta).encode()
     pending_data = json.dumps({
         "transaction_id": transaction_id,
@@ -373,12 +439,14 @@ def save(path, sidecar, data, source, params, request, attempts):
         raise
 
 
-def main(argv=None, fetch=None, fallback_fetch=None):
+def main(argv=None, fetch=None, fallback_fetch=None, raw_sina_fetch=None):
     allow_default_fallback = fetch is None
     if fetch is None:
         fetch = fetch_daily
     if fallback_fetch is None and allow_default_fallback:
         fallback_fetch = fetch_daily_fallback
+    if raw_sina_fetch is None and allow_default_fallback:
+        raw_sina_fetch = fetch_raw_sina
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbols", required=True, type=Path)
     parser.add_argument("--cache", required=True, type=Path)
@@ -414,6 +482,8 @@ def main(argv=None, fetch=None, fallback_fetch=None):
                 source_plan = [(SOURCE, fetch)]
                 if fallback_fetch is not None:
                     source_plan.append((FALLBACK_SOURCE, fallback_fetch))
+                if raw_sina_fetch is not None:
+                    source_plan.append((RAW_SINA_SOURCE, raw_sina_fetch))
                 for source_name, source_fetch in source_plan:
                     params = source_params(code, source_name)
                     if requested:

@@ -166,6 +166,104 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(meta["attempts"][1]["status"], "success")
         self.assertNotIn("secret.example", self.meta.read_text(encoding="utf-8"))
 
+    def test_raw_sina_decoder_extracts_payload_and_normalizes_rows(self):
+        class FakeResponse:
+            text = 'var KLC_K2_sh600000="encrypted-token";'
+
+            def raise_for_status(self):
+                return None
+
+        class FakeRequests:
+            @staticmethod
+            def get(endpoint, timeout):
+                self.assertEqual(
+                    endpoint,
+                    history.RAW_SINA_ENDPOINT.format(symbol="sh600000"),
+                )
+                self.assertEqual(timeout, 30)
+                return FakeResponse()
+
+        class FakeRuntime:
+            def eval(self, decoder):
+                self.decoder = decoder
+
+            def call(self, function, token):
+                if function != "d" or token != "encrypted-token":
+                    raise AssertionError((function, token))
+                return [{
+                    "date": "2017-12-29T00:00:00.000Z",
+                    "open": 9.21,
+                    "high": 10,
+                    "low": 9,
+                    "close": 9.5,
+                    "volume": 12345,
+                }]
+
+        import py_mini_racer
+        import requests
+
+        fake_runtime = FakeRuntime()
+        with patch.object(requests, "get", FakeRequests.get), patch.object(
+            py_mini_racer, "MiniRacer", return_value=fake_runtime,
+        ):
+            frame = history.fetch_raw_sina(
+                **history.source_params("600000", history.RAW_SINA_SOURCE),
+            )
+
+        self.assertEqual(frame.to_dict("records")[0]["volume"], 12345)
+        normalized = history.normalize_records(
+            "600000", history.RAW_SINA_SOURCE, frame.to_dict("records"),
+        )
+        self.assertEqual(normalized[0]["date"], "2017-12-29")
+        self.assertEqual(normalized[0]["code"], "600000")
+        self.assertEqual(history.encode("600000", normalized).splitlines()[1],
+                         b"2017-12-29,600000,9.21,10,9,9.5,12345")
+
+    def test_raw_sina_fallback_records_three_source_provenance(self):
+        self.fetch.side_effect = RuntimeError("Sina wrapper unavailable")
+        fallback = Mock(side_effect=ValueError("Eastmoney unavailable"))
+        raw = Mock(return_value=Frame({
+            "date": "2017-12-29T00:00:00.000Z",
+            "open": 9.21, "high": 10, "low": 9,
+            "close": 9.5, "volume": 12345,
+        }))
+
+        self.assertEqual(
+            history.main(
+                self.args, fetch=self.fetch, fallback_fetch=fallback, raw_sina_fetch=raw,
+            ),
+            0,
+        )
+        raw.assert_called_once_with(
+            **history.source_params("600000", history.RAW_SINA_SOURCE),
+        )
+        meta = json.loads(self.meta.read_bytes())
+        self.assertEqual(meta["source"], history.RAW_SINA_SOURCE)
+        self.assertEqual(
+            [attempt["source"] for attempt in meta["attempts"]],
+            [history.SOURCE, history.FALLBACK_SOURCE, history.RAW_SINA_SOURCE],
+        )
+        self.assertEqual(meta["attempts"][2]["status"], "success")
+        self.assertEqual(
+            history.cached(self.csv, self.meta, history.request_params("600000")),
+            True,
+        )
+
+    def test_raw_sina_failure_is_summarized_without_request_text(self):
+        self.fetch.side_effect = RuntimeError("https://sina.example/?secret=x")
+        fallback = Mock(side_effect=ValueError("https://eastmoney.example/?secret=x"))
+        raw = Mock(side_effect=TimeoutError("https://finance.sina.example/?secret=x"))
+
+        self.assertEqual(
+            history.main(
+                self.args, fetch=self.fetch, fallback_fetch=fallback, raw_sina_fetch=raw,
+            ),
+            1,
+        )
+        summary = self.errors.getvalue()
+        self.assertIn(f"{history.RAW_SINA_SOURCE}:TimeoutError", summary)
+        self.assertNotIn("https://", summary)
+
     def test_eastmoney_field_mapping_and_share_conversion(self):
         normalized = history.normalize_records("600608", history.FALLBACK_SOURCE, [{
             "日期": "2005-04-08",
