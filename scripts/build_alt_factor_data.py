@@ -31,9 +31,9 @@ import polars as pl
 
 from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS, scan_kline_safe
 from app.factors import ext_factors
-from app.share_capital import apply_historical_float_shares, load_share_history
 from app.services.ext_data import ExtConfig, ExtConfigStore, ExtField
 from app.services.fs_utils import atomic_write_parquet
+from app.share_capital import apply_historical_float_shares, load_share_history
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"

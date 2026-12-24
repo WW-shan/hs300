@@ -17,6 +17,9 @@ TARGETS = (
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
 )
+# jsonpath 0.82.2 is a pure-Python sdist with no published wheel. Its locked
+# sdist builds a py3-none-any wheel, so it is portable across the target matrix.
+PURE_PYTHON_SDISTS = {("jsonpath", "0.82.2")}
 
 
 def supported_minors(requirement: str) -> range:
@@ -31,6 +34,15 @@ def report(message: str) -> None:
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a", encoding="utf-8") as stream:
             print(message, file=stream)
+
+
+def known_pure_python_sdist(detail: str) -> bool:
+    try:
+        package_version = detail.split("Distribution ", 1)[1].split(" @", 1)[0]
+        name, version = package_version.strip(chr(96)).rsplit("==", 1)
+    except (IndexError, ValueError):
+        return False
+    return (name, version) in PURE_PYTHON_SDISTS
 
 
 def missing_wheels(project: Path, minor: int, env: dict[str, str]) -> list[str]:
@@ -66,6 +78,12 @@ def missing_wheels(project: Path, minor: int, env: dict[str, str]) -> list[str]:
                 and "source distribution or wheel" not in detail
             ):
                 raise RuntimeError(detail)
+            if known_pure_python_sdist(detail):
+                print(
+                    f"CPython 3.{minor} / {target} — {detail.split('error: ')[-1]} "
+                    "(locked pure-Python sdist builds a universal py3-none-any wheel)"
+                )
+                continue
             errors.append(f"CPython 3.{minor} / {target} — {detail.split('error: ')[-1]}")
         else:
             print(f"CPython 3.{minor} / {target} OK")

@@ -135,6 +135,8 @@ def test_in_process_backtests_share_capacity(capacity, monkeypatch, kind):
     from app.backtest.factor import FactorBacktestService
     from app.services.backtest import BacktestService
 
+    # This test covers slot admission, not host free-memory policy.
+    monkeypatch.setattr(heavy_job_limiter, "_memory_admission_ok", lambda: True)
     _, limiter = capacity
     cls = BacktestService if kind == "signal" else FactorBacktestService
     service = object.__new__(cls)

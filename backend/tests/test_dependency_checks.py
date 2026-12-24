@@ -139,6 +139,18 @@ def test_other_uv_errors_are_not_silenced(check, tmp_path, monkeypatch):
         check.missing_wheels(tmp_path, 14, {})
 
 
+def test_locked_universal_pure_python_sdist_is_allowed_but_unknown_gaps_fail(check):
+    quote = chr(96)
+    known = (
+        f"Distribution {quote}jsonpath==0.82.2 @ registry+https://pypi.org/simple{quote} "
+        f"can't be installed because it is marked as {quote}--no-build{quote} but has no binary distribution"
+    )
+    unknown = known.replace("jsonpath==0.82.2", "other-package==1.0")
+    assert check.known_pure_python_sdist(known)
+    assert not check.known_pure_python_sdist(unknown)
+    assert not check.known_pure_python_sdist(known.replace("0.82.2", "0.82.3"))
+
+
 def test_next_python_waits_for_standard_release(check, tmp_path, monkeypatch, capsys):
     available = [
         {"version": "3.15.0rc1", "variant": "default"},

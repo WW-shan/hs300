@@ -167,10 +167,10 @@ def test_tickflow_sync_without_range_or_count_defaults_to_one_year(monkeypatch, 
     monkeypatch.setattr(kline_sync, "sync_daily_batch", _fake_sync_daily_batch)
     monkeypatch.setattr(kline_sync.preferences, "get_daily_data_provider", lambda: "tickflow")
     capset = SimpleNamespace(has=lambda cap: True, limits=lambda cap: None)
-    before = datetime.now()
+    before = kline_sync.cn_now().replace(tzinfo=None)
 
     written = kline_sync.sync_and_persist_daily_batch(["600519.SH"], repo, capset)
-    after = datetime.now()
+    after = kline_sync.cn_now().replace(tzinfo=None)
 
     assert written == 1
     assert captured["count"] is None
