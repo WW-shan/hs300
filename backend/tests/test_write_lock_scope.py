@@ -165,7 +165,7 @@ def test_concurrent_upserts_do_not_lose_rows(tmp_path: Path) -> None:
         try:
             for _ in range(3):  # 每线程多轮写, 提高乐观重试路径命中
                 repo.merge_live_daily_asset("stock", _frame(symbols))
-        except BaseException as exc:
+        except BaseException as exc:  # noqa: BLE001 - thread exceptions must reach the assertion
             errors.append(exc)
 
     threads = [threading.Thread(target=worker, args=(g,), daemon=True) for g in groups]
@@ -327,6 +327,104 @@ def test_enriched_parquet_staging_does_not_hold_repository_write_lock(tmp_path, 
     assert actual == [(first, 15.0)]
 
 
+@pytest.mark.parametrize("method", ["flush_live_daily_asset", "flush_live_enriched_asset"])
+def test_overwrite_parquet_staging_does_not_hold_repository_write_lock(
+    tmp_path, monkeypatch, method,
+):
+    """Full-day replacements must encode before taking the repository lock."""
+    from contextlib import closing
+
+    original_write = pl.DataFrame.write_parquet
+    repo = None
+
+    def check_lock_is_available(frame, file, *args, **kwargs):
+        if Path(file).name.startswith(".part.parquet."):
+            assert repo._write_lock.acquire(timeout=0.1), "覆盖写 parquet 编码期间持有 repository 写锁"
+            repo._write_lock.release()
+        return original_write(frame, file, *args, **kwargs)
+
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        monkeypatch.setattr(pl.DataFrame, "write_parquet", check_lock_is_available)
+        if method == "flush_live_daily_asset":
+            repo.flush_live_daily_asset("stock", _frame(["000001.SZ"]))
+        else:
+            repo.flush_live_enriched_asset("stock", _frame(["000001.SZ"]))
+
+
+@pytest.mark.parametrize("kind", ["daily", "enriched"])
+def test_repair_parquet_staging_does_not_hold_repository_write_lock(
+    tmp_path, monkeypatch, kind,
+):
+    """Repair replacements use the same short critical section as live writes."""
+    from contextlib import closing
+
+    from app.enriched_generation import EnrichedPublication
+
+    original_write = pl.DataFrame.write_parquet
+    repo = None
+
+    def check_lock_is_available(frame, file, *args, **kwargs):
+        if Path(file).name.startswith(".part.parquet."):
+            assert repo._write_lock.acquire(timeout=0.1), "修补 parquet 编码期间持有 repository 写锁"
+            repo._write_lock.release()
+        return original_write(frame, file, *args, **kwargs)
+
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        monkeypatch.setattr(pl.DataFrame, "write_parquet", check_lock_is_available)
+        if kind == "daily":
+            repo.replace_daily_rows(
+                "stock", date(2026, 9, 7), _frame(["000001.SZ"]),
+                symbols=["000001.SZ"], backup_dir=tmp_path / "backup",
+            )
+        else:
+            publication = EnrichedPublication(tmp_path)
+            repo.replace_enriched_rows(
+                "stock", _frame(["000001.SZ"]),
+                covered={date(2026, 9, 7): ["000001.SZ"]}, publication=publication,
+            )
+            publication.commit()
+
+
+def test_enriched_repair_rechecks_partition_after_generation_claim(tmp_path, monkeypatch):
+    from contextlib import closing
+
+    from app.enriched_generation import EnrichedPublication
+
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        repo.append_enriched(_frame(["000001.SZ"]))
+        output = _frame(["000001.SZ"]).with_columns(close=15.0)
+        target_publication = EnrichedPublication(tmp_path)
+        original_publish = EnrichedPublication.publish_prepared_parquet
+        competitor_ran = False
+
+        def publish_after_competitor(self, temporary, out, data, **kwargs):
+            nonlocal competitor_ran
+            if self is target_publication and not competitor_ran:
+                competitor_ran = True
+                competitor = EnrichedPublication(tmp_path)
+                competitor.write_parquet(
+                    _frame(["000001.SZ"]).with_columns(close=30.0), out,
+                )
+                competitor.commit()
+            return original_publish(self, temporary, out, data, **kwargs)
+
+        monkeypatch.setattr(
+            EnrichedPublication, "publish_prepared_parquet", publish_after_competitor,
+        )
+        with pytest.raises(ValueError, match="指标数据在修补期间发生变化"):
+            repo.replace_enriched_rows(
+                "stock", output, covered={date(2026, 9, 7): ["000001.SZ"]},
+                publication=target_publication,
+            )
+        final = pl.read_parquet(
+            tmp_path / "kline_daily_enriched/date=2026-09-07/part.parquet"
+        )
+        assert final["close"].to_list() == [30.0]
+
+
 def test_upsert_pins_partition_before_parquet_read(tmp_path: Path, monkeypatch) -> None:
     """路径式读取跨 os.replace 会混读两个 inode，必须固定文件快照。"""
     repo = KlineRepository(DataStore(tmp_path))
@@ -365,6 +463,95 @@ def test_upsert_retry_fallback_pins_partition_before_parquet_read(
     repo._optimistic_upsert_partition(out, _frame(["000002.SZ"]), None, retries=0)
 
     assert original_read(out)["symbol"].to_list() == ["000001.SZ", "000002.SZ"]
+
+
+def test_upsert_retry_fallback_stages_parquet_outside_write_lock(tmp_path, monkeypatch):
+    repo = KlineRepository(DataStore(tmp_path))
+    repo.merge_live_daily_asset("stock", _frame(["000001.SZ"]))
+    original_write = pl.DataFrame.write_parquet
+
+    def check_lock_is_available(frame, file, *args, **kwargs):
+        if Path(file).name.startswith(".part.parquet."):
+            assert repo._write_lock.acquire(timeout=0.1), "回退路径 parquet 编码期间持有 repository 写锁"
+            repo._write_lock.release()
+        return original_write(frame, file, *args, **kwargs)
+
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", check_lock_is_available)
+    out = tmp_path / "kline_daily/date=2026-09-07/part.parquet"
+    repo._optimistic_upsert_partition(out, _frame(["000002.SZ"]), None, retries=0)
+    assert pl.read_parquet(out)["symbol"].to_list() == ["000001.SZ", "000002.SZ"]
+
+
+def test_upsert_retry_fallback_reads_partition_outside_write_lock(tmp_path, monkeypatch):
+    import app.repository.writer_mixin as writer
+
+    repo = KlineRepository(DataStore(tmp_path))
+    repo.merge_live_daily_asset("stock", _frame(["000001.SZ"]))
+    original_read = writer.read_parquet_partition
+    read_entered = threading.Event()
+    release_read = threading.Event()
+
+    def delayed_read(*args, **kwargs):
+        result = original_read(*args, **kwargs)
+        read_entered.set()
+        assert release_read.wait(timeout=5)
+        return result
+
+    monkeypatch.setattr(writer, "read_parquet_partition", delayed_read)
+    error = []
+    thread = threading.Thread(
+        target=lambda: _capture_error(
+            error, lambda: repo._optimistic_upsert_partition(
+                tmp_path / "kline_daily/date=2026-09-07/part.parquet",
+                _frame(["000002.SZ"]), None, retries=0,
+            ),
+        ),
+        daemon=True,
+    )
+    thread.start()
+    assert read_entered.wait(timeout=5)
+    try:
+        assert repo._write_lock.acquire(timeout=0.2), "回退路径读取分区期间持有 repository 写锁"
+        repo._write_lock.release()
+    finally:
+        release_read.set()
+    thread.join(timeout=5)
+    assert not thread.is_alive() and not error, error
+
+
+def _capture_error(errors, action):
+    try:
+        action()
+    except BaseException as exc:  # noqa: BLE001 - surface worker failures to the test
+        errors.append(exc)
+
+
+@pytest.mark.parametrize("kind", ["daily", "enriched"])
+def test_overwrite_refuses_to_publish_stale_staged_snapshot(tmp_path, monkeypatch, kind):
+    from app.repository.writer_mixin import _PartitionChangedError
+
+    repo = KlineRepository(DataStore(tmp_path))
+    merge = repo.merge_live_daily_asset if kind == "daily" else repo.merge_live_enriched_asset
+    merge("stock", _frame(["000001.SZ"]))
+    original_write = pl.DataFrame.write_parquet
+    concurrent_write = False
+
+    def write_then_update(frame, file, *args, **kwargs):
+        nonlocal concurrent_write
+        original_write(frame, file, *args, **kwargs)
+        if Path(file).name.startswith(".part.parquet.") and not concurrent_write:
+            concurrent_write = True
+            merge("stock", _frame(["000002.SZ"]))
+
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", write_then_update)
+    with pytest.raises(_PartitionChangedError):
+        if kind == "daily":
+            repo.flush_live_daily_asset("stock", _frame(["000001.SZ"]).with_columns(close=99.0))
+        else:
+            repo.flush_live_enriched_asset("stock", _frame(["000001.SZ"]).with_columns(close=99.0))
+    table = "kline_daily" if kind == "daily" else "kline_daily_enriched"
+    rows = pl.read_parquet(tmp_path / table / "date=2026-09-07/part.parquet").sort("symbol")
+    assert rows.select("symbol", "close").rows() == [("000001.SZ", 10.0), ("000002.SZ", 10.0)]
 
 
 def test_flush_enriched_pins_partition_before_parquet_read(tmp_path: Path, monkeypatch) -> None:

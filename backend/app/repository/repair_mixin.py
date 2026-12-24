@@ -10,8 +10,8 @@ import polars as pl
 
 from app.enriched_generation import EnrichedPublication
 from app.market_time import CN_TZ
-from app.parquet import read_parquet_partition
-from app.repository.storage import daily_dirname, enriched_dirname
+from app.parquet import read_parquet_partition, replace_partition_file
+from app.repository.storage import daily_dirname, enriched_dirname, replace_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -55,16 +55,20 @@ class RepairMixin:
         ).sort(["symbol", "date"])
         if merged.is_empty():
             raise ValueError("清理后整日日K为空, 需要完整日K数据, 原数据保持不变")
-        with self._write_lock:
-            if {p: self._partition_fingerprint(p) for p in part.glob("*.parquet")} != fingerprints:
-                raise ValueError("日K在修补期间发生变化, 请重新自检")
-            backup_dir.mkdir(parents=True, exist_ok=True)
-            for path in paths:
-                self._validate_repair_path(path)
-                shutil.copy2(path, backup_dir / path.name)
-            part.mkdir(parents=True, exist_ok=True)
-            out = part / "part.parquet"
-            self._atomic_write_parquet(merged, out, daily_partition=True)
+        out = part / "part.parquet"
+        temporary = self._prepare_parquet_file(merged, out)
+        try:
+            with self._write_lock:
+                if {p: self._partition_fingerprint(p) for p in part.glob("*.parquet")} != fingerprints:
+                    raise ValueError("日K在修补期间发生变化, 请重新自检")
+                backup_dir.mkdir(parents=True, exist_ok=True)
+                for path in paths:
+                    self._validate_repair_path(path)
+                    shutil.copy2(path, backup_dir / path.name)
+                part.mkdir(parents=True, exist_ok=True)
+                replace_partition_file(temporary, out, replace=replace_with_retry)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def validate_daily_repair_target(self, asset_type: str, day: date) -> None:
         self._validate_repair_path(self.store.data_dir / daily_dirname(asset_type) / f"date={day}")
@@ -197,9 +201,27 @@ class RepairMixin:
             merged = pl.concat([keep, incoming], how="diagonal_relaxed").sort(["symbol", "date"])
             if merged.equals(existing) and len(paths) <= 1:
                 continue
-            with self._write_lock:
-                if {p: self._partition_fingerprint(p) for p in part.glob("*.parquet")} != fingerprints:
-                    raise ValueError("指标数据在修补期间发生变化, 请重新执行修补")
-                publication.write_parquet(merged, part / "part.parquet")
+            out = part / "part.parquet"
+            temporary = publication.prepare_parquet(merged, out)
+            try:
+                with self._write_lock:
+                    def validate_base(part=part, fingerprints=fingerprints) -> None:
+                        current = {
+                            path: self._partition_fingerprint(path)
+                            for path in part.glob("*.parquet")
+                        }
+                        if current != fingerprints:
+                            raise ValueError("指标数据在修补期间发生变化, 请重新执行修补")
+
+                    validate_base()
+                    try:
+                        publication.publish_prepared_parquet(
+                            temporary, out, merged, before_replace=validate_base,
+                        )
+                    except BaseException:
+                        publication.abandon()
+                        raise
+            finally:
+                temporary.unlink(missing_ok=True)
             written += incoming.height
         return written

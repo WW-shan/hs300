@@ -545,18 +545,18 @@ def test_interrupted_publication_retries_without_fetching_or_widening_scope(env,
     from app.enriched_generation import EnrichedPublication
     from app.services.daily_health import DailyIntegrityError, assert_usable
 
-    write = EnrichedPublication.write_parquet
+    publish = EnrichedPublication.publish_prepared_parquet
     failed = False
 
-    def fail_once(self, data, path):
+    def fail_once(self, temporary, path, data, **kwargs):
         nonlocal failed
         if path.parent.name == f"date={BAD_DAY + timedelta(days=1)}" and not failed:
             failed = True
             raise OSError("write interrupted")
-        return write(self, data, path)
+        return publish(self, temporary, path, data, **kwargs)
 
     report = integrity_check.run_check(env.root, asset_types=["stock"])
-    monkeypatch.setattr(EnrichedPublication, "write_parquet", fail_once)
+    monkeypatch.setattr(EnrichedPublication, "publish_prepared_parquet", fail_once)
     with pytest.raises(OSError, match="interrupted"):
         integrity_check.run_repair(env.repo, env.caps, report["id"])
     with pytest.raises(DailyIntegrityError):

@@ -258,17 +258,46 @@ class WriterMixin:
             finally:
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)
-        # 乐观重试耗尽 (罕见: 高频并发写同一分区): 退回锁内全量模式保证正确性
-        with self._write_lock:
-            if publication is not None:
-                publication.begin()
-            try:
-                existing = read_parquet_partition(out.parent)
+        # 乐观重试耗尽时仍只把分区读取放在锁内。Parquet 编码和 fsync
+        # 必须继续留在锁外，否则高频写入下的回退路径会重新造成全局阻塞。
+        if publication is not None:
+            publication.begin()
+        try:
+            for _ in range(3):
+                fallback_fp = {
+                    path: self._partition_fingerprint(path) for path in partition_files(out.parent)
+                }
+                try:
+                    existing = read_parquet_partition(out.parent, files=fallback_fp)
+                except FileNotFoundError:
+                    continue
                 merged = _merge(existing)
-                return merged, self._write_partition_locked(out, merged, existing, publication)
-            finally:
-                if publication is not None:
-                    publication.abandon()
+                temporary = None
+                unchanged = (
+                    not existing.is_empty()
+                    and existing.equals(merged)
+                    and list(fallback_fp) == [out]
+                )
+                if not unchanged:
+                    temporary = (
+                        publication.prepare_parquet(merged, out)
+                        if publication is not None
+                        else self._prepare_parquet_file(merged, out)
+                    )
+                try:
+                    with self._write_lock:
+                        if {p: self._partition_fingerprint(p) for p in partition_files(out.parent)} != fallback_fp:
+                            continue
+                        return merged, self._write_partition_locked(
+                            out, merged, existing, publication, temporary_file=temporary,
+                        )
+                finally:
+                    if temporary is not None:
+                        temporary.unlink(missing_ok=True)
+            raise _PartitionChangedError("partition changed during fallback write")
+        finally:
+            if publication is not None:
+                publication.abandon()
 
     def _write_partition_locked(
         self,
@@ -416,8 +445,22 @@ class WriterMixin:
         out.parent.mkdir(parents=True, exist_ok=True)
         # 覆写语义: 排序在锁外, 锁内只做原子替换。
         df_sorted = _last_daily_quotes(df)
-        with self._write_lock:
-            self._atomic_write_parquet(df_sorted, out, daily_partition=True)
+        fingerprints = {
+            path: self._partition_fingerprint(path) for path in partition_files(out.parent)
+        }
+        # Parquet 编码可能覆盖数十秒的全市场快照。先在锁外准备临时文件，
+        # 取得写锁后只做分区替换，避免读请求长时间等待全局锁。
+        temporary = self._prepare_parquet_file(df_sorted, out)
+        try:
+            with self._write_lock:
+                current = {
+                    path: self._partition_fingerprint(path) for path in partition_files(out.parent)
+                }
+                if current != fingerprints:
+                    raise _PartitionChangedError("daily partition changed during overwrite staging")
+                replace_partition_file(temporary, out, replace=replace_with_retry)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def flush_live_enriched(self, df: pl.DataFrame) -> None:
         """覆写当天 kline_daily_enriched 分区 (实时 enriched 落盘, 非merge)。
@@ -476,12 +519,40 @@ class WriterMixin:
         else:
             stored = _last_daily_quotes(df_storage)
             # 覆写时读旧内容只为跳过无变化的写。重活放在锁外。
+            fingerprints = {
+                path: self._partition_fingerprint(path) for path in partition_files(out.parent)
+            }
             try:
-                existing = read_parquet_partition(out.parent)
+                existing = read_parquet_partition(out.parent, files=fingerprints)
             except FileNotFoundError:
                 existing = pl.DataFrame()  # 并发合并旧分片，完整行情仍按覆盖语义写入
-            with self._write_lock:
-                version = self._write_partition_locked(out, stored, existing, publication)
+            temporary = None
+            if not (
+                not existing.is_empty()
+                and existing.equals(stored)
+                and partition_files(out.parent) == [out]
+            ):
+                # 与 merge-upsert 一样，编码和 fsync 必须在仓库锁外完成。
+                temporary = publication.prepare_parquet(stored, out)
+            try:
+                with self._write_lock:
+                    def validate_base() -> None:
+                        current = {
+                            path: self._partition_fingerprint(path)
+                            for path in partition_files(out.parent)
+                        }
+                        if current != fingerprints:
+                            raise _PartitionChangedError(
+                                "enriched partition changed during overwrite staging"
+                            )
+
+                    version = self._write_partition_locked(
+                        out, stored, existing, publication, temporary_file=temporary,
+                        before_replace=validate_base,
+                    )
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
         confirmed = version or before
         if confirmed is None:
             # 读到相同内容时另一个发布尚未结束，调用方保留待写项，稍后重试。
