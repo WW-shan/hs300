@@ -43,18 +43,18 @@ The v3 panel contains 3,098 sessions, 744 symbols, and 929,400 membership positi
 | Status | Positions |
 | --- | ---: |
 | Observed | 889,706 |
-| Halted | 39,637 |
-| Unknown | 57 |
+| Halted | 39,635 |
+| Unknown | 59 |
 
 The Yahoo supplement added 322 raw-scale observations after overlap validation.
-BaoStock contributed 39,637 explicit halt records. No unknown was labeled halted
+BaoStock contributed 39,635 explicit halt records. No unknown was labeled halted
 without explicit BaoStock status and zero-volume evidence.
 
 ## Remaining unknowns
 
-The remaining 57 positions comprise 53 600018.SH:legacy entries before the
-2006-10-26 successor listing and four positions for 600001.SH and 600357.SH on
-2009-12-30 and 2009-12-31. Available sources did not yield non-conflicting raw
+The remaining 59 positions comprise 53 600018.SH:legacy entries before the
+2006-10-26 successor listing and three positions each for 600001.SH and
+600357.SH on 2009-12-29 through 2009-12-31. Available sources did not yield non-conflicting raw
 bars or a distinct halt record for these exact identities. They remain unknown.
 
 The membership series is still marked reconstruction_proxy. Security identity was
