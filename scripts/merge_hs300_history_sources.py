@@ -29,7 +29,9 @@ def copy_inputs(base: Path, output: Path) -> None:
         shutil.copy2(base / name, output / name)
 
 
-def read_baostock_halts(path: Path, expected: pl.DataFrame | None = None) -> pl.DataFrame:
+def read_baostock_halts(
+    path: Path, expected: pl.DataFrame | None = None
+) -> tuple[pl.DataFrame, int]:
     frame = pl.read_csv(path, schema_overrides={"date": pl.Date, "code": pl.String})
     required = {"date", "code", "volume", "tradestatus"}
     if not required <= set(frame.columns):
@@ -41,14 +43,16 @@ def read_baostock_halts(path: Path, expected: pl.DataFrame | None = None) -> pl.
     )
     if expected is not None:
         frame = frame.join(expected, on=["date", "code"], how="inner")
-    if frame.filter(
+    invalid = frame.filter(
         pl.col("tradestatus").is_null()
         | pl.col("volume").is_null()
         | (pl.col("tradestatus") != 0)
         | (pl.col("volume") != 0)
-    ).height:
-        raise ValueError("BaoStock supplement contains non-zero or tradable rows")
-    return frame.select("date", "code").unique().sort(["date", "code"])
+    )
+    valid = frame.filter(
+        (pl.col("tradestatus") == 0) & (pl.col("volume") == 0)
+    )
+    return valid.select("date", "code").unique().sort(["date", "code"]), invalid.height
 
 
 def read_yahoo_rows(path: Path) -> pl.DataFrame:
@@ -83,7 +87,7 @@ def merge(args: argparse.Namespace) -> dict[str, int | str]:
         raise ValueError("base bars contain duplicate date/code keys")
     gaps = pl.read_csv(args.gaps, schema_overrides={"date": pl.Date, "symbol": pl.String})
     expected = gaps.select("date", pl.col("symbol").str.slice(0, 6).alias("code")).unique()
-    halts = read_baostock_halts(args.baostock, expected)
+    halts, rejected_halts = read_baostock_halts(args.baostock, expected)
     yahoo = read_yahoo_rows(args.yahoo)
     yahoo = yahoo.join(expected, on=["date", "code"], how="inner")
     yahoo = yahoo.join(halts.select("date", "code"), on=["date", "code"], how="anti")
@@ -113,6 +117,7 @@ def merge(args: argparse.Namespace) -> dict[str, int | str]:
             "origin": "BaoStock query_history_k_data_plus tradestatus=0 and zero volume",
             "retrieved_at_utc": now,
             "request_params": {"frequency": "d", "adjustflag": "3", "field": "tradestatus"},
+            "rejected_rows": rejected_halts,
             "input_sha256": {"halts.csv": sha256(output / "halts.csv")},
         }
     )

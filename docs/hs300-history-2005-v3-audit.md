@@ -19,7 +19,9 @@ validated with the repository offline builder.
       --source /tmp/hs300-issue12-merged-input-v3 \
       --output /tmp/hs300-issue12-final-snapshot-v3
 
-BaoStock rows are accepted only when tradestatus=0 and volume is zero. Yahoo
+BaoStock rows are accepted only when tradestatus=0 and volume is zero. Rows with
+null volume or status, including two 2009-12-29 records, are rejected and remain
+unknown. Yahoo
 rows are from the Yahoo Finance daily chart endpoint. Yahoo adjusted prices were
 converted to the raw Sina price scale using per-security cumulative split factors
 derived from overlapping raw Sina rows. Candidate rows passed overlap validation
