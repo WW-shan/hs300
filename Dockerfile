@@ -7,12 +7,14 @@ ARG PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
 ARG PYPI_FALLBACK=https://mirrors.aliyun.com/pypi/simple
 ARG BACKEND_EXTRAS=
 ARG CODEX_CLI_VERSION=0.144.3
+ARG NODE_MAX_OLD_SPACE_SIZE=1024
 
 # === Stage 1: 前端构建 ===
 # 只向运行镜像复制静态 dist，在构建机上编译一次，避免用 QEMU 运行 pnpm。
 FROM --platform=$BUILDPLATFORM node:20-alpine AS frontend-builder
 ARG USE_CN_MIRROR=1
 ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG NODE_MAX_OLD_SPACE_SIZE=1024
 WORKDIR /build
 # 关键:corepack 不读 npm 的 registry 配置,且跨 RUN 不保留环境变量,
 # 因此国内网络下最稳的做法是直接用 npm 安装 pnpm(npm 会读取 .npmrc 镜像源),
@@ -24,7 +26,7 @@ RUN if [ "$USE_CN_MIRROR" = "1" ]; then pnpm config set registry "$NPM_REGISTRY"
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
-ENV NODE_OPTIONS="--max-old-space-size=2048"
+ENV NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}"
 RUN pnpm build
 
 # === Stage 1c: Codex CLI ===
