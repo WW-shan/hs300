@@ -29,7 +29,7 @@ def copy_inputs(base: Path, output: Path) -> None:
         shutil.copy2(base / name, output / name)
 
 
-def read_baostock_halts(path: Path) -> pl.DataFrame:
+def read_baostock_halts(path: Path, expected: pl.DataFrame | None = None) -> pl.DataFrame:
     frame = pl.read_csv(path, schema_overrides={"date": pl.Date, "code": pl.String})
     required = {"date", "code", "volume", "tradestatus"}
     if not required <= set(frame.columns):
@@ -39,7 +39,14 @@ def read_baostock_halts(path: Path) -> pl.DataFrame:
         pl.col("volume").cast(pl.Float64),
         pl.col("tradestatus").cast(pl.Int8),
     )
-    if frame.filter((pl.col("tradestatus") != 0) | (pl.col("volume") != 0)).height:
+    if expected is not None:
+        frame = frame.join(expected, on=["date", "code"], how="inner")
+    if frame.filter(
+        pl.col("tradestatus").is_null()
+        | pl.col("volume").is_null()
+        | (pl.col("tradestatus") != 0)
+        | (pl.col("volume") != 0)
+    ).height:
         raise ValueError("BaoStock supplement contains non-zero or tradable rows")
     return frame.select("date", "code").unique().sort(["date", "code"])
 
@@ -74,11 +81,10 @@ def merge(args: argparse.Namespace) -> dict[str, int | str]:
     bars = pl.read_parquet(base / "bars.parquet").select(FIELDS)
     if bars.select("date", "code").is_duplicated().any():
         raise ValueError("base bars contain duplicate date/code keys")
-    halts = read_baostock_halts(args.baostock)
-    yahoo = read_yahoo_rows(args.yahoo)
     gaps = pl.read_csv(args.gaps, schema_overrides={"date": pl.Date, "symbol": pl.String})
     expected = gaps.select("date", pl.col("symbol").str.slice(0, 6).alias("code")).unique()
-    halts = halts.join(expected, on=["date", "code"], how="inner")
+    halts = read_baostock_halts(args.baostock, expected)
+    yahoo = read_yahoo_rows(args.yahoo)
     yahoo = yahoo.join(expected, on=["date", "code"], how="inner")
     yahoo = yahoo.join(halts.select("date", "code"), on=["date", "code"], how="anti")
     base_keys = set(map(tuple, bars.select("date", "code").iter_rows()))
