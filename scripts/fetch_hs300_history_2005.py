@@ -2,17 +2,23 @@
 
 import argparse
 import csv
+import errno
 import io
 import json
+import os
 import re
+import stat
 import sys
 import time
+import uuid
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
 SOURCE = "akshare.stock_zh_a_daily"
+FALLBACK_SOURCE = "akshare.stock_zh_a_hist"
 START, END = "20050408", "20171229"
 FIELDS = ["date", "code", "open", "high", "low", "close", "volume"]
 
@@ -21,6 +27,196 @@ def fetch_daily(**params):
     import akshare as ak
 
     return ak.stock_zh_a_daily(**params)
+
+
+def fetch_daily_fallback(**params):
+    import akshare as ak
+
+    return ak.stock_zh_a_hist(**params)
+
+
+def request_params(code):
+    return {"code": code, "start_date": START, "end_date": END, "adjust": ""}
+
+
+def source_params(code, source):
+    if source == SOURCE:
+        symbol = ("sh" if code.startswith("6") else "sz") + code
+        return dict(symbol=symbol, start_date=START, end_date=END, adjust="")
+    if source == FALLBACK_SOURCE:
+        return dict(symbol=code, period="daily", start_date=START, end_date=END, adjust="")
+    raise ValueError("unknown history source")
+
+
+def normalize_records(code, source, records):
+    if source == SOURCE:
+        return records
+    if source != FALLBACK_SOURCE:
+        raise ValueError("unknown history source")
+    normalized = []
+    for row in records:
+        volume_lots = Decimal(str(row["成交量"]))
+        if not volume_lots.is_finite() or volume_lots <= 0:
+            raise ValueError("invalid Eastmoney lot volume")
+        normalized.append({
+            "date": row["日期"],
+            "code": code,
+            "open": row["开盘"],
+            "high": row["最高"],
+            "low": row["最低"],
+            "close": row["收盘"],
+            "volume": volume_lots * 100,
+        })
+    return normalized
+
+
+def _pending_path(path):
+    return path.with_suffix(path.suffix + ".pending")
+
+
+def _transaction_paths(path, transaction_id):
+    stem = path.stem
+    return (
+        path.parent / f".{stem}.{transaction_id}.csv.tmp",
+        path.parent / f".{stem}.{transaction_id}.json.tmp",
+        path.parent / f".{stem}.{transaction_id}.pending.tmp",
+    )
+
+
+def _fsync_cache_directory(directory):
+    if os.name != "posix":
+        return
+    fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _require_regular_or_missing(path):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("拒绝操作非普通缓存文件")
+
+
+@contextmanager
+def symbol_lock(path):
+    """Serialize cache recovery, fetch, and publication for one symbol."""
+    lock_path = path.with_suffix(path.suffix + ".lock")
+    _require_regular_or_missing(lock_path)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(lock_path, flags, 0o600)
+    try:
+        opened = os.fstat(fd)
+        try:
+            current = os.lstat(lock_path)
+        except FileNotFoundError as exc:
+            raise ValueError("缓存锁文件在打开期间被移除") from exc
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or not stat.S_ISREG(current.st_mode)
+            or (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino)
+        ):
+            raise ValueError("拒绝操作非普通缓存锁文件")
+
+        if os.name == "nt":
+            import msvcrt
+
+            # Keep the inode stable for waiters. Windows releases the byte-range
+            # lock on process exit, so a leftover lock file is reusable.
+            while True:
+                os.lseek(fd, 0, os.SEEK_SET)
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EDEADLK):
+                        raise
+                    time.sleep(0.05)
+            try:
+                yield
+            finally:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def _recover_pending(path, sidecar):
+    pending = _pending_path(path)
+    _require_regular_or_missing(pending)
+    if not pending.exists():
+        return
+    try:
+        record = json.loads(pending.read_bytes())
+        transaction_id = record["transaction_id"]
+        csv_digest = record["csv_sha256"]
+        sidecar_digest = record["sidecar_sha256"]
+    except (json.JSONDecodeError, KeyError, TypeError, UnicodeDecodeError) as exc:
+        raise ValueError("缓存中断事务标记无效，已保留文件供检查") from exc
+    if (
+        not isinstance(transaction_id, str)
+        or re.fullmatch(r"[0-9a-f]{32}", transaction_id) is None
+        or not isinstance(csv_digest, str)
+        or re.fullmatch(r"[0-9a-f]{64}", csv_digest) is None
+        or not isinstance(sidecar_digest, str)
+        or re.fullmatch(r"[0-9a-f]{64}", sidecar_digest) is None
+        or set(record) != {"transaction_id", "csv_sha256", "sidecar_sha256"}
+    ):
+        raise ValueError("缓存中断事务标记无效，已保留文件供检查")
+
+    temp_csv, temp_sidecar, temp_pending = _transaction_paths(path, transaction_id)
+    for target in (path, sidecar, temp_csv, temp_sidecar, temp_pending):
+        _require_regular_or_missing(target)
+    expected_digests = (
+        (path, csv_digest),
+        (sidecar, sidecar_digest),
+    )
+    for target, expected in expected_digests:
+        if target.exists() and sha256(target.read_bytes()).hexdigest() != expected:
+            raise ValueError("缓存中断事务与现有文件不一致，已保留文件供检查")
+
+    # The marker is written only after both final paths were confirmed absent.
+    # Keep it until every owned artifact is removed so another interruption can retry.
+    for target in (path, sidecar, temp_csv, temp_sidecar, temp_pending):
+        target.unlink(missing_ok=True)
+    _fsync_cache_directory(path.parent)
+    pending.unlink()
+    _fsync_cache_directory(path.parent)
+
+
+def _valid_attempts(code, source, attempts):
+    if source not in (SOURCE, FALLBACK_SOURCE) or not isinstance(attempts, list):
+        return False
+    expected_sources = [SOURCE] if source == SOURCE else [SOURCE, FALLBACK_SOURCE]
+    if len(attempts) != len(expected_sources):
+        return False
+    for index, expected_source in enumerate(expected_sources):
+        attempt = attempts[index]
+        if not isinstance(attempt, dict):
+            return False
+        expected_params = source_params(code, expected_source)
+        if attempt.get("source") != expected_source or attempt.get("params") != expected_params:
+            return False
+        is_success = index == len(expected_sources) - 1
+        if is_success:
+            if set(attempt) != {"source", "params", "status"} or attempt.get("status") != "success":
+                return False
+        elif (
+            set(attempt) != {"source", "params", "status", "error_type"}
+            or attempt.get("status") != "failed"
+            or not isinstance(attempt.get("error_type"), str)
+            or not attempt["error_type"]
+        ):
+            return False
+    return True
 
 
 def encode(code, records):
@@ -52,18 +248,34 @@ def encode(code, records):
     return buf.getvalue().encode()
 
 
-def cached(path, sidecar, params):
+def cached(path, sidecar, request):
+    _recover_pending(path, sidecar)
     if path.is_symlink() or sidecar.is_symlink():
         raise ValueError("拒绝缓存符号链接")
     if not path.exists() and not sidecar.exists():
         return False
     data = path.read_bytes()
     meta = json.loads(sidecar.read_bytes())
+    if not isinstance(meta, dict):
+        raise ValueError("缓存不一致")
     stamp = datetime.fromisoformat(meta["fetched_at_utc"])
+    source = meta.get("source")
+    expected_params = source_params(path.stem, source) if source in (SOURCE, FALLBACK_SOURCE) else None
+    legacy_sina = source == SOURCE and "request_params" not in meta
+    valid_provenance = (
+        meta.get("params") == expected_params
+        and (
+            (legacy_sina and request == request_params(path.stem))
+            or (
+                not legacy_sina
+                and meta.get("request_params") == request
+                and _valid_attempts(path.stem, source, meta.get("attempts"))
+            )
+        )
+    )
     if (
         stamp.utcoffset() != timedelta()
-        or meta["source"] != SOURCE
-        or meta["params"] != params
+        or not valid_provenance
         or meta["sha256"] != sha256(data).hexdigest()
         or encode(path.stem, csv.DictReader(io.StringIO(data.decode()))) != data
     ):
@@ -71,26 +283,102 @@ def cached(path, sidecar, params):
     return True
 
 
-def save(path, sidecar, data, params):
+def save(path, sidecar, data, source, params, request, attempts):
+    pending = _pending_path(path)
+    for target in (path, sidecar, pending):
+        _require_regular_or_missing(target)
+        if target.exists():
+            raise FileExistsError(target)
+    transaction_id = uuid.uuid4().hex
+    temp_csv, temp_sidecar, temp_pending = _transaction_paths(path, transaction_id)
     meta = dict(
-        source=SOURCE,
+        source=source,
         params=params,
+        request_params=request,
+        attempts=attempts,
         sha256=sha256(data).hexdigest(),
         fetched_at_utc=datetime.now(UTC).isoformat(),
     )
+    sidecar_data = json.dumps(meta).encode()
+    pending_data = json.dumps({
+        "transaction_id": transaction_id,
+        "csv_sha256": sha256(data).hexdigest(),
+        "sidecar_sha256": sha256(sidecar_data).hexdigest(),
+    }).encode()
     created = []
+    owned_digests = {
+        path: sha256(data).hexdigest(),
+        sidecar: sha256(sidecar_data).hexdigest(),
+        pending: sha256(pending_data).hexdigest(),
+    }
+
+    def write_new(target, content):
+        with target.open("xb") as out:
+            created.append(target)
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+
     try:
-        for target, content in ((path, data), (sidecar, json.dumps(meta).encode())):
-            with target.open("xb") as out:
-                created.append(target)
-                out.write(content)
+        write_new(temp_pending, pending_data)
+        pending.hardlink_to(temp_pending)
+        created.append(pending)
+        temp_pending.unlink()
+        created.remove(temp_pending)
+        _fsync_cache_directory(path.parent)
+
+        write_new(temp_csv, data)
+        write_new(temp_sidecar, sidecar_data)
+        path.hardlink_to(temp_csv)
+        created.append(path)
+        temp_csv.unlink()
+        created.remove(temp_csv)
+        sidecar.hardlink_to(temp_sidecar)
+        created.append(sidecar)
+        temp_sidecar.unlink()
+        created.remove(temp_sidecar)
+        _fsync_cache_directory(path.parent)
+        pending.unlink()
+        created.remove(pending)
+        _fsync_cache_directory(path.parent)
     except BaseException:
-        for target in created:
-            target.unlink(missing_ok=True)
+        cleanup_failed = False
+        for target in reversed(created):
+            if target == pending:
+                continue
+            try:
+                _require_regular_or_missing(target)
+                if (
+                    target in owned_digests
+                    and target.exists()
+                    and sha256(target.read_bytes()).hexdigest() != owned_digests[target]
+                ):
+                    cleanup_failed = True
+                    continue
+                target.unlink(missing_ok=True)
+            except (OSError, ValueError):
+                cleanup_failed = True
+        if not cleanup_failed and pending in created:
+            try:
+                _require_regular_or_missing(pending)
+                if (
+                    pending.exists()
+                    and sha256(pending.read_bytes()).hexdigest() == owned_digests[pending]
+                ):
+                    _fsync_cache_directory(path.parent)
+                    pending.unlink()
+                    _fsync_cache_directory(path.parent)
+            except (OSError, ValueError):
+                pass
         raise
 
 
-def main(argv=None, fetch=fetch_daily):
+def main(argv=None, fetch=None, fallback_fetch=None):
+    allow_default_fallback = fetch is None
+    if fetch is None:
+        fetch = fetch_daily
+    if fallback_fetch is None and allow_default_fallback:
+        fallback_fetch = fetch_daily_fallback
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbols", required=True, type=Path)
     parser.add_argument("--cache", required=True, type=Path)
@@ -114,22 +402,45 @@ def main(argv=None, fetch=fetch_daily):
     for code in dict.fromkeys(codes):
         path = args.cache / f"{code}.csv"
         sidecar = path.with_suffix(".csv.json")
-        symbol = ("sh" if code.startswith("6") else "sz") + code
-        params = dict(symbol=symbol, start_date=START, end_date=END, adjust="")
+        request = request_params(code)
         try:
-            if cached(path, sidecar, params):
-                continue
-            if args.export is not None:
-                raise ValueError("缓存缺失")
-            if requested:
-                time.sleep(1)
-            requested = True
-            try:
-                records = fetch(**params).to_dict("records")
-            except Exception as error:  # noqa: BLE001 - provider errors may include private request URLs
-                # Provider exception messages can contain request URLs.
-                raise ValueError(f"{SOURCE} {type(error).__name__}") from None
-            save(path, sidecar, encode(code, records), params)
+            with symbol_lock(path):
+                if cached(path, sidecar, request):
+                    continue
+                if args.export is not None:
+                    raise ValueError("缓存缺失")
+                source = params = None
+                attempts = []
+                source_plan = [(SOURCE, fetch)]
+                if fallback_fetch is not None:
+                    source_plan.append((FALLBACK_SOURCE, fallback_fetch))
+                for source_name, source_fetch in source_plan:
+                    params = source_params(code, source_name)
+                    if requested:
+                        time.sleep(1)
+                    requested = True
+                    try:
+                        frame = source_fetch(**params)
+                        records = normalize_records(code, source_name, frame.to_dict("records"))
+                        data = encode(code, records)
+                    except Exception as error:  # noqa: BLE001 - provider errors may include private request URLs
+                        # Persist only the exception class, never provider text or request URLs.
+                        attempts.append({
+                            "source": source_name,
+                            "params": params,
+                            "status": "failed",
+                            "error_type": type(error).__name__,
+                        })
+                        continue
+                    attempts.append({"source": source_name, "params": params, "status": "success"})
+                    source = source_name
+                    break
+                if source is None:
+                    reasons = ", ".join(
+                        f"{attempt['source']}:{attempt['error_type']}" for attempt in attempts
+                    )
+                    raise ValueError(reasons or "所有数据源均失败")
+                save(path, sidecar, data, source, params, request, attempts)
         except (ValueError, KeyError, OSError, TypeError, csv.Error, ArithmeticError) as exc:
             failed = True
             reason = str(exc) if isinstance(exc, (ValueError, KeyError)) else type(exc).__name__

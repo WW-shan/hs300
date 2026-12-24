@@ -31,9 +31,6 @@ def curves(days, values):
 def test_monthly_sleeve_nav_preserves_drift_until_month_end():
     module = load_runner()
     days = [date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 4)]
-    module._three_sleeve_targets = lambda dates, _returns, _cap: [
-        (day, TARGET) for day in dates
-    ]
 
     nav, _ = module.combine_three(
         curves(days, ([1.0, 2.0, 1.0], [1.0, 0.5, 1.0], [1.0, 2.0, 1.0])),
@@ -49,7 +46,6 @@ def test_month_end_turnover_fee_is_charged_after_sleeve_drift():
     days = [date(2024, 1, 2), date(2024, 1, 3), date(2024, 2, 1)]
     next_target = (0.2, 0.7, 0.1)
     targets = [(days[0], TARGET), (days[-1], next_target)]
-    module._three_sleeve_targets = lambda _dates, _returns, _cap: targets
 
     nav, _ = module.combine_three(
         curves(days, ([1.0, 2.0, 2.0], [1.0, 0.5, 0.5], [1.0, 2.0, 2.0])),

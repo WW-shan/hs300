@@ -36,7 +36,9 @@ vi.mock('@/lib/api', () => ({ api: {
     if (offline.value) throw new Error('无法获取名单')
     return { count: 1, members: [{ symbol: '600001.SH' }], source: 'csindex', fetched_at: new Date().toISOString() }
   },
-  robustOptimizePreview: vi.fn(async () => ({ windows: [] })), walkforwardPreview: vi.fn(async () => ({ folds: [], n_folds: 1 })),
+  robustOptimizePreview: vi.fn(async () => ({
+    k_segments: 4, windows: [{ start: '2024-01-02', end: '2024-01-05', days: 4 }], warnings: [],
+  })), walkforwardPreview: vi.fn(async () => ({ folds: [], n_folds: 1 })),
 } }))
 vi.mock('@/components/StrategyPicker', () => ({ StrategyPicker: ({ onChange }: { onChange: (id: string) => void }) => (
   <><button onClick={() => onChange('hs300_rank')}>专属策略</button><button onClick={() => onChange('ma_cross')}>普通策略</button></>
@@ -112,6 +114,32 @@ for (const [name, Page, start, stop] of [
     expect(run.disabled).toBe(true)
     expect(host.textContent).toContain('窗口不合法')
   })
+
+  if (Page === StrategyOptimizer) {
+    it('稳健优化预览未完成时禁止提交，获得窗口后开放提交', async () => {
+      const response = {
+        k_segments: 4, windows: [{ start: '2024-01-02', end: '2024-01-05', days: 4 }], warnings: [],
+      }
+      let resolvePreview!: (value: typeof response) => void
+      vi.mocked(api.robustOptimizePreview).mockImplementationOnce(
+        () => new Promise(resolve => { resolvePreview = resolve }),
+      )
+      const { run } = await mount()
+
+      expect(run.disabled).toBe(true)
+      await act(async () => {
+        resolvePreview(response)
+        await new Promise(resolve => setTimeout(resolve, 0))
+      })
+      expect(run.disabled).toBe(false)
+    })
+
+    it('稳健优化预览没有验证窗时禁止提交', async () => {
+      vi.mocked(api.robustOptimizePreview).mockResolvedValueOnce({ k_segments: 4, windows: [], warnings: [] })
+
+      expect((await mount()).run.disabled).toBe(true)
+    })
+  }
 
   if (Page === StrategyWalkForward) it('无可用折时禁止提交', async () => {
     vi.mocked(api.walkforwardPreview).mockResolvedValueOnce({ folds: [], n_folds: 0, warnings: [] })

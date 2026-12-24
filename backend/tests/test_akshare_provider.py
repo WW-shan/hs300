@@ -1084,6 +1084,46 @@ def test_backfill_2017_2020_akshare_fallback_and_retry_without_r83(tmp_path, mon
         assert noop_summary["tables"][tbl]["status"] == "already_backfilled_noop"
 
 
+def test_backfill_noop_rejects_stale_cached_metrics_debt_ratio(tmp_path, monkeypatch):
+    backfill_mod = _load_backfill_module()
+    period = date(2020, 6, 30)
+    monkeypatch.setattr(backfill_mod, "BACKFILL_PERIODS", (period,))
+    monkeypatch.setattr(backfill_mod, "TABLE_ORDER", ("balance_sheet", "metrics"))
+    data_dir = tmp_path / "cached_financials"
+    balance_path = data_dir / "financials/balance_sheet/part.parquet"
+    metrics_path = data_dir / "financials/metrics/part.parquet"
+    balance_path.parent.mkdir(parents=True)
+    metrics_path.parent.mkdir(parents=True)
+    pl.DataFrame(
+        [{
+            "symbol": "600000.SH",
+            "period_end": period.isoformat(),
+            "announce_date": "2020-08-30",
+            "debt_to_asset_ratio": 60.0,
+            "total_assets": 5000.0,
+            "total_liabilities": 3000.0,
+        }]
+    ).write_parquet(balance_path)
+    pl.DataFrame(
+        [{
+            "symbol": "600000.SH",
+            "period_end": period.isoformat(),
+            "announce_date": "2020-08-25",
+            "revenue": 100.0,
+            # This cached value predates the balance disclosure and cannot be verified.
+            "debt_to_asset_ratio": 60.0,
+        }]
+    ).write_parquet(metrics_path)
+
+    with pytest.raises(RuntimeError, match="metrics 缓存中的负债率无法"):
+        backfill_mod.backfill_financials(
+            data_dir, cache_dir=None, force=False, min_rows_per_period=1,
+        )
+
+    # A no-op validation failure must leave the existing user data untouched.
+    assert pl.read_parquet(metrics_path)["debt_to_asset_ratio"].item() == 60.0
+
+
 def _quarterly_inputs(module, root, monkeypatch):
     from datetime import timedelta
 

@@ -551,6 +551,34 @@ def _prepare_tables(
                 )
                 debt_ratios_by_period = _debt_ratios_by_period(hist_bs)
                 del hist_bs
+            elif table == "metrics" and "debt_to_asset_ratio" in existing_schema:
+                cached = (
+                    pl.scan_parquet(target_path, glob=False)
+                    .filter(_backfill_window() & pl.col("debt_to_asset_ratio").is_not_null())
+                    .select(
+                        "symbol",
+                        report_day("period_end").cast(pl.String).alias("period_end"),
+                        report_day("announce_date").cast(pl.String).alias("announce_date"),
+                        pl.col("debt_to_asset_ratio").cast(pl.Float64, strict=False).alias("_ratio"),
+                        pl.col("debt_to_asset_ratio").cast(pl.Float64, strict=False)
+                        .is_null()
+                        .alias("_invalid_ratio"),
+                    )
+                    .collect()
+                )
+                for row in cached.iter_rows(named=True):
+                    disclosed = _disclosed_debt_ratio(
+                        debt_ratios_by_period.get(row["period_end"], {}).get(row["symbol"]),
+                        row["announce_date"],
+                    )
+                    if row["_invalid_ratio"] or row["_ratio"] != disclosed:
+                        raise RuntimeError(
+                            f"metrics 缓存中的负债率无法与当时已披露的资产负债表核验: "
+                            f"{row['symbol']} {row['period_end']} {row['announce_date']}，"
+                            f"cached={row['_ratio']} disclosed={disclosed}。"
+                            "请先复核来源，再显式使用 --force 重建"
+                        )
+                del cached
             p_df = pl.read_parquet(target_path, glob=False, columns=["period_end"])
             preserved_rows = p_df.filter(report_day("period_end") >= PRESERVE_START_PERIOD).height
             hist_rows = p_df.filter(_backfill_window()).height

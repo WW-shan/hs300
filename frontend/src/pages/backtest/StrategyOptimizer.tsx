@@ -96,7 +96,7 @@ export function StrategyOptimizer() {
   const windows = preview.data?.windows
   const previewWarnings = preview.data?.warnings ?? []
 
-  const canRun = sweep.selected && sweep.strategyId && !preview.isError
+  const canRun = sweep.selected && sweep.strategyId && preview.isSuccess && (windows?.length ?? 0) > 0
     && !sweep.scopeBlocked && start < end && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
     && validMinTrades && !sweep.gridError && !task?.isPending
 

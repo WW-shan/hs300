@@ -142,12 +142,14 @@ def test_in_process_backtests_share_capacity(capacity, monkeypatch, kind):
     service = object.__new__(cls)
     method = "run_batch" if kind == "factor_batch" else "run"
     received = []
+    compute_entered = threading.Event()
     config = object()
 
     def compute(actual, **kwargs):
         assert actual is config
         assert limiter.in_use == 2
         received.append(True)
+        compute_entered.set()
         return "unchanged result"
 
     monkeypatch.setattr(service, "_" + method, compute)
@@ -159,7 +161,8 @@ def test_in_process_backtests_share_capacity(capacity, monkeypatch, kind):
             assert received == []
         finally:
             limiter.release("normal")
-        assert future.result(timeout=1) == "unchanged result"
+        assert compute_entered.wait(timeout=5)
+        assert future.result(timeout=5) == "unchanged result"
     # Auto-mining evaluates factors within its existing two-slot reservation.
     with limiter.slot("mining"):
         assert getattr(service, method)(config) == "unchanged result"

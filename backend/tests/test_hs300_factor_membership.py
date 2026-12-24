@@ -322,7 +322,8 @@ def test_factor_scope_is_resolved_once_per_run_and_preserves_input(monkeypatch, 
 
 
 @pytest.mark.parametrize("batch", [False, True])
-def test_factor_membership_snapshot_survives_generation_retry(monkeypatch, batch):
+@pytest.mark.parametrize("symbols", [None, _UNION], ids=["implicit", "explicit"])
+def test_factor_membership_snapshot_survives_generation_retry(monkeypatch, batch, symbols):
     from app.enriched_generation import EnrichedGenerationUnavailableError
     from app.services import memory_budget
 
@@ -357,7 +358,7 @@ def test_factor_membership_snapshot_survives_generation_retry(monkeypatch, batch
     if batch:
         config = FactorBatchConfig(
             factor_names=["turnover_rate"],
-            symbols=None,
+            symbols=symbols,
             start=START,
             end=END,
             n_groups=2,
@@ -366,13 +367,13 @@ def test_factor_membership_snapshot_survives_generation_retry(monkeypatch, batch
         )
         result = service.run_batch(config)
     else:
-        config = _config(hs300=True, symbols=None)
+        config = _config(hs300=True, symbols=symbols)
         result = service.run(config)
 
     assert result.error is None
     assert len(membership_reads) == 1
     assert load_scopes == [[MEMBER_A, MEMBER_C], [MEMBER_A, MEMBER_C]]
     assert engine.loaded_symbols == [MEMBER_A, MEMBER_C]
-    assert config.symbols is None
-    assert result.config["symbols"] is None
+    assert config.symbols == symbols
+    assert result.config["symbols"] == symbols
     assert result.resolved_symbols == [MEMBER_A, MEMBER_C]
