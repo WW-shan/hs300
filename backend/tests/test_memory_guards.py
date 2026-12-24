@@ -1,6 +1,7 @@
 """#516 内存保护 — /health 可观测性、重任务内存准入、worker RSS 上限配置。"""
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 from types import SimpleNamespace
@@ -33,6 +34,12 @@ def test_health_reports_memory_snapshot():
     assert mem["system_total_bytes"] > 0
     assert mem["system_available_bytes"] >= 0
     assert 0 <= mem["system_used_pct"] <= 100
+
+
+def test_health_endpoint_can_run_without_anyio_sync_worker():
+    """Health probes must not wait behind the synchronous route limiter."""
+    body = asyncio.run(routes_api.health())
+    assert body["status"] == "ok"
 
 
 # ── 重任务内存准入 (psutil 在 _memory_admission_ok 内函数级 import,
