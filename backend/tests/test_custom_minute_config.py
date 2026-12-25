@@ -235,6 +235,15 @@ def test_test_dataset_history_uses_symbol_and_short_time_range(dataset):
     assert (captured["end_time"] - captured["start_time"]).days == 7
 
 
+def test_dataset_probe_uses_market_clock(monkeypatch):
+    from app.market_time import CN_TZ
+
+    market_now = datetime(2025, 1, 2, 0, 17, tzinfo=CN_TZ)
+    monkeypatch.setattr("app.data_providers.custom.provider.cn_now", lambda: market_now)
+    captured = _capture_test_request("minute")
+    assert captured["end_time"] == market_now.replace(tzinfo=None)
+
+
 def test_test_dataset_minute_injects_production_overrides():
     captured = _capture_test_request(
         "minute",

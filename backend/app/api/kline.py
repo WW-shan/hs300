@@ -1466,7 +1466,7 @@ def refresh_views(request: Request):
 
 @router.post("/sync_minute")
 async def sync_minute(request: Request):
-    """手动触发分钟 K 同步(全市场)。返回 pipeline job_id 可轮询进度。
+    """手动触发分钟 K 同步，沿用盘后任务的标的池。返回 pipeline job_id 可轮询进度。
 
     body 可传 days/extend，或单独指定 start_date/end_date（含首尾）。
     """
@@ -1493,6 +1493,10 @@ async def sync_minute(request: Request):
         if start > end or end > cn_today():
             raise HTTPException(status_code=400, detail="开始日期须早于或等于结束日期，结束日期最晚为今天")
         date_range = (start, end)
+    elif "days" in body and (type(body["days"]) is not int or body["days"] < 1):
+        raise HTTPException(status_code=400, detail="days 必须是正整数")
+    elif "extend" in body and not isinstance(body["extend"], bool):
+        raise HTTPException(status_code=400, detail="extend 必须是布尔值")
 
     quotes = getattr(request.app.state, "quote_service", None)
     return await trigger_minute_sync(
@@ -1501,7 +1505,7 @@ async def sync_minute(request: Request):
         override_days=body.get("days"),
         extend_flag=body.get("extend"),
         date_range=date_range,
-        on_minute_updated=quotes.notify_data_updated if date_range is not None and quotes is not None else None,
+        on_minute_updated=quotes.notify_data_updated if quotes is not None else None,
     )
 
 
@@ -1632,30 +1636,8 @@ async def trigger_minute_sync(
             job_store.progress(job_id, stage, pct, msg)
 
         try:
-            progress("sync_minute", 5, "准备指定标的…" if targeted else "解析标的池…")
-            if reload_target is not None:
-                universe = [symbol for group in reload_target[1].values() for symbol in group]
-            elif repair_symbols is not None:
-                universe = repair_symbols
-            else:
-                # 标的池 = instruments 维表 + 自选 (单一来源, 不拉 CN_Equity_A/SW1 池)
-                all_symbols = set(get_pool("watchlist"))
-                inst_path = repo.store.data_dir / "instruments" / "instruments.parquet"
-                if inst_path.exists():
-                    try:
-                        import polars as pl
-                        inst = pl.read_parquet(inst_path, glob=False, columns=["symbol"])
-                        all_symbols.update(inst["symbol"].to_list())
-                    except Exception:  # noqa: BLE001
-                        pass
-                # 剔除指数 symbol: 指数分钟K无本地存储, 落库会污染 kline_minute
-                index_set = repo.get_index_symbol_set()
-                universe = sorted(s for s in all_symbols if s not in index_set)
             range_label = f"{date_range[0]} 至 {date_range[1]}" if date_range is not None else ""
-            if date_range is not None and not universe:
-                raise ValueError("分钟 K 标的池为空，请先同步标的列表")
             prefix = f"{range_label} · " if range_label else ""
-            progress("sync_minute", 10, f"{prefix}标的池 {len(universe)} 只")
 
             group_count = len(repair_targets) if repair_targets else 1
 
@@ -1676,7 +1658,7 @@ async def trigger_minute_sync(
 
             repair_table = "kline_etf_minute" if repair_asset == "etf" else "kline_minute"
 
-            def _run():
+            def _sync(universe: list[str]):
                 from app.jobs.daily_pipeline import _refresh_single_view
 
                 try:
@@ -1719,7 +1701,7 @@ async def trigger_minute_sync(
                         extend_backward=bool(extend_flag) or days >= 365,
                         force_full_days=repair_symbols is not None,
                         asset_type=repair_asset if repair_symbols is not None else None,
-                        on_chunk_done=_on_chunk, audit=audit,
+                        on_chunk_done=_on_chunk, audit=audit, on_updated=on_minute_updated,
                     )
                     return audit.finish(universe, None, _on_check) if audit.folders else {"minute_rows": written}
                 finally:
@@ -1727,11 +1709,23 @@ async def trigger_minute_sync(
                         # 补拉分块已写入的数据在失败/取消后也要可见, 刷新仍占用原执行槽。
                         _refresh_single_view(repo, repair_table)
 
-            result = await loop.run_in_executor(_long_task_executor, run_with_capacity, job_id, _run)
-            if not explicit_request:
-                from app.jobs.daily_pipeline import _refresh_single_view
+            def _run():
+                progress("sync_minute", 5, "准备指定标的…" if targeted else "解析标的池…")
+                if reload_target is not None:
+                    universe = [symbol for group in reload_target[1].values() for symbol in group]
+                elif repair_symbols is not None:
+                    universe = repair_symbols
+                else:
+                    # 受限部署可能需要联网更新官方名单，和拉取一起放在工作线程中。
+                    universe = kline_sync.resolve_stock_universe(
+                        repo.store.data_dir, get_pool("watchlist"), repo=repo, include_etf=True,
+                    )
+                if not universe:
+                    raise ValueError("分钟 K 标的池为空，请先同步标的列表")
+                progress("sync_minute", 10, f"{prefix}标的池 {len(universe)} 只")
+                return {**_sync(universe), "universe_size": len(universe)}
 
-                _refresh_single_view(repo, "kline_minute")
+            result = await loop.run_in_executor(_long_task_executor, run_with_capacity, job_id, _run)
 
             written = result["minute_rows"]
             if reload_target is not None:
@@ -1746,7 +1740,7 @@ async def trigger_minute_sync(
             elif "coverage_status" in result:
                 message = (
                     f"{prefix}分钟 K 拉取完成，新增 {result['minute_added']} 根，更新 {result['minute_updated']} 根，"
-                    f"跳过 {result['minute_skipped']} 根，返回 {result['symbols_covered']}/{len(universe)} 只"
+                    f"跳过 {result['minute_skipped']} 根，返回 {result['symbols_covered']}/{result['universe_size']} 只"
                 )
                 if result["coverage_status"] != "full":
                     message += "。覆盖不完整或缺少日线对照，请核对数据源范围"
@@ -1762,7 +1756,7 @@ async def trigger_minute_sync(
             if result.get("minute_rejected"):
                 message += f"。另过滤无效或超出请求范围的记录 {result['minute_rejected']} 条"
             progress("done", 100, message)
-            job_store.succeed(job_id, {**result, "universe_size": len(universe)})
+            job_store.succeed(job_id, result)
             invalidate_storage_cache()
         except JobCancelledError:
             # 已由 terminate() 标记失败, 拉取线程在分块回调处自行退出

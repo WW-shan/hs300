@@ -201,7 +201,8 @@ def test_api_jobs_wait_before_computing(
 
     monkeypatch.setattr(importlib.import_module(module_name), function_name, compute)
     monkeypatch.setattr(pipeline, "job_store", store)
-    monkeypatch.setattr("app.tickflow.pools.get_pool", lambda *args: [])
+    monkeypatch.delenv("HS300_PIPELINE_UNIVERSE_ONLY", raising=False)
+    monkeypatch.setattr("app.tickflow.pools.get_pool", lambda *args: ["600000.SH"])
     monkeypatch.setattr(daily_pipeline, "_refresh_single_view", lambda *args: None)
     app = FastAPI()
     app.include_router(pipeline.router)

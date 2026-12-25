@@ -207,6 +207,23 @@ def test_auto_start_no_qualified_factors(client: Any, monkeypatch: pytest.Monkey
     assert client.manager.start_calls == []
 
 
+def test_auto_screen_uses_market_date_without_partitions(client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api import mining as mining_api
+
+    market_date = date(2025, 1, 2)
+    monkeypatch.setattr(mining_api, "cn_today", lambda: market_date, raising=False)
+    monkeypatch.setattr(mining_api, "enriched_partition_dates", lambda *_: [])
+    windows = []
+
+    def screen(*args, end, **kwargs):
+        windows.append(end)
+        return _screening([])
+
+    monkeypatch.setattr(auto_mining, "screen_all_factors", screen)
+    assert client.client.post("/api/backtest/mining/auto", json={}).status_code == 200
+    assert windows == [market_date]
+
+
 def test_auto_start_rejects_bad_date_range(client: Any) -> None:
     response = client.client.post("/api/backtest/mining/auto", json={
         "start": "2026-09-01", "end": "2026-08-01",

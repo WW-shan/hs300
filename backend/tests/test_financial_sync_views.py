@@ -71,6 +71,17 @@ def test_first_sync_binds_only_the_published_table(sync, monkeypatch):
     assert calls == ["financials_metrics"]
 
 
+def test_timestamp_persistence_error_does_not_fail_published_sync(sync, monkeypatch, caplog):
+    def fail_save(*args):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(preferences, "set_financial_sync_time", fail_save)
+    assert sync.scheduler.run_now("metrics") == {"metrics": 1}
+    assert sync.scheduler.last_sync["metrics"]
+    assert sync.scheduler.sync_results == {"metrics": "success"}
+    assert any("metrics" in message and "OSError" in message for message in caplog.messages)
+
+
 def test_rebuild_views_picks_up_financial_files_created_after_startup(sync):
     for table in financial_sync.FINANCIAL_TABLES:
         financial_sync._write_table(table, sync.frame, sync.repo.store.data_dir)

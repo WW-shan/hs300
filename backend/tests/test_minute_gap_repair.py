@@ -32,6 +32,7 @@ def wait_for(predicate):
 
 @pytest.fixture
 def repair_env(monkeypatch, tmp_path):
+    monkeypatch.delenv("HS300_PIPELINE_UNIVERSE_ONLY", raising=False)
     monkeypatch.setattr(preferences, "load", lambda: {})
     monkeypatch.setattr(pipeline_jobs, "_CANCEL_FLAGS", {})
     monkeypatch.setattr(pipeline_jobs, "_run_slot_owner", None)
@@ -105,14 +106,76 @@ def test_manual_minute_range_runs_the_market_pool_for_the_requested_dates(repair
     assert "2026-10-19 至 2026-10-20 分钟 K 拉取完成" in job["log"][-1]["msg"]
 
 
+@pytest.mark.parametrize("body", [{"days": 365}, {"start_date": "2026-10-19", "end_date": "2026-10-20"}])
+@pytest.mark.parametrize("available", [True, False])
+def test_manual_minute_sync_honors_restricted_universe(repair_env, monkeypatch, tmp_path, body, available):
+    import asyncio
+
+    from app.hs300 import current
+
+    env = repair_env
+    monkeypatch.setenv("HS300_PIPELINE_UNIVERSE_ONLY", "1")
+    monkeypatch.setattr(kline, "cn_today", lambda: date(2026, 10, 21))
+    env.pool.return_value = ["000001.SH", "600519.SH", "510300.SH"]
+    (tmp_path / "instruments").mkdir()
+    pl.DataFrame({"symbol": ["000001.SZ"]}).write_parquet(tmp_path / "instruments" / "instruments.parquet")
+
+    def members(*, cache_path, background_refresh):
+        assert cache_path == tmp_path / "hs300" / "current_members.json"
+        assert not background_refresh
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        if not available:
+            raise current.CurrentMembersError("名单不可用")
+        return SimpleNamespace(symbols=["600000.SH"])
+
+    monkeypatch.setattr(current, "load_current_members", members)
+    response = env.client.post("/api/kline/sync_minute", json=body)
+    assert response.status_code == 200, response.text
+    job_id = response.json()["job_id"]
+    wait_for(lambda: env.store.get(job_id)["status"] in {"succeeded", "failed"})
+    job = env.store.get(job_id)
+    if available:
+        assert job["status"] == "succeeded", job
+        assert env.sync.call_args.args[0] == ["510300.SH", "600000.SH", "600519.SH"]
+    else:
+        assert job["status"] == "failed"
+        assert "名单不可用" in job["error"]
+        env.sync.assert_not_called()
+
+
+def test_manual_minute_sync_empty_universe_does_not_call_provider(repair_env):
+    env = repair_env
+    env.pool.return_value = []
+    response = env.client.post("/api/kline/sync_minute", json={"days": 5})
+    assert response.status_code == 200
+    job_id = response.json()["job_id"]
+    wait_for(lambda: env.store.get(job_id)["status"] in {"succeeded", "failed"})
+    job = env.store.get(job_id)
+    assert job["status"] == "failed"
+    assert "标的池为空" in job["error"]
+    env.sync.assert_not_called()
+
+
+@pytest.mark.parametrize("body", [{"days": 365, "extend": True}, {"days": 5, "extend": False}])
+def test_manual_minute_sync_forwards_cache_notification(repair_env, body):
+    env = repair_env
+    quotes = env.client.app.state.quote_service = MagicMock()
+    response = env.client.post("/api/kline/sync_minute", json=body)
+    job_id = response.json()["job_id"]
+    wait_for(lambda: env.store.get(job_id)["status"] == "succeeded")
+    assert env.sync.call_args.kwargs["on_updated"] == quotes.notify_data_updated
+
+
 @pytest.mark.parametrize("body", [
+    {"days": 0}, {"days": -1}, {"days": 1.5}, {"days": True}, {"days": "365"}, {"extend": "false"},
     {"start_date": "2026-10-19"},
     {"start_date": "20261019", "end_date": "2026-10-20"},
     {"start_date": "2026-10-21", "end_date": "2026-10-20"},
     {"start_date": "2026-10-20", "end_date": "2026-10-22"},
     {"start_date": "2026-10-20", "end_date": "2026-10-21", "days": 5},
 ])
-def test_manual_minute_range_rejects_invalid_dates_before_creating_a_job(repair_env, monkeypatch, body):
+def test_manual_minute_rejects_invalid_parameters_before_creating_a_job(repair_env, monkeypatch, body):
     monkeypatch.setattr(kline, "cn_today", lambda: date(2026, 10, 21))
     response = repair_env.client.post("/api/kline/sync_minute", json=body)
     assert response.status_code == 400

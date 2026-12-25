@@ -4,6 +4,7 @@
 下一轮评估自动生效)、分组删除 fail-closed、异动规则分组过滤、API 保存时
 分组存在性校验与列表 runtime_warning。
 """
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -149,6 +150,18 @@ def _fake_request(tmp_path):
     repo.store.data_dir = tmp_path
     repo.resolve_asset_type.return_value = "stock"
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(repo=repo)))
+
+
+def test_rule_validation_uses_market_date(monkeypatch, tmp_path):
+    market_date = date(2025, 1, 2)
+    monkeypatch.setattr(monitor_rules_api, "cn_today", lambda: market_date, raising=False)
+    req = _fake_request(tmp_path)
+    engine = req.app.state.strategy_engine = MagicMock()
+    engine.validate_context.side_effect = ValueError("停止保存")
+    rule = monitor_rules_api.RuleModel(id="r", name="策略", type="strategy", strategy_id="s", scope="all")
+    with pytest.raises(HTTPException, match="停止保存"):
+        monitor_rules_api.save_rule(rule, req)
+    assert engine.validate_context.call_args.args[1].as_of == market_date
 
 
 def test_api_save_rejects_missing_group(monkeypatch, tmp_path):

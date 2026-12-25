@@ -645,7 +645,7 @@ class FinancialScheduler:
             from app.services import preferences
             preferences.set_financial_sync_time(table, ts)
         except Exception as e:  # noqa: BLE001
-            logger.warning("persist financial_sync_time(%s) failed: %s", e)
+            logger.warning("persist financial_sync_time(%s) failed: %s", table, type(e).__name__)
 
     def _recompute_share_dependents(self) -> None:
         """Rebuild affected enriched rows so PIT shares take effect immediately."""
