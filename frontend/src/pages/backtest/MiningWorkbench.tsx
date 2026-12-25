@@ -123,7 +123,7 @@ function loadDraft(): MiningDraft {
 
 function parseBoundedNumber(value: string, label: string, min: number, max: number, integer = false) {
   const parsed = Number(value)
-  if (!Number.isFinite(parsed) || parsed < min || parsed > max || (integer && !Number.isInteger(parsed))) {
+  if (!String(value ?? '').trim() || !Number.isFinite(parsed) || parsed < min || parsed > max || (integer && !Number.isInteger(parsed))) {
     toast(`${label}需为 ${min}–${max}${integer ? ' 的整数' : ''}`, 'error')
     return null
   }
@@ -395,7 +395,7 @@ export function MiningWorkbench() {
   const configQuery = useQuery({ queryKey: QK.miningConfig, queryFn: api.miningConfig })
 
   useEffect(() => {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)) } catch { /* 存储不可用时仍可使用当前草稿 */ }
   }, [draft])
 
   useEffect(() => {

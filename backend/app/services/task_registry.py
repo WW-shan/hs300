@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 from pathlib import Path
@@ -31,7 +32,7 @@ ORPHAN_RUNNING_SECONDS = 24 * 3600
 _FILENAME = "task_registry.json"
 
 _cache: dict[str, Any] | None = None
-_cache_sig: tuple[int, int] | None = None
+_cache_sig: tuple[Path, int, int, int] | None = None
 # 串行化读-改-写 (upsert/delete/孤儿清理): 两个前端 fire-and-forget 上报并发时
 # 后写者会覆盖先写者 (丢终态翻转或丢整条); 文件写入本身原子, 锁只保护 RMW 段。
 _MUTATION_LOCK = threading.Lock()
@@ -43,10 +44,10 @@ def _path(data_dir: Path) -> Path:
     return p
 
 
-def _signature(p: Path) -> tuple[int, int] | None:
+def _signature(p: Path) -> tuple[Path, int, int, int] | None:
     try:
         st = p.stat()
-        return (st.st_mtime_ns, st.st_size)
+        return (p, st.st_ino, st.st_mtime_ns, st.st_size)
     except OSError:
         return None
 
@@ -61,9 +62,15 @@ def _sanitize_items(data: Any) -> list[dict]:
     for it in items:
         if not isinstance(it, dict):
             continue
-        if it.get("kind") not in TASK_KINDS or it.get("status") not in TASK_STATUSES:
+        if not isinstance(it.get("kind"), str) or it["kind"] not in TASK_KINDS:
+            continue
+        if not isinstance(it.get("status"), str) or it["status"] not in TASK_STATUSES:
             continue
         if not isinstance(it.get("id"), str) or not it["id"]:
+            continue
+        # 旧版缺少时间字段时沿用 0。单条损坏记录不能打断排序、过期检查和 JSON 响应。
+        times = (it.get("started_at", 0), it.get("updated_at", 0))
+        if any(type(t) not in (int, float) or not 0 <= t < math.inf for t in times):
             continue
         out.append({
             "id": it["id"],
@@ -71,8 +78,8 @@ def _sanitize_items(data: Any) -> list[dict]:
             "status": it["status"],
             "label": it["label"] if isinstance(it.get("label"), str) else "",
             "payload": it["payload"] if isinstance(it.get("payload"), dict) else {},
-            "started_at": it.get("started_at") or 0,
-            "updated_at": it.get("updated_at") or 0,
+            "started_at": times[0],
+            "updated_at": times[1],
         })
     return out
 
@@ -154,20 +161,32 @@ def upsert(
         raise ValueError(f"未知的任务类型: {kind}")
     if status not in TASK_STATUSES:
         raise ValueError(f"未知的任务状态: {status}")
-    now = time.time()
     with _MUTATION_LOCK:
-        items = _load_raw(data_dir) or []
+        now = time.time()
+        # _load_raw 可能返回缓存本身。只在原子写成功后由 _save 发布新列表。
+        items = list(_load_raw(data_dir) or [])
         entry = {
-        "id": task_id,
-        "kind": kind,
-        "status": status,
-        "label": label,
-        "payload": payload or {},
-        "started_at": now,
-        "updated_at": now,
-    }
+            "id": task_id,
+            "kind": kind,
+            "status": status,
+            "label": label,
+            "payload": payload or {},
+            "started_at": now,
+            "updated_at": now,
+        }
         for i, it in enumerate(items):
             if it["id"] == task_id:
+                # 同一挖掘 run_id 不可重启。其他设备迟到的上报不能覆盖终态。
+                # 回测等任务按参数复用 id，仍允许用同一参数重新运行。
+                run_id = entry["payload"].get("run_id")
+                if (
+                    kind == it["kind"] == "mining"
+                    and status == "running"
+                    and it["status"] in {"done", "error"}
+                    and isinstance(run_id, str) and run_id
+                    and it["payload"].get("run_id") == run_id
+                ):
+                    return it
                 entry["started_at"] = it.get("started_at") or now
                 items[i] = entry
                 break

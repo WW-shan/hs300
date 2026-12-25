@@ -17,19 +17,28 @@ export interface MiningTask {
 const ACTIVE_RUN_KEY = 'mining_active_run_id'
 
 // 跨设备接回: run 创建时上报注册表, 终态关闭; attach 命中非终态时重报 running
-// (幂等, 同时刷新 updated_at 防孤儿误回收)。重连/轮询逻辑本身零改动。
+// (幂等, 同时刷新 updated_at 防孤儿误回收)。
 const TASK_KIND = 'mining' as const
+let trackedRunId: string | null = null
 
-/** 终态/重置: 关闭注册表项并清本地活跃 run 键。 */
-function finishTaskRegistry() {
-  const runId = localStorage.getItem(ACTIVE_RUN_KEY)
-  if (runId) reportTaskFinished(TASK_KIND, { run_id: runId })
-  localStorage.removeItem(ACTIVE_RUN_KEY)
+function readActiveRun() {
+  try { return localStorage.getItem(ACTIVE_RUN_KEY) } catch { return null }
+}
+
+/** 仅结清本页跟踪的任务。其他标签页可能已写入新的重连键。 */
+function finishTaskRegistry(runId: string | null) {
+  if (!runId || (trackedRunId !== runId && readActiveRun() !== runId)) return
+  if (trackedRunId === runId) trackedRunId = null
+  reportTaskFinished(TASK_KIND, { run_id: runId })
+  try {
+    if (readActiveRun() === runId) localStorage.removeItem(ACTIVE_RUN_KEY)
+  } catch { /* 存储不可用时仍可完成本页任务 */ }
 }
 
 /** run 创建/接管: 记本地键 + 上报 running。 */
 function trackRun(runId: string) {
-  localStorage.setItem(ACTIVE_RUN_KEY, runId)
+  trackedRunId = runId
+  try { localStorage.setItem(ACTIVE_RUN_KEY, runId) } catch { /* 本页任务不依赖持久化 */ }
   reportTaskRunning(TASK_KIND, { run_id: runId })
 }
 
@@ -120,7 +129,7 @@ async function refreshTerminalRun(
       if (result.run_id !== runId) throw new Error('任务结果与运行 ID 不匹配')
     }
     if (current.runId !== runId || connectionToken !== token) return
-    finishTaskRegistry()
+    finishTaskRegistry(runId)
     update({
       run,
       progress: run.progress ?? current.progress,
@@ -132,7 +141,7 @@ async function refreshTerminalRun(
     })
   } catch (error) {
     if (current.runId !== runId || connectionToken !== token) return
-    finishTaskRegistry()
+    finishTaskRegistry(runId)
     const run = current.run && fallbackStatus
       ? { ...current.run, status: fallbackStatus, error: fallbackError || current.run.error }
       : current.run
@@ -254,7 +263,6 @@ function connect(runId: string) {
 
 export async function startMining(payload: Parameters<typeof api.miningStart>[0]) {
   closeEvents()
-  finishTaskRegistry()
   const token = connectionToken
   update({
     runId: null,
@@ -296,7 +304,6 @@ export async function startMining(payload: Parameters<typeof api.miningStart>[0]
  */
 export async function startAutoMining(payload: Parameters<typeof api.miningAutoStart>[0]) {
   closeEvents()
-  finishTaskRegistry()
   const token = connectionToken
   update({
     runId: null,
@@ -374,7 +381,8 @@ export async function cancelMining() {
   } catch (error) {
     if (current.runId !== runId || connectionToken !== token) return
     update({
-      cancelling: true,
+      // 响应丢失时以已读到的状态为准，服务端尚未确认取消则允许重试。
+      cancelling: current.run?.status === 'cancelling',
       reconnecting: true,
       error: String((error as Error).message || error),
     })
@@ -417,7 +425,7 @@ export async function attachMiningRun(runId: string): Promise<boolean> {
     return true
   } catch (error) {
     if (current.runId !== runId || connectionToken !== token) return false
-    finishTaskRegistry()
+    if ((error as { status?: number })?.status === 404) finishTaskRegistry(runId)
     update({
       isPending: false,
       reconnecting: false,
@@ -430,26 +438,31 @@ export async function attachMiningRun(runId: string): Promise<boolean> {
 /** 换设备接回: 本地无键时从服务端注册表找 running 任务, 回填本地键并走原有 attach。 */
 async function adoptFromServer() {
   if (current.runId) return // 本机已有活动任务
+  const token = connectionToken
   const task = await fetchRunningTask(TASK_KIND)
   const runId = typeof task?.payload?.run_id === 'string' ? task.payload.run_id : ''
-  if (!runId || localStorage.getItem(ACTIVE_RUN_KEY)) return
-  trackRun(runId)
+  if (!runId || token !== connectionToken || readActiveRun()) return
+  trackedRunId = runId
   void attachMiningRun(runId)
 }
 
 export function tryReconnectMining(): boolean {
-  const runId = localStorage.getItem(ACTIVE_RUN_KEY)
+  // 自动挖掘打开工作台时可能还在筛选，尚未分配 runId。
+  if (current.isPending) return true
+  const runId = readActiveRun()
   if (!runId) {
     void adoptFromServer()
     return false
   }
+  trackedRunId = runId
   void attachMiningRun(runId)
   return true
 }
 
 export function clearMiningTask() {
   closeEvents()
-  finishTaskRegistry()
+  finishTaskRegistry(current.runId)
+  trackedRunId = null
   current = {
     runId: null,
     isPending: false,
