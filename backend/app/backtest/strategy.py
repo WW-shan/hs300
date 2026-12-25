@@ -1336,6 +1336,7 @@ class StrategyBacktestService:
                 cache_profile=cache_profile,
                 coverage_start=coverage_start,
                 coverage_end=coverage_end,
+                **({"current_hs300": True} if membership is not None else {}),
                 **({"price_basis": first.price_basis} if first.price_basis == "hfq" else {}),
             )
             direct_load_ms = round((time.perf_counter() - started) * 1000, 1)
@@ -1505,6 +1506,7 @@ class StrategyBacktestService:
 
         panel = self.engine.load_panel_for_backtest(
             first.symbols, load_start, load_end, feature_plan, asset_type=first.asset_type,
+            **({"current_hs300": True} if membership is not None else {}),
             **({"price_basis": first.price_basis} if first.price_basis == "hfq" else {}),
         )
         if membership is not None and not panel.is_empty():
@@ -2038,6 +2040,7 @@ class StrategyBacktestService:
                         market_data = self.engine.load_market_data_matrix_for_backtest(
                             config.symbols, load_start, load_end, feature_plan,
                             asset_type=config.asset_type, **cache_options, **direct_basis,
+                            **({"current_hs300": True} if hs300_membership is not None else {}),
                         )
                         if hs300_membership is not None:
                             market_data = select_market_symbols(market_data, config.symbols)
@@ -2103,6 +2106,7 @@ class StrategyBacktestService:
                                 feature_plan,
                                 asset_type=config.asset_type,
                                 **attempt_basis,
+                                **({"current_hs300": True} if hs300_membership is not None else {}),
                                 **({"evidence": evidence} if evidence is not None else {}),
                             )
                         except (ValueError, pl.exceptions.PolarsError) as e:

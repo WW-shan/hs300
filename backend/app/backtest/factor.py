@@ -23,6 +23,7 @@ from app.backtest.fundamentals import (
     attach_fundamental_factors,
     load_fundamental_snapshot,
 )
+from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
 from app.factors.registry import (
     RAW_CLOSE_FACTORS,
     factor_calculation_order,
@@ -681,6 +682,8 @@ class FactorBacktestService:
             "columns": panel_columns,
             "asset_type": config.asset_type,
         }
+        if config.hs300:
+            load_kwargs["current_hs300"] = True
         if expected_generation is not None:
             load_kwargs["expected_generation"] = expected_generation
         panel = self.engine.load_panel(
@@ -1242,10 +1245,12 @@ class FactorBacktestService:
         panel_columns.extend(sorted((required & set(ENRICHED_STORAGE_COLS)) - set(panel_columns)))
         load_start = self._factor_load_start(config, factor_names, warmup_bars=warmup_bars)
 
-        load_kwargs = {
+        load_kwargs: dict[str, Any] = {
             "columns": panel_columns,
             "asset_type": config.asset_type,
         }
+        if config.hs300:
+            load_kwargs["current_hs300"] = True
         if expected_generation is not None:
             load_kwargs["expected_generation"] = expected_generation
         panel = self.engine.load_panel(
@@ -1316,7 +1321,7 @@ class FactorBacktestService:
             return None
         from app.repository import enriched_dirname
 
-        values: list[date] = []
+        values: set[date] = set()
         root = data_dir / enriched_dirname(config.asset_type)
         for partition in root.glob("date=*"):
             try:
@@ -1324,8 +1329,11 @@ class FactorBacktestService:
             except ValueError:
                 continue
             if value <= config.end and (partition / "part.parquet").is_file():
-                values.append(value)
-        ordered = sorted(set(values))
+                values.add(value)
+        if config.hs300:
+            # Match the resolved panel's calendar even when no selected stock trades that day.
+            values.difference_update(p.date for p in NON_TRADING_DAY_PARTITIONS)
+        ordered = sorted(values)
         formal = [value for value in ordered if value >= config.start]
         predecessor = next(
             (value for value in reversed(ordered) if value < config.start),

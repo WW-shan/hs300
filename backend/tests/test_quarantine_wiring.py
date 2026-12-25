@@ -240,3 +240,26 @@ def test_quarantine_sets_are_consistent() -> None:
     } == _SNAPSHOTS
     assert {"2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07"} == _POST_CUTOFF
     assert _QUARANTINED == _NON_TRADING | _SNAPSHOTS | _POST_CUTOFF
+
+
+def test_resolved_current_hs300_panel_keeps_only_real_sessions_and_members(tmp_path, monkeypatch):
+    import pytest
+
+    root = tmp_path / "kline_daily_enriched"
+    _write_partition(root, "2026-10-14", ["A"])
+    _write_partition(root, "2026-10-15", ["A"])
+    for day in ("2026-10-16", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07"):
+        _write_partition(root, day, ["A", "B", "OUTSIDE"])
+    monkeypatch.setattr(engine_module, "scan_enriched_parquet", lambda src: pl.scan_parquet(src))
+    engine = BacktestEngine(_RepoNoCache(tmp_path))
+    start, end = date(2026, 10, 14), date(2026, 12, 7)
+    args = (["A", "B"], start, end, ["close"])
+    safe = engine.load_panel(*args)
+    current = engine.load_panel(*args, current_hs300=True)
+    assert current.height == 11
+    assert set(current["symbol"]) == {"A", "B"}
+    assert date(2026, 10, 15) not in current["date"]
+    assert engine.load_panel(*args).equals(safe)
+    assert safe.height == 2
+    with pytest.raises(ValueError, match="HS300"):
+        engine.load_panel(None, start, end, ["close"], current_hs300=True)

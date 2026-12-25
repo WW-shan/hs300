@@ -303,6 +303,7 @@ def load_market_data_matrix_from_parquet(
     profile_generation: str = "default",
     source_generation: str | None = None,
     allow_quarantined: bool = False,
+    current_hs300: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> MarketDataMatrix:
     """Load a daily market matrix, reusing a covering read-only mmap when possible."""
@@ -312,6 +313,10 @@ def load_market_data_matrix_from_parquet(
     root = Path(parquet_root)
     if not root.exists():
         raise ValueError(f"matrix parquet root does not exist: {root}")
+    if current_hs300 and (
+        not symbols or allow_quarantined or root.name not in {"kline_daily", "kline_daily_enriched"}
+    ):
+        raise ValueError("current HS300 requires resolved stock symbols and trading-day filtering")
     available_start, available_end = _partition_date_bounds(root)
     if available_start is None or available_end is None:
         raise ValueError("本地指标数据为空，请先在数据页面同步日K并完成指标计算")
@@ -369,6 +374,7 @@ def load_market_data_matrix_from_parquet(
         filter_end,
         normalized_symbols,
         allow_quarantined=allow_quarantined,
+        current_hs300=current_hs300,
     )
 
     if cache_root is None:
@@ -409,6 +415,7 @@ def load_market_data_matrix_from_parquet(
         instrument_fingerprint,
         source_generation,
         allow_quarantined,
+        current_hs300,
     )
     if covering is not None:
         path, status = covering
@@ -439,6 +446,7 @@ def load_market_data_matrix_from_parquet(
         profile_generation,
         source_generation,
         allow_quarantined,
+        current_hs300,
     )
     if (cache_path / "manifest.json").exists():
         market = _load_market_data_matrix_cache(cache_path, cache_status="exact")
@@ -466,6 +474,7 @@ def load_market_data_matrix_from_parquet(
         axis_cache_root=cache_dir,
         filter_expr=filter_expr,
         allow_quarantined=allow_quarantined,
+        current_hs300=current_hs300,
         cancel_event=cancel_event,
     )
     _raise_if_matrix_cancelled(cancel_event)
@@ -536,11 +545,17 @@ def _matrix_parquet_filter_expression(
     symbols: tuple[str, ...] | None,
     *,
     allow_quarantined: bool,
+    current_hs300: bool = False,
 ):
     expression = _matrix_filter_expression(start, end, symbols)
     table = root.name
     if allow_quarantined or table not in {"kline_daily", "kline_daily_enriched"}:
         return expression
+
+    if current_hs300:
+        # The official list is already pinned in the symbol predicate. Mixed-universe
+        # sessions need no second intersection with a neighbouring historical list.
+        return expression & ~pads.field("date").isin([p.date for p in NON_TRADING_DAY_PARTITIONS])
 
     excluded_dates = tuple(
         partition.date
@@ -770,6 +785,7 @@ def _build_market_data_matrix_cache_from_dataset(
     axis_cache_root: Path,
     filter_expr=None,
     allow_quarantined: bool = False,
+    current_hs300: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> None:
     _raise_if_matrix_cancelled(cancel_event)
@@ -787,6 +803,7 @@ def _build_market_data_matrix_cache_from_dataset(
                 end,
                 symbols,
                 allow_quarantined=allow_quarantined,
+                current_hs300=current_hs300,
             )
         stage_started = time.perf_counter()
         actual_dates, actual_symbols = _load_or_build_matrix_axes(
@@ -800,6 +817,7 @@ def _build_market_data_matrix_cache_from_dataset(
             batch_size=batch_size,
             cache_root=axis_cache_root,
             allow_quarantined=allow_quarantined,
+            current_hs300=current_hs300,
             cancel_event=cancel_event,
         )
         _raise_if_matrix_cancelled(cancel_event)
@@ -921,6 +939,7 @@ def _build_market_data_matrix_cache_from_dataset(
         manifest = {
             "version": _DIRECT_MATRIX_LOADER_VERSION,
             "allow_quarantined": allow_quarantined,
+            "current_hs300": current_hs300,
             "storage": "matrix.bin",
             "parquet_root": str(root.resolve()),
             "coverage_start": start.isoformat(),
@@ -1322,6 +1341,7 @@ def _matrix_disk_cache_path(
     profile_generation: str,
     source_generation: str | None,
     allow_quarantined: bool,
+    current_hs300: bool = False,
 ) -> Path:
     payload = {
         "version": _DIRECT_MATRIX_LOADER_VERSION,
@@ -1335,6 +1355,7 @@ def _matrix_disk_cache_path(
         "profile_generation": str(profile_generation),
         "source_generation": source_generation,
         "allow_quarantined": allow_quarantined,
+        "current_hs300": current_hs300,
     }
     digest = hashlib.blake2b(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"),
@@ -1421,6 +1442,7 @@ def _find_covering_matrix_cache(
     instrument_fingerprint: str,
     source_generation: str | None,
     allow_quarantined: bool,
+    current_hs300: bool = False,
 ) -> tuple[Path, str] | None:
     matches: list[tuple[int, int, Path, str]] = []
     for path in root.glob(f"v{_DIRECT_MATRIX_LOADER_VERSION}-*"):
@@ -1438,6 +1460,8 @@ def _find_covering_matrix_cache(
             if manifest.get("instrument_fingerprint") != instrument_fingerprint:
                 continue
             if bool(manifest.get("allow_quarantined", False)) != allow_quarantined:
+                continue
+            if bool(manifest.get("current_hs300", False)) != current_hs300:
                 continue
             if source_generation is not None:  # noqa: SIM102
                 if manifest.get("source_generation") != source_generation:
@@ -1751,6 +1775,7 @@ def _matrix_axis_cache_path(
     end: date,
     symbols: tuple[str, ...] | None,
     allow_quarantined: bool,
+    current_hs300: bool = False,
 ) -> Path:
     payload = json.dumps(
         {
@@ -1759,6 +1784,7 @@ def _matrix_axis_cache_path(
             "end": end.isoformat(),
             "symbols": symbols,
             "allow_quarantined": allow_quarantined,
+            "current_hs300": current_hs300,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -1779,21 +1805,25 @@ def _load_or_build_matrix_axes(
     batch_size: int,
     cache_root: Path,
     allow_quarantined: bool,
+    current_hs300: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> tuple[list[date], list[str]]:
     _raise_if_matrix_cancelled(cancel_event)
     path = _matrix_axis_cache_path(
-        cache_root, parquet_root, start, end, symbols, allow_quarantined
+        cache_root, parquet_root, start, end, symbols, allow_quarantined, current_hs300
     )
     previous: dict[str, Any] | None = None
     if path.exists():
         try:
             previous = json.loads(path.read_text(encoding="utf-8"))
-            if (
+            valid_policy = (
                 int(previous.get("version", -1)) == _MATRIX_AXIS_INDEX_VERSION
                 and bool(previous.get("allow_quarantined", False)) == allow_quarantined
-                and previous.get("source_partitions") == dict(source_partitions)
-            ):
+                and bool(previous.get("current_hs300", False)) == current_hs300
+            )
+            if not valid_policy:
+                previous = None
+            elif previous.get("source_partitions") == dict(source_partitions):
                 return (
                     [date.fromisoformat(value) for value in previous["dates"]],
                     [str(value) for value in previous["symbols"]],
@@ -1865,6 +1895,7 @@ def _load_or_build_matrix_axes(
     payload = {
         "version": _MATRIX_AXIS_INDEX_VERSION,
         "allow_quarantined": allow_quarantined,
+        "current_hs300": current_hs300,
         "source_partitions": dict(source_partitions),
         "dates": [value.isoformat() for value in actual_dates],
         "symbols": list(actual_symbols),

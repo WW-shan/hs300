@@ -19,6 +19,7 @@ from app.backtest.strategy import StrategyBacktestConfig, StrategyBacktestServic
 from app.hs300.current import CurrentMembers, CurrentMembersError
 from app.strategy.engine import StrategyDef
 
+
 @pytest.fixture(autouse=True)
 def _migrated_signal_definitions(monkeypatch):
     """注入迁移自内置的信号定义 (signal_limit_up/down 已改为定义驱动的 JSON)。
@@ -128,13 +129,19 @@ class _EngineStub:
         self.loaded_symbols = list(symbols) if symbols is not None else None
         return self.panel
 
-    def load_panel_for_backtest(self, symbols, start, end, feature_plan, asset_type="stock") -> pl.DataFrame:
+    def load_panel_for_backtest(
+        self, symbols, start, end, feature_plan, asset_type="stock", *, current_hs300=False,
+    ) -> pl.DataFrame:
+        self.current_hs300 = current_hs300
         return self.load_panel(symbols, start, end, columns=sorted(feature_plan.base_columns), asset_type=asset_type)
 
     def load_market_data_matrix_for_backtest(
         self, symbols, start, end, feature_plan, asset_type="stock", **kwargs,
     ):
-        panel = self.load_panel_for_backtest(symbols, start, end, feature_plan, asset_type=asset_type)
+        panel = self.load_panel_for_backtest(
+            symbols, start, end, feature_plan, asset_type=asset_type,
+            current_hs300=kwargs.get("current_hs300", False),
+        )
         field_columns = (
             set(feature_plan.base_columns)
             | set(feature_plan.instrument_columns)
@@ -238,6 +245,7 @@ def test_current_hs300_filter_limits_data_load_boundary_when_symbols_empty(
     result, engine = _run(hs300=True, symbols=None)
 
     assert result.error is None
+    assert engine.current_hs300
     assert engine.loaded_symbols == [MEMBER_A]
     assert result.config["symbols"] is None
     assert result.resolved_symbols == [MEMBER_A]
@@ -281,6 +289,7 @@ def test_current_hs300_filter_runs_before_scoring_for_matrix_native(
         required_features=frozenset({"amount"}),
     )
     result, engine = _run(hs300=True, strategy=strategy)
+    assert engine.current_hs300
 
     assert result.error is None
     assert _entry_by_date(result, engine) == {

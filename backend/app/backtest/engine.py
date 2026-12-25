@@ -8,6 +8,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from datetime import date, timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -49,11 +50,12 @@ from app.backtest.matrix import (
     build_market_matrix as build_market_matrix,
 )
 from app.backtest.price_basis import BacktestPriceBasis, BackwardAdjustment
+from app.config import settings
 from app.data_quality.kline_partitions import (
+    NON_TRADING_DAY_PARTITIONS,
     non_trading_day_filter,
     normalize_snapshot_universe,
 )
-from app.config import settings
 from app.enriched_generation import EnrichedGenerationUnavailableError
 from app.parquet import parquet_glob, scan_enriched_parquet
 from app.repository import KlineRepository
@@ -340,8 +342,11 @@ class BacktestEngine:
         asset_type: str = "stock",
         *,
         expected_generation: str | None = None,
+        current_hs300: bool = False,
     ) -> pl.DataFrame:
         """加载 enriched 数据面板，带缓存。asset_type='etf' 时读 ETF enriched。"""
+        if current_hs300 and (not symbols or asset_type != "stock"):
+            raise ValueError("current HS300 requires resolved stock symbols")
         # 快照世代路径也给一次重试 (issue #517): 盘中刷新每轮换新 generation,
         # 读后校验失败时重读「现役世代」而不是死等已作废的旧世代。
         attempts = 2
@@ -356,12 +361,16 @@ class BacktestEngine:
                 # Cache identity follows the consumed prefix. The global generation
                 # still guards the read, including in-progress/partial publications.
                 cache_generation = self._range_cache_generation(asset_type, end, generation)
+                loader = self._load_panel_inner
+                if current_hs300:
+                    cache_generation = f"current_hs300:{cache_generation or 'unmanaged'}"
+                    loader = partial(loader, current_hs300=True)
                 panel = self._cache.get_or_compute(
                     symbols,
                     start,
                     end,
                     columns,
-                    self._load_panel_inner,
+                    loader,
                     asset_type=asset_type,
                     generation=cache_generation,
                 )
@@ -387,6 +396,7 @@ class BacktestEngine:
         evidence=None,
         price_basis: BacktestPriceBasis = "qfq",
         raw_execution_quotes: pl.DataFrame | None = None,
+        current_hs300: bool = False,
     ) -> pl.DataFrame:
         """按解析后的依赖加载窄基础列并计算回测所需特征。"""
         columns = sorted(feature_plan.base_columns)
@@ -401,6 +411,7 @@ class BacktestEngine:
                 end,
                 columns=columns,
                 asset_type=asset_type,
+                **({"current_hs300": True} if current_hs300 else {}),
                 **({"expected_generation": generation} if generation is not None else {}),
             )
             if evidence is not None:
@@ -612,6 +623,7 @@ class BacktestEngine:
         expected_generation: str | None = None,
         cancel_event: threading.Event | None = None,
         price_basis: BacktestPriceBasis = "qfq",
+        current_hs300: bool = False,
     ) -> MarketDataMatrix:
         """Load a matrix-native backtest directly from projected parquet batches."""
         if feature_plan.execution_backend != "matrix_native":
@@ -700,6 +712,7 @@ class BacktestEngine:
                         cache_profile.generation if cache_profile is not None else "request"
                     ),
                     source_generation=cache_generation,
+                    **({"current_hs300": True} if current_hs300 else {}),
                     cancel_event=cancel_event,
                 )
                 if price_basis == "hfq":
@@ -758,12 +771,21 @@ class BacktestEngine:
         end: date,
         columns: list[str] | None = None,
         asset_type: str = "stock",
+        *,
+        current_hs300: bool = False,
     ) -> pl.DataFrame:
         t0 = time.perf_counter()
 
         # 近期区间优先复用 repository 的预计算 enriched 历史缓存 (仅 stock: 该缓存为股票专用)。
         try:
-            if columns is None and asset_type == "stock" and self.repo is not None and hasattr(self.repo, "get_enriched_range"):
+            # Repository-wide caches already dropped post-cutoff sessions.
+            if (
+                not current_hs300
+                and columns is None
+                and asset_type == "stock"
+                and self.repo is not None
+                and hasattr(self.repo, "get_enriched_range")
+            ):
                 cached = self.repo.get_enriched_range(start, end, symbols=symbols, columns=columns)
                 if cached is not None and not cached.is_empty():
                     # 缓存由同一裸扫预热: 非交易日整日丢弃; 全市场快照日是真实
@@ -787,7 +809,9 @@ class BacktestEngine:
             lf = scan_enriched_parquet(enriched_glob)
             # 仅股票族 enriched 表受 6 个污染分区影响; ETF/指数表无污染,
             # 且不在 SUPPORTED_TABLES 白名单内, 不得施加隔离谓词。
-            if asset_type == "stock":
+            if current_hs300:
+                lf = lf.filter(~pl.col("date").is_in([p.date for p in NON_TRADING_DAY_PARTITIONS]))
+            elif asset_type == "stock":
                 lf = lf.filter(non_trading_day_filter("kline_daily_enriched"))
             if symbols is not None:
                 lf = lf.filter(pl.col("symbol").is_in(symbols))
@@ -807,7 +831,7 @@ class BacktestEngine:
                 .sort(["symbol", "date"])
                 .collect(streaming=True)
             )
-            if asset_type == "stock":
+            if asset_type == "stock" and not current_hs300:
                 df = normalize_snapshot_universe(
                     df, "kline_daily_enriched", self.repo.store.data_dir
                 )

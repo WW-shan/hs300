@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import polars as pl
 import pytest
 
+from app.backtest.engine import BacktestEngine
 from app.backtest.factor import (
     FactorBacktestService,
     FactorBatchConfig,
@@ -100,6 +101,8 @@ class _EngineStub:
         end: date,
         columns=None,
         asset_type: str = "stock",
+        *,
+        current_hs300: bool = False,
     ) -> pl.DataFrame:
         self.loaded_symbols = list(symbols) if symbols is not None else None
         frame = self.panel.filter((pl.col("date") >= start) & (pl.col("date") <= end))
@@ -181,6 +184,46 @@ def test_current_hs300_filter_fails_closed_when_official_unavailable(
 
     assert result.error is not None
     assert "HS300" in result.error
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("low_memory", [False, True])
+def test_current_hs300_factor_returns_follow_real_sessions(
+    current_hs300, tmp_path, monkeypatch, batch, low_memory,
+):
+    from app.services import memory_budget
+
+    monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda: low_memory)
+    days = [date(2026, 10, day) for day in (14, 15, 16)] + [date(2026, 12, day) for day in (2, 3, 4, 7)]
+    for index, day in enumerate(days):
+        path = tmp_path / "kline_daily_enriched" / f"date={day}"
+        path.mkdir(parents=True)
+        rows = pl.DataFrame({
+            "symbol": _UNION,
+            "date": [day] * 3,
+            "close": [10.0, 20.0, 30.0 + index],
+            "turnover_rate": [1.0, 3.0, 2.0],
+        })
+        if day == date(2026, 10, 15):
+            rows = rows.head(1)
+        rows.write_parquet(path / "part.parquet")
+
+    engine = BacktestEngine(SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path)))
+    service = FactorBacktestService(engine)
+    options = dict(symbols=None, start=days[0], end=days[-1], n_groups=2, rebalance="daily", hs300=True)
+    if batch:
+        result = service.run_batch(FactorBatchConfig(factor_names=["turnover_rate"], **options))
+        assert result.error is None
+        item = result.results[0]
+    else:
+        item = service.run(_config(**options))
+
+    assert item.error is None
+    assert item.n_symbols == 2
+    assert item.n_dates == 6
+    # 10 月 14 日的下一交易日是 16 日，单行残留不能吞掉这一天的收益。
+    assert item.yearly_ic[0]["n_dates"] == 5
+    assert item.ic_mean == 1.0
 
 
 def test_batch_current_filter_matches_single_run(current_hs300: None) -> None:

@@ -120,3 +120,36 @@ def test_disk_matrix_cache_keys_separate_quarantine_policies(tmp_path):
     assert safe.symbols == ("A", "B")
     assert opted_in.symbols == ("A", "B", "RESIDUE", "SNAPSHOT_ONLY")
     assert "2026-10-15" not in safe_again.timestamp_labels
+
+
+def test_current_hs300_keeps_real_sessions_and_separates_cached_axes(tmp_path):
+    root = tmp_path / "data" / "kline_daily_enriched"
+    cache = tmp_path / "matrix-cache"
+    start, end = date(2026, 10, 14), date(2026, 12, 7)
+    _write_partition(root, start, ["A"])
+    _write_partition(root, date(2026, 10, 15), ["A"])
+    for day in (date(2026, 10, 16), *(date(2026, 12, d) for d in (2, 3, 4, 7))):
+        _write_partition(root, day, ["A", "B", "OUTSIDE"])
+    options = dict(cache_root=cache, symbols=["A", "B"])
+    safe = _load(root, start, end, **options)
+    for _ in range(2):
+        current = _load(root, start, end, current_hs300=True, **options)
+        assert current.symbols == ("A", "B")
+        assert current.timestamp_labels == (
+            "2026-10-14", "2026-10-16", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07",
+        )
+    assert _load(root, start, end, **options).timestamp_labels == safe.timestamp_labels == (
+        "2026-10-14", "2026-10-16",
+    )
+    assert safe.symbols == ("A",)
+
+
+def test_current_hs300_cannot_read_an_unrestricted_matrix(tmp_path):
+    import pytest
+
+    root = tmp_path / "data" / "kline_daily_enriched"
+    day = date(2026, 12, 2)
+    _write_partition(root, day, ["OUTSIDE"])
+    for kwargs in ({}, {"symbols": []}, {"symbols": ["A"], "allow_quarantined": True}):
+        with pytest.raises(ValueError, match="HS300"):
+            _load(root, day, day, current_hs300=True, **kwargs)
