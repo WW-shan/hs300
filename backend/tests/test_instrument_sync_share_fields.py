@@ -8,6 +8,7 @@ enriched 的 turnover_rate 随之全空, 依赖换手率与流通市值的策略
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
@@ -150,22 +151,65 @@ def test_daily_price_limits_are_not_inherited_from_old_metadata(tmp_path, monkey
     assert row["limit_down"] is None
 
 
+@pytest.mark.parametrize("existing", [True, False])
+@pytest.mark.parametrize(("exchange", "failure"), [
+    ("SH", "exception"), ("SZ", "empty"), ("BJ", "misrouted"), ("BJ", "duplicate"),
+])
+def test_incomplete_exchange_fetch_never_publishes_a_partial_table(
+    tmp_path, monkeypatch, existing, exchange, failure,
+):
+    path = tmp_path / "instruments" / "instruments.parquet"
+    if existing:
+        _write_existing(tmp_path)
+        previous = path.read_bytes()
+
+    def fetch(market, *, instrument_type):
+        symbols = {"SH": "600036.SH", "SZ": "000001.SZ", "BJ": "920001.BJ"}
+        item = {"symbol": symbols[market], "name": "新名称"}
+        if market != exchange:
+            return [item]
+        if failure == "exception":
+            raise ConnectionError("503 Service Unavailable")
+        if failure == "empty":
+            return []
+        if failure == "misrouted":
+            return [{"symbol": "000002.SZ"}]
+        return [item, item]
+
+    monkeypatch.setattr(isync, "_fetch_instruments_via_provider", lambda: None)
+    monkeypatch.setattr(isync.tf_client, "current_mode", lambda: "free")
+    monkeypatch.setattr(isync, "get_client", lambda: SimpleNamespace(
+        exchanges=SimpleNamespace(get_instruments=fetch),
+    ))
+    with pytest.raises(RuntimeError, match=exchange):
+        isync.sync_instruments(tmp_path)
+    if existing:
+        assert path.read_bytes() == previous
+    else:
+        assert not path.exists()
+
+
 @pytest.mark.parametrize(("mode", "current_limits"), [("none", False), ("free", False), ("api_key", True)])
 def test_only_paid_metadata_can_supply_todays_price_limits(tmp_path, monkeypatch, mode, current_limits):
-    from types import SimpleNamespace
-
     from app.tickflow import client
 
     item = {"symbol": "002172.SZ", "name": "澳洋健康", "ext": {
         "limit_up": 6.50, "limit_down": 5.32, "float_shares": 765140730.0,
     }}
+    def fetch(market, *, instrument_type):
+        if market == "SZ":
+            return [item]
+        return [{"symbol": {"SH": "600036.SH", "BJ": "920001.BJ"}[market]}]
+
     monkeypatch.setattr(isync, "_fetch_instruments_via_provider", lambda: None)
     monkeypatch.setattr(isync, "get_client", lambda: SimpleNamespace(
-        exchanges=SimpleNamespace(get_instruments=lambda *args, **kwargs: [item]),
+        exchanges=SimpleNamespace(get_instruments=fetch),
     ))
     monkeypatch.setattr(client, "current_mode", lambda: mode)
-    isync.sync_instruments(tmp_path)
-    row = pl.read_parquet(tmp_path / "instruments/instruments.parquet").row(0, named=True)
+    assert isync.sync_instruments(tmp_path) == 3
+    table = pl.read_parquet(tmp_path / "instruments/instruments.parquet")
+    assert set(table["symbol"]) == {"600036.SH", "002172.SZ", "920001.BJ"}
+    row = table.filter(pl.col("symbol") == "002172.SZ").row(0, named=True)
     assert row["limit_up"] == (6.50 if current_limits else None)
     assert row["limit_down"] == (5.32 if current_limits else None)
     assert row["float_shares"] == 765140730.0

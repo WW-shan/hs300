@@ -124,7 +124,7 @@ def _fetch_instruments_via_provider() -> list[dict] | None:
 def sync_instruments(data_dir: Path) -> int:
     """全量同步标的维表 → data/instruments/instruments.parquet。
 
-    返回写入的行数。
+    返回写入的行数。按交易所拉取时，任一市场失败都不能发布残缺的全量表。
     """
     all_rows = _fetch_instruments_via_provider()
     if all_rows is None:
@@ -136,11 +136,19 @@ def sync_instruments(data_dir: Path) -> int:
         for ex in _EXCHANGES:
             try:
                 items = tf.exchanges.get_instruments(ex, instrument_type="stock")
-                if items:
-                    all_rows.extend(_flatten_instruments(items, current_limits=current_limits))
-                    logger.info("instruments %s: %d stocks", ex, len(items))
+                rows = _flatten_instruments(items or [], current_limits=current_limits)
             except Exception as e:
-                logger.warning("get_instruments(%s) failed: %s", ex, e)
+                raise RuntimeError(f"{ex} 个股维表拉取失败，未更新全量表") from e
+            # 原子写只能防止文件写到一半，发布前还须确认三市均有独立、有效的响应。
+            symbols = [row["symbol"] for row in rows]
+            if (
+                not symbols
+                or any(not isinstance(s, str) or not s.endswith(f".{ex}") for s in symbols)
+                or len(set(symbols)) != len(symbols)
+            ):
+                raise RuntimeError(f"{ex} 个股维表为空、市场不符或代码重复，未更新全量表")
+            all_rows.extend(rows)
+            logger.info("instruments %s: %d stocks", ex, len(rows))
 
     if not all_rows:
         return 0
