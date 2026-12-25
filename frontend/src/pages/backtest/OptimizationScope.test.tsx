@@ -127,9 +127,11 @@ for (const [name, Page, start, stop] of [
       const { run } = await mount()
 
       expect(run.disabled).toBe(true)
+      // React Query schedules its subscriber notification after the preview promise resolves.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       await act(async () => {
         resolvePreview(response)
-        await new Promise(resolve => setTimeout(resolve, 0))
+        await vi.advanceTimersByTimeAsync(0)
       })
       expect(run.disabled).toBe(false)
     })
