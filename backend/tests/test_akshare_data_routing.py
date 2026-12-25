@@ -147,3 +147,147 @@ def test_index_and_etf_instrument_sync_use_custom_daily_provider(monkeypatch):
     assert etfs.select("symbol", "asset_type").to_dicts() == [
         {"symbol": "510300.SH", "asset_type": "etf"}
     ]
+
+
+@pytest.mark.parametrize("source", ["polars", "pandas", "records"])
+def test_index_supplement_handles_code_alias_and_nested_names(source):
+    import pandas as pd
+
+    rows = [{"ts_code": "000300.SH", "ext": {"name": "沪深300"}}, {"ts_code": None}]
+    response = {
+        "polars": pl.DataFrame(rows),
+        "pandas": pd.DataFrame(rows).set_index("ts_code"),
+        "records": rows,
+    }[source]
+    assert index_sync._quotes_to_index_instruments(response).to_dicts() == [
+        {"symbol": "000300.SH", "name": "沪深300", "code": "000300", "asset_type": "index"},
+    ]
+
+
+def test_index_supplement_fills_missing_names_without_overwriting_primary(monkeypatch):
+    from app.tickflow import policy
+
+    def fetch(exchange, **kwargs):
+        return {"SH": [{"symbol": "000300.SH", "name": "沪深300"}], "SZ": [{"symbol": "399001.SZ"}]}.get(exchange, [])
+
+    quotes = [{"symbol": "000300.SH"}, {"symbol": "399001.SZ", "name": "深证成指"}, {"symbol": "000905.SH"}]
+    client = SimpleNamespace(
+        exchanges=SimpleNamespace(get_instruments=fetch), quotes=SimpleNamespace(get_by_universes=lambda **kw: quotes),
+    )
+    monkeypatch.setattr(index_sync.preferences, "get_daily_data_provider", lambda: "tickflow")
+    monkeypatch.setattr(index_sync, "get_client", lambda: client)
+    monkeypatch.setattr(policy, "detect_capabilities", lambda **kw: SimpleNamespace(has=lambda _: True))
+    saved = []
+    repo = SimpleNamespace(save_index_instruments=saved.append, refresh_index_views=lambda: None,
+                           get_index_symbol_set=lambda: set())
+    assert index_sync.sync_index_instruments(repo, pull_etf=False) == 3
+    assert dict(saved[0].select("symbol", "name").iter_rows()) == {
+        "000300.SH": "沪深300", "399001.SZ": "深证成指", "000905.SH": "000905.SH",
+    }
+
+
+def test_unavailable_supplement_client_cannot_block_provider_universes(monkeypatch):
+    from app.tickflow import policy
+
+    provider = _Provider()
+    provider.get_instruments = lambda asset: [{"symbol": "000300.SH" if asset == "index" else "510300.SH"}]
+    _register_akshare(monkeypatch, provider)
+    monkeypatch.setattr(index_sync.preferences, "get_daily_data_provider", lambda: "akshare")
+    monkeypatch.setattr(policy, "detect_capabilities", lambda **kw: SimpleNamespace(has=lambda _: True))
+
+    def unavailable():
+        raise RuntimeError("supplement client unavailable")
+
+    monkeypatch.setattr(index_sync, "get_client", unavailable)
+    saved = []
+    repo = SimpleNamespace(
+        get_index_symbol_set=set, get_etf_symbol_set=set,
+        save_index_instruments=saved.append, save_etf_instruments=saved.append, refresh_index_views=lambda: None,
+    )
+    assert index_sync.sync_index_instruments(repo) == 2
+    assert [frame["symbol"][0] for frame in saved] == ["000300.SH", "510300.SH"]
+
+
+@pytest.mark.parametrize("asset", ["index", "etf"])
+def test_instrument_provider_cannot_drop_an_existing_market(monkeypatch, asset):
+    from app.tickflow import policy
+
+    provider = _Provider()
+    sh, sz = ("000300.SH", "399001.SZ") if asset == "index" else ("510300.SH", "159915.SZ")
+    provider.get_instruments = lambda _: [{"symbol": sh}]
+    _register_akshare(monkeypatch, provider)
+    monkeypatch.setattr(index_sync.preferences, "get_daily_data_provider", lambda: "akshare")
+    monkeypatch.setattr(policy, "detect_capabilities", lambda **kw: None)
+    saved = []
+    repo = SimpleNamespace(
+        get_index_symbol_set=lambda: {sh, sz}, get_etf_symbol_set=lambda: {sh, sz},
+        save_index_instruments=saved.append, save_etf_instruments=saved.append,
+        refresh_index_views=lambda **kw: None,
+    )
+    if asset == "index":
+        assert index_sync.sync_index_instruments(repo, pull_etf=False) == 0
+    else:
+        assert index_sync.sync_etf_instruments(repo) == 0
+    assert not saved
+
+
+@pytest.mark.parametrize("asset", ["index", "etf"])
+def test_provider_malformed_row_does_not_publish_a_partial_table(monkeypatch, asset):
+    provider = _Provider()
+    provider.get_instruments = lambda _: [{"symbol": "000300.SH"}, {"name": "未提供代码"}]
+    _register_akshare(monkeypatch, provider)
+    monkeypatch.setattr(index_sync.preferences, "get_daily_data_provider", lambda: "akshare")
+    monkeypatch.setattr(index_sync, "get_client", lambda: pytest.fail("malformed snapshot"))
+    assert index_sync._fetch_instruments_by_type(asset, asset).is_empty()
+
+
+@pytest.mark.parametrize("asset", ["index", "etf"])
+@pytest.mark.parametrize("failure", ["error", "empty", "wrong_market", "missing_symbol", "bj_error", "bj_empty"])
+def test_failed_exchange_cannot_replace_index_or_etf_table(tmp_path, monkeypatch, asset, failure):
+    from contextlib import closing
+
+    from app.repository import DataStore, KlineRepository
+    from app.tickflow import policy
+
+    codes = ["000300.SH", "399001.SZ"] if asset == "index" else ["510300.SH", "159919.SZ"]
+
+    def fetch(exchange, **kwargs):
+        if exchange == "SH":
+            return [{"symbol": codes[0]}]
+        if failure.startswith("bj_"):
+            if exchange == "SZ":
+                return [{"symbol": codes[1]}]
+            if failure == "bj_error":
+                raise RuntimeError("unavailable")
+            return []
+        if exchange == "BJ" or failure == "empty":
+            return []
+        if failure == "error":
+            raise RuntimeError("unavailable")
+        if failure == "missing_symbol":
+            return [{"name": "无代码"}]
+        return [{"symbol": codes[0]}]
+
+    # The optional paid index supplement is not a replacement for a full snapshot.
+    client = SimpleNamespace(
+        exchanges=SimpleNamespace(get_instruments=fetch),
+        quotes=SimpleNamespace(get_by_universes=lambda **kw: [{"symbol": codes[0]}]),
+    )
+    monkeypatch.setattr(index_sync.preferences, "get_daily_data_provider", lambda: "tickflow")
+    monkeypatch.setattr(index_sync, "get_client", lambda: client)
+    monkeypatch.setattr(policy, "detect_capabilities", lambda **kw: SimpleNamespace(has=lambda _: True))
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        if failure.startswith("bj_"):
+            codes.append("899050.BJ" if asset == "index" else "159000.BJ")
+        original = pl.DataFrame({"symbol": codes, "name": ["沪", "深", "京"][:len(codes)]})
+        if asset == "index":
+            repo.save_index_instruments(original)
+        else:
+            repo.save_etf_instruments(original)
+        target = tmp_path / f"instruments_{asset}/instruments_{asset}.parquet"
+        before = target.read_bytes()
+        count = index_sync.sync_index_instruments(repo, pull_index=asset == "index", pull_etf=asset == "etf")
+        assert count == 0
+        assert target.read_bytes() == before
+        assert set(repo.get_instruments_asset(asset)["symbol"]) == set(codes)

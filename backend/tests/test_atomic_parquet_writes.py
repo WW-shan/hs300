@@ -146,7 +146,7 @@ def test_sync_instruments_interrupted_keeps_existing_table(tmp_path: Path, crash
     _seed(old, target)
     monkeypatch.setattr(
         instrument_sync, "_fetch_instruments_via_provider",
-        lambda: [{"symbol": "600036.SH", "name": "招商银行"}],
+        lambda: [{"symbol": "600036.SH", "name": "招商银行"}, {"symbol": "000001.SZ", "name": "平安银行"}],
     )
 
     crash.armed = True
@@ -155,8 +155,8 @@ def test_sync_instruments_interrupted_keeps_existing_table(tmp_path: Path, crash
     assert_frame_equal(pl.read_parquet(target), old)
 
     crash.armed = False
-    assert instrument_sync.sync_instruments(tmp_path) == 1
-    assert pl.read_parquet(target)["symbol"].to_list() == ["600036.SH"]
+    assert instrument_sync.sync_instruments(tmp_path) == 2
+    assert sorted(pl.read_parquet(target)["symbol"]) == ["000001.SZ", "600036.SH"]
     assert _no_tmp_left(target)
 
 

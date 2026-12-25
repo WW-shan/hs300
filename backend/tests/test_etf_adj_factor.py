@@ -572,6 +572,7 @@ def test_etf_only_custom_route_without_sdk_capability(etf_pipeline, monkeypatch)
 
 
 def test_failed_exchange_preserves_etf_universe(tmp_path, monkeypatch):
+    monkeypatch.setattr(preferences, "get_daily_data_provider", lambda: "tickflow")
     repo = KlineRepository(DataStore(tmp_path))
     repo.save_etf_instruments(pl.DataFrame({"symbol": [BANK, ETF], "name": ["A", "B"]}))
 

@@ -540,7 +540,10 @@ def run_now(
             try:
                 emit("sync_index", 88, "同步指数维表…")
                 index_count = index_sync.sync_index_instruments(repo, pull_index=True, pull_etf=False)
-                emit("sync_index", 88, f"指数维表完成,{index_count} 只")
+                if index_count:
+                    emit("sync_index", 88, f"指数维表完成,{index_count} 只")
+                else:
+                    emit("sync_index", 88, "未获取完整指数列表，本次沿用本地指数列表")
                 index_dir = repo.store.data_dir / "kline_index_enriched"
                 index_dates = [d.name[5:] for d in date_partition_dirs(index_dir)]
                 # 数据修正模式下用传入起点; 否则用本地指数最新日期补到今天;

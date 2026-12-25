@@ -342,6 +342,17 @@ def test_unpublished_partition_is_not_pruned(tmp_path, market):
     assert target.is_file()
 
 
+def test_incomplete_index_snapshot_is_reported_while_local_daily_sync_continues(market, monkeypatch):
+    monkeypatch.setattr(preferences, "get_pipeline_pull_index", lambda: True)
+    monkeypatch.setattr(kline_sync, "daily_batch_available", lambda *_: True)
+    monkeypatch.setattr(daily_pipeline.index_sync, "sync_index_instruments", lambda *a, **kw: 0)
+    monkeypatch.setattr(daily_pipeline.index_sync, "sync_and_persist_index_daily", lambda *a, **kw: 5)
+    messages = []
+    daily_pipeline.run_now(market.repo, market.caps, on_progress=lambda s, p, msg, **kw: messages.append(msg))
+    assert "指数日K完成,5 行" in messages
+    assert any("沿用本地指数列表" in msg for msg in messages)
+
+
 def test_index_and_etf_sync_start_at_last_published_partition(tmp_path, market, monkeypatch):
     for table in ("kline_index_enriched", "kline_etf_enriched"):
         target = _part(tmp_path, DAYS[0], table)

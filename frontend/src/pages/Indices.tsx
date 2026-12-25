@@ -191,6 +191,9 @@ export function Indices() {
             同步指数日K
           </button>
           {syncDaily.isError && <span role="alert" className="text-xs text-danger">{syncDaily.error.message}</span>}
+          {syncDaily.data?.index_count === 0 && <span role="status" className="text-xs text-warning">
+            未获取完整指数列表，请检查数据源
+          </span>}
           {!!syncDaily.data?.custom_coverage?.missing_symbol_days && <span role="status" className="text-xs text-warning">
             指数日 K 还有 {syncDaily.data.custom_coverage.missing_symbol_days} 条待核实，最早 {syncDaily.data.custom_coverage.earliest_gap}
           </span>}

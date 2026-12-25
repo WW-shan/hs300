@@ -181,7 +181,7 @@ def sync_index_instruments(request: Request):
     """同步 CN_Index 指数标的列表。"""
     repo = request.app.state.repo
     count = index_sync.sync_index_instruments(repo, pull_etf=False)
-    return {"status": "ok", "count": count}
+    return {"status": "ok" if count else "empty", "count": count}
 
 
 @router.post("/sync_daily")
@@ -204,5 +204,6 @@ def sync_index_daily(
         )
     except kline_sync.ProviderRequestError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    status = "partial" if coverage.get("status") == "partial" else "ok" if rows else "empty"
+    partial = coverage.get("status") == "partial" or (rows > 0 and not count)
+    status = "partial" if partial else "ok" if rows else "empty"
     return {"status": status, "index_count": count, "rows_written": rows, "custom_coverage": coverage or None}

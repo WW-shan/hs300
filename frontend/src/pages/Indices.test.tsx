@@ -20,7 +20,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     indexQuotes: async () => ({ rows: [] }),
     syncIndexDaily: async () => ({
-      status: 'partial', rows_written: 3004, index_count: 599,
+      status: 'partial', rows_written: 3004, index_count: 0,
       custom_coverage: { received: 599, requested: 599, missing: 0, missing_symbol_days: 590, earliest_gap: '2026-12-18' },
     }),
     indexDaily: async (symbol: string) => ({
@@ -107,6 +107,7 @@ it('shows missing daily rows even when every requested index was returned', asyn
   await act(async () => sync!.click())
   await settle()
   expect(host.textContent).toContain('指数日 K 还有 590 条待核实，最早 2026-12-18')
+  expect(host.textContent).toContain('未获取完整指数列表')
   expect(host.textContent).not.toContain('599/599')
 })
 

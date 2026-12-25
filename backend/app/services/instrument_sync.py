@@ -8,6 +8,8 @@ Starter+ 盘后可用 quotes.get(universes) 顺便补充 name。
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import polars as pl
@@ -32,65 +34,71 @@ def _flatten_instruments(items: list[dict], *, current_limits: bool = True) -> l
             "code": item.get("code"),
             "exchange": item.get("exchange"),
             "region": item.get("region"),
-            "type": item.get("type"),
+            "type": item.get("type") or item.get("asset_type"),
         }
         ext = item.get("ext") or {}
-        row["listing_date"] = ext.get("listing_date")
-        row["total_shares"] = ext.get("total_shares")
-        row["float_shares"] = ext.get("float_shares")
-        row["tick_size"] = ext.get("tick_size")
+        for field in ("listing_date", "total_shares", "float_shares", "tick_size"):
+            row[field] = ext.get(field, item.get(field))
         row["limit_up"] = ext.get("limit_up") if current_limits else None
         row["limit_down"] = ext.get("limit_down") if current_limits else None
         rows.append(row)
     return rows
 
 
-def _preserve_missing_metadata(df: pl.DataFrame, path: Path) -> pl.DataFrame:
-    """Keep existing instrument metadata when a selected provider omits those fields."""
-    if not path.exists() or "symbol" not in df.columns:
-        return df
+def _clean_metadata(df: pl.DataFrame) -> pl.DataFrame:
+    """代码占位、空文本和不可用的股本或最小报价单位不参与补全。"""
+    columns = []
+    for field in ("name", "region", "listing_date"):
+        if df.schema.get(field) == pl.String:
+            value = pl.col(field).str.strip_chars().replace("", None)
+            if field == "name":
+                value = pl.when(value != pl.col("symbol")).then(value)
+            columns.append(value.alias(field))
+    for field in ("total_shares", "float_shares", "tick_size"):
+        if field in df.columns:
+            number = pl.col(field).cast(pl.Float64, strict=False)
+            columns.append(pl.when(number.is_finite() & (number > 0)).then(number).alias(field))
+    return df.with_columns(columns)
+
+
+def missing_instrument_markets(previous: Iterable[str], incoming: Iterable[str]) -> list[str]:
+    """允许插件只支持部分市场，但全量快照不能抹掉本地已覆盖的整市。"""
+    def markets(symbols: Iterable[str]) -> set[str]:
+        return {s.rpartition(".")[2] for s in symbols if isinstance(s, str) and "." in s}
+
+    return sorted((markets(previous) & set(_EXCHANGES)) - markets(incoming))
+
+
+def _validate_and_merge_snapshot(df: pl.DataFrame, path: Path) -> pl.DataFrame:
+    """检查市场覆盖，按同一代码的最新记录补全缺失字段，不继承每日涨跌停价。"""
+    fields = ("name", "region", "listing_date", "total_shares", "float_shares", "tick_size")
+    df = _clean_metadata(df)
+    missing = [col for col in fields if col not in df.columns or df[col].null_count()]
     try:
-        existing = pl.read_parquet(path)
-    except Exception as e:
-        logger.warning("读取既有 instruments 元数据失败, 保持新源结果: %s", e)
+        existing = pl.read_parquet(path, glob=False)
+    except FileNotFoundError:
         return df
-    if existing.is_empty() or "symbol" not in existing.columns:
+    except (OSError, pl.exceptions.PolarsError) as exc:
+        raise RuntimeError("历史个股维表读取失败，无法补全元数据，未更新全量表") from exc
+    if existing.is_empty():
         return df
-
-    metadata_fields = (
-        "region",
-        "listing_date",
-        "total_shares",
-        "float_shares",
-        "tick_size",
-    )
-    fallback_fields = [field for field in metadata_fields if field in existing.columns]
-    if not fallback_fields:
+    if "symbol" not in existing.columns:
+        raise RuntimeError("历史个股维表缺少代码，未更新全量表")
+    lost = missing_instrument_markets(existing["symbol"], df["symbol"])
+    if lost:
+        raise RuntimeError(f"个股维表缺少已有市场 {', '.join(lost)}，未更新全量表")
+    keep = [col for col in missing if col in existing.columns]
+    if not keep:
         return df
-
-    existing = existing.unique(subset=["symbol"], keep="last")
-    aliases = {field: f"_existing_{field}" for field in fallback_fields}
-    fallback = existing.select(
-        "symbol",
-        *[
-            pl.col(field).alias(aliases[field])
-            for field in fallback_fields
-        ],
-    )
-    merged = df.join(fallback, on="symbol", how="left")
-    expressions = []
-    for field in fallback_fields:
-        fallback_dtype = existing.schema[field]
-        if field not in merged.columns:
-            merged = merged.with_columns(pl.lit(None).cast(fallback_dtype).alias(field))
-        target_dtype = fallback_dtype if merged.schema[field] == pl.Null else merged.schema[field]
-        expressions.append(
-            pl.coalesce(
-                pl.col(field).cast(target_dtype, strict=False),
-                pl.col(aliases[field]).cast(target_dtype, strict=False),
-            ).alias(field)
-        )
-    return merged.with_columns(expressions).drop(list(aliases.values()))
+    # 与仓库读取旧表的规则一致，阻止一对多连接复制当日记录。
+    if "as_of" in existing.columns:
+        existing = existing.sort("as_of", descending=True, nulls_last=True, maintain_order=True)
+    fallback = existing.unique(subset=["symbol"], keep="first").select("symbol", *keep)
+    merged = df.join(_clean_metadata(fallback), on="symbol", how="left", suffix="_prev")
+    shared = [col for col in keep if col in df.columns]
+    return merged.with_columns(
+        pl.coalesce(col, f"{col}_prev").alias(col) for col in shared
+    ).drop([f"{col}_prev" for col in shared])
 
 
 def _fetch_instruments_via_provider() -> list[dict] | None:
@@ -112,11 +120,11 @@ def _fetch_instruments_via_provider() -> list[dict] | None:
     if not hasattr(provider, "get_instruments"):
         return None
     try:
-        items = provider.get_instruments("stock") or []
+        items = provider.get_instruments("stock")
     except Exception as e:  # noqa: BLE001
         logger.warning("provider %s get_instruments 失败: %s", provider_name, e)
         return None
-    rows = _flatten_instruments(items)
+    rows = _flatten_instruments(items.to_dicts() if isinstance(items, pl.DataFrame) else items or [])
     logger.info("instruments via %s: %d stocks", provider_name, len(rows))
     return rows
 
@@ -153,83 +161,27 @@ def sync_instruments(data_dir: Path) -> int:
     if not all_rows:
         return 0
 
-    df = pl.DataFrame(all_rows)
-    df = _preserve_instrument_fields(df, data_dir)
-    df = df.with_columns(pl.lit(cn_today()).alias("as_of"))
+    # 一次返回整表的插件同样必须满足每个标的一条有效记录。
+    seen: set[str] = set()
+    for row in all_rows:
+        symbol = row.get("symbol")
+        if (
+            not isinstance(symbol, str)
+            or not re.fullmatch(r"[0-9]{6}\.(SH|SZ|BJ)", symbol)
+            or symbol in seen
+            or (row.get("exchange") and row["exchange"] != symbol[-2:])
+        ):
+            raise RuntimeError("个股维表代码无效、市场不符或代码重复，未更新全量表")
+        seen.add(symbol)
 
     out = data_dir / "instruments" / "instruments.parquet"
-    df = _preserve_missing_metadata(df, out)
+    df = _validate_and_merge_snapshot(pl.DataFrame(all_rows, infer_schema_length=None), out)
+    df = df.with_columns(pl.lit(cn_today()).alias("as_of"))
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(df, out)
 
     logger.info("instruments synced: %d rows → %s", df.height, out)
     return df.height
-
-
-# 股本与静态交易规则字段: 部分行情源的标的维表只有代码/名称/市场/类型。
-# 这些字段缺失会让 enriched 的 turnover_rate / 市值为空, 进而使
-# 依赖换手率与流通市值的策略筛不出任何标的 —— 因此绝不能用 null 覆盖已有值。
-# 涨跌停价随交易日变化，不从历史维表继承。
-_SHARE_FIELDS = (
-    "listing_date", "total_shares", "float_shares", "tick_size",
-)
-
-
-def _preserve_instrument_fields(df: pl.DataFrame, data_dir: Path) -> pl.DataFrame:
-    """用现有维表补全 provider 未提供的名称、股本和交易规则字段。
-
-    新增标的仍保留 null (没有历史值可用, 不伪造); 只在同一 symbol 上把
-    provider 的空值替换为既有值, 并在日志里给出补全规模。
-    """
-    if "name" in df.columns:
-        df = df.with_columns(pl.col("name").cast(pl.Utf8).str.strip_chars().replace("", None))
-    available = [c for c in ("name", *_SHARE_FIELDS) if c in df.columns]
-    if not available:
-        return df
-    if all(df[c].null_count() == 0 for c in available):
-        return df  # provider 已提供全部字段, 无需补全
-
-    path = data_dir / "instruments" / "instruments.parquet"
-    if not path.exists():
-        logger.warning(
-            "instruments provider 缺少标的信息且无历史维表可补全: %s",
-            "/".join(c for c in available if df[c].null_count()),
-        )
-        return df
-    try:
-        existing = pl.read_parquet(path, glob=False)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("instruments 历史维表读取失败, 无法补全股本字段: %s", e)
-        return df
-    if "symbol" not in existing.columns:
-        return df
-
-    keep = ["symbol", *[c for c in available if c in existing.columns]]
-    if len(keep) <= 1:
-        return df
-    merged = df.join(existing.select(keep), on="symbol", how="left", suffix="_prev")
-    filled: list[str] = []
-    for col in keep[1:]:
-        prev = f"{col}_prev"
-        if prev not in merged.columns:
-            continue
-        # 逐行 coalesce: provider 有值用 provider, 为空才回落历史值。这样
-        # 「部分标的缺字段」也能补齐, 而不只处理整列为空的源。
-        if merged[col].null_count() and merged[prev].is_not_null().any():
-            merged = merged.with_columns(
-                pl.coalesce(pl.col(col), pl.col(prev)).alias(col)
-            )
-            filled.append(col)
-    merged = merged.drop([f"{c}_prev" for c in keep[1:] if f"{c}_prev" in merged.columns])
-    if filled:
-        restored = int(merged.select(
-            [pl.col(c).is_not_null().sum() for c in filled]
-        ).row(0)[0])
-        logger.info(
-            "instruments provider 缺 %s, 已逐行从历史维表补全 (首列非空 %d/%d)",
-            "/".join(filled), restored, merged.height,
-        )
-    return merged
 
 
 def enrich_names_from_quotes(

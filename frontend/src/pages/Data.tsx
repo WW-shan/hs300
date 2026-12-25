@@ -1258,6 +1258,9 @@ export function Data() {
                 )}
               </div>
               {syncIndexDaily.isError && <p role="alert" className="text-xs text-danger">{syncIndexDaily.error.message}</p>}
+              {syncIndexDaily.data?.index_count === 0 && <p role="status" className="text-xs text-warning">
+                未获取完整指数列表，请检查数据源
+              </p>}
               {!!syncIndexDaily.data?.custom_coverage?.missing_symbol_days && <p role="status" className="text-xs text-warning">
                 指数日 K 还有 {syncIndexDaily.data.custom_coverage.missing_symbol_days} 条待核实，最早 {syncIndexDaily.data.custom_coverage.earliest_gap}
               </p>}
