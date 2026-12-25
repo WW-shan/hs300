@@ -167,6 +167,21 @@ def test_warm_index_updates_do_not_rescan_history(index_sample, monkeypatch):
     assert service._index_history_cache is not None
 
 
+@pytest.mark.parametrize("asset", ["etf", "index"])
+def test_live_asset_calculation_never_warms_repository_synchronously(asset, request, monkeypatch):
+    service, repo, today, output, *_ = request.getfixturevalue("sample" if asset == "etf" else "index_sample")
+
+    def cached(_asset, *, refresh=True):
+        if refresh:
+            raise RuntimeError("cold repository would trigger a synchronous rebuild")
+        return pl.DataFrame(), None
+
+    monkeypatch.setattr(repo, "get_enriched_latest_asset", cached)
+    service._flush_live_enriched(today, asset_type=asset)
+    assert len(output) == 1
+    assert set(output[0]["symbol"]) == set(today["symbol"])
+
+
 def test_warm_index_output_matches_cold_recompute(index_sample, monkeypatch):
     service, repo, today, output = index_sample
     service._flush_live_enriched(today, asset_type="index", merge=True)

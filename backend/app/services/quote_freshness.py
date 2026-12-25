@@ -36,6 +36,8 @@ class QuoteFreshness:
                 raise ValueError
             quote_dt = datetime.fromtimestamp(stamp / 1000, CN_TZ)
             data_date = quote_dt.date().isoformat()
+            if quote_dt.time() == time.min:  # 无时间实时分区的存储标记
+                quote_dt = stamp = None
         except (TypeError, ValueError, OverflowError, OSError):
             stamp = None
         out = {"data_date": data_date, "quote_ts": stamp,

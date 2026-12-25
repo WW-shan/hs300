@@ -131,6 +131,13 @@ def _hist_snapshot(repo: Any) -> dict[str, Any]:
             return cached
 
     df, cache_date = repo.get_enriched_latest()
+    payload = {"_ts": now, "rows": _snapshot_rows(df), "cache_date": cache_date.isoformat() if cache_date else None}
+    with _hist_cache_lock:
+        _hist_cache["data"] = payload
+    return payload
+
+
+def _snapshot_rows(df: pl.DataFrame) -> dict[str, dict[str, Any]]:
     rows: dict[str, dict[str, Any]] = {}
     if not df.is_empty() and "symbol" in df.columns:
         cols = ["symbol", *[c for c in ("name", "close", "change_pct",
@@ -145,10 +152,7 @@ def _hist_snapshot(repo: Any) -> dict[str, Any]:
                 "deviate_10d": r.get("deviate_10d"),
                 "deviate_30d": r.get("deviate_30d"),
             }
-    payload = {"_ts": now, "rows": rows, "cache_date": cache_date.isoformat() if cache_date else None}
-    with _hist_cache_lock:
-        _hist_cache["data"] = payload
-    return payload
+    return rows
 
 
 def _bench_rt_pct(quote_service: Any) -> float:
@@ -185,11 +189,17 @@ def build_overview(
     *,
     min_closeness: float = 0.5,
     limit: int = 200,
+    current: pl.DataFrame | None = None,
 ) -> dict[str, Any]:
     """返回异动边缘总览: 规则表 + 按接近度排序的个股列表。"""
-    hist = _hist_snapshot(repo)
-    cache_date = hist.get("cache_date")
-    hist_rows: dict[str, dict[str, Any]] = hist["rows"]
+    if current is None:
+        hist = _hist_snapshot(repo)
+        cache_date = hist.get("cache_date")
+        hist_rows = hist["rows"]
+    else:
+        # 实时监控传入本轮已计算偏离值的当日行，不读写页面的 60 秒缓存。
+        cache_date = current["date"][0].isoformat() if not current.is_empty() else None
+        hist_rows = _snapshot_rows(current)
 
     bench_rt = _bench_rt_pct(quote_service) if quote_service is not None else 0.0
     # 实时叠加按板块基准: 科创板减科创50、创业板减创业板综指, 不再全市场混均值

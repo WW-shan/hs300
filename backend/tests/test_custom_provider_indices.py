@@ -9,12 +9,14 @@ get_realtime_indices(symbols) 补拉指数 — A 股快照普遍不含指数
 from __future__ import annotations
 
 import time
+from datetime import date, datetime
 from types import SimpleNamespace
 from typing import ClassVar
 
 import polars as pl
 
 from app.indicators.pipeline import BENCHMARK_INDEX_SYMBOLS
+from app.market_time import CN_TZ
 from app.services import quote_service as qs
 from app.services.index_const import CORE_INDEX_SYMBOLS
 
@@ -195,6 +197,85 @@ def test_successful_empty_index_refresh_clears_cache(monkeypatch):
 
     assert service._index_symbol_count == 0
     assert service.get_index_quotes().is_empty()
+
+
+def test_cross_day_failed_index_refresh_cannot_revive_previous_cache(monkeypatch):
+    day = date(2026, 11, 5)
+    monkeypatch.setattr(qs, "cn_today", lambda: day)
+    service = qs.QuoteService()
+    _disable_record_processing_side_effects(monkeypatch, service)
+    monkeypatch.setattr(service, "realtime_mode", lambda: "full_market")
+    monkeypatch.setattr(service, "_market_phase", lambda: "closed")
+    service._process_full_market_records([_stock_rec(), _index_rec("000001.SH")], t0=0., now_ts=1.)
+    assert service.status()["index_symbol_count"] == 1
+    last = service.status()["last_fetch_ms"]
+
+    day = date(2026, 11, 6)
+    assert service.get_index_quotes().is_empty()
+    status = service.status()
+    assert status["symbol_count"] == status["index_symbol_count"] == 0
+    assert status["quote_age_ms"] is None and status["last_fetch_ms"] == last
+    service._process_full_market_records([_stock_rec()], t0=0., now_ts=2., replace_index_cache=False)
+    assert service.get_index_quotes().is_empty()
+    assert service.status()["index_symbol_count"] == 0
+
+
+def test_index_cache_excludes_stale_rows_and_clears_on_successful_empty_fetch(monkeypatch):
+    monkeypatch.setattr(qs, "cn_today", lambda: date(2026, 11, 6))
+    service = qs.QuoteService()
+    _disable_record_processing_side_effects(monkeypatch, service)
+    yesterday = int(datetime(2026, 11, 5, 15, tzinfo=CN_TZ).timestamp() * 1000)
+    rows = [_index_rec("000001.SH"), dict(_index_rec("399001.SZ"), timestamp=yesterday)]
+    service._process_full_market_records(rows, t0=0., now_ts=1.)
+    assert service.get_index_quotes()["symbol"].to_list() == ["000001.SH"]
+    assert service._index_symbol_count == 1
+    service._process_full_market_records([], t0=0., now_ts=2., replace_index_cache=False)
+    assert service._index_symbol_count == 1
+    service._process_full_market_records([], t0=0., now_ts=3., replace_index_cache=True)
+    assert service.get_index_quotes().is_empty()
+    assert service._index_symbol_count == 0
+
+
+def test_provider_switch_then_index_failure_cannot_reuse_previous_provider(monkeypatch):
+    service = qs.QuoteService()
+    _disable_record_processing_side_effects(monkeypatch, service)
+    source = "first"
+    monkeypatch.setattr("app.services.preferences.get_realtime_data_provider", lambda: source)
+    monkeypatch.setattr("app.services.preferences.load", lambda: {"realtime_data_provider": source})
+    monkeypatch.setattr("app.data_providers.custom.provider_has_dataset", lambda *_: True)
+    provider = _FakeProvider([_stock_rec()], [_index_rec("000001.SH")])
+    monkeypatch.setattr("app.data_providers.custom.get_provider", lambda _: provider)
+    service._fetch_full_market_quotes()
+    provider.get_realtime_indices = lambda _: None
+    service._fetch_full_market_quotes()
+    assert service.get_index_quotes().height == 1
+    source = "second"
+    service._fetch_full_market_quotes()
+    assert service.get_index_quotes().is_empty()
+
+
+def test_index_cache_fills_missing_changes_per_row_without_overwriting_provider():
+    row = dict(_index_rec("000001.SH"), last_price=102., prev_close=100., change_pct=None, change_amount=None)
+    rows = [row, dict(row, symbol="399001.SZ", change_pct=0.019, change_amount=1.9),
+            dict(row, symbol="000300.SH", prev_close=0.)]
+    cache = qs.QuoteService._build_index_quotes(rows)
+    assert cache["change_pct"].to_list() == [2., 1.9, None]
+    assert cache["change_amount"].to_list() == [2., 1.9, None]
+    assert qs.QuoteService._build_index_quotes([row])["change_pct"].to_list() == [2.]
+
+
+def test_repeated_symbols_are_deduplicated_before_daily_and_extra_join(monkeypatch):
+    service = qs.QuoteService()
+    _disable_record_processing_side_effects(monkeypatch, service)
+    first = _stock_rec()
+    last = dict(first, last_price=1500., prev_close=1450.)
+    quote = _index_rec("000001.SH")
+    rows = [first, last, dict(first, symbol=None), quote, dict(quote, last_price=4000.)]
+    daily, extra, _, _ = service._process_full_market_records(rows, t0=0., now_ts=1.)
+    assert daily["close"].to_list() == [1500.]
+    assert extra["prev_close"].to_list() == [1450.]
+    assert service.get_index_quotes()["last_price"].to_list() == [4000.]
+    assert service._index_symbol_count == service._symbol_count == 1
 
 
 # ---- 监控分时注入: 全量分钟健康时股票读本地分区 ----

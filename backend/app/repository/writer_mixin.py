@@ -384,8 +384,8 @@ class WriterMixin:
         )
         return df.join(metadata, on="symbol", how="left")
 
-    def merge_live_enriched_asset(self, asset_type: str, df: pl.DataFrame, *, persist: bool = True) -> None:
-        """按 symbol 合并当天 enriched 分区和内存缓存。用于少量自选实时。"""
+    def merge_live_enriched_asset(self, asset_type: str, df: pl.DataFrame, *, persist: bool = True) -> pl.DataFrame | None:
+        """按 symbol 合并当日 enriched。延迟写盘时返回本轮行，供监控独立于合并后的展示缓存使用。"""
         if df.is_empty() or "date" not in df.columns:
             return
         dt = df["date"][0]
@@ -394,7 +394,7 @@ class WriterMixin:
 
         snapshot = self._latest_snapshot(asset_type)
         existing_cache, cache_date = self._cached_latest(asset_type, snapshot)
-        cache_df = self._with_instrument_metadata(asset_type, df)
+        cache_df = _last_daily_quotes(self._with_instrument_metadata(asset_type, df))
         merged_cache = cache_df
         generation, pending = None, None
         if cache_date == dt and existing_cache is not None and not existing_cache.is_empty():
@@ -406,7 +406,7 @@ class WriterMixin:
                     [snapshot.pending, cache_df], how="diagonal_relaxed",
                 )
                 pending = _last_daily_quotes(pending)
-        merged_cache = _last_daily_quotes(merged_cache)
+            merged_cache = _last_daily_quotes(merged_cache)
 
         if persist:
             stored, generation = self._persist_live_partition(asset_type, df, merge=True)
@@ -420,6 +420,7 @@ class WriterMixin:
         elif pending is None:
             pending = merged_cache
         self._set_latest_cache(asset_type, merged_cache, dt, generation, snapshot.frame, pending=pending)
+        return None if persist else cache_df
 
     def flush_live_daily(self, df: pl.DataFrame) -> None:
         """覆写当天 kline_daily 分区 (实时行情落盘, 非merge)。"""
@@ -469,8 +470,8 @@ class WriterMixin:
         """
         self.flush_live_enriched_asset("stock", df)
 
-    def flush_live_enriched_asset(self, asset_type: str, df: pl.DataFrame, *, persist: bool = True) -> None:
-        """覆写当天指定资产 enriched 分区 (实时 enriched 落盘, 非merge)。"""
+    def flush_live_enriched_asset(self, asset_type: str, df: pl.DataFrame, *, persist: bool = True) -> pl.DataFrame | None:
+        """覆写当天指定资产 enriched 分区。延迟写盘时返回本轮带维表字段的行情。"""
         if df.is_empty() or "date" not in df.columns or asset_type not in {"stock", "etf", "index"}:
             return
         previous = self._latest_snapshot(asset_type).frame
@@ -479,6 +480,7 @@ class WriterMixin:
         self._set_latest_cache(
             asset_type, cache_df, df["date"][0], generation, previous, pending=None if persist else cache_df,
         )
+        return None if persist else cache_df
 
     def persist_live_enriched_asset(self, asset_type: str, df: pl.DataFrame, *, merge: bool) -> None:
         """异步落盘只确认内容一致的原帧，不替换更新的盘中报价。"""

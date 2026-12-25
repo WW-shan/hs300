@@ -373,9 +373,12 @@ def _timestamp_ms(value: Any) -> int | None:
             except ValueError:
                 numeric = None
             if numeric is not None:
-                if not math.isfinite(numeric) or numeric <= 0:
-                    return None
-                return int(numeric if numeric >= 100_000_000_000 else numeric * 1000)
+                # 紧凑 HHMMSS / YYYYMMDD 都不含完整日期时间，不能当作 Unix 秒。
+                if 100_000_000 <= numeric < 10_000_000_000:
+                    return int(numeric * 1000)
+                if 100_000_000_000 <= numeric < 10_000_000_000_000:
+                    return int(numeric)
+                return None
             if " " not in text and "T" not in text:
                 return None
             try:
@@ -886,6 +889,10 @@ class AkShareProvider:
         if symbol is None or last_price is None:
             return None
         pct = _number(_first_value(row, "涨跌幅", "changepercent", "change_pct"))
+        for key in ("时间戳", "timestamp", "datetime", "ticktime"):
+            timestamp = _timestamp_ms(row.get(key))
+            if timestamp is not None:
+                break
         return {
             "symbol": symbol,
             "name": _first_value(row, "名称", "name"),
@@ -898,9 +905,7 @@ class AkShareProvider:
             "amount": _number(_first_value(row, "成交额", "amount")),
             "change_pct": pct / 100.0 if pct is not None else None,
             "change_amount": _number(_first_value(row, "涨跌额", "pricechange", "change_amount")),
-            "timestamp": _timestamp_ms(
-                _first_value(row, "时间戳", "timestamp", "ticktime", "datetime")
-            ),
+            "timestamp": timestamp,
         }
 
     def get_realtime(self) -> list[dict[str, Any]]:
@@ -1210,7 +1215,7 @@ class AkShareProvider:
             )
         elif dataset == "realtime":
             records = self.get_realtime()
-            frame = pl.DataFrame(records) if records else pl.DataFrame()
+            frame = pl.DataFrame(records, infer_schema_length=None) if records else pl.DataFrame()
         elif dataset == "adj_factor":
             frame = self.get_adj_factors(
                 requested,

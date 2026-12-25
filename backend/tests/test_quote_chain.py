@@ -20,6 +20,169 @@ from app.tickflow.capabilities import CapabilitySet
 from app.tickflow.repository import DataStore, KlineRepository
 
 
+def test_unlisted_etf_follows_its_own_quote_and_read_paths(tmp_path, monkeypatch):
+    repo = KlineRepository(DataStore(tmp_path))
+    service = quote_service.QuoteService()
+    service.set_repo(repo)
+    monkeypatch.setattr(service._quote_demand, "symbols", lambda _: {"588490.SH"})
+    assert service._wanted_quotes()["etf"] == {"588490.SH"}
+    assert repo.resolve_asset_type("588490.SH") == "etf"
+
+
+def test_quote_batch_can_mix_untimed_rows_with_late_non_null_columns(monkeypatch):
+    now = datetime(2026, 11, 6, 10, tzinfo=CN_TZ)
+    stamp = int(now.timestamp() * 1000)
+    monkeypatch.setattr(quote_service, "cn_today", now.date)
+    monkeypatch.setattr(quote_service, "cn_now", lambda: now)
+    rows = [{"symbol": f"{i:06d}.SZ", "last_price": 10., "timestamp": None,
+             "turnover_rate": None, "change_pct": None} for i in range(101)]
+    rows[-1].update(timestamp=stamp, turnover_rate=.01, change_pct=.02)
+    daily = quote_service.QuoteService._build_daily(rows)
+    assert daily["quote_ts"].to_list() == [None] * 100 + [stamp]
+    assert quote_service.QuoteService._build_quote_extra(rows)["turnover_rate"][-1] == 1.
+    assert quote_service.QuoteService._build_index_quotes(rows)["change_pct"][-1] == 2.
+
+
+@pytest.mark.parametrize("merge", [True, False])
+def test_pending_writer_returns_only_current_rows_with_metadata(tmp_path, merge):
+    repo = KlineRepository(DataStore(tmp_path))
+    repo._instruments_cache = pl.DataFrame({"symbol": ["600519.SH"], "name": ["贵州茅台"]})
+    today = date(2026, 11, 6)
+    other = pl.DataFrame({"symbol": ["600000.SH"], "date": [today], "close": [9.]})
+    assert repo.flush_live_enriched_asset("stock", other) is None
+    update = pl.DataFrame({"symbol": ["600519.SH"] * 2, "date": [today] * 2, "close": [10., 11.]})
+    write = repo.merge_live_enriched_asset if merge else repo.flush_live_enriched_asset
+    current = write("stock", update, persist=False)
+    assert current.to_dicts() == [{"symbol": "600519.SH", "name": "贵州茅台", "date": today, "close": 11.}]
+    latest, _ = repo.get_enriched_latest(refresh=False)
+    assert latest.height == (2 if merge else 1)
+    assert latest.filter(pl.col("symbol") == "600519.SH").equals(current)
+    assert write("stock", update) is None
+
+
+@pytest.fixture
+def intraday_round(tmp_path, monkeypatch):
+    from app.strategy.monitor import MonitorRuleEngine
+
+    now = datetime(2026, 11, 6, 10, 0, 10, tzinfo=CN_TZ)
+    monkeypatch.setattr("app.config.settings.data_dir", tmp_path)
+    monkeypatch.setattr(quote_service, "cn_today", now.date)
+    monkeypatch.setattr(quote_service, "cn_now", lambda: now)
+    monkeypatch.setattr(quote_service, "_persist_last_fetch", lambda *_: None)
+    monkeypatch.setattr("app.strategy.paper.list_account_ids", lambda _: ["test"])
+    submitted = []
+    monkeypatch.setattr("app.strategy.paper.evaluate_intraday", lambda _, rows, **kw: submitted.append(rows) or [])
+    monkeypatch.setattr("app.strategy.paper_auto.on_rule_events", lambda *a, **kw: [])
+    service = quote_service.QuoteService()
+    monkeypatch.setattr(service, "_maybe_send_system_notifications", lambda *_: None)
+    monkeypatch.setattr(service, "_maybe_send_webhook", lambda *_: None)
+    repo = KlineRepository(DataStore(tmp_path))
+    repo.save_etf_instruments(pl.DataFrame({"symbol": ["510300.SH"], "name": ["ETF"]}))
+    service.set_repo(repo)
+    engine = MonitorRuleEngine()
+    service.set_app_state(SimpleNamespace(repo=repo, monitor_engine=engine))
+    assets = {"600519.SH": "stock", "600000.SH": "stock", "510300.SH": "etf", "000001.SH": "index"}
+    records = {
+        s: {"symbol": s, "last_price": 11., "open": 10., "high": 11., "low": 9., "volume": 200.,
+            "prev_close": 10., "amount": 220000., "timestamp": int(now.timestamp() * 1000)}
+        for s in assets
+    }
+    for asset in ("stock", "etf", "index"):
+        bars = quote_service.QuoteService._build_daily([row for s, row in records.items() if assets[s] == asset])
+        repo.append_daily_asset(asset, bars.with_columns(pl.lit(date(2026, 11, 5)).alias("date")))
+    service._process_full_market_records(list(records.values()), t0=0., now_ts=0.)
+    engine.set_rules([
+        {"id": s, "name": s, "type": "price", "asset_type": kind, "scope": "symbols", "symbols": [s],
+         "logic": "and", "conditions": [{"field": "close", "op": ">=", "value": 10.}],
+         "cooldown_seconds": 0, "enabled": True}
+        for s, kind in assets.items()
+    ])
+    return service, records, submitted
+
+
+@pytest.mark.parametrize("symbol", ["000001.SH", "600519.SH", "510300.SH"])
+def test_only_this_rounds_assets_and_symbols_may_alert_or_fill(intraday_round, symbol):
+    service, records, submitted = intraday_round
+    subscriber = service.subscribe()
+    snapshot = service._process_full_market_records(
+        [records[symbol]], t0=0., now_ts=0., partial_assets={"stock", "etf"}, replace_index_cache=symbol == "000001.SH",
+    )
+    service._evaluate_monitors(*snapshot)
+
+    assert [item["symbol"] for item in subscriber.pop()["alerts"]] == [symbol]
+    assert submitted == ([] if symbol == "000001.SH" else [{symbol: 11.}])
+    # 历史报价依然可供展示。订阅补拉不应删掉未返回的标的。
+    assert service.get_enriched_today()[0].height == 2
+
+
+def test_enrichment_failure_cannot_evaluate_with_previous_same_day_price(intraday_round, monkeypatch):
+    service, records, submitted = intraday_round
+    subscriber = service.subscribe()
+    monkeypatch.setattr(service._repo, "get_live_agg", Mock(side_effect=OSError("unavailable")))
+    snapshot = service._process_full_market_records(
+        [dict(records["600519.SH"], last_price=9.)], t0=0., now_ts=0.,
+    )
+    service._evaluate_monitors(*snapshot)
+    assert subscriber.pop()["alerts"] == []
+    assert submitted == []
+
+
+def test_slow_evaluation_uses_its_own_quotes_not_a_later_refresh(intraday_round):
+    service, records, submitted = intraday_round
+    subscriber = service.subscribe()
+    snapshot = service._process_full_market_records([records["600519.SH"]], t0=0., now_ts=0.)
+    service._process_full_market_records([dict(records["600519.SH"], last_price=9.)], t0=0., now_ts=0.)
+    service._evaluate_monitors(*snapshot)
+    assert [item["symbol"] for item in subscriber.pop()["alerts"]] == ["600519.SH"]
+    assert submitted == [{"600519.SH": 11.}]
+
+
+@pytest.mark.parametrize(("cached", "live", "expected"), [(.18, .10, []), (.10, .18, [11.])])
+def test_abnormal_alert_uses_round_deviation_even_with_warm_overview_cache(
+    intraday_round, monkeypatch, cached, live, expected,
+):
+    from app.services import abnormal_moves
+
+    service, records, _ = intraday_round
+    symbol = "600519.SH"
+    engine = service._app_state.monitor_engine
+    engine.set_rules([{"id": "edge", "name": "异动", "type": "abnormal", "scope": "all",
+                       "threshold_pct": 70, "abnormal_window": "3d", "cooldown_seconds": 0}])
+    # 先观测到阈值以下，下一轮仅在穿越 70% 接近度时告警。
+    engine.evaluate_abnormal([{"symbol": symbol, "windows": {"3d": {"value": .10, "closeness": .50}}}])
+    snapshot = service._process_full_market_records([records[symbol]], t0=0., now_ts=0.)
+    current = snapshot[-1].enriched
+    current["stock"] = current["stock"].with_columns(pl.lit(live).alias("deviate_3d"))
+    previous = current["stock"].with_columns(pl.lit(cached).alias("deviate_3d"), pl.lit(12.).alias("close"))
+    monkeypatch.setattr(abnormal_moves, "cn_today", quote_service.cn_today)
+    monkeypatch.setattr(abnormal_moves, "_hist_cache", {})
+    repo = SimpleNamespace(get_enriched_latest=lambda: (previous, quote_service.cn_today()))
+    before = abnormal_moves.build_overview(repo)
+    subscriber = service.subscribe()
+    service._evaluate_monitors(*snapshot)
+    assert [item["price"] for item in subscriber.pop()["alerts"]] == expected
+    assert abnormal_moves.build_overview(repo)["rows"] == before["rows"]
+
+
+def test_failed_final_enrichment_keeps_previous_pending_raw_and_enriched_together(intraday_round, monkeypatch):
+    service, records, _ = intraday_round
+    today = date(2026, 11, 6)
+    path = service._repo.store.data_dir / "kline_daily_enriched" / f"date={today}" / "part.parquet"
+    assert set(pl.read_parquet(path)["raw_close"]) == {11.}
+    monkeypatch.setattr(quote_service, "cn_now", lambda: datetime(2026, 11, 6, 15, 1, tzinfo=CN_TZ))
+    row = records["600519.SH"]
+    service._process_full_market_records([dict(row, last_price=10.5)], t0=0., now_ts=0.)
+    assert (today, "stock", True) in service._pending_live_writes
+    monkeypatch.setattr(service._repo, "get_live_agg", Mock(side_effect=OSError("unavailable")))
+    end = int(datetime(2026, 11, 6, 15, tzinfo=CN_TZ).timestamp() * 1000)
+    service._process_full_market_records(
+        [dict(row, last_price=9., timestamp=end)], t0=0., now_ts=0., final_boundary_ms=end,
+    )
+    raw = service._repo.store.data_dir / "kline_daily" / f"date={today}" / "part.parquet"
+    assert set(pl.read_parquet(path)["raw_close"]) == set(pl.read_parquet(raw)["close"]) == {10.5}
+    assert service._last_final_confirmed is False
+
+
 def test_three_assets_share_publication_and_readers_preserve_other_symbols(tmp_path, monkeypatch):
     today, yesterday = date(2026, 11, 6), date(2026, 11, 5)
     now = datetime(2026, 11, 6, 10, 0, 10, tzinfo=CN_TZ)
@@ -95,6 +258,7 @@ def test_three_assets_share_publication_and_readers_preserve_other_symbols(tmp_p
 @pytest.mark.parametrize("flush_by", ["interval", "final", "refresh", "pause", "stop"])
 def test_live_quotes_read_from_memory_until_publication(tmp_path, monkeypatch, flush_by):
     today = date(2026, 11, 6)
+    monkeypatch.setattr(quote_service, "cn_now", lambda: datetime(2026, 11, 6, 15, 1, tzinfo=CN_TZ))
     monkeypatch.setattr(quote_service, "cn_today", lambda: today)
     monkeypatch.setattr(quote_service, "_persist_last_fetch", lambda *_: None)
     repo = KlineRepository(DataStore(tmp_path))

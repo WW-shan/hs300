@@ -38,6 +38,12 @@ def test_daily_preparation_and_unknown_timestamp_are_never_live(context):
     assert context.describe({"symbol": "000985.SH"})["state"] == "missing"
 
 
+def test_midnight_storage_marker_does_not_display_a_fake_quote_time(context):
+    info = context.describe(_row(time="00:00:00"))
+    assert info["state"] == "unknown"
+    assert info["quote_ts"] is None
+
+
 @pytest.mark.parametrize("now,trading", [
     (datetime(2026, 11, 7, 10, tzinfo=CN_TZ), False),
     (datetime(2026, 11, 6, 8, tzinfo=CN_TZ), True),

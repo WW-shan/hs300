@@ -123,13 +123,12 @@ def test_index_live_write_without_monitor_rules(monkeypatch) -> None:
     monkeypatch.setattr(qs, "_update_volume_delta", lambda *a, **k: None)
     monkeypatch.setattr(qs, "_evaluate_monitors", lambda *a, **k: None)
     monkeypatch.setattr(qs, "_broadcast_quote_updated", lambda: None)
-    monkeypatch.setattr(
-        qs,
-        "_flush_live_enriched",
-        lambda df, extra=None, asset_type="stock", merge=False, persist=True: flush_calls.append(
-            (asset_type, merge, df["symbol"].to_list())
-        ),
-    )
+
+    def publish(df, extra=None, asset_type="stock", merge=False, persist=True):
+        flush_calls.append((asset_type, merge, df["symbol"].to_list()))
+        return df
+
+    monkeypatch.setattr(qs, "_flush_live_enriched", publish)
 
     ts = int(datetime.combine(cn_today(), dt_time(10, 0), tzinfo=CN_TZ).timestamp() * 1000)
     qs._process_full_market_records(

@@ -16,7 +16,7 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
@@ -674,17 +674,65 @@ def _sweep_stale_daily_staging(staging_base, max_age_s: int = 24 * 60 * 60) -> N
             logger.warning("failed to clean stale daily staging: %s", run_dir)
 
 
-def daily_quotes_for_date(frame: pl.DataFrame, day: date) -> pl.DataFrame:
+def quotes_by_symbol(rows: Iterable[dict]) -> dict[str, dict]:
+    """全量与补拉行情可能重叠。与仓库 upsert 一致，每个有效代码保留最后一行。"""
+    quotes = {}
+    for row in rows:
+        symbol = row.get("symbol") if isinstance(row, Mapping) else None
+        if isinstance(symbol, str) and symbol and symbol.strip() == symbol:
+            quotes[symbol] = row
+    return quotes
+
+
+def daily_quotes_for_date(
+    frame: pl.DataFrame, day: date, *, observed_at: datetime, final: bool = False,
+) -> pl.DataFrame:
     """只用当日快照生成日 K。停牌股的最后一笔行情可能是旧日真实 OHLCV。"""
     if "quote_ts" in frame.columns:
         start = int(datetime.combine(day, clock_time.min, tzinfo=CN_TZ).timestamp() * 1000)
-        # 无时间戳的源保留原行为。毫秒时间戳按北京日界判断。
+        # 先按北京日界排除跨日记录。同日未来时刻按未知处理，否则盘中误报的
+        # 盘后时间在下次启动时会被当成完整历史，也不能让它通过收盘确认。
         frame = frame.filter(
             pl.col("quote_ts").is_null()
             | pl.col("quote_ts").is_between(start, start + 86_400_000, closed="left")
+        ).with_columns(
+            pl.when(pl.col("quote_ts") <= int(observed_at.timestamp() * 1000))
+            .then(pl.col("quote_ts")).alias("quote_ts")
         )
+    if "close" not in frame.columns:
+        return pl.DataFrame()
+    optional = [name for name in ("open", "high", "low", "volume", "amount") if name in frame.columns]
+    frame = frame.with_columns(
+        pl.lit(day).cast(pl.Date).alias("date"),
+        pl.col("close", *optional).cast(pl.Float64, strict=False),
+    )
     # 在用 close 填充零值前排除停牌或尚无集合竞价的记录。
-    return filter_halt_days(frame.with_columns(pl.lit(day).cast(pl.Date).alias("date")))
+    frame = filter_halt_days(frame)
+    valid = frame.filter(
+        pl.col("close").is_finite() & (pl.col("close") > 0),
+        *(pl.col(c).is_null() | (pl.col(c).is_finite() & (pl.col(c) >= 0)) for c in optional),
+    )
+    # 盘中允许展示其他有效报价，定版不能用过滤后的残批覆盖整日分区。
+    if final and valid.height != frame.height:
+        return frame.clear()
+    return valid.with_columns(
+        pl.when((pl.col(c) == 0) | pl.col(c).is_null()).then(pl.col("close")).otherwise(pl.col(c)).alias(c)
+        for c in ("open", "high", "low") if c in valid.columns
+    )
+
+
+def mark_live_partition(frame: pl.DataFrame) -> pl.DataFrame:
+    """实时分区缺时戳时以当日北京零点标识未知，null 只留给批量历史。
+
+    按日发布，标记只用于存储与来源判定，不能参与量比折算或充当真实成交时间。
+    """
+    if frame.is_empty() or ("quote_ts" in frame.columns and not frame["quote_ts"].null_count()):
+        return frame
+    start = int(datetime.combine(frame["date"][0], clock_time.min, tzinfo=CN_TZ).timestamp() * 1000)
+    stamp = pl.lit(start, dtype=pl.Int64)
+    if "quote_ts" in frame.columns:
+        stamp = pl.col("quote_ts").fill_null(stamp)
+    return frame.with_columns(stamp.alias("quote_ts"))
 
 
 def sync_daily_by_quotes(repo: KlineRepository) -> int:
@@ -708,7 +756,7 @@ def sync_daily_by_quotes(repo: KlineRepository) -> int:
         return 0
 
     records = []
-    for q in resp:
+    for q in quotes_by_symbol(resp).values():
         records.append({
             "symbol": q.get("symbol"),
             "open": q.get("open"),
@@ -722,18 +770,18 @@ def sync_daily_by_quotes(repo: KlineRepository) -> int:
             "quote_ts": q.get("timestamp"),
         })
 
-    df = pl.DataFrame(records)
+    df = pl.DataFrame(records, infer_schema_length=None)
     if df.is_empty():
         return 0
     df = df.with_columns(pl.col("quote_ts").cast(pl.Int64, strict=False))
 
     today = cn_today()
-    daily_df = daily_quotes_for_date(df, today)
+    daily_df = daily_quotes_for_date(df, today, observed_at=cn_now())
     if daily_df.is_empty():
         return 0
 
     with data_write_guard(repo.store.data_dir, revision):
-        repo.flush_live_daily(daily_df)
+        repo.flush_live_daily(mark_live_partition(daily_df))
     logger.info("sync_daily_by_quotes: %d symbols flushed for %s", daily_df.height, today)
     return daily_df.height
 

@@ -572,6 +572,9 @@ def test_realtime_full_datetime_timestamp_is_preserved_as_epoch_ms(monkeypatch):
     from app.services import quote_service
 
     monkeypatch.setattr(quote_service, "cn_today", lambda: source_day)
+    monkeypatch.setattr(quote_service, "cn_now", lambda: datetime.fromtimestamp(
+        expected_timestamp / 1000, tz=ZoneInfo("Asia/Shanghai"),
+    ))
     daily = quote_service.QuoteService._build_daily([row])
     assert daily["quote_ts"].to_list() == [expected_timestamp]
 
@@ -595,6 +598,23 @@ def test_realtime_bare_sina_clock_time_does_not_invent_a_date(monkeypatch):
 
     assert row["symbol"] == "600519.SH"
     assert row["timestamp"] is None
+
+
+@pytest.mark.parametrize("value", ["093000", 150000, "20261225", 20261225, 1e25, pd.NaT])
+def test_realtime_partial_clock_or_date_is_not_epoch_seconds(value):
+    assert _module()._timestamp_ms(value) is None
+
+
+def test_realtime_uses_first_parseable_timestamp_instead_of_masking_complete_datetime():
+    provider = _module()
+    record = provider.AkShareProvider._realtime_row({
+        "代码": "sh000300", "最新价": 4000., "时间戳": "15:00:00", "ticktime": "150000",
+        "datetime": "2026-11-06T07:00:00+00:00",
+    }, "index")
+    expected = int(datetime(2026, 11, 6, 15, tzinfo=ZoneInfo("Asia/Shanghai")).timestamp() * 1000)
+    assert record["timestamp"] == expected
+    for value in [expected, expected // 1000, "20261106150000"]:
+        assert provider._timestamp_ms(value) == expected
 
 
 def test_minute_history_is_beijing_wallclock_with_volume_in_hands(monkeypatch):

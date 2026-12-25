@@ -165,8 +165,19 @@ def test_close_final_snapshot_is_flagged(tmp_path):
     assert _scan_with_weekday_calendar(tmp_path, today=TODAY) == []
 
 
-def test_zero_volume_live_residue_amid_batch_rows_is_clean(tmp_path):
-    """盘后 batch 已覆盖主体数据时, 单个停牌实时残留不能误判整个分区。"""
+def test_late_close_cannot_mask_earlier_traded_snapshot_in_same_partition(tmp_path):
+    _write_daily_partition(tmp_path, "kline_daily", FRIDAY, None, ("600001.SH", "600002.SH", "600003.SH"))
+    path = tmp_path / "kline_daily" / f"date={FRIDAY}" / "part.parquet"
+    pl.read_parquet(path).with_columns(pl.Series("quote_ts", [
+        _ts_ms(FRIDAY, time(15, 31)), _ts_ms(FRIDAY, time(11, 30)), None,
+    ])).write_parquet(path)
+    issues = _scan_with_weekday_calendar(tmp_path, today=TODAY)
+    assert [(i.kind, i.symbols) for i in issues] == [("snapshot", ("600002.SH",))]
+
+
+@pytest.mark.parametrize("complete", [None, _ts_ms(FRIDAY, time(15, 31))])
+def test_zero_volume_live_residue_amid_complete_rows_is_clean(tmp_path, complete):
+    """盘后完整数据已覆盖主体时, 单个停牌实时残留不能误判整个分区。"""
     part = tmp_path / "kline_daily" / f"date={FRIDAY.isoformat()}"
     part.mkdir(parents=True)
     pl.DataFrame({
@@ -178,7 +189,7 @@ def test_zero_volume_live_residue_amid_batch_rows_is_clean(tmp_path):
         "close": [10.1, 9.8, 12.1, 8.0],
         "volume": [1000.0, 0.0, 1200.0, 800.0],
         "amount": [10100.0, 0.0, 14520.0, 6400.0],
-        "quote_ts": [None, _ts_ms(FRIDAY, time(9, 15)), None, None],
+        "quote_ts": [complete, _ts_ms(FRIDAY, time(9, 15)), complete, complete],
     }).write_parquet(part / "part.parquet")
     _write_daily_partition(tmp_path, "kline_daily", TODAY, _ts_ms(TODAY, time(10, 0)))
 
@@ -737,7 +748,8 @@ def test_pipeline_self_heals_snapshot_day(tmp_path, monkeypatch):
     assert result["enriched_days"] > 0
 
 
-def test_quotes_flush_partition_keeps_quote_ts_for_integrity_scan(tmp_path, monkeypatch):
+@pytest.mark.parametrize("timed", [True, False])
+def test_quotes_flush_partition_keeps_quote_ts_for_integrity_scan(tmp_path, monkeypatch, timed):
     """实时行情覆写当日分区必须写 quote_ts, 否则停机后自检漏判盘中快照。
 
     盘中手动触发盘后管道时, "今天已有数据 → 实时行情覆写"分支会用
@@ -749,7 +761,7 @@ def test_quotes_flush_partition_keeps_quote_ts_for_integrity_scan(tmp_path, monk
     from app.tickflow import client as tf_client
     from app.tickflow.repository import DataStore, KlineRepository
 
-    snapshot_ms = _ts_ms(FRIDAY, time(11, 58))
+    snapshot_ms = _ts_ms(FRIDAY, time(11, 58)) if timed else None
 
     class _FakeQuotes:
         @staticmethod
@@ -771,7 +783,7 @@ def test_quotes_flush_partition_keeps_quote_ts_for_integrity_scan(tmp_path, monk
     assert [(i.day, i.table, i.kind) for i in issues] == [(FRIDAY, "kline_daily", "snapshot")]
 
     part_dir = tmp_path / "kline_daily" / f"date={FRIDAY.isoformat()}"
-    assert _quote_ts_max_ms(part_dir) == snapshot_ms
+    assert _quote_ts_max_ms(part_dir) == (snapshot_ms or _ts_ms(FRIDAY, time()))
 
 
 # ── 交易日历: 候选日真实化 (2026 中秋 09-25 休市误报 missing → gate 409) ──
@@ -866,6 +878,51 @@ def test_scan_no_false_missing_when_etf_lags_over_holiday(tmp_path, monkeypatch)
     for day in (date(2026, 9, 22), date(2026, 9, 23), date(2026, 9, 24)):
         _write_daily_partition(tmp_path, "kline_etf_daily", day, None)
     assert scan_recent_integrity(tmp_path, today=date(2026, 9, 28)) == []
+
+
+def test_both_live_paths_mark_future_clock_as_unknown(tmp_path, monkeypatch):
+    from contextlib import closing
+
+    from app.services import kline_sync, quote_service
+    from app.tickflow import client as tf_client
+    from app.tickflow.repository import DataStore, KlineRepository
+
+    now = datetime.combine(FRIDAY, time(10), tzinfo=CN_TZ)
+    for module in (quote_service, kline_sync):
+        monkeypatch.setattr(module, "cn_today", now.date)
+        monkeypatch.setattr(module, "cn_now", lambda: now)
+    rows = [
+        {"symbol": symbol, "open": 10., "high": 10., "low": 10., "last_price": 10.,
+         "volume": 100., "amount": 1000., "timestamp": stamp}
+        for symbol, stamp in [("600001.SH", _ts_ms(FRIDAY, time(10))), ("600002.SH", _ts_ms(FRIDAY, time(15, 31)))]
+    ]
+    quotes = SimpleNamespace(get_by_universes=lambda **kw: rows)
+    monkeypatch.setattr(tf_client, "get_client", lambda: SimpleNamespace(quotes=quotes))
+    with closing(DataStore(tmp_path)) as store:
+        assert kline_sync.sync_daily_by_quotes(KlineRepository(store)) == 2
+    path = tmp_path / "kline_daily" / f"date={FRIDAY}" / "part.parquet"
+    assert pl.read_parquet(path).sort("symbol")["quote_ts"].to_list() == [rows[0]["timestamp"], _ts_ms(FRIDAY, time())]
+    daily = quote_service.QuoteService._build_daily(rows)
+    assert daily["quote_ts"].to_list() == [rows[0]["timestamp"], None]
+
+
+def test_manual_live_path_ignores_malformed_symbols(tmp_path, monkeypatch):
+    from contextlib import closing
+
+    from app.services import kline_sync
+    from app.tickflow import client as tf_client
+    from app.tickflow.repository import DataStore, KlineRepository
+
+    rows = [{"symbol": code, "last_price": 12., "open": 12., "high": 12., "low": 12.,
+             "volume": 100., "amount": 1200.} for code in (123, None, "  ", "600001.SH", "600001.SH")]
+    rows[-1].update(last_price=11., low=11.)
+    rows.append(dict(rows[-1], symbol="600002.SH", last_price=float("nan")))
+    quotes = SimpleNamespace(get_by_universes=lambda **kw: rows)
+    monkeypatch.setattr(tf_client, "get_client", lambda: SimpleNamespace(quotes=quotes))
+    with closing(DataStore(tmp_path)) as store:
+        assert kline_sync.sync_daily_by_quotes(KlineRepository(store)) == 1
+    part = tmp_path / "kline_daily" / f"date={cn_today()}" / "part.parquet"
+    assert pl.read_parquet(part).select("symbol", "close").rows() == [("600001.SH", 11.)]
 
 
 @pytest.mark.parametrize("all_stale", [False, True])

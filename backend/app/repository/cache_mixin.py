@@ -16,6 +16,7 @@ from app.enriched_generation import (
     EnrichedGenerationUnavailableError,
     enriched_publication_incomplete,
 )
+from app.etf_rules import is_etf_symbol
 from app.market_time import cn_today
 from app.parquet import read_parquet_partition, scan_enriched_parquet
 from app.polars_guard import guarded_collect
@@ -1327,7 +1328,7 @@ class CacheMixin:
         供 API 层对单标的查询做资产分流 (get_daily_asset 等)。
         ETF/指数集合为 memo, 每请求查询成本可忽略。
         """
-        if symbol in self.get_etf_symbol_set():
+        if is_etf_symbol(symbol) or symbol in self.get_etf_symbol_set():
             return "etf"
         if symbol in self.get_index_symbol_set():
             return "index"

@@ -228,10 +228,12 @@ def _partition_snapshot_defects(
     - 空集合    : 分区干净 (残留 symbol 均已有权威行, 或仅零成交残留且权威行占多数);
     - 非空集合  : 恰好这些 symbol 在窗口内写了有成交实时行且无权威行 → 只修它们。
     """
-    if not _is_snapshot(day, quote_ts_max_ms):
+    # 一只股票的极晚快照不能证明其余股票也在收盘后写入。只在没有
+    # 当日时间戳的可能时跳过，混合分区仍按 symbol 检查盘中残留。
+    start_ms = int(datetime.combine(day, dt_time.min, tzinfo=CN_TZ).timestamp() * 1000)
+    if quote_ts_max_ms is None or quote_ts_max_ms < start_ms:
         return set()
 
-    start_ms = int(datetime.combine(day, dt_time.min, tzinfo=CN_TZ).timestamp() * 1000)
     cutoff_ms = int(datetime.combine(day, CLOSE_CUTOFF, tzinfo=CN_TZ).timestamp() * 1000)
     authoritative_rows = 0
     suspicious_rows = 0
@@ -252,7 +254,11 @@ def _partition_snapshot_defects(
                 pl.col("quote_ts").cast(pl.Int64, strict=False),
             )
             has_symbol = "symbol" in frame.columns
-            authoritative = frame.filter(pl.col("quote_ts").is_null())
+            # 当天盘后固定价结束后的行也完整，不因少量零成交停牌残留而重拉。
+            authoritative = frame.filter(
+                pl.col("quote_ts").is_null()
+                | pl.col("quote_ts").is_between(cutoff_ms, start_ms + 86_400_000, closed="left")
+            )
             authoritative_rows += authoritative.height
             if has_symbol:
                 authoritative_symbols.update(authoritative["symbol"].drop_nulls().to_list())
