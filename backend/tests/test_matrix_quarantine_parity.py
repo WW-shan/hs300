@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import polars as pl
 
+from app.backtest.engine import BacktestEngine, history_load_start
 from app.backtest.matrix import load_market_data_matrix_from_parquet
 
 
@@ -48,6 +50,16 @@ def test_default_matrix_filters_quarantined_dates_and_snapshot_universe(tmp_path
     assert matrix.timestamp_labels == ("2026-10-14", "2026-10-16")
     assert matrix.symbols == ("A", "B")
     assert matrix.close.shape == (2, 2)
+
+
+def test_stock_warmup_excludes_non_trading_residue_but_etf_keeps_its_calendar(tmp_path):
+    for directory in ("kline_daily_enriched", "kline_etf_enriched"):
+        for day in (14, 15, 16):
+            _write_partition(tmp_path / directory, date(2026, 10, day), ["A"])
+    engine = BacktestEngine(SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path)))
+    start = date(2026, 10, 19)
+    assert history_load_start(engine, start, "stock", 2, minimum_days=1) == date(2026, 10, 14)
+    assert history_load_start(engine, start, "etf", 2, minimum_days=1) == date(2026, 10, 15)
 
 
 def test_requested_symbols_are_intersected_with_snapshot_universe(tmp_path):
@@ -153,3 +165,19 @@ def test_current_hs300_cannot_read_an_unrestricted_matrix(tmp_path):
     for kwargs in ({}, {"symbols": []}, {"symbols": ["A"], "allow_quarantined": True}):
         with pytest.raises(ValueError, match="HS300"):
             _load(root, day, day, current_hs300=True, **kwargs)
+
+
+def test_cache_without_generation_cannot_restore_a_removed_trading_day(tmp_path):
+    root = tmp_path / "data" / "kline_daily_enriched"
+    days = [date(2026, 12, d) for d in (8, 9, 10, 11)]
+    for day in days:
+        _write_partition(root, day, ["A"])
+    options = dict(cache_root=tmp_path / "cache", symbols=["A"], current_hs300=True)
+    original = _load(root, days[0], days[-1], **options)
+    assert original.timestamp_labels == tuple(map(str, days))
+
+    (root / f"date={days[2]}").rename(tmp_path / "withdrawn")
+    narrow = _load(root, days[1], days[-1], **options)
+    assert narrow.timestamp_labels == (str(days[1]), str(days[3]))
+    whole = _load(root, days[0], days[-1], **options)
+    assert whole.timestamp_labels == (str(days[0]), str(days[1]), str(days[3]))

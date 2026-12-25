@@ -137,6 +137,56 @@ def test_daily_forward_returns_join_exact_global_trading_dates_on_suspension():
     assert second["_forward_return_3d"] == pytest.approx(14.0 / 11.0 - 1.0)
 
 
+@pytest.mark.parametrize("low_memory", [False, True])
+def test_ic_decay_ranks_only_pairs_with_a_price_at_each_horizon(monkeypatch, low_memory):
+    from app.services import memory_budget
+
+    monkeypatch.setattr(memory_budget, "is_low_memory_budget", lambda: low_memory)
+    # Every observed return is increasing in factor order. A missing middle
+    # symbol must leave consecutive ranks on both sides of each correlation.
+    panel = _daily_panel(days=6).filter(
+        ~((pl.col("symbol") == "S1") & pl.col("date").is_in([
+            date(2026, 1, 6), date(2026, 1, 8), date(2026, 1, 10),
+        ]))
+    )
+    service = FactorBacktestService(_Engine(panel))
+    single = service.run(_config())
+    batch = service.run_batch(_batch_config())
+
+    assert single.error is None and batch.results[0].error is None
+    assert single.ic_mean == 1.0
+    assert single.ic_decay == batch.results[0].ic_decay == [
+        {"horizon": 1, "ic_mean": 1.0, "n_dates": 5},
+        {"horizon": 3, "ic_mean": 1.0, "n_dates": 3},
+        {"horizon": 5, "ic_mean": 1.0, "n_dates": 1},
+    ]
+
+
+@pytest.mark.parametrize("bad_close", [float("nan"), float("inf")])
+def test_nonfinite_close_is_missing_for_both_forward_returns_and_group_nav(bad_close):
+    panel = _daily_panel(days=2).with_columns(
+        pl.when((pl.col("symbol") == "S1") & (pl.col("date") == date(2026, 1, 6)))
+        .then(bad_close).otherwise(pl.col("close")).alias("close")
+    )
+    result = FactorBacktestService(_Engine(panel)).run(_config())
+    assert result.error is None
+    assert result.ic_mean == 1.0
+    # Q1 holds S0 (-1%) and S1 (missing, held flat). Q2 gains 1% and 2%.
+    assert result.group_nav == [{"date": "2026-01-05", "Q1": 0.995, "Q2": 1.015}]
+
+
+def test_missing_price_day_still_occupies_its_slot_in_the_panel_calendar():
+    panel = _daily_panel(days=3).with_columns(
+        pl.when(pl.col("date") == date(2026, 1, 6))
+        .then(float("nan")).otherwise(pl.col("close")).alias("close")
+    )
+    result = FactorBacktestService(_Engine(panel)).run(_config())
+    assert result.error is None
+    assert result.n_dates == 2
+    assert result.ic_series == []
+    assert result.group_nav == []
+
+
 def test_service_forward_axis_uses_market_partitions_when_selected_universe_has_gap(
     tmp_path,
 ):
@@ -169,6 +219,24 @@ def test_service_forward_axis_uses_market_partitions_when_selected_universe_has_
     first = prepared.filter(pl.col("date") == dates[0]).row(0, named=True)
     assert first["_forward_return_1d"] is None
     assert first["_forward_return_3d"] is None
+
+
+@pytest.mark.parametrize("asset,hs300", [("stock", False), ("stock", True), ("etf", False)])
+def test_factor_calendar_honours_stock_residue_and_old_shards(tmp_path, asset, hs300):
+    from app.repository import enriched_dirname
+
+    dates = [date(2026, 10, day) for day in (14, 15, 16, 19)]
+    for day in dates:
+        part = tmp_path / enriched_dirname(asset) / f"date={day}"
+        part.mkdir(parents=True)
+        name = "part-0.parquet" if day == dates[2] else "part.parquet"
+        pl.DataFrame({"date": [day]}).write_parquet(part / name)
+    service = FactorBacktestService(_Engine(_daily_panel(), tmp_path))
+    config = _config(start=dates[2], end=dates[-1], asset_type=asset, hs300=hs300)
+    # 10/15 is a residue only in stock partitions. The old 10/16 shard
+    # and its true predecessor are needed for both T-1 and forward returns.
+    prior = dates[0] if asset == "stock" else dates[1]
+    assert service._global_trading_dates(config) == [prior, dates[2], dates[3]]
 
 
 def test_tie_aware_groups_do_not_split_constant_factor_by_symbol_order():

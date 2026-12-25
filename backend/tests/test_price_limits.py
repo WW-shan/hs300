@@ -10,10 +10,12 @@ from app.api import kline
 from app.backtest.engine import BacktestEngine, MatcherConfig
 from app.backtest.matrix import (
     build_market_matrix_from_signals,
+    load_market_data_matrix_from_daily_panel,
     load_market_data_matrix_from_parquet,
     make_signal_matrix,
 )
 from app.indicators import pipeline
+from app.parquet import PARTITION_PUBLICATION_PENDING, PartitionPublishingError
 from app.price_limits import (
     numpy_limit_price,
     numpy_price_limit_matrix,
@@ -268,6 +270,128 @@ def _write_limit_partitions(root, panel):
         rows.with_columns(pl.lit(1000.0).alias("volume")).write_parquet(partition / "part.parquet")
 
 
+@pytest.mark.parametrize("clipped", [True, False])
+@pytest.mark.parametrize("days", [
+    [date(2026, 9, d) for d in (10, 11, 14, 15, 16, 17)],
+    [date(2026, 9, d) for d in (29, 30)] + [date(2026, 10, d) for d in (8, 9, 12, 13)],
+])
+def test_matrix_listing_sessions_survive_a_truncated_snapshot(tmp_path, days, clipped):
+    # Missing bars before the snapshot cannot restart the five exchange sessions.
+    symbol = "601091.SH"
+    closes = [10.0] * 4 + [11.0, 12.1]
+    panel = pl.DataFrame({
+        "symbol": [symbol] * 6, "date": days, "open": closes, "high": closes,
+        "low": closes, "close": closes, "raw_close": closes, "volume": [1000.] * 6,
+    })
+    if clipped:
+        panel = panel.tail(3)
+    instruments = pl.DataFrame({
+        "symbol": [symbol], "listing_date": [days[0]],
+        "as_of": [date(2026, 11, 2)], "limit_up": [100000.0],
+    })
+    options = dict(instruments=instruments, field_columns={"raw_close", "price_limit_pct"})
+    snapshot = load_market_data_matrix_from_daily_panel(panel, days[3], days[5], **options)
+    _write_limit_partitions(tmp_path, panel)
+    local = load_market_data_matrix_from_parquet(tmp_path, days[3], days[5], **options)
+    for market in (snapshot, local):
+        assert market.timestamp_labels == tuple(map(str, days[3:]))
+        np.testing.assert_allclose(market.field("price_limit_pct")[:, 0], [np.nan, np.nan, .1])
+        assert market.limit_up_locked[:, 0].tolist() == [0, 0, 1]
+
+
+def test_matrix_dated_exchange_limits_work_without_a_prior_close():
+    day = date(2026, 9, 17)
+    symbols = [f"60109{i}.SH" for i in range(5)]
+    prices = [11., 9., 12., 11., 10.]
+    panel = pl.DataFrame({
+        "symbol": symbols, "date": [day] * 5, "open": prices, "high": prices,
+        "low": prices, "close": prices, "raw_close": prices, "volume": [1000.] * 5,
+    })
+    instruments = pl.DataFrame({
+        "symbol": symbols, "listing_date": [date(2026, 9, 15)] * 5,
+        "as_of": [day, day, day, date(2026, 9, 16), day],
+        "limit_up": [11., None, 100000., 11., 0.], "limit_down": [None, 9., 12., 9., 0.],
+    })
+    market = load_market_data_matrix_from_daily_panel(
+        panel, day, day, instruments=instruments, field_columns={"raw_close", "price_limit_pct"},
+    )
+    assert market.limit_up_locked[0].tolist() == [1, 0, 0, 0, 0]
+    assert market.limit_down_locked[0].tolist() == [0, 1, 0, 0, 0]
+    np.testing.assert_allclose(market.field("price_limit_pct")[0], [.1, .1, np.nan, np.nan, np.nan])
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_matrix_respects_initial_no_limit_sessions_and_listing_corrections(tmp_path, cached):
+    days = [date(2026, 9, d) for d in (10, 11, 14, 15, 16, 17)]
+    prices = [10.0, 13.0, 9.1, 10.0, 20.0, 22.0]
+    symbols = ["601091.SH", "920001.BJ", "688001.SH"]
+    root = tmp_path / "market"
+    panel = pl.concat([
+        pl.DataFrame({
+            "symbol": [symbol] * len(days), "date": days, "open": prices,
+            "high": prices, "low": prices, "close": prices, "raw_close": prices,
+        }) for symbol in symbols
+    ])
+    _write_limit_partitions(root, panel)
+
+    def load(listing, start=days[0]):
+        instruments = pl.DataFrame({
+            "symbol": symbols, "listing_date": [listing] * len(symbols),
+            "as_of": [date(2026, 9, 18)] * len(symbols), "limit_up": [0.] * len(symbols),
+        })
+        return load_market_data_matrix_from_parquet(
+            root, start, days[-1], instruments=instruments,
+            field_columns={"raw_close", "price_limit_pct"},
+            cache_root=tmp_path / "cache" if cached else None,
+        )
+
+    old = load(date(2015, 1, 5))
+    assert old.limit_up_locked[1, old.symbols.index("601091.SH")] == 1
+    market = load(days[0])
+    for symbol in ("601091.SH", "688001.SH"):
+        idx = market.symbols.index(symbol)
+        assert not market.limit_up_locked[:5, idx].any()
+        assert not market.limit_down_locked[:5, idx].any()
+        assert np.isnan(market.field("price_limit_pct")[:5, idx]).all()
+    main = market.symbols.index("601091.SH")
+    assert market.limit_up_locked[5, main] == 1
+    assert market.field("price_limit_pct")[5, main] == pytest.approx(0.1)
+    beijing = market.symbols.index("920001.BJ")
+    assert np.isnan(market.field("price_limit_pct")[0, beijing])
+    assert market.limit_up_locked[1, beijing] == 1
+    assert market.limit_down_locked[2, beijing] == 1
+    partial = load(days[0], days[4])
+    assert partial.limit_up_locked[1, main] == 1
+    assert partial.field("price_limit_pct")[1, main] == pytest.approx(0.1)
+    assert partial.field("price_limit_pct")[0, beijing] == pytest.approx(0.3)
+    if cached:
+        assert old.cache_path != market.cache_path
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_matrix_reads_published_date_partitions_only(tmp_path, cached):
+    root = tmp_path / "market"
+    panel = _daily_limit_rows(10.05)
+    _write_limit_partitions(root, panel)
+    start, end = panel["date"].to_list()
+    last_partition = root / f"date={end}"
+    (last_partition / "part.parquet").rename(last_partition / "shard.parquet")
+    (last_partition / "part.parquet.tmp").write_bytes(b"unfinished")
+    (root / "date=2026-07-21").mkdir()
+
+    def load():
+        return load_market_data_matrix_from_parquet(
+            root, start, end, field_columns={"raw_close"},
+            instruments=pl.DataFrame({"symbol": ["600001.SH"], "limit_up": [10.05]}),
+            cache_root=tmp_path / "cache" if cached else None,
+        )
+
+    assert load().limit_up_locked[-1, 0] == 1
+    (last_partition / PARTITION_PUBLICATION_PENDING).touch()
+    with pytest.raises(PartitionPublishingError):
+        load()
+
+
 @pytest.mark.parametrize("cached", [False, True])
 def test_matrix_uses_only_valid_limits_for_the_matching_trading_date(tmp_path, cached):
     root = tmp_path / "market"
@@ -297,10 +421,13 @@ def test_matrix_uses_only_valid_limits_for_the_matching_trading_date(tmp_path, c
     })
     cache = tmp_path / "cache" if cached else None
     market = load_market_data_matrix_from_parquet(
-        root, older, day, instruments=instruments, field_columns={"raw_close"}, cache_root=cache,
+        root, older, day, instruments=instruments,
+        field_columns={"raw_close", "price_limit_pct"}, cache_root=cache,
     )
     actual = list(zip(market.limit_up_locked[-1], market.limit_down_locked[-1], strict=True))
     assert actual == [case[-1] for case in cases]
+    assert np.isnan(market.field("price_limit_pct")[-1, 6])
+    assert market.field("price_limit_pct")[0, 6] == pytest.approx(0.10)
 
     # The dated quotes still govern the same session in a longer window.
     _write_limit_partitions(root, panel.filter(pl.col("date") == day).with_columns(

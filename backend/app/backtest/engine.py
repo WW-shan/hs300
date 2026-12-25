@@ -75,6 +75,9 @@ def history_load_start(engine, start: date, asset_type: str, bars: int, *, minim
     from app.services.mining_preflight import enriched_partition_dates
 
     dates = enriched_partition_dates(data_dir, asset_type, end=start - timedelta(days=1))
+    if asset_type == "stock":
+        residues = {p.date for p in NON_TRADING_DAY_PARTITIONS}
+        dates = [day for day in dates if day not in residues]
     return min(fallback, dates[max(0, len(dates) - bars)]) if dates else fallback
 
 
@@ -207,17 +210,19 @@ class PanelCache:
             with self._lock:
                 self._compute_seconds += time.perf_counter() - t_compute  # 失败也花了 IO, 计入
                 self._compute_count += 1
-                self._inflight.pop(key, None)
+                if self._inflight.get(key) is flight:
+                    del self._inflight[key]
             flight.error = e
             flight.done.set()
             raise
         with self._lock:
             self._compute_seconds += time.perf_counter() - t_compute
             self._compute_count += 1
-            self._cache[key] = _CacheEntry(df=df, ts=now)
-            if len(self._cache) > self._max_size:
-                self._cache.popitem(last=False)
-            self._inflight.pop(key, None)
+            if self._inflight.get(key) is flight:
+                self._cache[key] = _CacheEntry(df=df, ts=now)
+                if len(self._cache) > self._max_size:
+                    self._cache.popitem(last=False)
+                del self._inflight[key]
         flight.df = df
         flight.done.set()
         return df
@@ -235,6 +240,9 @@ class PanelCache:
     def invalidate(self) -> None:
         with self._lock:
             self._cache.clear()
+            # Existing waiters keep their flight. New requests must read a fresh
+            # snapshot, and the old leader must not repopulate the cache.
+            self._inflight.clear()
 
     @staticmethod
     def _make_key(

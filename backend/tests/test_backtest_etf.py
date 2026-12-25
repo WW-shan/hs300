@@ -112,6 +112,35 @@ def test_panel_cache_single_flight_computes_once():
     assert len(results) == 8 and all(r is df for r in results)
 
 
+def test_panel_cache_invalidate_detaches_old_scan_without_overwriting_new_result():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    cache = PanelCache()
+    args = (["600000.SH"], date(2026, 1, 1), date(2026, 1, 2), None)
+    started, resume = Event(), Event()
+    old = pl.DataFrame({"close": [10.0]})
+    new = pl.DataFrame({"close": [11.0]})
+
+    def slow_scan(*_):
+        started.set()
+        assert resume.wait(10)
+        return old
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(cache.get_or_compute, *args, slow_scan)
+        try:
+            assert started.wait(5)
+            cache.invalidate()
+            fresh = pool.submit(cache.get_or_compute, *args, lambda *_: new)
+            assert fresh.result(timeout=3) is new
+        finally:
+            resume.set()
+        assert pending.result(timeout=3) is old
+    assert cache.get_or_compute(*args, lambda *_: old) is new
+    assert cache.stats()["compute_count"] == 2
+
+
 def test_panel_cache_single_flight_error_propagates_and_retries():
     """leader compute 抛错: 不缓存失败, 异常透传给所有等待者, 后续调用可重试成功。"""
     import threading

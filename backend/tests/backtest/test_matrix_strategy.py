@@ -725,6 +725,123 @@ def test_covering_cache_ignores_outside_slice_change_but_invalidates_inside(tmp_
     assert inside.close[-1, 0] == pytest.approx(77.0)
 
 
+@pytest.mark.parametrize("null_column", [False, True])
+def test_matrix_range_starting_with_an_old_shard_keeps_later_raw_closes(tmp_path, null_column):
+    root = tmp_path / "kline_daily_enriched"
+    days = [date(2024, 1, day) for day in (2, 3, 4, 5)]
+    prices = ("raw_close", "raw_high", "raw_low")
+    for day, close in zip(days, [9., 10., 10., 11.], strict=True):
+        part = root / f"date={day}"
+        part.mkdir(parents=True)
+        row = pl.DataFrame({
+            "symbol": ["000001.SZ"], "date": [day], "open": [close], "high": [close],
+            "low": [close], "close": [close], "volume": [1000.],
+            **{name: [close] for name in prices},
+        })
+        if day == days[1]:
+            row = row.with_columns(pl.lit(None).alias(col) for col in prices) if null_column else row.drop(prices)
+        row.write_parquet(part / "part.parquet")
+
+    def load(start, cache):
+        return load_market_data_matrix_from_parquet(
+            root, start, days[-1], field_columns=set(prices), cache_root=cache,
+        )
+
+    load(days[0], tmp_path / "broad")
+    for cache in (None, tmp_path / "narrow", tmp_path / "broad"):
+        market = load(days[1], cache)
+        for name in prices:
+            np.testing.assert_allclose(market.field(name)[:, 0], [np.nan, 10., 11.])
+        assert market.limit_up_locked[:, 0].tolist() == [0, 0, 1]
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_matrix_uses_requested_price_history_after_a_one_day_read(tmp_path, cached):
+    root = tmp_path / "kline_daily_enriched"
+    days = [date(2024, 1, day) for day in (2, 3, 4)]
+    for day, close in zip(days, [10., 8., 11.], strict=True):
+        part = root / f"date={day}"
+        part.mkdir(parents=True)
+        pl.DataFrame({
+            "symbol": ["600000.SH" if day == days[1] else "000001.SZ"], "date": [day],
+            "open": [close], "high": [close], "low": [close], "close": [close],
+            "raw_close": [close], "volume": [1000.],
+        }).write_parquet(part / "part.parquet")
+
+    def load(prior):
+        return load_market_data_matrix_from_parquet(
+            root, days[-1], days[-1], field_columns={"raw_close"}, coverage_start=prior,
+            cache_root=(tmp_path / "cache") if cached else None,
+        )
+
+    assert load(None).limit_up_locked[0, 0] == 0
+    with_history = load(days[0])
+    assert with_history.timestamp_labels == (str(days[-1]),)
+    assert with_history.limit_up_locked[0, with_history.symbols.index("000001.SZ")] == 1
+    if cached:
+        assert load(days[0]).cache_path == with_history.cache_path
+        assert load(None).limit_up_locked[0, 0] == 0
+
+
+def test_covering_cache_does_not_import_pre_window_locks_for_suspended_stocks(tmp_path):
+    root = tmp_path / "kline_daily_enriched"
+    days = [date(2024, 1, day) for day in (2, 3, 4, 5)]
+    symbols = ["000001.SZ", "000002.SZ", "000003.SZ"]
+    for day, prices in zip(days, ([10., 10., 10.], [11., None, None], [12.1, 9., 9.], [13.31, 8.1, 8.1]), strict=True):
+        part = root / f"date={day}"
+        part.mkdir(parents=True)
+        pl.DataFrame({
+            "symbol": symbols, "date": [day] * 3, "open": prices, "high": prices,
+            "low": prices, "close": prices, "raw_close": prices, "volume": [1000.] * 3,
+        }).drop_nulls().write_parquet(part / "part.parquet")
+    instruments = pl.DataFrame({"symbol": [symbols[2]], "as_of": [days[2]], "limit_down": [9.]})
+
+    def load(first):
+        return load_market_data_matrix_from_parquet(
+            root, first, days[-1], field_columns={"raw_close"}, instruments=instruments,
+            cache_root=tmp_path / "cache",
+        )
+
+    broad = load(days[0])
+    narrow = load(days[1])
+    assert narrow.cache_path == broad.cache_path
+    assert narrow.limit_up_locked[:, 0].tolist() == [0, 1, 1]
+    assert narrow.limit_down_locked[:, 1].tolist() == [0, 0, 1]
+    assert narrow.limit_down_locked[:, 2].tolist() == [0, 1, 1]
+    assert not narrow.limit_up_locked.flags.writeable
+    assert not narrow.limit_down_locked.flags.writeable
+    for unchanged in (broad, load(days[0])):
+        assert unchanged.limit_up_locked[:, 0].tolist() == [0, 1, 1, 1]
+        assert unchanged.limit_down_locked[:, 1].tolist() == [0, 0, 1, 1]
+
+
+def test_covering_cache_checks_last_close_before_a_suspension(tmp_path):
+    root = tmp_path / "kline_daily_enriched"
+    days = [date(2024, 1, day) for day in (2, 3, 4)]
+
+    def publish(day, close):
+        part = root / f"date={day}"
+        part.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame({
+            "symbol": ["600000.SH" if day == days[1] else "000001.SZ"],
+            "date": [day], "open": [close], "high": [close], "low": [close],
+            "close": [close], "raw_close": [close], "volume": [1000.0],
+        }).write_parquet(part / "part.parquet")
+
+    publish(days[0], 10.0)
+    publish(days[1], 15.0)
+    publish(days[2], 11.0)
+    options = dict(field_columns={"raw_close"}, cache_root=tmp_path / "cache", coverage_start=days[0])
+    broad = load_market_data_matrix_from_parquet(root, days[0], days[2], **options)
+    assert broad.limit_up_locked[-1, broad.symbols.index("000001.SZ")] == 1
+
+    # The previous market day did not trade this stock. Revising its last
+    # observed close also changes the derived limit flag on the requested day.
+    publish(days[0], 10.5)
+    narrow = load_market_data_matrix_from_parquet(root, days[2], days[2], **options)
+    assert narrow.limit_up_locked[0, narrow.symbols.index("000001.SZ")] == 0
+
+
 def test_matrix_cache_can_be_disabled(tmp_path):
     market_root = tmp_path / "kline_daily_enriched"
     current = date(2024, 3, 1)

@@ -9,10 +9,11 @@ import shutil
 import threading
 import time
 import uuid
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
@@ -90,7 +91,10 @@ from app.data_quality.kline_partitions import (
 )
 from app.etf_rules import etf_rules, is_etf_symbol, pin_etf_rules
 from app.market_time import cn_today
+from app.parquet import date_partition_dirs, partition_files
 from app.price_limits import (
+    no_limit_window_days,
+    no_limit_window_margin_days,
     numpy_etf_bands,
     numpy_gem_pre_registration_vector,
     numpy_limit_pct_for_date,
@@ -122,7 +126,7 @@ except ImportError:
 
 _MATRIX_CACHE_VERSION = 1
 # Price-limit rules are baked into the mmap fields and lock arrays.
-_DIRECT_MATRIX_LOADER_VERSION = 9
+_DIRECT_MATRIX_LOADER_VERSION = 11
 _MATRIX_AXIS_INDEX_VERSION = 1
 _ARROW_BATCH_SIZE = 131_072
 _LOW_MEMORY_ARROW_BATCH_SIZE = 32_768
@@ -279,6 +283,9 @@ def load_market_data_matrix_from_daily_panel(
     """Build with the same daily scanner, field projection and limit masks as Parquet."""
     dataset = pads.dataset(panel.to_arrow())
     _validate_matrix_dataset_schema(dataset)
+    if instruments is not None and "listing_date" in instruments.columns:
+        dates = panel["date"].cast(pl.Date).drop_nulls().unique().to_list()
+        instruments = _with_listing_windows(instruments, dates)
     return _build_market_data_matrix_from_dataset(
         dataset, start, end, _normalize_matrix_cache_fields(field_columns), None, instruments,
         data_dir=data_dir, batch_size=_ARROW_BATCH_SIZE, cache_status="none", cancel_event=cancel_event,
@@ -317,9 +324,10 @@ def load_market_data_matrix_from_parquet(
         not symbols or allow_quarantined or root.name not in {"kline_daily", "kline_daily_enriched"}
     ):
         raise ValueError("current HS300 requires resolved stock symbols and trading-day filtering")
-    available_start, available_end = _partition_date_bounds(root)
-    if available_start is None or available_end is None:
+    partitions = {date.fromisoformat(p.name[5:]): p for p in date_partition_dirs(root)}
+    if not partitions:
         raise ValueError("本地指标数据为空，请先在数据页面同步日K并完成指标计算")
+    available_start, available_end = next(iter(partitions)), next(reversed(partitions))
     effective_start = max(start, available_start)
     effective_end = min(end, available_end)
     if effective_start > effective_end:
@@ -336,6 +344,8 @@ def load_market_data_matrix_from_parquet(
         | _normalize_matrix_cache_fields(cache_field_columns or field_columns)
     )
     normalized_symbols = _normalize_symbol_request(symbols)
+    if instruments is not None and "listing_date" in instruments.columns:
+        instruments = _with_listing_windows(instruments, list(partitions))
     # Older tables supplied only the latest snapshot. Pin that fallback to
     # the source's latest date so a reused matrix cannot carry yesterday's quotes.
     if (
@@ -355,22 +365,11 @@ def load_market_data_matrix_from_parquet(
     ):
         instrument_fingerprint += etf_rules().fingerprint
 
-    partitioning = pads.partitioning(
-        pa.schema([("date", pa.date32())]),
-        flavor="hive",
-    )
-    dataset = pads.dataset(
-        str(root),
-        format="parquet",
-        partitioning=partitioning,
-    )
-    _validate_matrix_dataset_schema(dataset)
-    filter_start, filter_end = (
-        (build_start, build_end) if cache_root is not None else (effective_start, effective_end)
-    )
+    # Prior bars affect the first limit lock even when no mmap is requested.
+    filter_end = build_end if cache_root is not None else effective_end
     filter_expr = _matrix_parquet_filter_expression(
         root,
-        filter_start,
+        build_start,
         filter_end,
         normalized_symbols,
         allow_quarantined=allow_quarantined,
@@ -378,9 +377,9 @@ def load_market_data_matrix_from_parquet(
     )
 
     if cache_root is None:
-        return _build_market_data_matrix_from_dataset(
-            dataset,
-            effective_start,
+        market = _build_market_data_matrix_from_dataset(
+            _matrix_parquet_dataset(root, partitions, build_start, effective_end),
+            build_start,
             effective_end,
             requested_fields,
             normalized_symbols,
@@ -391,27 +390,21 @@ def load_market_data_matrix_from_parquet(
             filter_expr=filter_expr,
             cancel_event=cancel_event,
         )
+        if build_start == effective_start:
+            return market
+        return _slice_and_project_market_data_matrix(market, effective_start, effective_end, requested_fields)
 
     cache_dir = Path(cache_root)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    requested_partitions = (
-        {}
-        if source_generation
-        else _partition_fingerprints(
-            root,
-            effective_start,
-            effective_end,
-            include_predecessor=True,
-        )
-    )
     covering = _find_covering_matrix_cache(
         cache_dir,
         root,
+        partitions,
+        build_start,
         effective_start,
         effective_end,
         requested_fields,
         normalized_symbols,
-        requested_partitions,
         instrument_fingerprint,
         source_generation,
         allow_quarantined,
@@ -420,7 +413,9 @@ def load_market_data_matrix_from_parquet(
     if covering is not None:
         path, status = covering
         try:
-            market = _load_market_data_matrix_cache(path, cache_status=status)
+            market = _load_market_data_matrix_cache(
+                path, cache_status=status, history_start=build_start, end=effective_end, instruments=instruments,
+            )
             return _slice_and_project_market_data_matrix(
                 market,
                 effective_start,
@@ -431,7 +426,7 @@ def load_market_data_matrix_from_parquet(
             logger.warning("invalid matrix disk cache %s: %s", path, exc)
             shutil.rmtree(path, ignore_errors=True)
 
-    build_partitions = _partition_fingerprints(root, build_start, build_end)
+    build_partitions = _partition_fingerprints(root, partitions, build_start, build_end)
     if not build_partitions:
         raise ValueError("matrix parquet range contains no market data")
     cache_path = _matrix_disk_cache_path(
@@ -458,7 +453,7 @@ def load_market_data_matrix_from_parquet(
         )
 
     _build_market_data_matrix_cache_from_dataset(
-        dataset,
+        _matrix_parquet_dataset(root, partitions, build_start, build_end),
         root,
         cache_path,
         build_start,
@@ -491,6 +486,35 @@ def load_market_data_matrix_from_parquet(
         effective_end,
         requested_fields,
     )
+
+
+def _matrix_parquet_dataset(
+    root: Path, partitions: Mapping[date, Path], start: date, end: date,
+) -> pads.Dataset:
+    # Arrow directory discovery also consumes unfinished *.parquet.tmp files.
+    files = [
+        str(path) for day, part in partitions.items() if start <= day <= end
+        for path in partition_files(part)
+    ]
+    if not files:
+        raise ValueError("matrix parquet range contains no market data")
+    dataset = pads.dataset(
+        files,
+        format="parquet",
+        partition_base_dir=str(root),
+        partitioning=pads.partitioning(pa.schema([("date", pa.date32())]), flavor="hive"),
+    )
+    _validate_matrix_dataset_schema(dataset)
+    # Arrow infers the schema from the first shard. An old or all-null shard
+    # must only leave its own raw prices missing, not mask every following day.
+    schema = dataset.schema
+    for name in ("raw_close", "raw_high", "raw_low"):
+        index = schema.get_field_index(name)
+        if index < 0:
+            schema = schema.append(pa.field(name, pa.float64()))
+        elif pa.types.is_null(schema.field(index).type):
+            schema = schema.set(index, pa.field(name, pa.float64()))
+    return dataset.replace_schema(schema) if schema != dataset.schema else dataset
 
 
 def _validate_matrix_dataset_schema(dataset: pads.Dataset) -> None:
@@ -732,6 +756,7 @@ def _build_market_data_matrix_from_dataset(
         actual_symbols,
         names,
         latest_limits,
+        out_limit_pct=fields.get("price_limit_pct"),
     )
     del seen
     from app.services.memory_budget import is_low_memory_budget, trim_native_heap
@@ -914,6 +939,7 @@ def _build_market_data_matrix_cache_from_dataset(
             latest_limits,
             out_up=arrays["limit_up_locked"],
             out_down=arrays["limit_down_locked"],
+            out_limit_pct=fields.get("price_limit_pct"),
         )
         timing_ms["derived"] = round((time.perf_counter() - stage_started) * 1000, 1)
         _raise_if_matrix_cancelled(cancel_event)
@@ -1366,30 +1392,16 @@ def _matrix_disk_cache_path(
 
 def _partition_fingerprints(
     root: Path,
+    partitions: Mapping[date, Path],
     start: date,
     end: date,
-    *,
-    include_predecessor: bool = False,
 ) -> dict[str, str]:
-    selected: list[tuple[date, Path]] = []
-    predecessor: tuple[date, Path] | None = None
-    for partition in root.glob("date=*"):
-        try:
-            partition_date = date.fromisoformat(partition.name.removeprefix("date="))
-        except ValueError:
-            continue
-        if partition_date < start:
-            if predecessor is None or partition_date > predecessor[0]:
-                predecessor = (partition_date, partition)
-            continue
-        if partition_date <= end:
-            selected.append((partition_date, partition))
-    if include_predecessor and predecessor is not None:
-        selected.append(predecessor)
     result: dict[str, str] = {}
-    for partition_date, partition in sorted(selected):
+    for partition_date, partition in partitions.items():
+        if not start <= partition_date <= end:
+            continue
         digest = hashlib.blake2b(digest_size=20)
-        files = sorted(partition.rglob("*.parquet"))
+        files = partition_files(partition)
         if not files:
             continue
         for path in files:
@@ -1401,19 +1413,42 @@ def _partition_fingerprints(
     return result
 
 
-def _partition_date_bounds(root: Path) -> tuple[date | None, date | None]:
-    earliest: date | None = None
-    latest: date | None = None
-    for partition in root.glob("date=*"):
-        try:
-            value = date.fromisoformat(partition.name.removeprefix("date="))
-        except ValueError:
+def _with_listing_windows(instruments: pl.DataFrame, trading_dates: Sequence[date]) -> pl.DataFrame:
+    """Count listing sessions before slicing the matrix so narrow reads do not restart the window."""
+    if "symbol" not in instruments.columns:
+        return instruments
+    from app.services.etf_calendar import HISTORICAL_CLOSURES
+    from app.services.trading_day import announced_weekday_closures
+
+    # A pinned snapshot can start after listing or contain only suspended
+    # symbols. Use local exchange notices, never live quotes or workspace bars.
+    closed = HISTORICAL_CLOSURES | announced_weekday_closures()
+    covered = {d.year for d in closed}
+    observed = set(trading_dates)
+    excluded = {p.date for p in NON_TRADING_DAY_PARTITIONS}
+    ends = []
+    last_day = max(observed, default=date.min)
+    for symbol, raw in instruments.select("symbol", "listing_date").iter_rows():
+        listing = parse_listing_date(raw)
+        count = no_limit_window_days(symbol, listing) if symbol else 0
+        if not count or listing is None or listing > last_day:
+            ends.append(0)
             continue
-        if earliest is None or value < earliest:
-            earliest = value
-        if latest is None or value > latest:
-            latest = value
-    return earliest, latest
+        # Listing itself is session one even if it predates local history.
+        if count == 1:
+            ends.append(listing.toordinal())
+            continue
+        boundary = listing.toordinal() + no_limit_window_margin_days(symbol)
+        for offset in range(1, min(boundary, last_day.toordinal()) - listing.toordinal() + 1):
+            day = listing + timedelta(days=offset)
+            session = (day.weekday() < 5 and day not in closed) if day.year in covered else day in observed
+            if session and day not in excluded:
+                count -= 1
+                if count == 1:
+                    boundary = day.toordinal()
+                    break
+        ends.append(boundary)
+    return instruments.with_columns(pl.Series("_no_limit_until", ends, dtype=pl.Int32))
 
 
 def _instrument_fingerprint(instruments: pl.DataFrame | None) -> bytes:
@@ -1421,7 +1456,10 @@ def _instrument_fingerprint(instruments: pl.DataFrame | None) -> bytes:
         return b"no-instruments"
     columns = [
         name
-        for name in ("symbol", "name", "total_shares", "float_shares", "limit_up", "limit_down", "as_of")
+        for name in (
+            "symbol", "name", "total_shares", "float_shares", "limit_up", "limit_down", "as_of",
+            "listing_date", "_no_limit_until",
+        )
         if name in instruments.columns
     ]
     payload = instruments.select(columns).sort("symbol").to_dicts()
@@ -1434,17 +1472,20 @@ def _instrument_fingerprint(instruments: pl.DataFrame | None) -> bytes:
 def _find_covering_matrix_cache(
     root: Path,
     parquet_root: Path,
+    partitions: Mapping[date, Path],
+    history_start: date,
     start: date,
     end: date,
     requested_fields: frozenset[str],
     symbols: tuple[str, ...] | None,
-    source_partitions: Mapping[str, str],
     instrument_fingerprint: str,
     source_generation: str | None,
     allow_quarantined: bool,
     current_hs300: bool = False,
 ) -> tuple[Path, str] | None:
     matches: list[tuple[int, int, Path, str]] = []
+    prefixes: dict[date, dict[str, str]] = {}
+    end_label = end.isoformat()
     for path in root.glob(f"v{_DIRECT_MATRIX_LOADER_VERSION}-*"):
         manifest_path = path / "manifest.json"
         if not manifest_path.exists():
@@ -1468,22 +1509,21 @@ def _find_covering_matrix_cache(
                     continue
             cached_start = date.fromisoformat(str(manifest["coverage_start"]))
             cached_end = date.fromisoformat(str(manifest["coverage_end"]))
-            if cached_start > start or cached_end < end:
+            if cached_start > history_start or cached_end < end:
                 continue
             cached_fields = frozenset(str(name) for name in manifest["cache_field_columns"])
             if not requested_fields.issubset(cached_fields):
                 continue
-            cached_partitions = manifest.get("source_partitions", {})
             if source_generation is None:
-                relevant_partitions = {
-                    key: value
-                    for key, value in source_partitions.items()
-                    if date.fromisoformat(key) >= cached_start
-                }
-                if any(
-                    cached_partitions.get(key) != value
-                    for key, value in relevant_partitions.items()
-                ):
+                # Limit locks use the last observed close, potentially before a
+                # suspension. Compare the whole consumed prefix, including removals.
+                cached_partitions = manifest.get("source_partitions")
+                if not isinstance(cached_partitions, dict):
+                    continue
+                if cached_start not in prefixes:
+                    prefixes[cached_start] = _partition_fingerprints(parquet_root, partitions, cached_start, end)
+                cached_prefix = {k: v for k, v in cached_partitions.items() if k <= end_label}
+                if cached_prefix != prefixes[cached_start]:
                     continue
             storage = path / str(manifest.get("storage", "matrix.bin"))
             size = storage.stat().st_size
@@ -1536,29 +1576,69 @@ def _try_delete_matrix_cache_path(path: Path) -> bool:
     return True
 
 
+def _reset_pre_window_locks(
+    arrays: Mapping[str, np.ndarray], prices: np.ndarray, labels: Sequence[str], symbols: list[str],
+    instruments: pl.DataFrame | None, first: int, stop: int,
+) -> None:
+    """A wider mmap can only affect each symbol's first observation in the new history."""
+    quotes = None
+    if instruments is not None and "as_of" in instruments.columns:
+        _, _, quotes = _instrument_axis_values(symbols, set(), instruments, time_count=0)
+    pending = np.arange(prices.shape[1])
+    for start in range(first, stop, 32):
+        # Stop following a symbol after its first bar, even when it resumed
+        # weeks later. Allocate only a small block of still-unseen prices.
+        present = np.isfinite(prices[start:min(start + 32, stop), pending])
+        seen = present.any(axis=0)
+        cols = pending[seen]
+        rows = start + present.argmax(axis=0)[seen]
+        for side in ("limit_up", "limit_down"):
+            locks = arrays[f"{side}_locked"]
+            reset = locks[rows, cols] != 0
+            if quotes is not None and reset.any():
+                quoted = quotes[side][cols]
+                dated = (quoted > 0) & (quoted < 10_000.0)
+                for i in np.flatnonzero(reset & dated):
+                    if quotes["as_of"][cols[i]] == date.fromisoformat(labels[rows[i]]).toordinal():
+                        reset[i] = False
+            locks[rows[reset], cols[reset]] = 0
+        pending = pending[~seen]
+        if not len(pending):
+            break
+
+
 def _load_market_data_matrix_cache(
     path: Path,
     *,
     cache_status: str,
+    history_start: date | None = None,
+    end: date | None = None,
+    instruments: pl.DataFrame | None = None,
 ) -> MarketDataMatrix:
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     if int(manifest["version"]) != _DIRECT_MATRIX_LOADER_VERSION:
         raise ValueError("matrix disk cache version mismatch")
     storage_path = path / str(manifest["storage"])
+    labels = tuple(str(value) for value in manifest["timestamp_labels"])
+    first = bisect_left(labels, history_start.isoformat()) if history_start else 0
 
-    def load_array(spec: Mapping[str, Any]) -> np.ndarray:
+    def load_array(spec: Mapping[str, Any], *, private: bool = False) -> np.ndarray:
         values = np.memmap(
             storage_path,
             dtype=np.dtype(str(spec["dtype"])),
-            mode="r",
+            # Copy-on-write only dirties the corrected pages in this reader.
+            mode="c" if private else "r",
             offset=int(spec["offset"]),
             shape=tuple(int(value) for value in spec["shape"]),
             order="C",
         )
-        values.flags.writeable = False
+        values.flags.writeable = private
         return values
 
-    arrays = {name: load_array(spec) for name, spec in manifest["arrays"].items()}
+    arrays = {
+        name: load_array(spec, private=first > 0 and name in {"limit_up_locked", "limit_down_locked"})
+        for name, spec in manifest["arrays"].items()
+    }
     stored_fields = {name: load_array(spec) for name, spec in manifest["fields"].items()}
     shape = arrays["open"].shape
     if any(
@@ -1585,11 +1665,16 @@ def _load_market_data_matrix_cache(
         )
         for name, values in stored_fields.items()
     }
-    _make_read_only(*fields.values())
+    if first:
+        stop = bisect_right(labels, end.isoformat()) if end else len(labels)
+        _reset_pre_window_locks(
+            arrays, fields.get("raw_close", arrays["close"]), labels, manifest["symbols"], instruments, first, stop,
+        )
+    _make_read_only(*arrays.values(), *fields.values())
     os.utime(path, None)
     return MarketDataMatrix(
         timestamps=arrays["timestamps"],
-        timestamp_labels=tuple(str(value) for value in manifest["timestamp_labels"]),
+        timestamp_labels=labels,
         session_ids=arrays["session_ids"],
         symbols=tuple(str(value) for value in manifest["symbols"]),
         names=tuple(str(value) for value in manifest["names"]),
@@ -1646,12 +1731,8 @@ def _slice_and_project_market_data_matrix(
     labels = market.timestamp_labels
     start_label = start.isoformat()
     end_label = end.isoformat()
-    start_id = 0
-    while start_id < len(labels) and labels[start_id] < start_label:
-        start_id += 1
-    stop_id = start_id
-    while stop_id < len(labels) and labels[stop_id] <= end_label:
-        stop_id += 1
+    start_id = bisect_left(labels, start_label)
+    stop_id = bisect_right(labels, end_label)
     if start_id >= stop_id:
         raise ValueError("matrix parquet range contains no market data")
     sliced = slice_market_data_matrix(market, start_id, stop_id)
@@ -2017,6 +2098,8 @@ def _instrument_axis_values(
         "limit_up": np.full(len(symbols), np.nan, dtype=np.float32),
         "limit_down": np.full(len(symbols), np.nan, dtype=np.float32),
         "as_of": np.zeros(len(symbols), dtype=np.int32),
+        "listing_date": np.zeros(len(symbols), dtype=np.int32),
+        "no_limit_until": np.zeros(len(symbols), dtype=np.int32),
     }
     if instruments is None or instruments.is_empty() or "symbol" not in instruments.columns:
         return names, fields, limits
@@ -2043,6 +2126,10 @@ def _instrument_axis_values(
             value = row.get(name)
             if value is not None:
                 target[asset_id] = np.float32(value)
+        listing = parse_listing_date(row.get("listing_date"))
+        if listing is not None:
+            limits["listing_date"][asset_id] = listing.toordinal()
+            limits["no_limit_until"][asset_id] = row["_no_limit_until"]
         quoted_date = parse_listing_date(row.get("as_of"))
         if quoted_date is not None:
             limits["as_of"][asset_id] = quoted_date.toordinal()
@@ -2070,6 +2157,7 @@ def _limit_lock_matrices(
     *,
     out_up: np.ndarray | None = None,
     out_down: np.ndarray | None = None,
+    out_limit_pct: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     shape = close.shape
     up_locked = out_up if out_up is not None else np.zeros(shape, dtype=np.uint8)
@@ -2093,6 +2181,8 @@ def _limit_lock_matrices(
     quoted_days = set(quoted_dates.tolist())
     latest_up = latest_limits["limit_up"]
     latest_down = latest_limits["limit_down"]
+    no_limit_until = latest_limits.get("no_limit_until")
+    last_window = no_limit_until.max(initial=0) if no_limit_until is not None else 0
     for time_id, trading_date in enumerate(trading_dates):
         limit_pct = numpy_limit_pct_for_date(
             trading_date, pre_gem_pct, legacy_pct, current_pct,
@@ -2128,23 +2218,33 @@ def _limit_lock_matrices(
             1.0,
         )
         reference = np.where(adjustment_changed, previous_close / safe_adjustment, previous_raw)
-        valid = (
-            present
-            & np.isfinite(reference)
-            & (reference > 0)
-            & np.isfinite(current_raw)
-            & (current_raw > 0)
-        )
+        valid = present & np.isfinite(current_raw) & (current_raw > 0)
+        has_reference = np.isfinite(reference) & (reference > 0)
+        ordinal = trading_date.toordinal()
+        if ordinal in quoted_days:
+            matches = quoted_dates == ordinal
+            no_limit = matches & np.isfinite(latest_up) & (latest_up >= 10_000.0)
+            use_up = matches & (latest_up > 0) & (latest_up < 10_000.0)
+            use_down = matches & (latest_down > 0) & (latest_down < 10_000.0)
+            valid &= ~no_limit
+            if out_limit_pct is not None:
+                out_limit_pct[time_id, no_limit] = np.nan
+        if no_limit_until is not None and ordinal <= last_window:
+            initial = (latest_limits["listing_date"] <= ordinal) & (ordinal <= no_limit_until)
+            if ordinal in quoted_days:
+                initial &= ~(use_up | use_down)
+            valid &= ~initial
+            if out_limit_pct is not None:
+                out_limit_pct[time_id, initial] = np.nan
+        # A dated exchange price needs no inferred prior close. Leave the
+        # unquoted side unavailable if there is no reference in this snapshot.
+        valid &= (has_reference | use_up | use_down) if ordinal in quoted_days else has_reference
         if valid.any():
+            if ordinal in quoted_days:
+                reference = np.where(has_reference, reference, np.nan)
             up_price = numpy_limit_price(reference, limit_pct, up=True, scale=scales)
             down_price = numpy_limit_price(reference, limit_pct, up=False, scale=scales)
-            ordinal = trading_date.toordinal()
             if ordinal in quoted_days:
-                matches = quoted_dates == ordinal
-                no_limit = np.isfinite(latest_up) & (latest_up >= 10_000.0)
-                valid &= ~(matches & no_limit)
-                use_up = matches & (latest_up > 0) & (latest_up < 10_000.0)
-                use_down = matches & (latest_down > 0) & (latest_down < 10_000.0)
                 up_price = np.where(use_up, latest_up, up_price)
                 down_price = np.where(use_down, latest_down, down_price)
             up_locked[time_id, valid] = (

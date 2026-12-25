@@ -1319,21 +1319,13 @@ class FactorBacktestService:
         data_dir = getattr(getattr(repo, "store", None), "data_dir", None)
         if data_dir is None:
             return None
-        from app.repository import enriched_dirname
+        from app.repository import enriched_partition_dates
 
-        values: set[date] = set()
-        root = data_dir / enriched_dirname(config.asset_type)
-        for partition in root.glob("date=*"):
-            try:
-                value = date.fromisoformat(partition.name.removeprefix("date="))
-            except ValueError:
-                continue
-            if value <= config.end and (partition / "part.parquet").is_file():
-                values.add(value)
-        if config.hs300:
-            # Match the resolved panel's calendar even when no selected stock trades that day.
-            values.difference_update(p.date for p in NON_TRADING_DAY_PARTITIONS)
-        ordered = sorted(values)
+        ordered = enriched_partition_dates(data_dir, config.asset_type, end=config.end)
+        if config.asset_type == "stock":
+            # Keep real market sessions even if no selected stock has a quote.
+            residues = {p.date for p in NON_TRADING_DAY_PARTITIONS}
+            ordered = [day for day in ordered if day not in residues]
         formal = [value for value in ordered if value >= config.start]
         predecessor = next(
             (value for value in reversed(ordered) if value < config.start),
@@ -1361,7 +1353,7 @@ class FactorBacktestService:
 
         base = (
             panel.filter((pl.col("date") >= config.start) & (pl.col("date") <= config.end))
-            .filter(pl.col("close").is_not_null() & (pl.col("close") > 0))
+            .filter(pl.col("close").is_finite() & (pl.col("close") > 0))
             .select(["symbol", "date", "close"])
             .unique(subset=["symbol", "date"], keep="last")
             .sort(["symbol", "date"])
@@ -1372,10 +1364,11 @@ class FactorBacktestService:
                 + [pl.lit(None).cast(pl.Float64).alias("_next_return")]
             )
 
+        # A session with no usable closes still counts towards the horizon.
         all_dates = sorted(
             value
             for value in (
-                trading_dates if trading_dates is not None else base["date"].unique().to_list()
+                trading_dates if trading_dates is not None else panel["date"].drop_nulls().unique().to_list()
             )
             if config.start <= value <= config.end
         )
@@ -1471,7 +1464,7 @@ class FactorBacktestService:
         price_panel = (
             source_panel.select(["symbol", "date", "close", factor_col, *return_columns])
             .filter((pl.col("date") >= config.start) & (pl.col("date") <= config.end))
-            .filter(pl.col("close").is_not_null() & (pl.col("close") > 0))
+            .filter(pl.col("close").is_finite() & (pl.col("close") > 0))
         )
         total_price_rows = price_panel.height
         price_dates = sorted(price_panel["date"].unique().to_list()) if regime_by_date else []
@@ -1694,7 +1687,10 @@ class FactorBacktestService:
             panel.group_by("date")
             .agg([
                 pl.corr(
-                    pl.col(factor_col).rank(method="average"),
+                    # Rank the same pairs at each horizon, as in _calc_ic.
+                    pl.when(pl.col(return_column).is_not_null())
+                    .then(pl.col(factor_col))
+                    .rank(method="average"),
                     pl.col(return_column).rank(method="average"),
                 ).alias(f"ic_{horizon}d")
                 for horizon, return_column in columns
