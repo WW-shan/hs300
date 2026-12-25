@@ -305,6 +305,25 @@ def test_identity_change_and_calendar_gaps(tmp_path):
         )
 
 
+def test_port_merger_separates_suspended_stock_from_unlisted_transition():
+    days = [date(2006, 10, n) for n in (19, 20, 23, 24, 25, 26)]
+    members = m._keys(pl.DataFrame({"date": days, "code": ["600018"] * 6}))
+    _, sample, _ = inputs()
+    bars = members.tail(1).hstack(sample.select(m.FIELDS))
+    result = m.align(members, bars, members.head(1))
+    assert result["security_id"].to_list() == [
+        "600018.SH:legacy", *(["600018.SH:transition"] * 4), "600018.SH",
+    ]
+    assert result["status"].to_list() == ["halted", *(["merger_transition"] * 4), "observed"]
+    assert result.select(m.FIELDS).null_count().row(0) == (5, 5, 5, 5, 5)
+    # On October 19 the old stock was still listed. Its halt needs separate evidence.
+    assert m.align(members, bars, members.clear())["status"][0] == "unknown"
+    with pytest.raises(ValueError, match="transition"):
+        m.align(members, bars, members.head(2))
+    with pytest.raises(ValueError, match="transition"):
+        m.align(members, members.slice(4, 1).hstack(sample.select(m.FIELDS)), members.clear())
+
+
 def test_delistings_do_not_use_the_session_after_announcement():
     events = [
         dict(ann_id=notice, code=code, effective_date=day)
@@ -313,8 +332,13 @@ def test_delistings_do_not_use_the_session_after_announcement():
             ("92", "600627", "2006-04-17"),
             ("92", "600002", "2006-04-17"),
             ("92", "000793", "2006-04-17"),
+            ("38", "600786", "2008-03-11"),
+            ("38", "000301", "2008-03-11"),
             ("792", "600631", "2011-08-08"),
             ("6802", "601299", "2015-05-15"),
+            ("6802", "300003", "2015-05-15"),
+            ("4794", "600005", "2017-02-10"),
+            ("4794", "600549", "2017-02-10"),
             ("6271", "000562", "2015-01-26"),
         ]
     ]
@@ -324,10 +348,72 @@ def test_delistings_do_not_use_the_session_after_announcement():
         "2006-04-24",
         "2006-04-24",
         "2006-04-21",
+        "2008-03-18",
+        "2008-03-18",
         "2011-08-23",
         "2015-05-20",
+        "2015-05-21",
+        "2017-02-14",
+        "2017-02-14",
         "2015-01-26",
     ]
+
+
+def test_steel_removals_precede_replacements_in_regular_review():
+    days = ["2005-04-08", "2009-12-28", "2009-12-29", "2009-12-30", "2009-12-31", "2010-01-04"]
+    initial = [*INITIAL[:-2], "600001", "600357"]
+    events = _events(
+        ("600001", "remove"), ("600357", "remove"), ("600246", "add"), ("600312", "add"),
+        publish="2009-12-29", effective="2010-01-04",
+    )
+    for event in events:
+        event["ann_id"] = "1335"
+    events.extend(
+        dict(event, ann_id="regular")
+        for event in _events(("000001", "remove"), ("600999", "add"), effective="2010-01-04")
+    )
+    m._apply_delisting_dates(events)
+    result = m.replay(days, initial, events)
+    assert set(result["2009-12-28"]) == set(initial)
+    for day in days[2:5]:
+        assert set(result[day]) == set(INITIAL[:-2])
+    assert set(result["2010-01-04"]) == {*INITIAL[1:-2], "600246", "600312", "600999"}
+    events[2]["effective_date"] = "2009-12-29"
+    with pytest.raises(ValueError, match="incomplete deferred"):
+        m.replay(days, initial, events)
+
+
+def test_may_2015_replacements_enter_on_first_session_in_basket():
+    days = ["2005-04-08", "2015-05-19", "2015-05-20", "2015-05-21"]
+    initial = [*INITIAL[:-2], "600832", "601299"]
+    events = _events(
+        ("600832", "remove"), ("601299", "remove"), ("000738", "add"), ("300003", "add"),
+        publish="2015-05-14", effective="2015-05-15",
+    )
+    for event in events:
+        event["ann_id"] = "6802"
+    m._apply_delisting_dates(events)
+    result = m.replay(days, initial, events)
+    assert set(result[days[1]]) == set(initial)
+    assert set(result[days[2]]) == set(INITIAL[:-2])
+    assert set(result[days[3]]) == {*INITIAL[:-2], "000738", "300003"}
+
+
+@pytest.mark.parametrize(("code", "day"), [
+    ("600001", date(2009, 12, 29)), ("600357", date(2009, 12, 31)),
+    ("600832", date(2015, 5, 20)), ("601299", date(2015, 5, 20)),
+])
+def test_pending_slots_do_not_accept_prices_or_halts(code, day):
+    slot = m._keys(pl.DataFrame({"date": [day], "code": [code]}))
+    _, sample, _ = inputs()
+    bars = slot.hstack(sample.select(m.FIELDS))
+    row = m.align(slot, bars.clear(), slot.clear()).row(0, named=True)
+    assert row["security_id"] == code + ".SH:pending_replacement"
+    assert row["status"] == "pending_replacement" and all(row[k] is None for k in m.FIELDS)
+    with pytest.raises(ValueError, match="pending replacement"):
+        m.align(slot, bars, slot.clear())
+    with pytest.raises(ValueError, match="pending replacement"):
+        m.align(slot, bars.clear(), slot)
 
 
 def test_reject_shifted_rebalance_batch(tmp_path, monkeypatch):
@@ -347,3 +433,75 @@ def test_reject_shifted_rebalance_batch(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "SEED_HASHES", {"events.csv": hashlib.sha256(original).hexdigest()})
     with pytest.raises(ValueError, match="pinned"):
         m.membership(tmp_path)
+
+
+def test_historical_port_quotes_use_legacy_volume_and_exclude_conflicting_halt(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    from reconcile_hs300_history_2005 import legacy_quotes, notice_halts
+
+    calendar = pl.DataFrame({"date": [
+        date(2006, 5, 29), date(2006, 5, 30), date(2006, 6, 5), date(2006, 6, 6),
+        date(2006, 9, 25), date(2006, 9, 26), date(2006, 10, 19), date(2006, 10, 20),
+    ]})
+    metadata = json.loads((SCRIPT.parents[1] / "docs/hs300-history-2005-v6-sources.json").read_text())
+    halts = notice_halts(calendar, metadata)
+    assert halts["date"].to_list() == [
+        date(2006, 5, 30), date(2006, 6, 5), date(2006, 9, 26), date(2006, 10, 19),
+    ]
+    raw = tmp_path / "archive.csv"
+    raw.write_text(
+        "date,symbol,open,high,low,close,volume\n"
+        "2006-05-29,600018.SH,14.39,15.4700003,14.38,15.47,39227569\n"
+        "2006-05-30,600018.SH,14.39,15.47,14.38,15.47,39227\n"
+        "2006-06-05,600018.SH,15.47,15.47,15.47,15.47,0\n"
+        "2006-06-06,600018.SH,17.02,17.02,17.02,17.02,1171347\n"
+        "2006-10-26,600018.SH,3.67,3.94,3.62,3.79,323617530\n"
+    )
+    bars = legacy_quotes(raw, metadata)
+    assert bars.select("date", "code", "high", "volume").rows() == [
+        (date(2006, 5, 29), "600018", 15.47, 39227569),
+        (date(2006, 6, 6), "600018", 17.02, 1171347),
+    ]
+    metadata["notices"].pop("17199032")
+    with pytest.raises(ValueError, match="notice"):
+        notice_halts(calendar, metadata)
+
+
+def test_reconciliation_rejects_changed_inputs_and_preserves_existing_outputs(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    from reconcile_hs300_history_2005 import reconcile
+
+    output = tmp_path / "snapshot"
+    base = tmp_path / "v4"
+    base.mkdir()
+    (base / "sources.json").write_text("{}")
+    args = Namespace(base=base, seed=base, checks=base, notices=base, output=output)
+    with pytest.raises(ValueError, match=r"SHA-256 mismatch for sources\.json"):
+        reconcile(args)
+    assert not output.exists()
+    output.mkdir()
+    with pytest.raises(FileExistsError):
+        reconcile(args)
+
+
+def test_reconciliation_only_adds_verified_pre_delisting_halts(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    from reconcile_hs300_history_2005 import _pre_delisting_halts
+
+    days = [date(2008, 3, n) for n in (11, 12, 13, 14, 17)] + [date(2017, 2, n) for n in (10, 13)]
+    calendar = pl.DataFrame({"date": days})
+    path = tmp_path / "baostock_delistings.csv"
+    raw = (
+        "date,code,volume,tradestatus\n"
+        + "".join(f"{d},sh.600786,0,0\n" for d in days[:5])
+        + "".join(f"{d},sh.600005,0,0\n" for d in days[5:])
+        + "2017-02-14,sh.600005,,0\n2017-02-13,sh.000300,12014453800,1\n"
+    )
+    path.write_text(raw)
+    assert _pre_delisting_halts(tmp_path, calendar)["date"].to_list() == days
+    for invalid in (",,0", ",0,1", ",20,0"):
+        path.write_text(raw.replace(",0,0", invalid, 1))
+        with pytest.raises(ValueError, match="pre-delisting"):
+            _pre_delisting_halts(tmp_path, calendar)

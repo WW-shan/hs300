@@ -22,6 +22,12 @@ _SOURCE_INPUTS = {
     "bars": {"bars.parquet"},
     "halts": {"halts.csv"},
 }
+# Outgoing codes label the vacant audit positions only. They cannot supply a
+# quote or a suspension once delisted. The end date is exclusive.
+_DEFERRED = {
+    "1335": ("2009-12-29", "2010-01-04", {"600001", "600357"}, {"600246", "600312"}),
+    "6802": ("2015-05-20", "2015-05-21", {"601299", "600832"}, {"300003", "000738"}),
+}
 
 
 def _replay_date(value: object, field: str) -> date:
@@ -45,7 +51,7 @@ def _replay_code(value: object) -> str:
 def replay(
     calendar: list[str], initial: list[str], events: list[dict[str, str]]
 ) -> dict[str, tuple[str, ...]]:
-    """Apply each complete batch on its effective trading day."""
+    """Return active codes, allowing only the two documented replacement delays."""
     days = [_replay_date(day, "calendar date") for day in calendar]
     if not days or days[0] != _START_DATE:
         raise ValueError("calendar must start on 2005-04-08")
@@ -59,6 +65,7 @@ def replay(
         raise ValueError("initial membership must contain exactly 300 unique codes")
 
     batches: dict[date, dict[str, str]] = {}
+    deferred = set()
     for event in events:
         if not isinstance(event, dict):
             raise ValueError("each event must be a dictionary")
@@ -76,6 +83,18 @@ def replay(
         if code in changes:
             raise ValueError(f"duplicate or conflicting change for {code} on {effective}")
         changes[code] = action
+        notice = event.get("ann_id")
+        if notice in _DEFERRED:
+            deferred.add(notice)
+
+    vacancies: dict[str, set[str]] = {}
+    for notice in deferred:
+        start, end, outgoing, incoming = _DEFERRED[notice]
+        for label, codes, action in ((start, outgoing, "remove"), (end, incoming, "add")):
+            batch = batches.get(date.fromisoformat(label), {})
+            if any(batch.get(code) != action for code in codes):
+                raise ValueError(f"incomplete deferred replacement in notice {notice}")
+        vacancies.update({label: outgoing for label in calendar if start <= label < end})
 
     snapshot = tuple(sorted(members))
     result = {}
@@ -84,16 +103,21 @@ def replay(
             changes = batches[day]
             additions = {code for code, action in changes.items() if action == "add"}
             removals = changes.keys() - additions
-            if len(additions) != len(removals) or additions & members or removals - members:
+            if additions & members or removals - members:
                 raise ValueError(f"invalid member change on {day}")
             members = members - removals | additions
             snapshot = tuple(sorted(members))
+        vacant = vacancies.get(label, set())
+        if len(members) + len(vacant) != 300 or vacant & members:
+            raise ValueError(f"invalid member change on {day}")
         result[label] = snapshot
     return result
 
 
 KEY = ["date", "symbol", "security_id"]
 FIELDS = ["raw_open", "raw_high", "raw_low", "raw_close", "volume_lots"]
+_PORT_TRANSITION = "600018.SH:transition"
+_PENDING = ":pending_replacement"
 # SHA-256 of the 3,098 Shanghai/Shenzhen sessions, ISO dates joined with LF, no trailing LF.
 CALENDAR_SHA = "ee2b2bcb4e16627af819d51c9450be9794eec6e7572c4571cb2ab7f2ff11cdf8"
 
@@ -119,6 +143,10 @@ def align(members: pl.DataFrame, bars: pl.DataFrame, halts: pl.DataFrame) -> pl.
     if bars.join(halts, on=["date", "symbol"], how="semi").height:
         raise ValueError("trading status conflicts with prices")
     for frame, name in ((bars, "bars"), (halts, "halts")):
+        if (frame["security_id"] == _PORT_TRANSITION).any():
+            raise ValueError(f"{name} during the unlisted 600018 merger transition")
+        if frame["security_id"].str.ends_with(_PENDING).any():
+            raise ValueError(f"{name} during a pending replacement")
         matched = frame.select(KEY).join(members, on=["date", "symbol"], how="inner")
         unmatched = frame.select(KEY).join(
             members.select(KEY), on=["date", "symbol"], how="anti",
@@ -135,6 +163,10 @@ def align(members: pl.DataFrame, bars: pl.DataFrame, halts: pl.DataFrame) -> pl.
         .then(pl.lit("observed"))
         .when(pl.col("_halted"))
         .then(pl.lit("halted"))
+        .when(pl.col("security_id") == _PORT_TRANSITION)
+        .then(pl.lit("merger_transition"))
+        .when(pl.col("security_id").str.ends_with(_PENDING))
+        .then(pl.lit("pending_replacement"))
         .otherwise(pl.lit("unknown"))
     )
     return panel.with_columns(status.alias("status")).drop("_halted").sort("date", "symbol")
@@ -145,11 +177,23 @@ def _keys(frame: pl.DataFrame) -> pl.DataFrame:
         raise ValueError("invalid stock code")
     code = pl.col("code")
     symbol = code + pl.when(code.str.starts_with("6")).then(pl.lit(".SH")).otherwise(pl.lit(".SZ"))
-    # Separate the old security from the successor. No conversion return is imputed.
-    legacy = (code == "600018") & (pl.col("date") < date(2006, 10, 26))
+    # The old shares delisted on Oct 20. The successor first listed on Oct 26.
+    port = code == "600018"
+    vacant = pl.any_horizontal(
+        code.is_in(sorted(outgoing))
+        & pl.col("date").is_between(date.fromisoformat(start), date.fromisoformat(end), closed="left")
+        for start, end, outgoing, _ in _DEFERRED.values()
+    )
     return frame.with_columns(
         symbol.alias("symbol"),
-        pl.when(legacy).then(pl.lit("600018.SH:legacy")).otherwise(symbol).alias("security_id"),
+        pl.when(port & (pl.col("date") < date(2006, 10, 20)))
+        .then(pl.lit("600018.SH:legacy"))
+        .when(port & (pl.col("date") < date(2006, 10, 26)))
+        .then(pl.lit(_PORT_TRANSITION))
+        .when(vacant)
+        .then(symbol + pl.lit(_PENDING))
+        .otherwise(symbol)
+        .alias("security_id"),
     ).drop("code")
 
 
@@ -219,7 +263,7 @@ def _validate_sources(source: Path, expected_hashes: dict[str, str]) -> dict:
 # Byte-identical CSV output of seed(), including its effective-date corrections.
 SEED_HASHES = {
     "initial.csv": "77e034c058e04d376b7e47cda7cfc0494fe9e8aec8691540992197f7fd1ce6af",
-    "events.csv": "14a20cf7a158214e01a2a2f5937e7f7c01053c1e7ab9f0e74a2baabaff404d91",
+    "events.csv": "d19db106847034721ca9c1db1e573d0a1f9f97a537ae33b4a2b87e262c643130",
 }
 
 
@@ -237,6 +281,10 @@ def membership(source: Path) -> pl.DataFrame:
     history = replay(days, initial, events)
     if len(set().union(*history.values())) != 744:
         raise ValueError("expected 744 unique symbols in the reconstruction")
+    for start, end, outgoing, _ in _DEFERRED.values():
+        for day in days:
+            if start <= day < end:
+                history[day] = (*history[day], *sorted(outgoing))
     return _keys(
         pl.DataFrame({"date": days, "code": list(history.values())})
         .explode("code", empty_as_null=False)
@@ -245,17 +293,24 @@ def membership(source: Path) -> pl.DataFrame:
 
 
 def _apply_delisting_dates(events: list[dict[str, str]]) -> None:
-    # These three notices take effect on delisting, not the next session after publication.
+    # Some additions follow the delisting, others occur on the same session.
     for row in events:
         announcement = row["ann_id"]
         if announcement == "92":
             row["effective_date"] = (
                 "2006-04-24" if row["code"] in {"600002", "600627"} else "2006-04-21"
             )
+        elif announcement == "38":
+            row["effective_date"] = "2008-03-18"
+        elif announcement in _DEFERRED:
+            start, end, outgoing, incoming = _DEFERRED[announcement]
+            if row["code"] not in outgoing | incoming:
+                raise ValueError(f"unexpected replacement in notice {announcement}")
+            row["effective_date"] = start if row["code"] in outgoing else end
         elif announcement == "792":
             row["effective_date"] = "2011-08-23"
-        elif announcement == "6802":
-            row["effective_date"] = "2015-05-20"
+        elif announcement == "4794":
+            row["effective_date"] = "2017-02-14"
 
 
 def seed(source: Path) -> None:
@@ -307,7 +362,11 @@ def build(source: Path, output: Path) -> dict:
     origin = _validate_sources(source, hashes)
     members = membership(source)
     members = members.with_columns(
-        pl.when(pl.col("symbol") == "600018.SH")
+        pl.when(pl.col("security_id") == _PORT_TRANSITION)
+        .then(pl.lit("merger_transition"))
+        .when(pl.col("security_id").str.ends_with(_PENDING))
+        .then(pl.lit("pending_replacement"))
+        .when(pl.col("symbol") == "600018.SH")
         .then(pl.lit("reviewed_split"))
         .otherwise(pl.lit("unverified"))
         .alias("security_identity_status"),
@@ -339,6 +398,7 @@ def build(source: Path, output: Path) -> dict:
     if any(_sha(source / n) != v for n, v in hashes.items()):
         raise ValueError("input changed while building snapshot")
     counts = dict(panel.group_by("status").len().sort("status").rows())
+    counts.setdefault("unknown", 0)
     if not counts.get("observed"):
         raise ValueError("no member quotes")
     with TemporaryDirectory(dir=output.parent) as temp:
@@ -350,7 +410,10 @@ def build(source: Path, output: Path) -> dict:
         coverage = (
             panel.group_by("date")
             .agg(
-                *[(pl.col("status") == k).sum().alias(k) for k in ("observed", "halted", "unknown")]
+                *[
+                    (pl.col("status") == k).sum().alias(k)
+                    for k in ("observed", "halted", "unknown", "merger_transition", "pending_replacement")
+                ]
             )
             .sort("date")
         )
