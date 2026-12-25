@@ -156,6 +156,69 @@ def test_intraday_timestamp_accepts_beijing_naive_and_aware_time(tmp_path, clock
     assert len(paper.evaluate_intraday(tmp_path, {SYM: 10.0})) == 1
 
 
+@pytest.mark.parametrize("case", [
+    "missing", "null", "future", "stale", "invalid", "suspended", "bad_volume", "duplicate",
+])
+def test_market_order_requires_fresh_per_symbol_quote_when_timestamps_supplied(tmp_path, monkeypatch, clock, case):
+    _closes(tmp_path, [(DAY - timedelta(days=1), 10.0)])
+    paper.create_account(tmp_path, 100_000)
+    order, _ = paper.create_order(tmp_path, SYM, "buy", qty=100, ref_price=10)
+    now = datetime.combine(DAY, time(10), CN_TZ)
+    monkeypatch.setattr(paper, "cn_now", lambda: now)
+    ms = int(now.timestamp() * 1000)
+    stamp = {"null": None, "future": ms + 1, "stale": ms - 90_001, "invalid": "bad"}.get(case, ms)
+    times = {} if case == "missing" else {SYM: stamp}
+    volume = {"suspended": 0.0, "bad_volume": float("nan")}.get(case, 10.0)
+    bars = pl.DataFrame({"symbol": [SYM], "quote_ts": [ms], "volume": [volume]})
+    if case == "duplicate":
+        bars = pl.concat([bars, bars.with_columns(pl.lit(0.0).alias("volume"))])
+    assert not paper.evaluate_intraday(tmp_path, {SYM: 10.0}, quote_times=times, stock_bars=bars)
+    assert paper.get_order(tmp_path, order["id"])["status"] == "pending"
+    assert paper.get_account(tmp_path)["cash"] == 100_000
+    assert not paper.load_fills(tmp_path)
+    # 90 秒边界仍可交易，旧快照的停牌标记不能否决新一轮行情。
+    stale_bars = bars.with_columns(pl.lit(ms - 90_001).alias("quote_ts"))
+    assert paper.evaluate_intraday(tmp_path, {SYM: 10.0}, quote_times={SYM: ms - 90_000}, stock_bars=stale_bars)
+
+
+def test_pending_order_priority_compares_instants_in_beijing(tmp_path, clock, monkeypatch):
+    _closes(tmp_path, [(DAY - timedelta(days=1), 10.0)])
+    paper.create_account(tmp_path, 1050)
+    first, _ = paper.create_order(tmp_path, SYM, "buy", qty=100, ref_price=10)
+    second, _ = paper.create_order(tmp_path, SYM, "buy", qty=100, ref_price=10)
+    first["created_at"] = "2026-09-24T09:29:00"
+    second["created_at"] = "2026-09-24T01:30:00+00:00"
+    for order in (first, second):
+        paper.save_order(tmp_path, order)
+    monkeypatch.setattr(paper, "cn_now", lambda: datetime.combine(DAY, time(10), CN_TZ))
+    assert len(paper.evaluate_intraday(tmp_path, {SYM: 10.0})) == 1
+    assert paper.load_fills(tmp_path)[0]["order_id"] == first["id"]
+
+
+@pytest.mark.parametrize("case", ["preclose", "wrong_day", "closed", "suspended", "bad_volume"])
+def test_latest_unconfirmed_bar_blocks_reference_without_reusing_older_price(tmp_path, clock, monkeypatch, case):
+    previous = DAY - timedelta(days=1)
+    if case == "closed":
+        monkeypatch.setattr(paper, "announced_weekday_closures", lambda: {previous})
+    quote = datetime.combine(previous, time(15), CN_TZ)
+    stamp = {"preclose": quote - timedelta(seconds=1), "wrong_day": quote - timedelta(days=1)}.get(case, quote)
+    volume = {"suspended": 0.0, "bad_volume": float("nan")}.get(case, 100.0)
+    path = tmp_path / "kline_daily" / "guards.parquet"
+    path.parent.mkdir()
+    pl.DataFrame({
+        "symbol": [SYM, SYM], "date": [previous - timedelta(days=1), previous],
+        "open": [10.0, 11.0], "close": [10.0, 11.0], "volume": [100.0, volume],
+        "quote_ts": [None, int(stamp.timestamp() * 1000)],
+    }).write_parquet(path)
+    assert paper.read_daily_bar(tmp_path, SYM, "stock", previous.isoformat()) is None
+    assert paper._prev_close(tmp_path, SYM, "stock", DAY.isoformat()) is None
+    paper.create_account(tmp_path, 100_000)
+    order, _ = paper.create_order(tmp_path, SYM, "buy", qty=100, ref_price=10)
+    assert not paper.evaluate_intraday(tmp_path, {SYM: 10.0})
+    assert paper.get_order(tmp_path, order["id"])["status"] == "pending"
+    assert paper.evaluate_intraday(tmp_path, {SYM: 10.0}, reference_prices={SYM: 10.0})
+
+
 @pytest.mark.parametrize("previous", [None, 0.0, -1.0, float("nan"), float("inf")])
 def test_invalid_latest_reference_blocks_until_reference_is_available(tmp_path, clock, previous):
     if previous is not None:

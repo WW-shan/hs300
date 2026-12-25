@@ -14,9 +14,14 @@ from pathlib import Path
 from time import monotonic
 from typing import Literal
 
+from app.enriched_generation import EnrichedGenerationUnavailableError
 from app.hs300.current import CurrentMembersError, intersect_members, read_cached_members
 from app.market_time import CN_TZ, cn_now, in_continuous_session
+from app.services import daily_health
 from app.services.fs_utils import atomic_write_text
+from app.services.screener_work import enriched_version
+from app.services.shared_work import WorkBusyError
+from app.services.trading_day import announced_weekday_closures
 from app.strategy import paper, paper_auto
 from app.strategy.engine import StrategyDataContext, StrategyResult, scope_strategy_context
 
@@ -314,7 +319,7 @@ class ExecutionService:
         )
         frame = context.current
         if frame is None or frame.is_empty():
-            raise ValueError("当日日线数据为空")
+            raise WorkBusyError("当日日线数据尚未发布")
         if "raw_close" not in frame.columns:
             raise ValueError("缺少不复权价格，不能下单")
         if frame["date"].min() != day or frame["date"].max() != day or context.as_of != day:
@@ -415,21 +420,17 @@ class ExecutionService:
             if not shadow:
                 self._risk_tick(state, now)
             day = now.date()
-            if now.time() < time(15, 5) or now.weekday() >= 5:
+            if now.time() < time(15, 5) or now.weekday() >= 5 or day in announced_weekday_closures():
                 state.update(status="waiting", message="等待交易日收盘确认；盘中仅检查保护性风控")
             elif state.get("last_bar") == day.isoformat():
                 state.update(status="running", message="当日信号已处理，等待下一交易日")
             elif self.screener.latest_date() != day:
                 state.update(status="waiting", message="日线数据未更新到当日，不回放历史信号")
-            elif (
-                not self.quotes
-                or not self.quotes.status().get("final_sync_done")
-                or self.quotes.status().get("final_sync_failed")
-            ):
-                state.update(status="waiting", message="收盘快照尚未确认，请检查行情源与数据同步")
             else:
                 pending_buy = any(o["side"] == "buy" and o["status"] == "pending" for o in orders)
                 self._evaluate_daily(state, now, results, positions, pending_buy)
+        except (WorkBusyError, EnrichedGenerationUnavailableError):
+            state.update(status="waiting", message="等待日线数据及指标完成更新")
         except Exception as exc:  # noqa: BLE001 — 金融计算无法确定时停用该绑定
             logger.warning(
                 "paper execution paused for %s: %s", state["account"], type(exc).__name__
@@ -449,6 +450,24 @@ class ExecutionService:
     ) -> None:
         started = monotonic()
         day = now.date()
+        status = self.quotes.status() if self.quotes else {}
+        if status.get("paused"):
+            raise WorkBusyError("行情更新中")
+        batch = None
+        batch_version = None
+        if (
+            not status.get("final_sync_done") or status.get("final_sync_failed")
+            or status.get("final_stock_confirmed") is False
+        ):
+            # 一轮 tick 的多个账户共用一次原始分区校验，下一轮可自动重试。
+            batch_version = paper.stock_batch_version(self.data_dir, day)
+            batch_key = ("stock_closes", day, batch_version)
+            if batch_key not in results:
+                results[batch_key] = paper.authoritative_stock_closes(self.data_dir, day) if batch_version else None
+            batch = results[batch_key]
+            if not batch:
+                state.update(status="waiting", message="收盘快照尚未确认，请检查行情源与数据同步")
+                return
         snapshot = state["snapshot"]
         shadow = state.get("execution_mode") == "shadow"
         held = {s for s, p in positions.items() if p["qty"] > 0}
@@ -472,9 +491,11 @@ class ExecutionService:
             state.update(status="waiting", message=waiting)
             return
 
-        key = (state["revision"], day, tuple(pool) if pool is not None else None)
+        key = (state["revision"], day, tuple(pool) if pool is not None else None, batch_version)
         if key not in results:
             context = self._daily_context(snapshot, params, day, exits_only=pool == [])
+            if not paper.confirmed_strategy_prices(context.current, now, batch):
+                raise WorkBusyError("日线与收盘价尚未对齐")
             results[key] = (
                 self._run_scoped(snapshot, params, context, pool, current_members_now=now), context,
             )
@@ -483,6 +504,13 @@ class ExecutionService:
             hits = self._outside_exits(snapshot, params, context, outside)
             result = replace(result, exit_signal_hits=[*result.exit_signal_hits, *hits])
         check_revision(self.data_dir, self.engine, snapshot)
+        daily_health.assert_usable(self.data_dir, "stock", end=day)
+        if batch_version and batch_version != paper.stock_batch_version(self.data_dir, day):
+            raise WorkBusyError("策略计算期间日线已更新")
+        if context.data_generation is not None and (
+            enriched_version(self.screener.repo, "stock", day) != context.data_generation
+        ):
+            raise WorkBusyError("策略计算期间日线指标已更新")
         if not waiting and (snapshot.get("hs300") or self._requires_members(snapshot)):
             # 计算过程中缓存可能换代或过期，不能将旧排名写入影子记录或用于新买单。
             checked = now + timedelta(seconds=monotonic() - started)
@@ -683,7 +711,7 @@ class ExecutionService:
                 o["symbol"] for o in orders if o["side"] == "buy" and o["status"] == "pending"
             }
             # 当日撤销、过期的买单也已使用额度，恢复时先排除这些标的再分配剩余席位。
-            today_orders = [o for o in orders if str(o.get("created_at", "")).startswith(day)]
+            today_orders = [o for o in orders if paper.order_created_at(o).date().isoformat() == day]
             blocked = held | pending | exits | {o["symbol"] for o in today_orders}
             selected = []
             for row in result.rows:

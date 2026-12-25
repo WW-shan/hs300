@@ -92,6 +92,26 @@ def test_late_submission_never_uses_earlier_peak(tmp_path, held):
     assert paper.load_fills(tmp_path)[-1]["raw_price"] == 10.5
 
 
+@pytest.mark.parametrize("settle", [False, True])
+def test_limit_day_uses_beijing_date_when_utc_order_was_placed_before_0800(tmp_path, held, settle):
+    order, _ = sell(tmp_path)
+    order["created_at"] = "2026-11-29T23:45:00+00:00"  # 11/30 07:45 Beijing
+    paper.save_order(tmp_path, order)
+    if settle:
+        part = tmp_path / "kline_daily" / f"date={SELL.date()}"
+        part.mkdir(parents=True)
+        pl.DataFrame({
+            "symbol": [SYMBOL], "date": [SELL.date()], "open": [10.7], "high": [10.8],
+            "close": [10.7], "volume": [1000.0],
+        }).write_parquet(part / "part.parquet")
+        held.now = SELL.replace(hour=16)
+        assert paper.settle_day(tmp_path, str(SELL.date()))["filled"] == 1
+    else:
+        held.now = SELL.replace(hour=10)
+        assert quote(tmp_path, held.now, 10.7, 10.8, 10.7)
+    assert paper.load_fills(tmp_path)[-1]["raw_price"] == 10.7
+
+
 @pytest.mark.parametrize(
     ("late", "op", "high", "fallback", "expected"),
     [

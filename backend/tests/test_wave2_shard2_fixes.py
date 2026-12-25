@@ -340,7 +340,9 @@ def test_paper_order_direction_ties_and_stateful_industry_cap(
     service = ExecutionService(tmp_path, SimpleNamespace(get=lambda _: strategy), None)
     positions = {"hold": {"qty": 100}}
     account = {"cash": 100000.0, "commission_pct": 0, "slippage_bps": 0}
-    orders = [{"symbol": "pending", "side": "buy", "status": "pending"}]
+    # 前一交易日的挂单占用行业额度，但不消耗 3 月 3 日的新增名额。
+    orders = [{"symbol": "pending", "side": "buy", "status": "pending",
+               "created_at": "2025-02-28T15:35:00+08:00"}]
     industry = {
         "hold": "x", "h": "x", "pending": "y", "p": "y", "z": "z", "same": "z",
         "a": "a", "b": "b",

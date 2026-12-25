@@ -280,6 +280,23 @@ def test_daily_entry_cap_survives_cancellation_and_restart_before_checkpoint(env
     assert len(paper.load_orders(env.root)) == cap
 
 
+def test_daily_cap_counts_cancelled_orders_by_beijing_creation_date(env):
+    write_members(env, "000001.SZ")
+    bind(env, hs300=True, max_new_positions_per_day=1)
+    env.service.tick(NOW)
+    order, = paper.load_orders(env.root)
+    order["created_at"] = "2026-10-25T23:45:00+00:00"  # 10/26 07:45 Beijing
+    paper.save_order(env.root, order)
+    assert paper.cancel_order(env.root, order["id"])[0]
+    state = env.service._load("default")
+    state["last_bar"] = None
+    env.service._save(state)
+    write_members(env, "000003.SZ")
+    env.service.tick(NOW)
+    assert env.service.get("default")["status"] == "running"
+    assert len(paper.load_orders(env.root)) == 1
+
+
 def test_daily_cap_survives_rotation_and_releases_slots_only_next_signal_day(env, monkeypatch):
     write_members(env, "000001.SZ")
     bind(env, hs300=True, max_new_positions_per_day=1)
@@ -436,6 +453,178 @@ def test_wait_for_confirmed_current_bar_and_do_not_replay_past_signal(env):
     env.service.quotes.status = lambda: {"final_sync_done": True, "final_sync_failed": None}
     env.service.tick(NOW.replace(day=27))
     assert paper.load_orders(env.root) == []
+
+
+def _daily_batch(env):
+    return env.screener.frame.select("date", "symbol", "close").with_columns(
+        high=pl.lit(11.0), low=pl.lit(9.0),
+        open=pl.lit(10.0), volume=pl.lit(1000.0), amount=pl.lit(10000.0),
+    )
+
+
+def _publish_batch(env, batch, directory="kline_daily"):
+    path = env.root / directory / f"date={DAY}" / "part.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    batch.write_parquet(path)
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_authoritative_batch_recovers_after_unconfirmed_close_once(env, restart):
+    bind(env)
+    env.service.quotes.status = lambda: {"final_sync_done": True, "final_sync_failed": "unconfirmed_snapshot"}
+    env.service.tick(NOW)
+    assert env.service.get("default")["status"] == "waiting"
+    batch = _daily_batch(env)
+    if restart:
+        env.service = ExecutionService(env.root, env.engine, env.screener)
+        batch = batch.with_columns(quote_ts=pl.lit(None, dtype=pl.Int64))
+    _publish_batch(env, batch)
+    env.service.tick(NOW.replace(hour=15, minute=4))
+    assert not paper.load_orders(env.root)
+    env.service.tick(NOW)
+    env.service.tick(NOW)
+    assert env.service.get("default")["last_bar"] == DAY.isoformat()
+    assert len(paper.load_orders(env.root)) == 6
+
+
+@pytest.mark.parametrize("defect", [
+    "missing", "duplicate", "other_day", "mismatch", "zero_volume", "intraday", "etf_only", "paused", "stale_context",
+    "bad_ohlc", "missing_field", "missing_context", "duplicate_context",
+])
+def test_daily_recovery_waits_for_consistent_stock_batch(env, defect):
+    bind(env)
+    env.service.quotes.status = lambda: {
+        "final_sync_done": False, "final_sync_failed": "fetch_failed", "paused": defect == "paused",
+    }
+    batch = _daily_batch(env)
+    stamp = int(NOW.replace(hour=14, minute=59).timestamp() * 1000)
+    if defect == "missing":
+        batch = batch.slice(1)
+    elif defect == "duplicate":
+        batch = pl.concat([batch, batch.head(1)])
+    elif defect == "other_day":
+        batch = batch.with_columns(date=pl.lit(DAY - timedelta(days=1)))
+    elif defect == "mismatch":
+        batch = batch.with_columns(close=pl.lit(11.0))
+    elif defect == "zero_volume":
+        batch = batch.with_columns(volume=pl.lit(0.0))
+    elif defect == "bad_ohlc":
+        batch = batch.with_columns(high=pl.lit(9.9))
+    elif defect == "missing_field":
+        batch = batch.drop("low")
+    elif defect == "missing_context":
+        env.screener.frame = env.screener.frame.slice(1)
+    elif defect == "duplicate_context":
+        env.screener.frame = pl.concat([env.screener.frame, env.screener.frame.head(1)])
+    elif defect == "intraday":
+        batch = batch.with_columns(quote_ts=pl.Series([stamp, None, None, None, None, None]))
+    elif defect == "stale_context":
+        env.screener.frame = env.screener.frame.with_columns(quote_ts=pl.lit(stamp))
+    _publish_batch(env, batch, "kline_etf_daily" if defect == "etf_only" else "kline_daily")
+    env.service.tick(NOW)
+    state = env.service.get("default")
+    assert state["enabled"] and state["status"] == "waiting" and state["last_bar"] is None
+    assert not paper.load_orders(env.root)
+
+
+def test_recovery_waits_during_indicator_publication_and_retries(env, monkeypatch):
+    from app.services.shared_work import WorkBusyError
+
+    bind(env)
+    env.service.quotes = None
+    _publish_batch(env, _daily_batch(env))
+    original = env.screener.build_strategy_context
+
+    def publishing(*args, **kwargs):
+        raise WorkBusyError("正在更新")
+
+    monkeypatch.setattr(env.screener, "build_strategy_context", publishing)
+    env.service.tick(NOW)
+    state = env.service.get("default")
+    assert state["enabled"] and state["status"] == "waiting" and state["last_bar"] is None
+    assert not paper.load_orders(env.root)
+    monkeypatch.setattr(env.screener, "build_strategy_context", original)
+    env.service.tick(NOW)
+    assert len(paper.load_orders(env.root)) == 6
+
+
+@pytest.mark.parametrize("mode", ["live_paper", "shadow"])
+def test_recovery_discards_results_if_raw_batch_changes_during_ranking(env, monkeypatch, mode):
+    source = {"config": {"strategy_id": "demo", "initial_capital": 100_000}}
+    revision = env.service.preview(source)["revision"]
+    env.service.bind("default", source, revision, now=NOW, execution_mode=mode)
+    env.service.quotes = None
+    _publish_batch(env, _daily_batch(env))
+    run = env.engine.run
+
+    def update_batch(*args, **kwargs):
+        result = run(*args, **kwargs)
+        _publish_batch(env, _daily_batch(env).with_columns(close=pl.lit(10.5)))
+        return result
+
+    monkeypatch.setattr(env.engine, "run", update_batch)
+    env.service.tick(NOW)
+    state = env.service.get("default")
+    assert state["enabled"] and state["status"] == "waiting" and state["last_bar"] is None
+    assert not paper.load_orders(env.root) and not state["shadow_observations"]
+    monkeypatch.setattr(env.engine, "run", run)
+    env.screener.frame = env.screener.frame.with_columns(close=pl.lit(10.5), raw_close=pl.lit(10.5))
+    env.service.tick(NOW)
+    state = env.service.get("default")
+    assert state["last_bar"] == DAY.isoformat()
+    if mode == "shadow":
+        assert len(state["shadow_observations"]) == 1 and not paper.load_orders(env.root)
+    else:
+        assert len(paper.load_orders(env.root)) == 6
+
+
+def test_daily_recovery_ignores_only_halted_intraday_residue(env):
+    bind(env)
+    env.service.quotes = None
+    batch = _daily_batch(env)
+    suspended = batch.head(1).with_columns(
+        symbol=pl.lit("000123.SZ"), volume=pl.lit(0.0), amount=pl.lit(0.0),
+        quote_ts=pl.lit(int(NOW.replace(hour=9).timestamp() * 1000)),
+    )
+    _publish_batch(env, pl.concat([batch, suspended], how="diagonal"))
+    env.service.tick(NOW)
+    assert len(paper.load_orders(env.root)) == 6
+
+
+def test_etf_finalization_waits_for_stock_batch(env):
+    bind(env)
+    env.service.quotes.status = lambda: {
+        "final_sync_done": True, "final_sync_failed": None, "final_stock_confirmed": False,
+    }
+    _publish_batch(env, _daily_batch(env), "kline_etf_daily")
+    env.service.tick(NOW)
+    state = env.service.get("default")
+    assert state["enabled"] and state["status"] == "waiting" and state["last_bar"] is None
+    assert not paper.load_orders(env.root)
+    _publish_batch(env, _daily_batch(env))
+    env.service.tick(NOW)
+    assert len(paper.load_orders(env.root)) == 6
+
+
+def test_stock_ready_accepts_confirmed_current_quotes(env):
+    bind(env)
+    env.service.quotes.status = lambda: {
+        "final_sync_done": True, "final_sync_failed": None, "final_stock_confirmed": True,
+    }
+    env.screener.frame = env.screener.frame.with_columns(quote_ts=pl.lit(int(NOW.replace(hour=15).timestamp() * 1000)))
+    env.service.tick(NOW)
+    assert len(paper.load_orders(env.root)) == 6
+
+
+@pytest.mark.parametrize("hour", [0, 14, 17])
+def test_successful_final_sync_cannot_confirm_stale_or_future_strategy_rows(env, hour):
+    bind(env)
+    stamp = int(NOW.replace(hour=hour).timestamp() * 1000)
+    env.screener.frame = env.screener.frame.with_columns(quote_ts=pl.Series([stamp, None, None, None, None, None]))
+    env.service.tick(NOW)
+    state = env.service.get("default")
+    assert state["status"] == "waiting" and state["last_bar"] is None and state["enabled"]
+    assert not paper.load_orders(env.root)
 
 
 def test_changed_strategy_pauses_instead_of_using_new_code(env):

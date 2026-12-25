@@ -44,10 +44,19 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+from tivelo_data.legacy.daily_validation import invalid_daily_rows
+from tivelo_data.legacy.frame import filter_halt_days, halted_day
+from tivelo_data.legacy.repository_files import PARTITION_PUBLICATION_PENDING, identity
 
 from app.etf_rules import etf_rules, is_etf_symbol, tick_price
 from app.market_time import CN_TZ, cn_now, cn_today
-from app.parquet import parquet_glob, scan_daily_parquet, scan_parquet_compat
+from app.parquet import (
+    parquet_glob,
+    partition_files,
+    read_parquet_partition,
+    scan_daily_parquet,
+    scan_parquet_compat,
+)
 from app.price_limits import (
     is_no_limit_day,
     is_risk_warning_name,
@@ -56,6 +65,7 @@ from app.price_limits import (
     price_limit_pct,
 )
 from app.services.fs_utils import atomic_write_text
+from app.services.quote_freshness import QuoteFreshness
 from app.services.trading_day import announced_weekday_closures
 from app.strategy import paper_etf
 
@@ -162,9 +172,35 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}_{datetime.now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
 
 
+def _order_timestamp(order: dict, field: str) -> datetime:
+    stamp = order.get(field)
+    try:
+        if not isinstance(stamp, str) or len(stamp) < 19:
+            raise ValueError("missing timestamp")
+        ts = datetime.fromisoformat(stamp)
+        return ts.replace(tzinfo=CN_TZ) if ts.tzinfo is None else ts.astimezone(CN_TZ)
+    except (TypeError, ValueError, OverflowError) as e:
+        raise ValueError(f"{field} 时间缺失或无效, 等待核对订单时间") from e
+
+
+def order_created_at(order: dict) -> datetime:
+    """委托创建时刻统一为北京时间，旧无时区记录按北京时间解释。"""
+    return _order_timestamp(order, "created_at")
+
+
+def _order_placed_at(order: dict) -> datetime:
+    """取创建与重新排队两者中较晚的时刻。"""
+    created = order_created_at(order)
+    return max(created, _order_timestamp(order, "queued_at")) if "queued_at" in order else created
+
+
 def _order_sort_key(order: dict) -> tuple:
-    """撮合顺序: created_at 先到先得; 同刻则按 id (内含毫秒戳+随机后缀, 稳定)。"""
-    return (str(order.get("created_at") or ""), str(order.get("id") or ""))
+    """按实际创建时刻先到先得，同刻按 id 排序。异常时间由撮合流程单独挂起。"""
+    try:
+        created = order_created_at(order)
+    except ValueError:
+        created = datetime.max.replace(tzinfo=CN_TZ)
+    return created, str(order.get("id") or "")
 
 
 # ── 账户 ────────────────────────────────────────────────
@@ -1111,6 +1147,22 @@ def _limit_sell_price(order: dict, last: float, bar: dict | None) -> float | Non
     return limit if round(last, 2) > limit else None
 
 
+def _matching_stock_bars(
+    orders: list[dict], quote_times: dict[str, int] | None, stock_bars: pl.DataFrame | None,
+) -> dict[str, dict | None]:
+    """只扫描一次同轮委托涉及的股票。相同时间戳的重复行无法确定成交依据。"""
+    if not orders or not quote_times or stock_bars is None or not {"symbol", "quote_ts"} <= set(stock_bars.columns):
+        return {}
+    symbols = {o["symbol"] for o in orders if o.get("asset_type") != "etf"}
+    bars = {}
+    if symbols:
+        for row in stock_bars.filter(pl.col("symbol").is_in(sorted(symbols))).iter_rows(named=True):
+            symbol = row["symbol"]
+            if row["quote_ts"] == quote_times.get(symbol):
+                bars[symbol] = row if symbol not in bars else None
+    return bars
+
+
 def evaluate_intraday(
     data_dir: Path, snapshot: dict[str, float], account_id: str = DEFAULT_ACCOUNT_ID,
     *, reference_prices: dict[str, float] | None = None, quote_times: dict[str, int] | None = None,
@@ -1119,6 +1171,7 @@ def evaluate_intraday(
     """盘中钩子: 用最新快照撮合即时单与当日限价卖单。返回本次成交事件列表。
 
     snapshot: {symbol: raw 最新价} (来自 enriched raw_close)。stock_bars 为同轮未复权股票行情。
+    实时调用传入 quote_times 时逐标的核验时效，缺时间戳的标的等待下一轮。
     调用方 (quote_service) 已保证交易时段。无快照的挂单保留到下一轮。
     事件由调用方广播 (SSE/语音/系统通知/留痕/Webhook), 域模块只产出不投递。
     """
@@ -1126,6 +1179,8 @@ def evaluate_intraday(
     with PAPER_LOCK:
         today = cn_today().isoformat()
         now = cn_now()
+        now_ms = int(now.timestamp() * 1000)
+        max_age_ms = QuoteFreshness(now=now).max_age_ms
         key = data_dir, account_id
         if quote_times and _ETF_OPEN_CHECKED.get(key) != today:
             try:
@@ -1138,6 +1193,7 @@ def evaluate_intraday(
              if o["status"] == "pending" and o["order_type"] in ("market", "limit")),
             key=_order_sort_key,
         )
+        bars = _matching_stock_bars(pending_orders, quote_times, stock_bars)
         for order in pending_orders:
             try:
                 order_placed_at = _order_placed_at(order)
@@ -1145,21 +1201,23 @@ def evaluate_intraday(
                 _defer(data_dir, order, str(e), account_id)
                 continue
             stamp = (quote_times or {}).get(order["symbol"])
-            if order["order_type"] == "limit":
-                if order["created_at"][:10] < today:
-                    _expire(data_dir, order, "当日限价委托已过期", account_id)
-                    continue
-                if (not isinstance(stamp, int) or not 0 <= int(now.timestamp() * 1000) - stamp <= 90_000
-                        or stamp < now.replace(hour=9, minute=25, second=0, microsecond=0).timestamp() * 1000):
-                    continue
+            is_limit = order["order_type"] == "limit"
+            if is_limit and order_placed_at.date().isoformat() < today:
+                _expire(data_dir, order, "当日限价委托已过期", account_id)
+                continue
             deadline = order.get("valid_before_ms")
-            if deadline is not None:
-                now_ms = int(now.timestamp() * 1000)
-                if now_ms >= deadline:
-                    _expire(data_dir, order, "即时单信号有效期已过", account_id)
-                    continue
-                if not isinstance(stamp, int) or stamp > now_ms:
-                    continue
+            if deadline is not None and now_ms >= deadline:
+                _expire(data_dir, order, "即时单信号有效期已过", account_id)
+                continue
+            needs_timestamp = quote_times is not None or is_limit or deadline is not None
+            if needs_timestamp and type(stamp) is not int:
+                continue
+            # 普通 ETF 已由 quote_service 按本轮时钟和实际轮询间隔过滤。
+            check_freshness = order.get("asset_type") != "etf" or deadline is not None
+            if stamp is not None and check_freshness and not 0 <= now_ms - stamp <= max_age_ms:
+                continue
+            if is_limit and stamp < datetime.combine(now.date(), _SESSION_OPEN, CN_TZ).timestamp() * 1000:
+                continue
             if order["symbol"] not in snapshot:
                 continue
             if order_placed_at > now:
@@ -1168,16 +1226,12 @@ def evaluate_intraday(
             if stamp is not None and stamp < int(order_placed_at.timestamp() * 1000):
                 continue  # 下单前已经发生的行情不能回填成交
             price = snapshot.get(order["symbol"])
-            if order["order_type"] == "limit":
+            bar = bars.get(order["symbol"], {})
+            if bar is None or ("volume" in bar and not _positive_price(bar["volume"])):
+                continue  # 行情重复、停牌或成交量异常，等待下一轮
+            if is_limit:
                 if not _positive_price(price):
                     continue
-                bar = None
-                if stock_bars is not None and {"symbol", "quote_ts", "open", "high"} <= set(stock_bars.columns):
-                    rows = stock_bars.filter(
-                        pl.col("symbol") == order["symbol"], pl.col("quote_ts") == stamp,
-                    )
-                    if rows.height == 1:
-                        bar = rows.row(0, named=True)
                 price = _limit_sell_price(order, price, bar)
                 if price is None:
                     continue
@@ -1207,41 +1261,90 @@ def _daily_path(data_dir: Path, asset_type: str) -> Path:
     return data_dir / sub
 
 
+def _confirmed_close(*, now: datetime | None = None, allow_batch_on_closed_day: bool = False) -> pl.Expr:
+    """历史批量日线没有时间戳，实时日线必须已到该交易日北京时间 15:00。"""
+    ts = pl.from_epoch(pl.col("quote_ts"), time_unit="ms").dt.replace_time_zone("UTC").dt.convert_time_zone("Asia/Shanghai")
+    trading_day = (pl.col("date").dt.weekday() <= 5) & ~pl.col("date").is_in(sorted(announced_weekday_closures()))
+    batch = pl.col("quote_ts").is_null()
+    closed = (
+        (ts.dt.date() == pl.col("date")) & (ts.dt.time() >= _SESSION_CLOSE)
+        & (pl.col("quote_ts") <= int((now or cn_now()).timestamp() * 1000))
+    )
+    if allow_batch_on_closed_day:
+        return batch | (trading_day & closed)
+    return trading_day & (batch | closed)
+
+
+def stock_batch_version(data_dir: Path, day: _date) -> tuple:
+    """当日文件身份，排名过程中批量日线重新发布则丢弃本轮信号。"""
+    part = _daily_path(data_dir, "stock") / f"date={day}"
+    try:
+        files = tuple((path.name, identity(path.stat())) for path in partition_files(part))
+        return () if (part / PARTITION_PUBLICATION_PENDING).exists() else files
+    except OSError:
+        return ()
+
+
+def authoritative_stock_closes(data_dir: Path, day: _date) -> dict[str, float] | None:
+    """仅允许已发布的当日股票批量日线替代失败的实时收盘确认。"""
+    if _closed(day):
+        return None
+    try:
+        frame = read_parquet_partition(_daily_path(data_dir, "stock") / f"date={day}")
+        if frame.is_empty() or not invalid_daily_rows(frame, day).is_empty():
+            return None
+        # 盘后批量同步会略过停牌标的，实时分区可能仍留有它们的零成交行。
+        frame = filter_halt_days(frame)
+        if (
+            frame.is_empty() or frame["symbol"].n_unique() != frame.height
+            or frame["volume"].min() <= 0
+            or ("quote_ts" in frame.columns and frame["quote_ts"].null_count() != frame.height)
+        ):
+            return None
+        return dict(frame.select("symbol", "close").iter_rows())
+    except (OSError, ValueError, pl.exceptions.PolarsError) as exc:
+        logger.debug("paper daily batch unavailable %s: %s", day, exc)
+        return None
+
+
+def confirmed_strategy_prices(
+    frame: pl.DataFrame, now: datetime, batch: dict[str, float] | None,
+) -> bool:
+    """先核对未裁股票池的完整策略截面，避免过期指标或半个分区产生信号。"""
+    if (
+        "quote_ts" in frame.columns and frame["quote_ts"].null_count() != frame.height
+        and (batch is not None or not frame.select(_confirmed_close(now=now).fill_null(False).all()).item())
+    ):
+        return False
+    if batch is None:
+        return True
+    return (
+        frame.height == len(batch) and not frame["date"].null_count()
+        and dict(frame.select("symbol", "raw_close").iter_rows()) == batch
+    )
+
+
 def read_daily_bar(
     data_dir: Path, symbol: str, asset_type: str, day: str, *, include_high: bool = False,
 ) -> dict | None:
     """读某标的当日未复权开收盘价，限价委托按需取最高价。无数据返回 None。"""
     target = _date.fromisoformat(day)
     base = _daily_path(data_dir, asset_type)
-    if not base.exists() or not any(base.rglob("*.parquet")):
-        return None
-    cols = ["open", "close", "high"] if include_high else ["open", "close"]
+    cols = ["open", "close", "volume"]
+    if include_high:
+        cols.append("high")
     try:
-        bars = _daily_quotes(base, {symbol}, start=target, end=target)
-        if bars is not None and "volume" in bars.collect_schema():
-            cols.append("volume")
-        df = bars.select(cols).collect() if bars is not None else pl.DataFrame()
-        if df.is_empty():
-            raw_lf = scan_daily_parquet(parquet_glob(base)).filter(
-                (pl.col("symbol") == symbol) & (pl.col("date") == target)
-            )
-            schema_cols = raw_lf.collect_schema()
-            if "volume" in schema_cols and "volume" not in cols:
-                cols.append("volume")
-            if "quote_ts" in schema_cols:
-                ts = pl.from_epoch(pl.col("quote_ts"), time_unit="ms").dt.replace_time_zone("UTC").dt.convert_time_zone("Asia/Shanghai")
-                raw_lf = raw_lf.filter(
-                    pl.col("quote_ts").is_null()
-                    | ((ts.dt.date() == pl.col("date")) & (ts.dt.time() >= _SESSION_CLOSE))
-                )
-            df = raw_lf.select([c for c in cols if c in schema_cols]).collect()
+        bars = _daily_rows(base, {symbol}, start=target, end=target)
+        if bars is None:
+            return None
+        df = bars.select(*cols, confirmed=_confirmed_close(allow_batch_on_closed_day=True)).collect()
     except (OSError, pl.exceptions.PolarsError, ValueError) as e:
         logger.warning("paper read_daily_bar failed %s %s: %s", symbol, day, e)
         return None
-    if df.is_empty() or not all(k in df.columns and _positive_price(df[k][0]) for k in ("open", "close")):
+    if df.height != 1 or not df["confirmed"][0] or not all(_positive_price(df[k][0]) for k in ("open", "close")):
         return None
     row = df.row(0, named=True)
-    if row.get("volume") is not None and row["volume"] <= 0:
+    if row.get("volume") is not None and not _positive_price(row["volume"]):
         return None
     out = {"open": float(row["open"]), "close": float(row["close"])}
     if include_high and "high" in row and _positive_price(row["high"]):
@@ -1250,7 +1353,7 @@ def read_daily_bar(
 
 
 def _prev_close(data_dir: Path, symbol: str, asset_type: str, day: str) -> float | None:
-    """day 之前最近一个有数据的交易日 raw close (严格 < day, 按日期排序取最后)。"""
+    """day 之前最近一个有数据的交易日 raw close，重复或未确认时不采用。"""
     base = _daily_path(data_dir, asset_type)
     if not base.exists() or not any(base.rglob("*.parquet")):
         return None
@@ -1258,14 +1361,15 @@ def _prev_close(data_dir: Path, symbol: str, asset_type: str, day: str) -> float
         df = (
             scan_daily_parquet(parquet_glob(base))
             .filter((pl.col("symbol") == symbol) & (pl.col("date") < _date.fromisoformat(day)))
-            .sort("date")
-            .select(pl.col("close").last())
+            # 先选最近记录再检查，不能绕过未收盘或停牌行套用更早的价格。
+            .filter(pl.col("date") == pl.col("date").max())
+            .select("close", "volume", confirmed=_confirmed_close(allow_batch_on_closed_day=True))
             .collect()
         )
     except Exception as e:
         logger.warning("paper prev_close failed %s: %s", symbol, e)
         return None
-    if df.is_empty() or df["close"][0] is None:
+    if df.height != 1 or not df["confirmed"][0] or (df["volume"][0] is not None and not _positive_price(df["volume"][0])):
         return None
     return float(df["close"][0]) if _positive_price(df["close"][0]) else None
 
@@ -1525,24 +1629,6 @@ def _pending_nav_status(data_dir: Path, day: str, account_id: str) -> dict:
 
 
 # ── 盘后结算 ────────────────────────────────────────────
-def _order_placed_at(order: dict) -> datetime:
-    """返回创建/排队的较晚时刻；旧无时区记录按北京时间解释。"""
-    stamps = []
-    for field in ("created_at", "queued_at"):
-        if field == "queued_at" and field not in order:
-            continue
-        stamp = order.get(field)
-        try:
-            if not isinstance(stamp, str) or len(stamp) < 19:
-                raise ValueError("missing timestamp")
-            ts = datetime.fromisoformat(stamp)
-            ts = ts.replace(tzinfo=CN_TZ) if ts.tzinfo is None else ts.astimezone(CN_TZ)
-        except (TypeError, ValueError, OverflowError) as e:
-            raise ValueError(f"{field} 时间缺失或无效, 等待核对订单时间") from e
-        stamps.append(ts)
-    return max(stamps)
-
-
 def _placed_after_price_time(order: dict, day: str) -> bool:
     """订单 (盘中排队的按排队时刻) 是否晚于 day 结算价格的打印时刻。
 
@@ -1591,7 +1677,11 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
     当日不成交也不计顺延, 留到下一交易日 (见 _placed_after_price_time)。
     """
     summary = {"filled": 0, "expired": 0, "corp_actions": 0, "nav": None, "account": account_id}
-    if _closed(_date.fromisoformat(day), data_dir):
+    target = _date.fromisoformat(day)
+    if _closed(target, data_dir):
+        return summary
+    ready = {kind: _settlement_ready(data_dir, kind, target) for kind in ("stock", "etf")}
+    if False in ready.values() and not any(ready.values()):
         return summary
     with PAPER_LOCK:
         acc = get_account(data_dir, account_id)
@@ -1603,6 +1693,9 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
             key=_order_sort_key,
         )
         for order in pending_orders:
+            # 某资产已收盘不能替另一类资产确认。整类行情仍在发布时不得计作个股停牌。
+            if any(ready.values()) and not ready.get(order.get("asset_type", "stock")):
+                continue
             try:
                 if _placed_after_price_time(order, day):
                     continue  # 当日已无法成交，即使缺行情也不计顺延
@@ -1615,10 +1708,8 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
                 continue
             is_limit = order["order_type"] == "limit"
             if is_limit:
-                if order["created_at"][:10] > day:
-                    continue
                 bar = (read_daily_bar(data_dir, order["symbol"], "stock", day, include_high=True)
-                       if order["created_at"][:10] == day else None)
+                       if _order_placed_at(order).date().isoformat() == day else None)
             else:
                 bar = read_daily_bar(data_dir, order["symbol"], order.get("asset_type", "stock"), day)
             if bar is None:
@@ -1674,10 +1765,10 @@ def settle_day(data_dir: Path, day: str, account_id: str = DEFAULT_ACCOUNT_ID) -
 
 
 # ── 净值与总览 ──────────────────────────────────────────
-def _daily_quotes(
+def _daily_rows(
     base: Path, symbols: set[str] | None, *, start: _date, end: _date,
 ) -> pl.LazyFrame | None:
-    """按标的与日期投影未复权日线，排除无效价格和未收盘快照。"""
+    """按标的与日期读取未复权日线，保留未确认记录以检查分区。"""
     from app.repository.daily_mixin import DailyQueryMixin
 
     if not base.exists():
@@ -1688,31 +1779,49 @@ def _daily_quotes(
     query = scan_daily_parquet(files or parquet_glob(base), glob=files is None)
     if symbols is not None:
         query = query.filter(pl.col("symbol").is_in(sorted(symbols)))
-    # quote_ts 为空是批量历史数据。实时分区只有收盘后的快照能用于结算。
-    schema = query.collect_schema()
-    filters = [
-        pl.col("date").is_between(start, end),
-        pl.col("date").dt.weekday() <= 5,
-        ~pl.col("date").is_in(sorted(announced_weekday_closures())),
+    return query.filter(pl.col("date").is_between(start, end))
+
+
+def _daily_quotes(
+    base: Path, symbols: set[str] | None, *, start: _date, end: _date,
+) -> pl.LazyFrame | None:
+    """仅返回已确认的收盘价。"""
+    query = _daily_rows(base, symbols, start=start, end=end)
+    if query is None:
+        return None
+    return query.filter(
+        _confirmed_close(),
         pl.col("close").is_finite() & (pl.col("close") > 0),
-    ]
-    if "quote_ts" in schema:
-        ts = pl.from_epoch(pl.col("quote_ts"), time_unit="ms").dt.replace_time_zone("UTC").dt.convert_time_zone("Asia/Shanghai")
-        filters.append(
-            pl.col("quote_ts").is_null() | ((ts.dt.date() == pl.col("date")) & (ts.dt.time() >= _SESSION_CLOSE))
+    )
+
+
+def _settlement_ready(data_dir: Path, kind: str, day: _date) -> bool | None:
+    """无记录返回 None，区分正常缺价顺延与仍含盘中快照的分区。"""
+    try:
+        query = _daily_rows(_daily_path(data_dir, kind), None, start=day, end=day)
+        if query is None:
+            return None
+        frame = query.collect()
+        if frame.is_empty():
+            return None
+        frame = frame.filter(~halted_day(frame).fill_null(False))
+        valid = (
+            _confirmed_close(allow_batch_on_closed_day=True)
+            & pl.col("symbol").is_not_null() & pl.col("symbol").is_unique()
+            & pl.col("close").is_finite() & (pl.col("close") > 0)
         )
-    return query.filter(*filters)
+        for column in ("open", "volume"):
+            if frame[column].null_count() != frame.height:  # 兼容仅存收盘价的旧分区
+                valid &= pl.col(column).is_finite() & (pl.col(column) > 0)
+        return not frame.is_empty() and frame.select(valid.fill_null(False).all()).item()
+    except (OSError, ValueError, pl.exceptions.PolarsError) as exc:
+        logger.warning("paper settlement waiting for %s %s: %s", kind, day, exc)
+        return False
 
 
 def has_settlement_prices(data_dir: Path, day: _date) -> bool:
-    """当日至少有一条收盘行情才启动结算，兼容只同步 ETF 的配置。"""
-    if _closed(day):
-        return False
-    for kind in ("stock", "etf"):
-        query = _daily_quotes(_daily_path(data_dir, kind), None, start=day, end=day)
-        if query is not None and not query.select("close").limit(1).collect().is_empty():
-            return True
-    return False
+    """至少一类资产的当日有效行均有收盘价，兼容只同步 ETF 的配置。"""
+    return not _closed(day) and any(_settlement_ready(data_dir, kind, day) for kind in ("stock", "etf"))
 
 
 def latest_close_prices(
