@@ -15,7 +15,7 @@ export type { EngineJobPlan, EngineJobRecord, EngineJobRequest, EngineResearchRe
 const BASE = ''
 
 type RequestOptions = RequestInit & {
-  responseType?: 'json' | 'blob' | 'response'
+  responseType?: 'json' | 'blob' | 'blobWithHeaders'
   /** 为 true 时不弹错误 toast（由调用方自行汇总提示，如多图串行队列） */
   quiet?: boolean
   /** 请求超时毫秒数; null 关闭。默认 30s — 后端依赖 polars, 偶发挂起时无超时
@@ -84,13 +84,37 @@ async function request<T>(path: string, init?: RequestOptions): Promise<T> {
       timer = window.setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs!)
     }
   }
-  let res: Response
   try {
-    res = await fetch(`${BASE}${path}`, {
+    const res = await fetch(`${BASE}${path}`, {
       ...fetchInit,
       headers,
       ...(ctl ? { signal: ctl.signal } : {}),
     })
+    if (!res.ok) {
+      let detail = ''
+      try {
+        const j = JSON.parse(await res.text())
+        const raw = j.detail ?? j.message ?? ''
+        if (Array.isArray(raw)) {
+          // FastAPI 422 校验错误: [{type, loc, msg, input}, ...] → 取 msg 拼接
+          detail = raw.map((e: any) => e?.msg || String(e)).join('; ')
+        } else if (typeof raw === 'string') {
+          detail = raw
+        } else if (raw && typeof raw === 'object') {
+          detail = typeof raw.message === 'string' ? raw.message : JSON.stringify(raw)
+        }
+      } catch (error) {
+        if (ctl?.signal.aborted || callerSignal?.aborted) throw error
+      }
+      const msg = detail || `${res.status} ${res.statusText}`
+      // 401 (未登录/会话过期) 不弹 toast — 由全局认证拦截器统一跳登录页, 避免刷屏
+      if (res.status !== 401 && !quiet) toast(msg, 'error')
+      const retryAfter = Number(res.headers.get('Retry-After'))
+      throw new ApiError(msg, res.status, retryAfter > 0 && Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined)
+    }
+    // fetch 只等到响应头。读完正文后才能释放超时和调用方的取消监听。
+    if (responseType === 'blobWithHeaders') return { blob: await res.blob(), headers: res.headers } as T
+    return await (responseType === 'blob' ? res.blob() : res.json()) as T
   } catch (err) {
     if (timedOut && err instanceof DOMException && err.name === 'AbortError') {
       const msg = `请求超时（${timeoutSeconds}s）· ${path.split('?')[0]}`
@@ -102,28 +126,6 @@ async function request<T>(path: string, init?: RequestOptions): Promise<T> {
     if (timer !== undefined) window.clearTimeout(timer)
     callerSignal?.removeEventListener('abort', onCallerAbort)
   }
-  if (!res.ok) {
-    let detail = ''
-    try {
-      const j = JSON.parse(await res.text())
-      const raw = j.detail ?? j.message ?? ''
-      if (Array.isArray(raw)) {
-        // FastAPI 422 校验错误: [{type, loc, msg, input}, ...] → 取 msg 拼接
-        detail = raw.map((e: any) => e?.msg || String(e)).join('; ')
-      } else if (typeof raw === 'string') {
-        detail = raw
-      } else if (raw && typeof raw === 'object') {
-        detail = typeof raw.message === 'string' ? raw.message : JSON.stringify(raw)
-      }
-    } catch { /* ignore */ }
-    const msg = detail || `${res.status} ${res.statusText}`
-    // 401 (未登录/会话过期) 不弹 toast — 由全局认证拦截器统一跳登录页, 避免刷屏
-    if (res.status !== 401 && !quiet) toast(msg, 'error')
-    const retryAfter = Number(res.headers.get('Retry-After'))
-    throw new ApiError(msg, res.status, retryAfter > 0 && Number.isFinite(retryAfter) ? retryAfter * 1000 : undefined)
-  }
-  if (responseType === 'response') return res as T
-  return (responseType === 'blob' ? res.blob() : res.json()) as Promise<T>
 }
 
 // ===== Capabilities =====
@@ -4719,11 +4721,11 @@ export const api = {
     `/api/config-backup/export?categories=${encodeURIComponent(categoryKeys.join(','))}`,
 
   configBackupExport: async (categoryKeys: readonly string[]) => {
-    const response = await request<Response>(api.configBackupExportUrl(categoryKeys), {
-      responseType: 'response', timeoutMs: 120_000, quiet: true,
+    const response = await request<{ blob: Blob; headers: Headers }>(api.configBackupExportUrl(categoryKeys), {
+      responseType: 'blobWithHeaders', timeoutMs: 120_000, quiet: true,
     })
     const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/i)?.[1]
-    return { blob: await response.blob(), filename: filename ?? 'tsp-config-backup.zip' }
+    return { blob: response.blob, filename: filename ?? 'tsp-config-backup.zip' }
   },
 
   configBackupInspect: (file: File) => {
