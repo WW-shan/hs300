@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createOptimizationTask } from './optimizationTask'
+import { reportTaskFinished } from './taskRegistry'
 
 vi.mock('./taskRegistry', () => ({ fetchRunningTask: vi.fn(), reportTaskRunning: vi.fn(), reportTaskFinished: vi.fn() }))
 class Stream extends EventTarget {
@@ -29,6 +30,8 @@ afterEach(() => {
   act(() => root.unmount())
   task.clear()
   localStorage.clear()
+  vi.useRealTimers()
+  vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
 it.each([400, 401, 409, 422, 429, 503])('shows FastAPI detail on HTTP %i', async status => {
@@ -48,13 +51,13 @@ it('aborts the diagnostic request on replacement', () => {
   expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true)
   expect(state?.strategyId).toBe('b')
 })
-it('retries cancelling a replaced job after its replacement times out before receiving a key', async () => {
+it.each([503, 200])('retries a replaced job only when cancellation is unknown (HTTP %i)', async status => {
   vi.useFakeTimers()
   const cancelKeys: string[] = []
   vi.mocked(fetch).mockImplementation(async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { job_key: string }
     cancelKeys.push(body.job_key)
-    return Response.json({ ok: false })
+    return Response.json({ ok: false, message: '任务不存在或已完成' }, { status })
   })
   act(() => { stream.dispatchEvent(new MessageEvent('job', { data: JSON.stringify({ key: 'job-a' }) })) })
   act(() => task.start({ strategy_id: 'b' }))
@@ -62,10 +65,12 @@ it('retries cancelling a replaced job after its replacement times out before rec
   act(() => task.stop())
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(cancelKeys).toEqual(['job-a'])
+  if (status === 503) expect(reportTaskFinished).not.toHaveBeenCalled()
+  else expect(reportTaskFinished).toHaveBeenCalledExactlyOnceWith('walkforward', { qs: 'strategy_id=a' })
 
   act(() => task.start({ strategy_id: 'c' }))
   act(() => { stream.dispatchEvent(new MessageEvent('job', { data: JSON.stringify({ key: 'job-c' }) })) })
   await act(async () => { await Promise.resolve() })
-  expect(cancelKeys).toEqual(['job-a', 'job-a'])
+  expect(cancelKeys).toEqual(status === 503 ? ['job-a', 'job-a'] : ['job-a'])
   expect(replacement.close).toHaveBeenCalled()
 })

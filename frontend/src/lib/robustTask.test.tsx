@@ -71,6 +71,17 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
     expect(cancelledKeys()).toEqual(['A'])
   })
 
+  it('清除未启动的新连接时仍取消已被不同查询替代的旧任务', async () => {
+    await act(async () => {
+      start(params)
+      streams[0].send('job', { key: 'A' })
+      start({ ...params, strategy_id: 'B' })
+      clear()
+      await Promise.resolve()
+    })
+    expect(cancelledKeys()).toEqual(['A'])
+  })
+
   it('重复 open 和 job 不能重置重连上限', () => {
     act(() => {
       start(params)
@@ -224,8 +235,9 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
     const qs = localStorage.getItem(queryKey)
     localStorage.setItem(queryKey, 'strategy_id=elsewhere')
     localStorage.setItem(jobKey, 'elsewhere')
-    act(() => { stop(); stop(); vi.advanceTimersByTime(4999) })
+    act(() => { stop(); stop(); reconnect(); vi.advanceTimersByTime(4999) })
     expect(cancelledKeys()).toEqual([])
+    expect(streams).toHaveLength(1)
     await act(async () => { streams[0].send('job', { key: 'ours' }); streams[0].send('job', { key: 'late' }); stop() })
     expect(cancelledKeys()).toEqual(['ours'])
     expect(reportTaskFinished).toHaveBeenCalledExactlyOnceWith(kind, { qs })
@@ -246,23 +258,161 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
     expect(localStorage.getItem(queryKey)).toBeNull()
   })
 
-  it('等待标识满五秒明确提示无法确认停止，拒绝迟到事件且可接回后续任务', async () => {
+  it('等待标识满五秒仍未确认停止，拒绝迟到事件并保留原任务供接回', async () => {
     act(() => { start(params); stop(); vi.advanceTimersByTime(4999) })
     expect(streams[0].close).not.toHaveBeenCalled()
+    const qs = streams[0].url.split('?')[1]
     act(() => { vi.advanceTimersByTime(1) })
     expect(streams[0].close).toHaveBeenCalledOnce()
     expect(task?.error).toContain('未确认')
-    expect(localStorage.getItem(queryKey)).toBeNull()
-    expect(reportTaskFinished).toHaveBeenCalledOnce()
-    vi.mocked(fetchRunningTask).mockResolvedValue(remote('strategy_id=next'))
+    expect(localStorage.getItem(queryKey)).toBe(qs)
+    expect(reportTaskFinished).not.toHaveBeenCalled()
     await act(async () => { reconnect() })
+    expect(streams[1].url).toBe(streams[0].url)
     act(() => { streams[0].send('job', { key: 'late' }); streams[0].send('done', {}); streams[0].send('error', { message: 'late' }) })
     expect(task).toMatchObject({ isPending: true, result: null, error: null })
     expect(cancelledKeys()).toEqual([])
-    expect(localStorage.getItem(queryKey)).toBe('strategy_id=next')
+    expect(localStorage.getItem(queryKey)).toBe(qs)
   })
 
-  it('停止后马上再运行，旧定时器、事件和 onopen 不能影响新任务与断线重试次数', () => {
+  it('先停止后收到标识，取消请求返回前保留登记且不重复接回', async () => {
+    let reply!: (response: Response) => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))
+    act(() => start(params))
+    const qs = localStorage.getItem(queryKey)
+    act(() => { stop(); streams[0].send('job', { key: 'ours' }); reconnect() })
+    expect(cancelledKeys()).toEqual(['ours'])
+    expect(streams).toHaveLength(1)
+    expect(localStorage.getItem(queryKey)).toBe(qs)
+    expect(localStorage.getItem(jobKey)).toBe('ours')
+    expect(reportTaskFinished).not.toHaveBeenCalled()
+    await act(async () => { reply(Response.json({ ok: false, message: '任务不存在或已完成' })) })
+    expect(task?.error).toContain('未确认')
+    expect(reportTaskFinished).toHaveBeenCalledExactlyOnceWith(kind, { qs })
+    expect(localStorage.getItem(queryKey)).toBeNull()
+    expect(localStorage.getItem(jobKey)).toBeNull()
+  })
+
+  it.each(['old-first', 'new-first'])('新旧请求复用同一标识时禁止迟到取消 %s', async order => {
+    act(() => { start(params); stop(); start({ ...params, strategy_id: 'shared' }) })
+    const [old, replacement] = streams
+    await act(async () => {
+      if (order === 'old-first') old.send('job', { key: 'shared-key' })
+      expect(cancelledKeys()).toEqual([])
+      replacement.send('job', { key: 'shared-key' })
+      if (order === 'new-first') old.send('job', { key: 'shared-key' })
+      await vi.advanceTimersByTimeAsync(5001)
+    })
+    expect(cancelledKeys()).toEqual([])
+    expect(old.close).toHaveBeenCalledOnce()
+    expect(replacement.close).not.toHaveBeenCalled()
+    expect(task).toMatchObject({ isPending: true, strategyId: 'shared' })
+    expect(localStorage.getItem(jobKey)).toBe('shared-key')
+  })
+
+  it.each(['A', 'C'])('旧计时器超时应等待最新连接确认是否复用任务 %s', async key => {
+    await act(async () => {
+      start(params)
+      streams[0].send('job', { key: 'A' })
+      start({ ...params, strategy_id: 'B' })
+      stop()
+      await vi.advanceTimersByTimeAsync(4000)
+      start(key === 'A' ? params : { ...params, strategy_id: 'C' })
+      await vi.advanceTimersByTimeAsync(1001)
+    })
+    expect(streams[1].close).toHaveBeenCalledOnce()
+    expect(cancelledKeys()).toEqual([])
+    await act(async () => streams[2].send('job', { key }))
+    expect(cancelledKeys()).toEqual(key === 'A' ? [] : ['A'])
+    expect(streams[2].close).not.toHaveBeenCalled()
+    expect(localStorage.getItem(jobKey)).toBe(key)
+  })
+
+  it('替换前已经等待的时间计入五秒上限', async () => {
+    act(() => { start(params); stop(); vi.advanceTimersByTime(4000); start({ ...params, strategy_id: 'next' }) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(streams[0].close).toHaveBeenCalledOnce()
+    act(() => streams[0].send('job', { key: 'late' }))
+    expect(cancelledKeys()).toEqual([])
+    expect(streams[1].close).not.toHaveBeenCalled()
+  })
+
+  it('旧标识先到时等待新标识再取消不同任务', async () => {
+    act(() => { start(params); stop(); start({ ...params, strategy_id: 'next' }) })
+    await act(async () => { streams[0].send('job', { key: 'old-key' }) })
+    expect(cancelledKeys()).toEqual([])
+    await act(async () => { streams[1].send('job', { key: 'other-key' }) })
+    expect(cancelledKeys()).toEqual(['old-key'])
+    expect(localStorage.getItem(jobKey)).toBe('other-key')
+  })
+
+  it('停止等待标识期间启动替代任务，迟到的旧标识仍触发取消', async () => {
+    act(() => { start(params); stop(); start({ ...params, strategy_id: 'replacement' }) })
+    expect(streams).toHaveLength(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999) })
+    expect(streams[0].close).not.toHaveBeenCalled()
+    streams[1].send('job', { key: 'new-job' })
+    streams[0].send('job', { key: 'old-job' })
+    await act(async () => { await Promise.resolve() })
+    expect(cancelledKeys()).toEqual(['old-job'])
+    expect(task).toMatchObject({ strategyId: 'replacement', isPending: true, error: null })
+    expect(localStorage.getItem(queryKey)).toBe(streams[1].url.split('?')[1])
+    expect(localStorage.getItem(jobKey)).toBe('new-job')
+  })
+
+  it('替代任务等待旧标识超时后关闭旧连接并保留新连接', async () => {
+    act(() => { start(params); stop(); start({ ...params, strategy_id: 'replacement' }) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(streams[0].close).toHaveBeenCalledOnce()
+    expect(streams[1].close).not.toHaveBeenCalled()
+    expect(task).toMatchObject({ strategyId: 'replacement', isPending: true })
+  })
+
+  it('取消请求挂起时 30 秒后中止等待，原任务仍可接回', async () => {
+    vi.mocked(fetch).mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    }))
+    act(() => { start(params); streams[0].send('job', { key: 'hung' }); stop() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_001) })
+    expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true)
+    expect(task?.error).toContain('未确认')
+    expect(reportTaskFinished).not.toHaveBeenCalled()
+    expect(localStorage.getItem(jobKey)).toBe('hung')
+    act(() => { reconnect() })
+    expect(streams[1].url).toBe(streams[0].url)
+  })
+
+  it('替换任务时等旧任务取消回执，收到后仅清理旧登记', async () => {
+    let reply!: (response: Response) => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))
+    act(() => { start(params); streams[0].send('job', { key: 'old' }) })
+    const qs = localStorage.getItem(queryKey)
+    act(() => { start({ ...params, strategy_id: 'new' }); streams[1].send('job', { key: 'new' }) })
+    expect(reportTaskFinished).not.toHaveBeenCalled()
+    expect(cancelledKeys()).toEqual(['old'])
+    await act(async () => { reply(Response.json({ ok: true })) })
+    expect(reportTaskFinished).toHaveBeenCalledExactlyOnceWith(kind, { qs })
+    expect(localStorage.getItem(queryKey)).toBe(streams[1].url.split('?')[1])
+    expect(localStorage.getItem(jobKey)).toBe('new')
+    expect(task).toMatchObject({ strategyId: 'new', isPending: true, error: null })
+  })
+
+  it('旧取消回执晚于新任务完成时，注册表的滞后记录不能重启任一任务', async () => {
+    let reply!: (response: Response) => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))
+    act(() => {
+      start(params); streams[0].send('job', { key: 'old' })
+      start({ ...params, strategy_id: 'new' }); streams[1].send('job', { key: 'new' }); streams[1].send('done', {})
+    })
+    await act(async () => { reply(Response.json({ ok: true })) })
+    for (const stream of streams.slice(0, 2)) {
+      vi.mocked(fetchRunningTask).mockResolvedValueOnce(remote(stream.url.split('?')[1]))
+      await act(async () => { reconnect() })
+    }
+    expect(streams).toHaveLength(2)
+  })
+
+  it('停止后马上再运行，迟到旧标识只取消旧任务并保留新任务状态', () => {
     act(() => { start(params); stop(); clear(); start(params) })
     const [old, active] = streams
     act(() => {
@@ -273,7 +423,7 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
       vi.advanceTimersByTime(5000)
     })
     expect(task).toMatchObject({ isPending: true, reconnecting: true, progress: null, result: null })
-    expect(cancelledKeys()).toEqual([])
+    expect(cancelledKeys()).toEqual(['stale'])
     expect(localStorage.getItem(jobKey)).toBe('current')
     act(() => active.send('error'))
     expect(task).toMatchObject({ isPending: false, reconnecting: false })
@@ -309,11 +459,16 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
     vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
     await act(async () => { start(params); streams[0].send('job', { key: 'offline' }); stop() })
     expect(task?.error).toContain('未确认')
+    expect(localStorage.getItem(queryKey)).toBe(streams[0].url.split('?')[1])
+    expect(localStorage.getItem(jobKey)).toBe('offline')
+    expect(reportTaskFinished).not.toHaveBeenCalled()
     let reply!: (response: Response) => void
     vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))
     act(() => { start(params); streams[1].send('job', { key: 'previous' }); stop(); start(params) })
     await act(async () => { reply(Response.json({ ok: true })) })
     expect(task).toMatchObject({ isPending: true, error: null })
+    expect(localStorage.getItem(queryKey)).toBe(streams[2].url.split('?')[1])
+    expect(reportTaskFinished).not.toHaveBeenCalled()
   })
 
   it('断线恢复后可以接收结果，其他标签页的重连缓存和注册表项不受影响', () => {

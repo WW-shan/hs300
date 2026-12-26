@@ -48,7 +48,8 @@ let eventSource: EventSource | null = null
 let probeAbort: AbortController | null = null
 // 本标签页持有的查询串。localStorage 只用于恢复，其他页面随时可能覆盖它。
 let activeQuery: string | null = null
-let lastFinishedQuery: string | null = null
+// 旧取消回执可能晚于新任务终态，保留与服务端注册表容量一致的最近记录。
+const finishedQueries: string[] = []
 
 const RECONNECT_KEY = 'backtest_reconnect'
 
@@ -65,26 +66,44 @@ function saveReconnectQuery(qs: string) {
 }
 
 /** 终态: 关闭注册表项 (其他设备不再视为进行中) 并清本地重连键。 */
-function finishTaskRegistry() {
-  const qs = activeQuery
+function finishTaskRegistry(qs = activeQuery) {
   if (!qs) return
-  activeQuery = null
-  lastFinishedQuery = qs
+  if (activeQuery === qs) activeQuery = null
+  finishedQueries.unshift(qs)
+  if (finishedQueries.length > 20) finishedQueries.pop()
   reportTaskFinished(TASK_KIND, { qs })
   try {
     if (readReconnectQuery() === qs) localStorage.removeItem(RECONNECT_KEY)
   } catch { /* 存储不可用时仍完成任务 */ }
 }
 
-async function requestCancel(qs: string): Promise<boolean> {
+type CancelResult = 'accepted' | 'inactive' | 'unknown'
+
+/** 普通回测与两种优化共用后端取消契约。只有明确的 false 表示任务不存在或已完成。 */
+export async function requestBacktestCancel(endpoint: string, target: { qs: string } | { job_key: string }): Promise<CancelResult> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 30_000)
   try {
-    const response = await fetch('/api/backtest/strategy/cancel', {
+    const response = await fetch(endpoint + '/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ qs }),
+      body: JSON.stringify(target),
+      signal: controller.signal,
     })
-    return response.ok && (await response.json()).ok === true
-  } catch { return false }
+    if (!response.ok) return 'unknown'
+    const ok = (await response.json())?.ok
+    return ok === true ? 'accepted' : ok === false ? 'inactive' : 'unknown'
+  } catch { return 'unknown' } finally { window.clearTimeout(timer) }
+}
+
+const cancellingQueries = new Set<string>()
+
+async function cancelQuery(qs: string) {
+  cancellingQueries.add(qs)
+  const result = await requestBacktestCancel('/api/backtest/strategy', { qs })
+  cancellingQueries.delete(qs)
+  if (result !== 'unknown') finishTaskRegistry(qs)
+  return result
 }
 
 function emit() {
@@ -350,10 +369,7 @@ export function startBacktest(params: {
     force: params.force ? 1 : undefined,
   })
 
-  if (activeQuery && activeQuery !== qs) {
-    void requestCancel(activeQuery)
-    finishTaskRegistry()
-  }
+  if (activeQuery && activeQuery !== qs && !cancellingQueries.has(activeQuery)) void cancelQuery(activeQuery)
   activeQuery = qs
 
   // 存 reconnect 信息 (刷新后用) + 上报注册表 (其他设备可接回)
@@ -375,12 +391,14 @@ export async function stopBacktest(): Promise<void> {
   eventSource?.close()
   eventSource = null
   if (!qs || !current?.isPending) return
-  finishTaskRegistry()
   current = { ...current, isPending: false, error: '正在取消', reconnecting: false }
   emit()
-  const confirmed = await requestCancel(qs)
+  const result = await cancelQuery(qs)
   if (!current || current.id !== id) return
-  current = { ...current, error: confirmed ? '已取消' : '未确认后台任务已停止，请稍后检查' }
+  current = {
+    ...current,
+    error: result === 'accepted' ? '已取消' : '未确认后台任务已停止，请稍后检查',
+  }
   emit()
 }
 
@@ -403,7 +421,7 @@ async function adoptFromServer() {
   const seq = taskSeq
   const task = await fetchRunningTask(TASK_KIND)
   const qs = typeof task?.payload?.qs === 'string' ? task.payload.qs : ''
-  if (!qs || seq !== taskSeq || qs === lastFinishedQuery || readReconnectQuery()) return
+  if (!qs || seq !== taskSeq || finishedQueries.includes(qs) || cancellingQueries.has(qs) || readReconnectQuery()) return
   saveReconnectQuery(qs)
   resumeQuery(qs)
 }
@@ -417,7 +435,7 @@ export function tryReconnect(): boolean {
     void adoptFromServer()
     return false
   }
-  return resumeQuery(qs)
+  return !cancellingQueries.has(qs) && resumeQuery(qs)
 }
 
 function resumeQuery(qs: string) {

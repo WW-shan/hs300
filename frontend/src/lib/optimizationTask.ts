@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { requestBacktestCancel } from './backtestTask'
 import { fetchRunningTask, reportTaskFinished, reportTaskRunning } from './taskRegistry'
 import { createProgressTracker } from './taskProgress'
 
@@ -10,8 +11,13 @@ interface Connection {
   source: EventSource
   qs: string
   jobKey?: string
-  previousKey?: string
   cancelTimer?: ReturnType<typeof setTimeout>
+  cancelRequested: boolean
+  replacementRequested: boolean
+  retired: boolean
+  closed: boolean
+  registryFinished: boolean
+  retries: number
 }
 
 type Query = { strategy_id: string } & Record<string, string | number | boolean | undefined | null>
@@ -25,11 +31,14 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
   const listeners = new Set<() => void>()
   let generation = 0
   let active: Connection | null = null
-  // Keep cancellation keys until a replacement reveals its job key. The replacement
-  // can time out or be superseded before then, while its predecessor still runs.
-  const pendingReplacementKeys = new Set<string>()
-  const cancellingReplacementKeys = new Set<string>()
-  let lastFinished: { qs: string; at: number } | null = null
+  const retired = new Set<Connection>()
+  // The key is known, but cancellation waits until the replacement tells us whether
+  // it reused this backend task. A set handles the rare same-key collision safely.
+  const pendingReplacements = new Map<string, Set<Connection>>()
+  const cancellingQueries = new Map<string, { qs: string; token: symbol }>()
+  // Multiple cancellation responses and terminal events may interleave. Keep the
+  // same bounded history as the server registry so a late adoption cannot resurrect it.
+  const finishedQueries: { qs: string; at: number }[] = []
   let current: {
     id: number
     strategyId: string
@@ -77,67 +86,192 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     }
   }
 
-  function disconnect() {
-    probe?.abort()
-    if (!active) return
-    clearTimeout(active.cancelTimer)
-    active.source.close()
-    active = null
+  function removePending(connection: Connection) {
+    if (!connection.jobKey) return
+    const entries = pendingReplacements.get(connection.jobKey)
+    entries?.delete(connection)
+    if (entries?.size === 0) pendingReplacements.delete(connection.jobKey)
   }
 
-  function finishRegistry(qs: string) {
-    lastFinished = { qs, at: Date.now() / 1000 }
-    reportTaskFinished(kind, { qs })
-    // 同源标签页共享 localStorage，不能清除其他任务的重连信息。
-    if (readQuery() !== qs) return
+  function addPending(connection: Connection, key = connection.jobKey) {
+    if (!key) return
+    connection.jobKey = key
+    let entries = pendingReplacements.get(key)
+    if (!entries) {
+      entries = new Set()
+      pendingReplacements.set(key, entries)
+    }
+    entries.add(connection)
+  }
+
+  function closeConnection(connection: Connection) {
+    if (connection.closed) return
+    connection.closed = true
+    clearTimeout(connection.cancelTimer)
+    connection.cancelTimer = undefined
+    connection.source.close()
+    retired.delete(connection)
+    if (active === connection) active = null
+  }
+
+  function cancellationId(qs: string, key: string) {
+    return qs + '\0' + key
+  }
+
+  function isQueryCancelling(qs: string) {
+    return [...cancellingQueries.values()].some(entry => entry.qs === qs)
+  }
+
+  function finishRegistry(connection: Connection) {
+    if (connection.registryFinished) return
+    connection.registryFinished = true
+    // A cancellation for an older job can finish after a new job with the same
+    // parameters has registered. The new connection owns that registry entry.
+    if (active && active !== connection && active.qs === connection.qs) return
+    finishedQueries.unshift({ qs: connection.qs, at: Date.now() / 1000 })
+    if (finishedQueries.length > 20) finishedQueries.pop()
+    reportTaskFinished(kind, { qs: connection.qs })
+    // Do not clear a replacement's local reconnect key while a new connection with
+    // the same query is still live.
+    if (readQuery() !== connection.qs || (active && active !== connection && active.qs === connection.qs)) return
     try {
       localStorage.removeItem(queryKey)
       localStorage.removeItem(jobKey)
     } catch { /* 存储不可用时仍完成任务 */ }
   }
 
-  async function postCancel(key: string): Promise<boolean> {
-    try {
-      const response = await fetch(endpoint + '/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ job_key: key }),
-      })
-      return response.ok && (await response.json()).ok === true
-    } catch { return false }
+  async function postCancel(connection: Connection, key: string) {
+    const request = Symbol()
+    const id = cancellationId(connection.qs, key)
+    cancellingQueries.set(id, { qs: connection.qs, token: request })
+    const result = await requestBacktestCancel(endpoint, { job_key: key })
+    // A new run with the same query may have replaced this cancellation request.
+    if (cancellingQueries.get(id)?.token !== request) return 'unknown'
+    cancellingQueries.delete(id)
+    if (result !== 'unknown') {
+      removePending(connection)
+      finishRegistry(connection)
+    }
+    return result
   }
 
-  async function cancelReplacementKey(key: string) {
-    if (!pendingReplacementKeys.has(key) || cancellingReplacementKeys.has(key)) return
-    cancellingReplacementKeys.add(key)
-    try {
-      if (await postCancel(key)) pendingReplacementKeys.delete(key)
-    } finally {
-      cancellingReplacementKeys.delete(key)
+  function cancelPending(connection: Connection) {
+    if (!connection.jobKey || cancellingQueries.has(cancellationId(connection.qs, connection.jobKey))) return
+    void postCancel(connection, connection.jobKey)
+  }
+
+  function resolvePending(activeKey: string, activeConnection: Connection) {
+    for (const [key, entries] of [...pendingReplacements]) {
+      if (key === activeKey) {
+        for (const connection of [...entries]) {
+          removePending(connection)
+          // Same backend task continues under the replacement. The old query's
+          // registry entry can close, but a same-query reconnect must stay running.
+          if (connection.qs !== activeConnection.qs) finishRegistry(connection)
+          closeConnection(connection)
+        }
+      } else {
+        for (const connection of entries) cancelPending(connection)
+      }
     }
   }
 
-  async function cancel(connection: Connection, key: string) {
-    disconnect()
-    const confirmed = await postCancel(key)
-    if (current?.id !== connection.id) return
-    current = { ...current, error: confirmed ? '已取消' : '未确认后台任务已停止，请稍后检查' }
+  function resolvePendingWithoutActive() {
+    for (const entries of pendingReplacements.values()) {
+      for (const connection of entries) cancelPending(connection)
+    }
+  }
+
+  function retireForReplacement(connection: Connection) {
+    connection.replacementRequested = true
+    if (connection.jobKey) {
+      addPending(connection)
+      closeConnection(connection)
+      return
+    }
+    connection.retired = true
+    retired.add(connection)
+    if (active === connection) active = null
+    if (connection.cancelTimer === undefined) {
+      connection.cancelTimer = setTimeout(() => {
+        connection.cancelTimer = undefined
+        closeConnection(connection)
+        if (current?.id === connection.id && !current.isPending) {
+          current = { ...current, error: '未收到任务标识，未确认后台任务已停止' }
+          emit()
+        }
+      }, CANCEL_WAIT_MS)
+    }
+  }
+
+  function cancelCurrent(connection: Connection, key: string) {
+    addPending(connection, key)
+    closeConnection(connection)
+    void postCancel(connection, key).then(result => {
+      if (current?.id !== connection.id) return
+      current = {
+        ...current,
+        error: result === 'accepted' ? '已取消' : '未确认后台任务已停止，请稍后检查',
+      }
+      emit()
+    })
+  }
+
+  function handleRetiredJob(connection: Connection, key: string) {
+    connection.jobKey = key
+    clearTimeout(connection.cancelTimer)
+    connection.cancelTimer = undefined
+    closeConnection(connection)
+    if (active?.jobKey) {
+      if (active.jobKey === key) {
+        if (connection.qs !== active.qs) finishRegistry(connection)
+        return
+      }
+      addPending(connection, key)
+      cancelPending(connection)
+      return
+    }
+    if (active) {
+      // Wait for the replacement's key before deciding whether this is the same
+      // deduplicated backend task. This closes the P1 same-key cancellation race.
+      addPending(connection, key)
+      return
+    }
+    if (connection.cancelRequested || connection.replacementRequested) {
+      addPending(connection, key)
+      cancelPending(connection)
+    }
+  }
+
+  function finishActive(connection: Connection, error: string | null, result: Result | null = null) {
+    if (active !== connection || !current?.isPending) return
+    if (connection.jobKey) resolvePending(connection.jobKey, connection)
+    else resolvePendingWithoutActive()
+    closeConnection(connection)
+    finishRegistry(connection)
+    current = { ...current, isPending: false, error, result, reconnecting: false }
     emit()
   }
 
   function connect(qs: string, label?: string) {
-    const previousKey = active?.jobKey ?? active?.previousKey
-    if (previousKey) pendingReplacementKeys.add(previousKey)
-    if (label !== undefined && current?.isPending && active && active.qs !== qs) {
-      finishRegistry(active.qs)
-    }
-    disconnect()
+    const previous = active
+    if (previous && previous.qs !== qs) retireForReplacement(previous)
+    else if (previous && (previous.cancelRequested || previous.cancelTimer !== undefined)) {
+      // A same-query reconnect may still reuse the task that was being cancelled.
+      // Keep its late key until the new connection identifies whether it is shared.
+      previous.retired = true
+      retired.add(previous)
+      active = null
+    } else if (previous) closeConnection(previous)
+    probe?.abort()
     const id = ++generation
     const url = endpoint + '/stream?' + qs
     const source = new EventSource(url)
-    const connection: Connection = { id, source, qs, previousKey }
+    const connection: Connection = {
+      id, source, qs, cancelRequested: false, replacementRequested: false,
+      retired: false, closed: false, registryFinished: false, retries: 0,
+    }
     active = connection
-    // 完成事件不带策略标识，跨页或跨设备接回后仍要使用发起任务时的策略。
     const strategyId = new URLSearchParams(qs).get('strategy_id') ?? ''
     current = { id, strategyId, isPending: true, result: null, progress: null, error: null, reconnecting: false }
     try {
@@ -146,7 +280,6 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     } catch { /* 本页任务不依赖持久化 */ }
     if (label !== undefined) reportTaskRunning(kind, { qs }, label)
     const advances = createProgressTracker()
-    let retries = 0
     let opened = false
 
     function connected() {
@@ -158,35 +291,26 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
       }
     }
 
-    function finish(error: string | null, result: Result | null = null) {
-      if (active !== connection || !current?.isPending) return
-      if (connection.previousKey) void cancelReplacementKey(connection.previousKey)
-      disconnect()
-      finishRegistry(qs)
-      current = { ...current, isPending: false, error, result, reconnecting: false }
-      emit()
-    }
-
     source.onopen = connected
     source.addEventListener('job', (event: MessageEvent) => {
-      if (active !== connection) return
+      if (active !== connection && !retired.has(connection)) return
       let key: unknown
       try { key = JSON.parse(event.data)?.key } catch { return }
       if (typeof key !== 'string' || !key.trim()) return
-      // 查询不同也可能复用同一个后台任务，拿到新标识后才能安全取消被替换的任务。
-      for (const previous of pendingReplacementKeys) {
-        if (previous !== key) void cancelReplacementKey(previous)
-        else pendingReplacementKeys.delete(previous)
-      }
-      connection.previousKey = undefined
-      if (connection.cancelTimer !== undefined) {
-        void cancel(connection, key)
+      if (retired.has(connection)) {
+        handleRetiredJob(connection, key)
         return
       }
       connection.jobKey = key
       try {
         if (readQuery() === qs) localStorage.setItem(jobKey, key)
       } catch { /* 仍可用内存中的标识取消 */ }
+      if (connection.cancelRequested) {
+        resolvePending(key, connection)
+        cancelCurrent(connection, key)
+        return
+      }
+      resolvePending(key, connection)
       connected()
     })
 
@@ -195,28 +319,43 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
       let progress: Progress
       try { progress = JSON.parse(event.data) } catch { return }
       if (!progress || !advances(progress.type ?? '', progress.done)) return
-      retries = 0
+      connection.retries = 0
       opened = true
       current = { ...current, progress, reconnecting: false }
       emit()
     })
 
     source.addEventListener('done', (event: MessageEvent) => {
+      if (retired.has(connection)) {
+        closeConnection(connection)
+        if (connection.jobKey) removePending(connection)
+        finishRegistry(connection)
+        return
+      }
       if (active !== connection || !current?.isPending) return
       let result: Result
-      try { result = JSON.parse(event.data) } catch { finish('结果解析失败'); return }
-      finish(null, result)
+      try { result = JSON.parse(event.data) } catch { finishActive(connection, '结果解析失败'); return }
+      finishActive(connection, null, result)
     })
 
     source.addEventListener('error', (event: MessageEvent) => {
+      const isRetired = retired.has(connection)
+      if (isRetired) {
+        if (event.data || source.readyState === EventSource.CLOSED || ++connection.retries > MAX_RECONNECT) {
+          closeConnection(connection)
+          if (connection.jobKey) removePending(connection)
+          finishRegistry(connection)
+        }
+        return
+      }
       if (active !== connection || !current?.isPending) return
       if (event.data) {
         let message: unknown
         try { message = JSON.parse(event.data)?.message } catch { /* 使用默认提示 */ }
-        finish(typeof message === 'string' && message ? message : defaultError)
-      } else if ((source.readyState != null && source.readyState === EventSource.CLOSED) || ++retries > MAX_RECONNECT) {
+        finishActive(connection, typeof message === 'string' && message ? message : defaultError)
+      } else if (source.readyState === EventSource.CLOSED || ++connection.retries > MAX_RECONNECT) {
         const rejected = !opened && source.readyState === EventSource.CLOSED
-        finish('连接中断，请重试')
+        finishActive(connection, '连接中断，请重试')
         if (rejected) void explainFailure(id, url)
       } else {
         current = { ...current, reconnecting: true }
@@ -227,7 +366,6 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
   }
 
   function start(params: Query) {
-    // 省略 symbols 表示默认池，显式空的交集不能退化为全部当前成分。
     if (params.hs300 && typeof params.symbols === 'string' && !params.symbols.split(',').some(s => s.trim())) {
       if (current?.isPending) return
       current = {
@@ -249,19 +387,15 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     ++generation
     if (!active || !current?.isPending) return
     const connection = active
-    finishRegistry(connection.qs)
+    connection.cancelRequested = true
     current = { ...current, isPending: false, error: '正在取消', reconnecting: false }
-    // 只使用本次连接回吐的 job_key。缓存中的旧键可能属于别的标签页或上一次运行。
-    if (connection.jobKey) {
-      void cancel(connection, connection.jobKey)
-    } else {
+    if (connection.jobKey) cancelCurrent(connection, connection.jobKey)
+    else if (connection.cancelTimer === undefined) {
       connection.cancelTimer = setTimeout(() => {
-        if (active !== connection) return
-        if (connection.previousKey) {
-          pendingReplacementKeys.add(connection.previousKey)
-          void cancelReplacementKey(connection.previousKey)
-        }
-        disconnect()
+        connection.cancelTimer = undefined
+        closeConnection(connection)
+        // 新连接可能复用待取消的任务，等它确认标识后再处理旧任务。
+        if (!active) resolvePendingWithoutActive()
         if (current?.id !== connection.id) return
         current = { ...current, error: '未收到任务标识，未确认后台任务已停止' }
         emit()
@@ -272,15 +406,45 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
 
   function clear() {
     ++generation
-    // 隐藏提示时保留已请求的取消，直到拿到标识、超时或新连接替代它。
-    if (active?.cancelTimer === undefined) {
-      if (active?.previousKey) {
-        pendingReplacementKeys.add(active.previousKey)
-        void cancelReplacementKey(active.previousKey)
+    const connection = active
+    const activeQuery = connection?.qs
+    for (const entries of pendingReplacements.values()) {
+      for (const previous of entries) {
+        if (!connection) {
+          // A cancellation already had its bounded attempt. Do not retry it during
+          // an unrelated store reset after there is no replacement to protect.
+          continue
+        }
+        if (previous.qs === activeQuery && !connection.cancelRequested) {
+          // Clearing the page intentionally forgets its still-running same-query
+          // connection. Do not carry its key into a later run and cancel it there.
+          removePending(previous)
+        } else {
+          cancelPending(previous)
+        }
       }
-      disconnect()
+    }
+    const hasPendingCancellation = Boolean(
+      connection?.cancelRequested || connection?.cancelTimer !== undefined
+      || cancellingQueries.size,
+    )
+    if (active) {
+      const connection = active
+      if (connection.cancelRequested || connection.cancelTimer !== undefined) {
+        connection.retired = true
+        retired.add(connection)
+        active = null
+      } else {
+        closeConnection(connection)
+      }
     }
     current = null
+    // Keep unresolved cancellation candidates until their timeout or response has
+    // a chance to cancel them. Clearing this state can orphan the original job.
+    if (!hasPendingCancellation) {
+      pendingReplacements.clear()
+      cancellingQueries.clear()
+    }
     emit()
   }
 
@@ -289,20 +453,20 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     const task = await fetchRunningTask(kind)
     if (request !== generation || readQuery()) return
     const qs = task?.payload?.qs
-    if (!task || typeof qs !== 'string' || !qs.trim() || active?.qs === qs) return
-    // 注册表终态上报可能仍在途中。同参数任务重新启动后 updated_at 会更新（秒）。
-    if (lastFinished?.qs === qs && task.updated_at <= lastFinished.at) return
+    if (!task || typeof qs !== 'string' || !qs.trim() || active?.qs === qs || isQueryCancelling(qs)) return
+    if (finishedQueries.some(item => item.qs === qs && task.updated_at <= item.at)) return
     connect(qs)
   }
 
   function reconnect() {
     if (current?.isPending) return true
+    if (active?.cancelTimer !== undefined || (active && active.cancelRequested)) return false
     const qs = readQuery()
     if (!qs) {
       void adoptFromServer()
       return false
     }
-    if (active?.qs === qs) return false
+    if (active?.qs === qs || isQueryCancelling(qs)) return false
     connect(qs)
     return true
   }
