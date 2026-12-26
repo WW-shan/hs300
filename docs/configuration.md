@@ -101,6 +101,7 @@ LOG_LEVEL=INFO        # DEBUG | INFO | WARNING | ERROR
 ```ini
 DATA_DIR=./data       # Parquet / DuckDB 数据存储目录
 BOOT_INTEGRITY_AUTO_REPAIR=0  # 完整模式启动自检只报告，设为 1 才自动修补近期日K
+SKIP_EXT_PULL_STARTUP_SYNC=0  # 维护重启时设为 1，跳过扩展采集器启动后的首次立即取数
 ```
 
 整个 `data/` 目录都不纳入 git —— 行情 K线、财务、自选、回测、监控记录,乃至概念/行业扩展数据,全部是程序运行时生成/拉取的用户数据。

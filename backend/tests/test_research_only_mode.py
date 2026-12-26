@@ -233,9 +233,10 @@ def lifespan_env(tmp_path, monkeypatch):
         calls["financial_start"] += 1
         calls["financial_auto_schedule"] = auto_schedule
 
-    def fake_pull_start(data_dir) -> None:
+    def fake_pull_start(data_dir, *, skip_initial_interval_pull=False) -> None:
         del data_dir
         calls["pull_start"] += 1
+        calls["pull_start_skip_initial"] = skip_initial_interval_pull
 
     def fake_pull_refresh(data_dir) -> None:
         del data_dir
@@ -363,11 +364,13 @@ def test_research_only_mode_skips_all_background_components(
 def test_full_mode_keeps_all_background_components(lifespan_env, monkeypatch) -> None:
     """显式关闭研究模式后, 原有启动链必须保持完整。"""
     monkeypatch.setattr(main_module.settings, "research_only_mode", False)
+    monkeypatch.setattr(main_module.settings, "skip_ext_pull_startup_sync", True)
     app = lifespan_env.run()
 
     calls = lifespan_env.calls
     assert calls["scheduler"] == 1
     assert calls["pull_start"] == 1
+    assert calls["pull_start_skip_initial"] is True
     assert calls["pull_refresh"] == 2  # lifespan 启动 + 扩展启动后刷新
     assert calls["pull_set_app_state"] == 1
     assert calls["minute_init"] == 1

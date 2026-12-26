@@ -961,6 +961,7 @@ class PullScheduler:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._app_state = None
         self._running_ids: set[str] = set()
+        self._skip_initial_interval_pull = False
 
     def set_app_state(self, app_state) -> None:
         """注入 app.state，供扩展采集器访问 registry 与只读 repository。"""
@@ -970,10 +971,11 @@ class PullScheduler:
         """当前配置是否正处于采集中（内存态，重启自动归零）。"""
         return config_id in self._running_ids
 
-    def start(self, data_dir) -> None:
+    def start(self, data_dir, *, skip_initial_interval_pull: bool = False) -> None:
         """启动调度（在 lifespan startup 调用，主事件循环内）。"""
         self._running = True
         self._data_dir = data_dir
+        self._skip_initial_interval_pull = skip_initial_interval_pull
         try:
             self._loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -1017,6 +1019,11 @@ class PullScheduler:
             active_ids.add(config.id)
             enabled_configs.append(config)
 
+        # Consume this startup-only switch at the first refresh. Later user edits
+        # retain the normal immediate-run behavior when their scheduler is created.
+        skip_initial = self._skip_initial_interval_pull
+        self._skip_initial_interval_pull = False
+
         # 对 _tasks 的一切读判断 (含增删 diff) 都放进主循环闭包里执行:
         # refresh 可能从工作线程调用, 若在调用方线程读 _tasks 再把决策
         # 提交回主循环, 两步之间主循环可能已改动字典 (TOCTOU, #203)。
@@ -1025,8 +1032,9 @@ class PullScheduler:
             for config in enabled_configs:
                 sig = _schedule_signature(config.pull)
                 if config.id not in self._tasks:
+                    skip = {"skip_initial_interval_pull": True} if skip_initial else {}
                     self._tasks[config.id] = self._loop.create_task(
-                        self._run_loop(config)
+                        self._run_loop(config, **skip)
                     )
                     self._task_signatures[config.id] = sig
                     logger.info(
@@ -1142,7 +1150,9 @@ class PullScheduler:
             if fresh.pull.schedule_time or _interval_seconds(fresh.pull) != interval:
                 return  # 调度形态或间隔变了 → 回外层重读并重新安排
 
-    async def _run_loop(self, config: ExtConfig) -> None:
+    async def _run_loop(
+        self, config: ExtConfig, *, skip_initial_interval_pull: bool = False,
+    ) -> None:
         """单个配置的定时拉取循环。
 
         策略: 启用后立即执行一次, 之后按 interval 循环。
@@ -1193,6 +1203,13 @@ class PullScheduler:
                     checked_at = cn_now()
                     if checked_at.date() != now.date() or not _can_run_interval_pull(checked_at, pull):
                         continue
+
+                if skip_initial_interval_pull:
+                    skip_initial_interval_pull = False
+                    await self._sleep_interval_reloading(
+                        config.id, store, _interval_seconds(pull),
+                    )
+                    continue
 
                 # 先执行一次 (启用即拉取, 让用户立刻看到生效)
                 await self._execute_pull(fresh, store)

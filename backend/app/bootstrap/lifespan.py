@@ -327,7 +327,9 @@ async def _bootstrap_market_and_schedulers(
         from app.services.ext_pull import pull_scheduler as pull_svc
 
         pull_svc.set_app_state(app.state)
-        pull_svc.start(store.data_dir)
+        pull_svc.start(
+            store.data_dir, skip_initial_interval_pull=settings.skip_ext_pull_startup_sync,
+        )
         pull_svc.refresh(store.data_dir)
         app.state.pull_scheduler = pull_svc
 

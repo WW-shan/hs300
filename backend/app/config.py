@@ -264,6 +264,8 @@ class Settings(BaseSettings):
     )
     # 完整模式启动时仍检查历史日K，显式开启后才执行修补。
     boot_integrity_auto_repair: bool = False
+    # 部署/维护重启时可跳过扩展采集器启用后的首次立即取数。
+    skip_ext_pull_startup_sync: bool = False
     backtest_range_guard: bool = False
     backtest_dynamic_polars_threads: int = Field(default=0, ge=0)
     backtest_matrix_disk_cache_enabled: bool = True

@@ -14,6 +14,13 @@ def test_boot_integrity_auto_repair_requires_opt_in(monkeypatch):
     assert Settings(_env_file=None, research_only_mode=False).boot_integrity_auto_repair is True
 
 
+def test_skip_ext_pull_startup_sync_is_disabled_by_default_and_opt_in(monkeypatch):
+    monkeypatch.delenv("SKIP_EXT_PULL_STARTUP_SYNC", raising=False)
+    assert Settings(_env_file=None).skip_ext_pull_startup_sync is False
+    monkeypatch.setenv("SKIP_EXT_PULL_STARTUP_SYNC", "1")
+    assert Settings(_env_file=None).skip_ext_pull_startup_sync is True
+
+
 @pytest.mark.parametrize("value", ["0", "on", "true", "yes", "typo"])
 def test_boot_repair_only_accepts_explicit_one(monkeypatch, value):
     monkeypatch.setenv("BOOT_INTEGRITY_AUTO_REPAIR", value)

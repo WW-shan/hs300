@@ -82,3 +82,39 @@ def test_refresh_removes_disabled_configs(scheduler, tmp_path) -> None:
     s.refresh(tmp_path)
     _drain(loop)
     assert set(s._tasks) == {"a"}
+
+
+@pytest.mark.asyncio
+async def test_startup_can_skip_one_immediate_interval_pull(monkeypatch, tmp_path) -> None:
+    config = _cfg("a")
+    scheduler = PullScheduler()
+    fetched = []
+    slept = asyncio.Event()
+
+    monkeypatch.setattr(ext_pull.ExtConfigStore, "load_all", lambda _self: [config])
+
+    async def _get_config(_fn, *_args, **_kwargs):
+        return config
+
+    monkeypatch.setattr(ext_pull, "run_ext_data_io", _get_config)
+    monkeypatch.setattr(ext_pull, "_can_run_interval_pull", lambda *_args: True)
+
+    async def _execute_pull(_fresh, _store):
+        fetched.append(config.id)
+
+    async def _sleep_then_stop(_cid, _store, _interval):
+        slept.set()
+        scheduler._running = False
+
+    monkeypatch.setattr(scheduler, "_execute_pull", _execute_pull)
+    monkeypatch.setattr(scheduler, "_sleep_interval_reloading", _sleep_then_stop)
+
+    scheduler.start(tmp_path, skip_initial_interval_pull=True)
+    scheduler.refresh(tmp_path)
+    try:
+        await asyncio.wait_for(slept.wait(), timeout=1)
+        await asyncio.sleep(0)
+    finally:
+        scheduler.stop()
+
+    assert fetched == []
