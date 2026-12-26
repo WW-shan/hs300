@@ -43,7 +43,10 @@ def plan_daily_repair(issues) -> list[DailyRepairTarget]:
             for (asset, day), symbols in sorted(grouped.items())]
 
 
-def repair_integrity_issues(repo, capset, issues, *, backup_dir: Path, on_progress=None) -> dict:
+def repair_integrity_issues(
+    repo, capset, issues, *, backup_dir: Path, on_progress=None,
+    before_publish: Callable[[], None] | None = None,
+) -> dict:
     """精准修补编排: 所有源数据先暂存校验, 再写原始日K, 最后重算并发布依赖。
 
     普通同步/旧的手动范围回补仍调用原有管道。本入口只处理已经确认的异常,
@@ -114,6 +117,9 @@ def repair_integrity_issues(repo, capset, issues, *, backup_dir: Path, on_progre
             if not frame.is_empty() and data_integrity.inspect_daily_partition(staging, daily_dirname(target.asset_type), target.day):
                 raise ValueError(f"数据源返回的 {target.day} 日K未通过复检, 未写入正式数据")
 
+        # 取数可能耗时较长。整批暂存结束后、首个正式分区写入前重新检查授权范围。
+        if before_publish is not None:
+            before_publish()
         for i, target in enumerate(targets):
             emit("sync_daily", 45 + int(10 * i / max(len(targets), 1)), f"写入已校验的 {target.day} 修补日K")
             table = daily_dirname(target.asset_type)

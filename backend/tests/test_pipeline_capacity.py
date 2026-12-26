@@ -307,7 +307,9 @@ def test_background_pipeline_entries_share_capacity(capacity, monkeypatch, tmp_p
         else:
             state = SimpleNamespace(repo=SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path)),
                                     capabilities=SimpleNamespace(has=lambda _: True))
-            data_integrity.launch_integrity_repair(state, date(2026, 1, 1), "test")
+            monkeypatch.setattr(data_integrity, "cn_today", lambda: date(2026, 1, 6))
+            monkeypatch.setattr(data_integrity, "active_daily_tables", lambda: ("kline_daily",))
+            data_integrity.launch_integrity_repair(state, date(2026, 1, 5), "test")
             future = None
         try:
             wait_for(lambda: store.active_id() is not None)

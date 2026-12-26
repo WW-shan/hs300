@@ -73,6 +73,26 @@ def test_fuyao_still_requires_local_data(quote_api):
     assert saved["realtime_quotes_enabled"] is False
 
 
+@pytest.mark.parametrize("scan_failed", [True, False])
+def test_realtime_stays_off_if_history_check_or_repair_unavailable(quote_api, monkeypatch, scan_failed):
+    client, service, saved, _ = quote_api
+
+    def scan(root):
+        if scan_failed:
+            raise OSError("private storage details")
+        day = datetime.now(CN_TZ).date() - timedelta(days=1)
+        return [data_integrity.IntegrityIssue(day, "kline_daily", "snapshot")]
+
+    monkeypatch.setattr(data_integrity, "scan_recent_integrity", scan)
+    response = client.put(ENDPOINT, json={"realtime_quotes_enabled": True})
+
+    assert response.status_code == 409
+    assert "自检" in response.json()["detail"]
+    assert "private storage details" not in response.text
+    assert service.status()["enabled"] is False
+    assert saved["realtime_quotes_enabled"] is False
+
+
 def test_fuyao_waits_for_history_repair(quote_api, monkeypatch):
     client, service, saved, _ = quote_api
     day = datetime.now(CN_TZ).date() - timedelta(days=1)

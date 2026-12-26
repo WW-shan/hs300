@@ -62,6 +62,82 @@ def finished(store, jid):
     raise AssertionError("job did not finish")
 
 
+@pytest.mark.parametrize("change", [
+    "none", "old", "symbol", "whole_day", "midnight", "fetch_midnight", "fetch_disabled", "fetch_scope", "fetch_fixed",
+])
+def test_auto_repair_rechecks_queued_scope_before_fetch_and_publish(app_env, monkeypatch, change):
+    from app.services import daily_health, kline_sync
+
+    app, store, root, paused = app_env
+    today, day = date(2026, 10, 30), date(2026, 10, 29)
+    monkeypatch.setattr(data_integrity, "cn_today", lambda: today)
+    symbol = "600001.SH"
+    part = root / "kline_daily" / f"date={day}" / "part.parquet"
+    part.parent.mkdir(parents=True)
+
+    def frame(code, close):
+        return pl.DataFrame({
+            "symbol": [code], "date": [day], "open": [10.0], "high": [11.0],
+            "low": [9.0], "close": [close], "volume": [100.0], "amount": [1000.0],
+        })
+
+    frame(symbol, 99.0).write_parquet(part)
+    calls = []
+
+    def fetch(symbols, caps, **kwargs):
+        calls.append((symbols, kwargs["start_time"].date(), kwargs["end_time"].date()))
+        if change == "fetch_midnight":
+            monkeypatch.setattr(integrity_check, "cn_today", lambda: date(2026, 10, 31))
+        elif change == "fetch_disabled":
+            monkeypatch.setattr(data_integrity, "active_daily_tables", lambda: ())
+        elif change == "fetch_scope":
+            daily_health.record_issues(root, [
+                data_integrity.IntegrityIssue(day, "kline_daily", "invalid", ("600002.SH",)),
+            ])
+        elif change == "fetch_fixed":
+            frame(symbol, 10.5).write_parquet(part)
+        yield frame(symbol, 10.0)
+
+    monkeypatch.setattr(kline_sync, "iter_daily_frames", fetch)
+    limiter = heavy_job_limiter.shared_heavy_job_limiter
+    assert limiter.acquire("normal", timeout=0)
+    try:
+        jid, created = data_integrity.launch_integrity_repair(app.state, day, "realtime_gate", symbols=[symbol])
+        assert created and store.get(jid)["status"] == "pending"
+        if change == "old":
+            daily_health.record_issues(root, [
+                data_integrity.IntegrityIssue(date(2026, 8, 31), "kline_daily", "missing"),
+            ])
+        elif change == "symbol":
+            frame("600002.SH", 99.0).write_parquet(part)
+        elif change == "whole_day":
+            part.write_bytes(b"broken")
+        elif change == "midnight":
+            today = date(2026, 10, 31)
+            monkeypatch.setattr(integrity_check, "cn_today", lambda: today)
+        before = part.read_bytes()
+    finally:
+        limiter.release("normal")
+    job = finished(store, jid)
+    if change == "none":
+        assert job["status"] == "succeeded", job["error"]
+        assert calls == [([symbol], day, day)]
+        assert pl.read_parquet(part)["close"].item() == 10.0
+        assert job["result"]["integrity_report"]["start_date"] == day.isoformat()
+        assert paused == ["pause", "resume"]
+    else:
+        assert calls == ([([symbol], day, day)] if change.startswith("fetch_") else [])
+        assert job["status"] == "failed" and "自动修补" in job["error"]
+        if change == "fetch_fixed":
+            assert pl.read_parquet(part)["close"].item() == 10.5
+        else:
+            assert part.read_bytes() == before
+        assert not (root / "integrity_backups").exists()
+        if change == "old":
+            assert any(e["day"] == "2026-08-31" and e["needs_raw"]
+                       for e in daily_health.snapshot(root)["entries"])
+
+
 def test_api_scan_and_repair_publish_rechecked_report(app_env, monkeypatch):
     from app.services import kline_sync
 

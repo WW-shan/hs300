@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from dotenv.parser import parse_stream
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, DotEnvSettingsSource, SettingsConfigDict
 
 try:
@@ -262,6 +262,8 @@ class Settings(BaseSettings):
         default=True,
         description="仅历史研究：关闭全部定时/轮询/长连接/看门狗",
     )
+    # 完整模式启动时仍检查历史日K，显式开启后才执行修补。
+    boot_integrity_auto_repair: bool = False
     backtest_range_guard: bool = False
     backtest_dynamic_polars_threads: int = Field(default=0, ge=0)
     backtest_matrix_disk_cache_enabled: bool = True
@@ -312,6 +314,12 @@ class Settings(BaseSettings):
 
     # 静态文件(前端 dist) — frozen: 资源目录的 static/; 非 frozen: frontend/dist
     static_dir: Path = _RESOURCE_ROOT / "static" if _IS_FROZEN else (_PROJECT_ROOT / "frontend" / "dist")
+
+    @field_validator("boot_integrity_auto_repair", mode="before")
+    @classmethod
+    def _explicit_boot_repair(cls, value: object) -> bool:
+        # 环境变量只认文档约定的 1，避免宽松的布尔别名意外开启写入。
+        return value is True or value == "1"
 
     @model_validator(mode="after")
     def _resolve_paths(self) -> Settings:

@@ -271,7 +271,7 @@ async def _bootstrap_market_and_schedulers(
         except Exception as e:  # noqa: BLE001
             log.warning("minute_refresh init failed: %s", e)
 
-    # 停机缺口自检: 延迟后台扫描, 发现最近交易日的盘中快照/缺口时自动创建修复任务
+    # 延迟检查近期日K。默认只报告，自动修补由单独的配置控制。
     if not research_only:
         try:
             import threading

@@ -103,6 +103,108 @@ def test_manual_scan_can_confirm_trading_day_from_another_asset(tmp_path, monkey
     assert len(issues) == 1 and issues[0].kind == "missing"
 
 
+@pytest.mark.parametrize("calendar", [None, set(), {date(2026, 10, 27), date(2026, 10, 29)}])
+def test_cross_asset_evidence_stays_inside_scan_window(tmp_path, monkeypatch, calendar):
+    monkeypatch.setattr(data_integrity, "_trading_calendar", lambda: calendar)
+    write_day(tmp_path, date(2026, 8, 3), table="kline_index_daily")
+    write_day(tmp_path, date(2026, 10, 29), table="kline_index_daily")
+    for day in (date(2026, 8, 4), date(2026, 10, 24), date(2026, 10, 27), TODAY, date(2026, 11, 2)):
+        write_day(tmp_path, day)
+    issues = data_integrity.scan_recent_integrity(
+        tmp_path, today=TODAY, lookback_days=3, tables=("kline_index_daily",), deep=True,
+    )
+    assert [(i.day, i.kind) for i in issues if i.kind != "unconfirmed"] == [(date(2026, 10, 27), "missing")]
+    assert all(date(2026, 10, 27) <= i.day < TODAY for i in issues)
+
+
+@pytest.mark.parametrize("evidence", ["empty", "broken", "wrong_day", "holiday"])
+def test_unreliable_cross_asset_partition_cannot_trigger_repair(tmp_path, monkeypatch, evidence):
+    first, probe, last = (date(2026, 10, n) for n in (27, 28, 29))
+    calendar = {first, last} if evidence == "holiday" else None
+    monkeypatch.setattr(data_integrity, "_trading_calendar", lambda: calendar)
+    write_day(tmp_path, first)
+    write_day(tmp_path, last)
+    part = tmp_path / "kline_etf_daily" / f"date={probe}"
+    part.mkdir(parents=True)
+    if evidence == "broken":
+        (part / "part.parquet").write_bytes(b"broken")
+    elif evidence == "wrong_day":
+        path = write_day(tmp_path, probe, table="kline_etf_daily")
+        pl.read_parquet(path).with_columns(pl.lit(last).alias("date")).write_parquet(path)
+    elif evidence == "holiday":
+        write_day(tmp_path, probe, table="kline_etf_daily")
+    issues = data_integrity.scan_recent_integrity(
+        tmp_path, today=TODAY, deep=True, tables=("kline_daily",),
+    )
+    assert [(i.day, i.kind) for i in issues] == ([] if calendar else [(probe, "unconfirmed")])
+
+
+def test_quarantined_stock_residue_cannot_confirm_index_gap(tmp_path, monkeypatch):
+    monkeypatch.setattr(data_integrity, "_trading_calendar", lambda: None)
+    write_day(tmp_path, date(2026, 10, 14), table="kline_index_daily")
+    write_day(tmp_path, date(2026, 10, 15))
+    write_day(tmp_path, date(2026, 10, 16), table="kline_index_daily")
+    issues = data_integrity.scan_recent_integrity(
+        tmp_path, today=date(2026, 10, 17), deep=True, tables=("kline_index_daily",),
+    )
+    assert [(i.day, i.kind) for i in issues] == [(date(2026, 10, 15), "unconfirmed")]
+
+
+def test_auto_scope_merges_duplicate_symbol_findings(monkeypatch):
+    from app.services import integrity_check
+
+    today = date(2026, 10, 30)
+    day = date(2026, 10, 29)
+    monkeypatch.setattr(integrity_check, "cn_today", lambda: today)
+    scope = (
+        data_integrity.IntegrityIssue(day, "kline_daily", "snapshot", ("A",)),
+        data_integrity.IntegrityIssue(day, "kline_daily", "snapshot", ("B",)),
+    )
+    integrity_check._check_auto_scope(
+        scope,
+        [data_integrity.IntegrityIssue(day, "kline_daily", "snapshot", ("A", "B"))],
+        day,
+    )
+
+    with pytest.raises(ValueError, match="超出自动修补范围"):
+        integrity_check._check_auto_scope(
+            scope,
+            [data_integrity.IntegrityIssue(day, "kline_daily", "snapshot", ("C",))],
+            day,
+        )
+
+
+def test_auto_scope_whole_day_finding_dominates_symbol_findings(monkeypatch):
+    from app.services import integrity_check
+
+    today = date(2026, 10, 30)
+    day = date(2026, 10, 29)
+    monkeypatch.setattr(integrity_check, "cn_today", lambda: today)
+    scope = (
+        data_integrity.IntegrityIssue(day, "kline_daily", "snapshot", ("A",)),
+        data_integrity.IntegrityIssue(day, "kline_daily", "corrupt"),
+    )
+    integrity_check._check_auto_scope(
+        scope,
+        [data_integrity.IntegrityIssue(day, "kline_daily", "corrupt", ("C",))],
+        day,
+    )
+
+
+def test_scan_progress_counts_each_partition_once(tmp_path):
+    for table in ("kline_daily", "kline_index_daily"):
+        for day in (date(2026, 10, 27), date(2026, 10, 29)):
+            write_day(tmp_path, day, table=table)
+    progress = []
+    data_integrity.scan_recent_integrity(
+        tmp_path, today=TODAY, deep=True, lookback_days=3,
+        on_progress=lambda cur, total: progress.append((cur, total)),
+    )
+    assert all(0 <= cur <= total for cur, total in progress)
+    assert progress[-1][0] == progress[-1][1]
+    assert progress == sorted(progress)
+
+
 def test_scan_ignores_today_in_progress(tmp_path):
     write_day(tmp_path, date(2026, 10, 29))
     write_day(tmp_path, TODAY, close=40.0)

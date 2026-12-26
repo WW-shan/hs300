@@ -370,6 +370,8 @@ def test_etf_family_independent(tmp_path):
 
 
 def test_auto_repair_window():
+    assert within_auto_repair_window(TODAY, today=TODAY) is False
+    assert within_auto_repair_window(TODAY + timedelta(days=1), today=TODAY) is False
     assert within_auto_repair_window(TODAY - timedelta(days=AUTO_REPAIR_MAX_LAG_DAYS), today=TODAY) is True
     assert within_auto_repair_window(TODAY - timedelta(days=AUTO_REPAIR_MAX_LAG_DAYS + 1), today=TODAY) is False
     assert within_auto_repair_window(None, today=TODAY) is False
@@ -501,7 +503,7 @@ def test_realtime_gate_blocks_on_snapshot_and_launches_repair(tmp_path, monkeypa
     from fastapi import HTTPException
 
     from app.api import settings as settings_api
-    from app.services import data_integrity, trading_day
+    from app.services import data_integrity
 
     real_today = datetime.now(CN_TZ).date()
     snapshot_day = _recent_trading_day_before(real_today)
@@ -517,7 +519,7 @@ def test_realtime_gate_blocks_on_snapshot_and_launches_repair(tmp_path, monkeypa
     launched = []
     monkeypatch.setattr(
         data_integrity, "launch_integrity_repair",
-        lambda state, day, reason, symbols=None: (launched.append((day, reason)) or ("job-x", True)),
+        lambda state, day, reason, *, issues: (launched.append((day, reason, issues)) or ("job-x", True)),
     )
     saved = {}
     monkeypatch.setattr(
@@ -535,7 +537,9 @@ def test_realtime_gate_blocks_on_snapshot_and_launches_repair(tmp_path, monkeypa
     assert "盘中快照" in exc_info.value.detail
     assert "job-x" in exc_info.value.detail
     # 修复任务以最早坏日为起点, 且实时行情未被开启
-    assert launched == [(snapshot_day, "realtime_gate")]
+    assert launched == [(snapshot_day, "realtime_gate", [
+        IntegrityIssue(snapshot_day, "kline_daily", "snapshot", ("600001.SH",)),
+    ])]
     assert saved == {}
 
 
@@ -649,17 +653,20 @@ def test_realtime_gate_ignores_old_issues_beyond_window(tmp_path, monkeypatch):
     assert result["realtime_quotes_enabled"] is True
 
 
-def test_boot_check_launches_repair_within_window(tmp_path, monkeypatch):
+@pytest.mark.parametrize("enabled", [False, True])
+def test_boot_check_launches_repair_within_window(tmp_path, monkeypatch, enabled):
     from types import SimpleNamespace
 
+    from app.config import settings
     from app.services import data_integrity
 
+    monkeypatch.setattr(settings, "boot_integrity_auto_repair", enabled)
     # boot_integrity_check uses the real local date; keep the fixture inside
     # the auto-repair window regardless of when the test suite runs.
     launched = []
     monkeypatch.setattr(
         data_integrity, "launch_integrity_repair",
-        lambda state, day, reason, symbols=None: (launched.append(day) or ("job-x", True)),
+        lambda state, day, reason, *, issues: (launched.append((day, issues)) or ("job-x", True)),
     )
 
     real_today = datetime.now(CN_TZ).date()
@@ -671,8 +678,10 @@ def test_boot_check_launches_repair_within_window(tmp_path, monkeypatch):
     state = SimpleNamespace(
         repo=SimpleNamespace(store=SimpleNamespace(data_dir=data_dir)),
     )
+    before = {p: p.read_bytes() for p in data_dir.rglob("*") if p.is_file()}
     data_integrity.boot_integrity_check(state)
-    assert launched == [probe]
+    assert launched == ([(probe, [IntegrityIssue(probe, "kline_daily", "snapshot", ("600001.SH",))])] if enabled else [])
+    assert {p: p.read_bytes() for p in data_dir.rglob("*") if p.is_file()} == before
 
 
 # ── 管道自愈端到端 (钩子3, 离线集成) ────────────────────────────────

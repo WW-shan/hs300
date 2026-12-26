@@ -1238,20 +1238,21 @@ def update_realtime_quotes(req: RealtimeQuotesPrefs, request: Request) -> dict:
         # 历史完整性门禁: 检测到最近交易日的盘中快照/缺口时禁止开启 —
         # 实时 flush 写出"今天"分区后, 盘后管道的"只刷今天"分支会让停机日的
         # 半日快照永久留存。同时自动创建修复任务, 修完即可正常开启。
-        from app.services import data_integrity, trading_day
+        from app.services import data_integrity
 
         repo = getattr(request.app.state, "repo", None)
         if repo is not None:
             try:
                 issues = data_integrity.scan_recent_integrity(repo.store.data_dir)
-                issues = [i for i in issues if i.table in data_integrity.active_daily_tables()]
-            except Exception:  # noqa: BLE001
-                issues = []
+                active = data_integrity.active_daily_tables()
+                issues = [i for i in issues if i.table in active]
+            except Exception as exc:
+                logger.warning("realtime integrity check failed: %s", type(exc).__name__)
+                raise HTTPException(status_code=409, detail="日K检查失败，请先在数据页自检后再开启实时行情") from exc
             earliest = data_integrity.earliest_issue_day(issues)
             if issues and data_integrity.within_auto_repair_window(earliest):
-                symbols = data_integrity._stock_snapshot_symbols(issues)
                 job_id, is_new = data_integrity.launch_integrity_repair(
-                    request.app.state, earliest, "realtime_gate", symbols=symbols,
+                    request.app.state, earliest, "realtime_gate", issues=issues,
                 )
                 if job_id is not None:
                     detail = (
@@ -1268,9 +1269,12 @@ def update_realtime_quotes(req: RealtimeQuotesPrefs, request: Request) -> dict:
                     raise HTTPException(status_code=409, detail=(
                         f"检测到{data_integrity.describe_issues(issues)}；"
                         f"上次自动修复未成功（多为数据源拉取失败），"
-                        f"{int(backoff // 60) + 1} 分钟后将自动重试，"
+                        f"{int(backoff // 60) + 1} 分钟后可重试，"
                         "也可到 数据→修正数据 手动执行"
                     ))
+                raise HTTPException(status_code=409, detail=(
+                    f"检测到{data_integrity.describe_issues(issues)}，无法自动修补，请先在数据页自检并修补"
+                ))
 
     preferences.save({"realtime_quotes_enabled": req.realtime_quotes_enabled})
     if qs:

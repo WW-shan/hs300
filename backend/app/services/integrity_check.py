@@ -126,7 +126,40 @@ def _make_report(root: Path, lookback_days: int, assets: list[str], end: date, i
     return report
 
 
-def run_repair(repo, capset, report_id: str, on_progress: Callable | None = None) -> dict:
+def _check_auto_scope(scope, issues, end: date) -> None:
+    if scope is None:
+        return
+    # A scan normally emits one issue per table/day, but callers may combine
+    # symbol-level findings from several passes.  Merge those findings instead
+    # of letting the last duplicate silently replace the earlier range.  An
+    # empty symbol list means that the whole table/day is in scope and therefore
+    # dominates any narrower entry for the same key.
+    allowed: dict[tuple[str, date], frozenset[str] | None] = {}
+    for item in scope:
+        key = item.table, item.day
+        if not item.symbols:
+            allowed[key] = None
+        elif key not in allowed:
+            allowed[key] = frozenset(item.symbols)
+        elif allowed[key] is not None:
+            allowed[key] = allowed[key] | frozenset(item.symbols)
+    if end != cn_today() - timedelta(days=1):
+        raise ValueError("自动修补已跨日，请重新自检并确认修补")
+    missing = object()
+    for issue in issues:
+        symbols = allowed.get((issue.table, issue.day), missing)
+        if symbols is missing:
+            raise ValueError(f"{issue.day} 的问题超出自动修补范围，请重新自检并确认修补")
+        if symbols is not None and (
+            not issue.symbols or not symbols.issuperset(issue.symbols)
+        ):
+            raise ValueError(f"{issue.day} 的问题超出自动修补范围，请重新自检并确认修补")
+
+
+def run_repair(
+    repo, capset, report_id: str, on_progress: Callable | None = None,
+    *, auto_scope: tuple[data_integrity.IntegrityIssue, ...] | None = None,
+) -> dict:
     from app.services.repair_daily import repair_integrity_issues
 
     root = Path(repo.store.data_dir)
@@ -139,20 +172,38 @@ def run_repair(repo, capset, report_id: str, on_progress: Callable | None = None
     raw = _scan(root, days, assets, end, on_progress)
     _make_report(root, days, assets, end, raw)
     # 更早自检已发现的异常也会影响当前窗口, 逐日重读以区分取数和仅需重算。
-    for known in _known_issues(root, assets, end):
+    known_issues = _known_issues(root, assets, end)
+    _check_auto_scope(auto_scope, known_issues, end)
+    checked_partitions = {}
+    for known in known_issues:
         current = data_integrity.inspect_daily_partition(root, known.table, known.day)
+        checked_partitions[known.table, known.day] = current
         found = [current] if current else []
         daily_health.record_scan(root, found, assets=[data_integrity.TABLE_FAMILY[known.table]],
                                 start=known.day, end=known.day)
-    issues = [i for i in _known_issues(root, assets, end) if _repairable(i)]
+    known_issues_at_fetch = _known_issues(root, assets, end)
+    issues = [i for i in known_issues_at_fetch if _repairable(i)]
+    _check_auto_scope(auto_scope, issues, end)
     if not issues:
         return run_check(root, lookback_days=days, asset_types=assets, end_date=end)
+
+    def validate_auto_publish() -> None:
+        for (table, day), previous_issue in checked_partitions.items():
+            if data_integrity.inspect_daily_partition(root, table, day) != previous_issue:
+                raise ValueError(f"{day} 的日K已变化，已停止自动修补，请重新自检")
+        current = _known_issues(root, assets, end)
+        _check_auto_scope(auto_scope, current, end)
+        active = data_integrity.active_daily_tables()
+        if current != known_issues_at_fetch or any(i.table not in active for i in issues):
+            raise ValueError("自动修补范围已变化，请重新自检并确认修补")
+
     backup_id = uuid.uuid4().hex
     failure: BaseException | None = None
     try:
         repair_integrity_issues(
             repo, capset, issues, backup_dir=root / "integrity_backups" / backup_id,
             on_progress=on_progress,
+            before_publish=validate_auto_publish if auto_scope is not None else None,
         )
     except BaseException as exc:  # noqa: BLE001 — 取消也保留可重试状态, 保存报告后原样抛出
         failure = exc

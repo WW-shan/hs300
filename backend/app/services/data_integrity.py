@@ -401,7 +401,6 @@ def scan_recent_integrity(
     today = today or datetime.now(CN_TZ).date()
     window_start = today - timedelta(days=lookback_days)
     calendar = trading_days if trading_days is not None else _trading_calendar()
-    candidate_days = _candidate_days(today, lookback_days, calendar)
     issues: list[IntegrityIssue] = []
 
     selected = tuple(tables) if tables is not None else _DAILY_TABLES
@@ -421,94 +420,66 @@ def scan_recent_integrity(
                     continue
         partitions[table] = existing
 
-    candidates = set(candidate_days)
+    # 已有分区始终检查。用于推断其他资产缺口的证据须另行筛选。
+    weekdays = {today - timedelta(days=n) for n in range(1, lookback_days + 1)}
+    weekdays = {d for d in weekdays if d.weekday() < 5}
+    confirmed = weekdays.intersection(calendar or ())
     unconfirmed: set[date] = set()
-    if deep:
-        # A deep/manual scan reports unknown workdays as pending verification
-        # instead of declaring them missing. Existing partitions from any asset
-        # family confirm sessions for the selected family.
-        known_days = set().union(*partitions.values())
-        weekdays = {window_start + timedelta(days=i) for i in range(lookback_days)
-                    if (window_start + timedelta(days=i)).weekday() < 5}
-        if calendar:
-            unconfirmed = {
-                d for d in weekdays
-                if d < min(calendar) or d > max(calendar)
-            } - known_days
-            candidates = set(calendar) & weekdays
-        else:
-            # Without an authoritative calendar, only the interval already
-            # covered by local partitions is meaningful. A partition from any
-            # asset on a day proves the market was open; days in the internal
-            # gaps remain pending verification rather than fabricated holidays.
-            if known_days:
-                first, last = min(known_days), max(known_days)
-                relevant = {d for d in weekdays if first <= d <= last}
-                unconfirmed = relevant - known_days
-            candidates = set(known_days)
-        candidates |= {d for d in known_days if window_start <= d < today}
-        candidates |= unconfirmed
+    evidence: dict[str, set[date]] = {}
+    inspected: dict[tuple[str, date], IntegrityIssue | None] = {}
 
-    total = max(1, len(selected) * len(candidates))
+    def inspect(table: str, day: date) -> IntegrityIssue | None:
+        key = table, day
+        if key not in inspected:
+            inspected[key] = inspect_daily_partition(data_dir, table, day, deep=deep)
+        return inspected[key]
+
+    if deep:
+        from app.data_quality.kline_partitions import NON_TRADING_DAY_PARTITIONS
+
+        # 隔离的股票残留不能独自证明其他资产当日开市。保留独立的日历或其他资产证据。
+        stock_days = partitions["kline_daily"].difference(p.date for p in NON_TRADING_DAY_PARTITIONS)
+        known = stock_days | partitions["kline_index_daily"] | partitions["kline_etf_daily"]
+        if calendar:
+            first, last = min(calendar), max(calendar)
+            # 日历覆盖范围内的休市日不接受其他资产分区覆盖。
+            unconfirmed = {d for d in weekdays if d < first or d > last}
+        elif known:
+            first, last = min(known), max(known)
+            unconfirmed = {d for d in weekdays if first <= d <= last}
+        # 仅在确实要推断缺口时读取旁证。空目录、坏文件和日期错位均不能证明开市。
+        evidence = {**partitions, "kline_daily": stock_days}
+
+    # 同一资产的同一天只计一次。没有日历时自动扫描仍检查本地快照，不猜测缺失日。
+    days = sorted(weekdays)
+    total = len(selected) * len(days)
     done = 0
     for table in selected:
-        base = data_dir / table
         existing = partitions[table]
-        latest = max(existing) if existing else None
-        # 族内近期无活动 → 不判定 (首次启动 / 长期停用)
-        if latest is None or (not deep and latest < window_start):
-            done += len(candidates)
-            if on_progress:
+        if not existing or (not deep and max(existing) < window_start):
+            done += len(days)
+            if on_progress and total:
                 on_progress(done, total)
             continue
-
-
-
-        # Existing partitions may still contain a partial-day snapshot even when
-        # the calendar provider is unavailable. Inspect each recent existing
-        # partition before the tail-gap check; this preserves the integrity gate
-        # that prevents half-day snapshots from blocking the next pipeline run.
-        recent_existing = sorted(
-            day for day in existing
-            if window_start <= day < today and day.weekday() < 5
-        )
-        for day in recent_existing:
+        first_day = min(existing)
+        for day in days:
+            if day in existing:
+                issue = inspect(table, day)
+                if issue is not None:
+                    issues.append(issue)
+            elif day >= first_day:
+                if day in unconfirmed and any(
+                    day in dates and inspect(t, day) is None for t, dates in evidence.items()
+                ):
+                    confirmed.add(day)
+                    unconfirmed.remove(day)
+                if day in confirmed:
+                    issues.append(IntegrityIssue(day, table, "missing", reason="交易日日K缺失"))
+                elif day in unconfirmed:
+                    issues.append(IntegrityIssue(day, table, "unconfirmed", reason="交易日历不可用, 该日期是否开市尚未确认"))
             done += 1
             if on_progress:
                 on_progress(done, total)
-            issue = inspect_daily_partition(data_dir, table, day, deep=deep)
-            if issue is not None:
-                issues.append(issue)
-        # Count missing-day gaps separately from partition inspections so progress
-        # reporting remains complete in both automatic and deep/manual scans.
-        done += len(candidates)
-
-        # Missing-day checks are meaningful only against a confirmed calendar.
-        # An automatic scan must not guess at unknown holidays; a deep/manual
-        # scan may report them as "unconfirmed" (never as a hard failure).
-        all_known_days = set().union(*partitions.values())
-        # Tomorrow/this-week weekday approximations are not a calendar. When no
-        # authoritative calendar is available, only deep/manual scans may surface
-        # an "unconfirmed" workday; automatic scans must not guess holidays.
-        confirmed_calendar = calendar is not None
-        for day in candidates:
-            if day not in existing and day >= min(existing):
-                if not confirmed_calendar and not deep:
-                    continue
-                # A partition from another asset proves the market was open even
-                # when no explicit calendar provider is available.
-                kind = (
-                    "missing"
-                    if day not in unconfirmed
-                    and (confirmed_calendar or day in all_known_days)
-                    else "unconfirmed"
-                )
-                reason = (
-                    "交易日历不可用, 该日期是否开市尚未确认"
-                    if kind == "unconfirmed"
-                    else "交易日日K缺失"
-                )
-                issues.append(IntegrityIssue(day=day, table=table, kind=kind, reason=reason))
 
     issues.sort(key=lambda i: (i.day, i.table))
     return issues
@@ -530,7 +501,7 @@ def within_auto_repair_window(day: date | None, *, today: date | None = None) ->
     if day is None:
         return False
     today = today or datetime.now(CN_TZ).date()
-    return (today - day).days <= AUTO_REPAIR_MAX_LAG_DAYS
+    return 1 <= (today - day).days <= AUTO_REPAIR_MAX_LAG_DAYS
 
 
 # ── 自动修复退避 (issue #514) ────────────────────────────────────────
@@ -627,6 +598,8 @@ def launch_integrity_repair(
     start_date: date,
     reason: str,
     symbols: list[str] | None = None,
+    *,
+    issues: Iterable[IntegrityIssue] | None = None,
 ) -> tuple[str | None, bool]:
     """自动创建数据修复任务 (复用 repair_daily 管道 + JobStore 任务体系)。
 
@@ -634,10 +607,8 @@ def launch_integrity_repair(
     - (None, False)  : 无法修复 (无 batch 能力 / 无 repo) 或自动修复退避中
     - (id, False)    : 已有 pending/running 任务复用 (singleflight)
     - (id, True)     : 新建并启动
-    任务体与 /api/kline/repair_daily 完全一致: run slot + 实时 paused 互斥 +
-    显式自检/精准修补服务。
-
-    symbols: 坏分区能定位到的缺陷标的清单 (issue #514 定向修复); None/空 = 全市场。
+    issues 保存触发检查的逐日、逐资产、逐标的清单。
+    旧调用只提供 symbols 时，范围限于指定日期的股票。
 
     调度自适应: 调用方在事件循环内 (API 端点) → executor 后台执行;
     无事件循环 (boot Timer 线程) → 独立 daemon 线程执行。
@@ -677,6 +648,10 @@ def launch_integrity_repair(
         try_acquire_run_slot,
     )
 
+    queued_today = cn_today()
+    scope = tuple(issues) if issues is not None else (
+        IntegrityIssue(start_date, "kline_daily", "snapshot", tuple(symbols or ())),
+    )
     job_id, is_new = job_store.create()
     if not is_new:
         return job_id, False
@@ -692,11 +667,20 @@ def launch_integrity_repair(
     def _run() -> dict:
         from app.services.integrity_check import run_check, run_repair
 
-        assets = [TABLE_FAMILY[t] for t in active_daily_tables()]
+        tables = {issue.table for issue in scope}
+        if (not scope or cn_today() != queued_today
+                or not within_auto_repair_window(start_date, today=queued_today)
+                or not tables.issubset(active_daily_tables())
+                or any(not start_date <= i.day < queued_today or i.kind == "unconfirmed" for i in scope)):
+            raise ValueError("自动修补范围已变化，请重新自检并确认修补")
+        assets = sorted(TABLE_FAMILY[t] for t in tables)
         with qs.paused() if qs else contextlib.nullcontext():
-            report = run_check(repo.store.data_dir, asset_types=assets, on_progress=progress)
+            report = run_check(
+                repo.store.data_dir, asset_types=assets, on_progress=progress,
+                lookback_days=(queued_today - start_date).days, end_date=queued_today - timedelta(days=1),
+            )
             if report["repairable_count"]:
-                report = run_repair(repo, capset, report["id"], on_progress=progress)
+                report = run_repair(repo, capset, report["id"], on_progress=progress, auto_scope=scope)
             return {"integrity_report": report}
 
     def _execute() -> None:
@@ -740,11 +724,9 @@ def launch_integrity_repair(
 
 
 def boot_integrity_check(app_state) -> None:
-    """启动自检 (后台线程调用): 发现窗口内的坏数据自动创建修复任务。
+    """默认仅将启动检查结果记入日志。显式启用后才允许修补近期日K。"""
+    from app.config import settings
 
-    分钟K缺口无需单独处理 — 修复管道 Step 2.5 在 minute_sync_enabled 时
-    以 start=max(datetime) 增量补洞, 天然覆盖停机缺口。
-    """
     repo = getattr(app_state, "repo", None)
     if repo is None:
         return
@@ -757,10 +739,13 @@ def boot_integrity_check(app_state) -> None:
         logger.warning("boot integrity scan failed: %s", e)
         return
     if not issues:
-        logger.info("boot integrity check: 近 %d 个交易日数据完整", SCAN_WINDOW_DAYS)
+        logger.info("boot integrity check: 近 %d 个自然日内未发现异常", SCAN_WINDOW_DAYS)
         return
     earliest = earliest_issue_day(issues)
     logger.warning("boot integrity check: %s (共 %d 个坏分区)", describe_issues(issues), len(issues))
+    if not settings.boot_integrity_auto_repair:
+        logger.warning("启动自检仅报告，请在数据页自检并确认修补")
+        return
     if not within_auto_repair_window(earliest):
         logger.warning(
             "integrity: 最早坏日 %s 超出自动修复窗口(%d 天), 请在数据页手动执行数据修正",
@@ -770,7 +755,7 @@ def boot_integrity_check(app_state) -> None:
     with contextlib.suppress(Exception):
         launch_integrity_repair(
             app_state, earliest, "boot_integrity_check",
-            symbols=_stock_snapshot_symbols(issues),
+            issues=issues,
         )
 
 

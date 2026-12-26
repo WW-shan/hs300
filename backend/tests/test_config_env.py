@@ -7,6 +7,19 @@ import pytest
 from app.config import Settings
 
 
+def test_boot_integrity_auto_repair_requires_opt_in(monkeypatch):
+    monkeypatch.delenv("BOOT_INTEGRITY_AUTO_REPAIR", raising=False)
+    assert Settings(_env_file=None, research_only_mode=False).boot_integrity_auto_repair is False
+    monkeypatch.setenv("BOOT_INTEGRITY_AUTO_REPAIR", "1")
+    assert Settings(_env_file=None, research_only_mode=False).boot_integrity_auto_repair is True
+
+
+@pytest.mark.parametrize("value", ["0", "on", "true", "yes", "typo"])
+def test_boot_repair_only_accepts_explicit_one(monkeypatch, value):
+    monkeypatch.setenv("BOOT_INTEGRITY_AUTO_REPAIR", value)
+    assert Settings(_env_file=None).boot_integrity_auto_repair is False
+
+
 def test_settings_reads_server_and_auth_values_from_env(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
