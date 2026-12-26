@@ -237,7 +237,7 @@ def run_backtest(
         date.fromisoformat(start) if start else end_date - timedelta(days=_DEFAULT_BACKTEST_DAYS)
     )
     if strategy is not None:
-        validate_minute_backtest_coverage(strategy, repo, start_date, asset_type)
+        validate_minute_backtest_coverage(strategy, repo, start_date, asset_type, end=end_date)
 
     cfg = StrategyBacktestConfig(
         strategy_id=strategy_id,

@@ -572,7 +572,7 @@ def _etf_minute_start(request: Request, strategy_id: str, end: date) -> date | N
 
 
 def _guard_minute_strategy_backtest(
-    request: Request, strategy_id: str, start: date, asset_type: str,
+    request: Request, strategy_id: str, start: date, asset_type: str, end: date | None = None,
 ) -> None:
     """按所选资产检查已落盘的分钟K覆盖范围。"""
     engine = getattr(request.app.state, "strategy_engine", None)
@@ -588,7 +588,7 @@ def _guard_minute_strategy_backtest(
 
     try:
         validate_minute_backtest_coverage(
-            s, request.app.state.repo, start, asset_type,
+            s, request.app.state.repo, start, asset_type, end=end,
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
@@ -605,15 +605,12 @@ def _guard_snapshot_request(snapshot, start, end, asset_type, price_basis, minut
         raise HTTPException(400, "日线快照缺少分钟K，请选择日线成交方式")
 
 
-def _minute_fill_error(request: Request, start: date, end: date, asset_type: str) -> str | None:
+def _minute_fill_error(
+    request: Request, start: date, end: date, asset_type: str, *, current_hs300: bool = False,
+) -> str | None:
     """日线成交细化要求同资产的市场交易日均有分钟分区，允许个股停牌。"""
+    from app.backtest.strategy import checked_minute_market_days
     from app.data_providers.capability_set import Cap
-    from app.data_quality.kline_partitions import (
-        NON_TRADING_DAY_PARTITIONS,
-        POST_CUTOFF_UNIVERSE_PARTITIONS,
-    )
-    from app.repository import enriched_partition_dates
-    from app.services.trading_day import announced_weekday_closures
 
     if not request.app.state.capabilities.has(Cap.KLINE_MINUTE_BATCH):
         return "分钟K精确回测需要分钟批量数据权限 (kline.minute.batch)"
@@ -621,19 +618,12 @@ def _minute_fill_error(request: Request, start: date, end: date, asset_type: str
         return "分钟K精确回测仅支持 A 股和 ETF"
     repo = request.app.state.repo
     label = "ETF 分钟K" if asset_type == "etf" else "分钟K"
-    data_dir = getattr(getattr(repo, "store", None), "data_dir", None)
-    if data_dir is not None:
-        # 对齐日线面板的隔离规则。全市场快照仍是交易日，不能一并排除。
-        excluded = set(announced_weekday_closures())
-        if asset_type == "stock":
-            excluded.update(p.date for p in (*NON_TRADING_DAY_PARTITIONS, *POST_CUTOFF_UNIVERSE_PARTITIONS))
-        days = enriched_partition_dates(data_dir, asset_type, start, end)
-        required = {day for day in days if day.weekday() < 5 and day not in excluded}
-        missing = required.difference(repo.list_minute_dates(start, end, asset_type))
-        if missing:
-            return f"本地{label}缺少 {min(missing)} 等 {len(missing)} 个交易日，请先同步数据或缩小回测区间。"
-        if required:
-            return None
+    if getattr(getattr(repo, "store", None), "data_dir", None) is not None:
+        try:
+            if checked_minute_market_days(repo, start, end, asset_type, current_hs300=current_hs300):
+                return None
+        except ValueError as exc:
+            return str(exc)
 
     # 没有可用日线日期轴时，仍保留原有的分钟历史起点提示。
     if asset_type == "etf":
@@ -671,9 +661,9 @@ def strategy_run(req: StrategyBacktestRequest, request: Request):
         start = _etf_minute_start(request, req.strategy_id, end) or start
     _guard_server_backtest_range(start, end)
     if req.snapshot is None:
-        _guard_minute_strategy_backtest(request, req.strategy_id, start, req.asset_type)
+        _guard_minute_strategy_backtest(request, req.strategy_id, start, req.asset_type, end)
 
-    if req.minute_fill and (message := _minute_fill_error(request, start, end, req.asset_type)):
+    if req.minute_fill and (message := _minute_fill_error(request, start, end, req.asset_type, current_hs300=req.hs300)):
         raise HTTPException(400, message)
     _guard_position_policy(req.position_sizing, req.position_policy)
     cfg = StrategyBacktestConfig(
@@ -1173,14 +1163,12 @@ async def strategy_stream(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"日期格式错误: {e}") from e
     if start_date is None and asset_type == "etf":
-        start_date = _etf_minute_start(request, strategy_id, end_date)
+        start_date = await asyncio.to_thread(_etf_minute_start, request, strategy_id, end_date)
     if start_date is None:
         # 空 start = 全部历史: 用本地最早日K日期, 查不到再回退到默认窗口
-        earliest = request.app.state.repo.earliest_daily_date()
+        earliest = await asyncio.to_thread(request.app.state.repo.earliest_daily_date)
         start_date = earliest or _default_start(end_date, FACTOR_DEFAULT_DAYS)
     _validate_dates(start_date, end_date)
-    if snapshot_ref is None:
-        _guard_minute_strategy_backtest(request, strategy_id, start_date, asset_type)
 
     # 服务端范围保护
     guard_violated = False
@@ -1218,8 +1206,14 @@ async def strategy_stream(
     )
 
     guard_error = BACKTEST_SERVER_GUARD_MESSAGE if guard_violated else None
+    if not guard_error and snapshot_ref is None:
+        await asyncio.to_thread(
+            _guard_minute_strategy_backtest, request, strategy_id, start_date, asset_type, end_date,
+        )
     if minute_fill and guard_error is None:
-        guard_error = await asyncio.to_thread(_minute_fill_error, request, start_date, end_date, asset_type)
+        guard_error = await asyncio.to_thread(
+            _minute_fill_error, request, start_date, end_date, asset_type, current_hs300=hs300,
+        )
     if not guard_error:
         job, _ = await _acquire_stream_job(
             request, job_key, force=force, pinned_daily=snapshot_ref is not None,

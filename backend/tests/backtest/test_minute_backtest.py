@@ -10,7 +10,7 @@ StrategyBacktestService.run() 的 minute_filter 分支:
   窗口含 T 则拒绝命中 — 若回放器传错窗口, 全部用例的信号归零);
 - 入场价 = 触发分钟收盘价 (entry_price_override 机制);
 - 涨停拒买: 触发分钟收盘 >= 当日涨停价 (T-1 收盘 + 板块规则) 不成交;
-- 缺分钟分区的交易日显式跳过 (不回退最近分区);
+- 窗口内缺少交易日的分钟分区时拒绝回测，保留个股停牌语义;
 - 离场复用日K口径 (max_hold → 次日开盘)。
 """
 from __future__ import annotations
@@ -265,7 +265,8 @@ def test_entry_at_trigger_minute_price(scenario):
 def test_stock_minute_regime_uses_previous_market_day_for_entry_only(scenario, tmp_path, mode):
     from app.services.regime_builder import upsert_regime_history
 
-    service, panel, days, _ = scenario
+    service, panel, days, frames = scenario
+    frames[days["t4"]] = _minute_frame(days["t4"], [("000001.SZ", "09:31", 10.5)])
     service.engine.repo.store = SimpleNamespace(data_dir=tmp_path)
     prior = panel.filter(pl.col("date") < days["t1"])["date"].max()
     upsert_regime_history(tmp_path, pl.DataFrame({
@@ -279,7 +280,7 @@ def test_stock_minute_regime_uses_previous_market_day_for_entry_only(scenario, t
     assert result.config["regime_filter"] == regime
     assert [t["symbol"] for t in result.trades] == ["000001.SZ"]
     assert result.trades[0]["exit_date"][:10] == str(days["t2"])
-    assert result.stats["minute_replay"]["skipped_days"] == [str(days["t4"])]
+    assert result.stats["minute_replay"]["skipped_days"] == []
 
 
 def test_stock_minute_regime_missing_predecessor_fails_closed(scenario, tmp_path):
@@ -374,7 +375,8 @@ def test_minute_entry_uses_the_traded_bar_before_a_later_seal(tmp_path, mode, ex
           for col in ("high", "close", "raw_close")),
     )
     bars = _minute_frame(day, [(symbol, "09:35", 10.70), (symbol, "15:00", 11.18)])
-    service = _make_service(tmp_path, panel, {day: bars})
+    later = {d: _minute_frame(d, [(symbol, "09:35", 10.2)]) for d in days[-2:]}
+    service = _make_service(tmp_path, panel, {day: bars, **later})
     result = service.run(_config(day, days[-1], mode=mode, exit_fill=exit_fill))
     assert not result.error, result.error
     trade, = result.trades
@@ -406,30 +408,26 @@ def test_signal_minute_must_have_one_tradable_quote(bad_bar):
     assert _signal_minute_close(row, bars) is None
 
 
-def test_missing_partition_day_skipped(tmp_path):
-    days = _trading_days(30)
-    t1, t2, t3 = days[-4], days[-3], days[-2]
-    symbols = ["000001.SZ"]
-    panel = _daily_panel(days, symbols)
+@pytest.mark.parametrize("missing", ["t2", "t3"])
+def test_missing_partition_blocks_replay(scenario, missing):
+    service, _, days, frames = scenario
+    del frames[days[missing]]
+    result = service.run(_config(days["t1"], days["t3"]))
+    assert str(days[missing]) in (result.error or "")
+    assert not result.trades
 
-    def _prev(before: date) -> float:
-        return panel.filter(
-            (pl.col("symbol") == "000001.SZ") & (pl.col("date") < before)
-        ).sort("date").get_column("close")[-1]
 
-    frames = {
-        t1: _minute_frame(t1, [("000001.SZ", "09:35", round(_prev(t1) * 1.07, 3))]),
-        t3: _minute_frame(t3, [("000001.SZ", "09:35", round(_prev(t3) * 1.06, 3))]),
-        # t2 无分区 → 应被跳过, 而不是回退到 t1/t3 的数据
-    }
-    service = _make_service(tmp_path, panel, frames)
-    result = service.run(_config(t1, t3))
-    assert not result.error, result.error
-    replay_stats = result.stats.get("minute_replay", {})
-    assert replay_stats.get("replayed_days") == 2
-    assert str(t2) in replay_stats.get("skipped_days", [])
-    entry_days = {t["entry_date"][:10] for t in result.trades}
-    assert str(t2) not in entry_days
+def test_minute_coverage_outside_calendar_uses_only_published_market_dates(scenario, monkeypatch):
+    from app.backtest.strategy import checked_minute_market_days
+
+    monkeypatch.setattr("app.services.trading_day.announced_weekday_closures", frozenset)
+    service, _, days, frames = scenario
+    first, missing, last = days["t1"], days["t2"], days["t3"]
+    del frames[missing]
+    repo = service.engine.repo
+    assert checked_minute_market_days(repo, first, last, "stock") == [first, last]
+    with pytest.raises(ValueError, match=str(missing)):
+        checked_minute_market_days(repo, first, last, "stock", panel_days=[first, missing, last])
 
 
 def test_exit_reuses_daily_next_open(scenario):
@@ -467,13 +465,14 @@ def test_next_minute_limit_and_seal_exit(tmp_path, mode, exit_on_seal, sealed, o
         ((pl.col("date") == day) & pl.lit(sealed)).alias("signal_limit_up")
     )
     bars = _minute_frame(day, [(symbol, "09:34", 10.35), (symbol, "09:35", 10.23)])
-    service = _make_service(tmp_path, panel, {day: bars})
+    later = {d: _minute_frame(d, [(symbol, "09:35", 10.2)]) for d in days[8:]}
+    service = _make_service(tmp_path, panel, {day: bars, **later})
     s = service.strategy_engine.get("test_minute_ping")
     s.meta.update(minute_entry="next_minute_limit", exit_on_entry_seal=exit_on_seal, minute_position_limit=2)
     s.max_hold_days = 2 if exit_on_seal else 1
 
     def candidate(df, params, *, daily=None):
-        return df.head(1).select(
+        return df.filter(pl.col("datetime").dt.date() == day).head(1).select(
             "symbol", "close", pl.col("datetime").alias("last_datetime"),
             signal_price=pl.lit(10.35), limit_price=pl.lit(10.27),
             upper_price=pl.lit(11.15), reference_shares=pl.lit(1900),
@@ -584,7 +583,11 @@ def dynamic_minute(tmp_path, monkeypatch):
         pl.lit(0.01).alias("turnover_rate"), pl.lit(False).alias("signal_broken_limit_up"),
     )
     quotes = panel.select("symbol", "date", *[price.alias(c) for c in dynamic_daily.PRICE_COLUMNS])
-    frames = {entry: _minute_frame(entry, [(symbol, "09:35", 10.60)])}
+    frames = {
+        entry: _minute_frame(entry, [(symbol, "09:35", 10.60)]),
+        exit_day: _minute_frame(exit_day, [(symbol, "09:35", 5.40)]),
+        days[-1]: _minute_frame(days[-1], [(symbol, "09:35", 5.40)]),
+    }
     service = _make_service(tmp_path, panel, frames)
     engine = service.engine
     repo = engine.repo
@@ -838,6 +841,7 @@ def test_ex_div_day_limit_up_uses_exchange_reference(tmp_path, price_basis):
     frames = {
         t_ex: _minute_frame(t_ex, [("000001.SZ", "09:35", round(8.80 * f_today, 3))]),
         t_next: _minute_frame(t_next, [("000001.SZ", "09:35", 7.45)]),
+        t_exit: _minute_frame(t_exit, [("000001.SZ", "09:35", 9.20 * f_today)]),
     }
     service = _make_service(tmp_path, panel, frames)
     # 终点延到 t_exit: t_next 的建仓需要后续交易日离场 (末日无出场机会不建仓)
@@ -1206,14 +1210,63 @@ def test_etf_coverage_uses_etf_only_and_respects_strategy_declaration(scenario):
     s = service.strategy_engine.get("test_minute_ping")
     repo = service.engine.repo
     with pytest.raises(ValueError, match="未声明"):
-        validate_minute_backtest_coverage(s, repo, days["t1"], "etf")
+        validate_minute_backtest_coverage(s, repo, days["t1"], "etf", end=days["t2"])
     s.meta["asset_types"] = ["etf"]
     repo.list_minute_dates = lambda start, end, asset: (
         [days["t2"]] if asset == "etf" else [days["t1"]]
     )
     with pytest.raises(ValueError, match="ETF 分钟K"):
-        validate_minute_backtest_coverage(s, repo, days["t1"], "etf")
-    validate_minute_backtest_coverage(s, repo, days["t2"], "etf")
+        validate_minute_backtest_coverage(s, repo, days["t1"], "etf", end=days["t2"])
+    validate_minute_backtest_coverage(s, repo, days["t2"], "etf", end=days["t2"])
+
+
+@pytest.mark.parametrize("phase", ["signal", "simulate", "tail", "suspension"])
+def test_etf_minute_strict_partition_read_in_requested_window(tmp_path, phase):
+    from app.repository import DataStore, KlineRepository
+    from app.services.minute_adjust import mark_minute_basis_raw
+
+    days = _trading_days(8)
+    day, tomorrow = days[-2:]
+    symbol = "510300.SH"
+    service = _make_service(tmp_path, _daily_panel(days, [symbol]), {})
+    service.strategy_engine.get("test_minute_ping").meta["asset_types"] = ["etf"]
+    repo = KlineRepository(DataStore(tmp_path, defer_database=True))
+    service.engine.repo = repo
+    mark_minute_basis_raw(tmp_path)
+    for d in [day] if phase == "tail" else [day, tomorrow]:
+        part = tmp_path / "kline_etf_minute" / f"date={d}" / "part.parquet"
+        part.parent.mkdir()
+        market_symbol = "510500.SH" if phase == "suspension" and d == tomorrow else symbol
+        session_times = [
+            *(f"09:{minute:02d}" for minute in range(31, 60)),
+            *(f"10:{minute:02d}" for minute in range(60)),
+            *(f"11:{minute:02d}" for minute in range(31)),
+            *(f"13:{minute:02d}" for minute in range(1, 60)),
+            *(f"14:{minute:02d}" for minute in range(60)),
+            "15:00",
+        ]
+        bars = [(market_symbol, clock, 10.7 if d == day else 10.1) for clock in session_times]
+        _minute_frame(d, bars).with_columns(
+            pl.col("datetime") + timedelta(hours=8)
+        ).write_parquet(part)
+
+    def damage_after_preflight(event):
+        if event.get("date") != str(tomorrow):
+            return
+        if (phase == "signal" and not event.get("phase")) or (phase == "simulate" and event.get("phase") == "simulate"):
+            (tmp_path / "kline_etf_minute" / f"date={tomorrow}" / "part.parquet").write_bytes(b"corrupt")
+
+    try:
+        config = _config(day, day if phase == "tail" else tomorrow, asset_type="etf", mode="full")
+        result = service.run(config, progress_cb=damage_after_preflight)
+        if phase in {"signal", "simulate"}:
+            assert str(tomorrow) in (result.error or "")
+            assert not result.trades
+        else:
+            assert not result.error, result.error
+            assert result.stats["pending_exit_positions"] == 1
+    finally:
+        repo.store.close()
 
 
 def test_etf_limit_waits_for_later_touch_and_respects_sell_price(tmp_path):

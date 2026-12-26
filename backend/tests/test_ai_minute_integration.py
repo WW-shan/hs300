@@ -15,6 +15,7 @@ from app.strategy.ai_generator import AIStrategyGenerator
 from app.strategy.ai_iterator import AIStrategyIterator
 from app.strategy.engine import StrategyDataContext, StrategyEngine
 from app.strategy.prompt_builder import build_step1, build_step2
+from tests.minute_samples import minute_session
 
 MINUTE_CODE = '''import polars as pl
 META = {"id": "custom_minute", "name": "分钟策略", "asset_types": ["stock"],
@@ -250,6 +251,75 @@ async def test_minute_backtest_rejects_missing_coverage_before_worker(monkeypatc
     }, context)
     assert not result["ok"] and "无法覆盖回测起始日" in result["error"]
     assert not worker
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asset", ["stock", "etf"])
+@pytest.mark.parametrize("gap", ["middle", "both", "last", "corrupt", "empty", "wrong_date", "complete"])
+async def test_minute_window_before_post_stream_and_tool_admission(context, monkeypatch, asset, gap):
+    from fastapi import FastAPI, HTTPException
+    from fastapi.testclient import TestClient
+
+    from app.api import backtest
+    from app.repository import DataStore, KlineRepository, enriched_dirname
+
+    def admitted(*args):
+        raise HTTPException(409, "admitted")
+
+    monkeypatch.setattr(backtest, "admit_request", admitted)
+    monkeypatch.setattr(backtest, "_running_jobs", {})
+    monkeypatch.setattr("app.backtest.worker.run_worker_task", lambda task: {"stats": {"n_trades": 1}})
+    app = FastAPI()
+    app.include_router(backtest.router)
+    app.state.strategy_engine = context.engine
+    context.engine.get("custom_minute").meta["asset_types"] = [asset]
+    dates = [date(2024, 1, d) for d in (2, 3, 4)]
+    problem = None if gap == "complete" else dates[-1] if gap == "last" else dates[1]
+    symbol = "510300.SH" if asset == "etf" else "600000.SH"
+    folder = "kline_etf_minute" if asset == "etf" else "kline_minute"
+    other = "kline_minute" if asset == "etf" else "kline_etf_minute"
+    # 完整样本从周末开始。日线目录里的周末和元旦残留不能要求分钟分区。
+    start = date(2023, 12, 30) if gap == "complete" else dates[0]
+    for day in [date(2023, 12, 30), date(2024, 1, 1), *dates]:
+        if day == problem and gap == "both":
+            continue  # 日线也缺失时仍须依据已公告的交易日历查出缺口。
+        daily = context.data_dir / enriched_dirname(asset) / f"date={day}"
+        daily.mkdir(parents=True)
+        pl.DataFrame({"symbol": [symbol], "date": [day]}).write_parquet(daily / "part-0.parquet")
+        if day not in dates:
+            continue
+        frame = minute_session(day, symbol)
+        directory = other if day == problem and gap in {"middle", "last"} else folder
+        part = context.data_dir / directory / f"date={day}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        if day == problem and gap == "corrupt":
+            part.write_bytes(b"incomplete parquet")
+        elif day == problem and gap == "empty":
+            frame.clear().write_parquet(part)
+        elif day == problem and gap == "wrong_date":
+            minute_session(dates[0], symbol).write_parquet(part)
+        else:
+            frame.write_parquet(part)
+
+    store = DataStore(context.data_dir, defer_database=True)
+    app.state.repo = context.repo = KlineRepository(store)
+    args = {"strategy_id": "custom_minute", "asset_type": asset, "start": str(start), "end": str(dates[-1])}
+    try:
+        with TestClient(app) as client:
+            post = client.post("/api/backtest/strategy/run", json=args)
+            stream = client.get("/api/backtest/strategy/stream", params=args)
+        tool = await assistant_tools.execute_assistant_tool("run_backtest", args, context)
+        assert not backtest._running_jobs
+        if problem is None:
+            assert post.status_code == stream.status_code == 409
+            assert tool["ok"] and tool["result"]["stats"]["n_trades"] == 1
+        else:
+            assert post.status_code == stream.status_code == 400
+            assert not tool["ok"]
+            assert str(problem) in tool["error"]
+            assert post.json()["detail"] == stream.json()["detail"] == tool["error"]
+    finally:
+        store.close()
 
 
 @pytest.mark.asyncio

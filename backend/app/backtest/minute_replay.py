@@ -6,7 +6,7 @@
 - 分钟侧: 传入当日全量分钟分区, 策略函数自身因果 (第 m 根只用 <=m 的K线);
 - 日线侧: T 日的日线条件窗口只含 T-1 及更早的完成态日K — 与实盘盘中行为一致
   (当日成形K不进窗口), 杜绝未来函数;
-- 按交易日精确对日: 缺分钟分区的日子显式跳过, 不做"回退最近分区" (那是实盘语义)。
+- 按交易日精确对日: 区间内市场分区缺失时拒绝回测，标的停牌时不回退最近分区。
 """
 
 from __future__ import annotations
@@ -159,7 +159,10 @@ class MinuteSignalReplayer:
         asset_type: str = "stock",
     ) -> dict:
         """注入本机数据、策略和交易规则。回放顺序、价格换算和撮合由引擎统一处理。"""
+        from app.repository.minute_mixin import MinuteQueryMixin
+
         repo = self.engine.repo
+        read_options = {"strict": True} if isinstance(repo, MinuteQueryMixin) else {}
         universe = symbols or panel.get_column("symbol").unique().to_list()
         audit_days = evidence.minute_sample_days(minute_days) if evidence is not None else set()
         dynamic = price_basis == "dynamic"
@@ -190,7 +193,7 @@ class MinuteSignalReplayer:
                 return history
             history = (
                 strategy_reader(universe, day, asset_type, persisted=True)
-                if callable(strategy_reader) else reader(universe, [day], asset_type)
+                if callable(strategy_reader) else reader(universe, [day], asset_type, **read_options)
             )
             if history.is_empty():
                 return history

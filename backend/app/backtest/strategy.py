@@ -102,24 +102,67 @@ _LIMIT_BASE_COLUMNS = frozenset({"raw_close", "raw_high", "raw_low"})
 _INSTRUMENT_COLUMNS = frozenset({"name", "total_shares", "float_shares"})
 
 
+def checked_minute_market_days(
+    repo, start: date, end: date, asset_type: str, *, panel_days: Sequence[date] = (),
+    require_full_session: bool = False, current_hs300: bool = False,
+) -> list[date]:
+    """分钟回放和日线分钟成交共用同资产的交易日轴，个股停牌不缩短市场窗口。"""
+    from app.backtest.market_sessions import market_sessions
+    from app.repository import enriched_partition_dates
+
+    if start > end:
+        raise ValueError("开始日期不能晚于结束日期")
+    label = "ETF 分钟K" if asset_type == "etf" else "分钟K"
+    try:
+        available = set(repo.list_minute_dates(start, end, asset_type))
+        # 公告范围外，停牌时日线面板可能缺该标的，已发布的分钟分区仍能确认交易日。
+        published = available.union(panel_days)
+        data_dir = getattr(getattr(repo, "store", None), "data_dir", None)
+        if data_dir is not None:
+            published.update(enriched_partition_dates(data_dir, asset_type, start, end))
+    except OSError as exc:
+        raise ValueError(f"本地{label}覆盖范围无法读取，请检查行情目录") from exc
+    days = list(market_sessions(start, end, published, asset_type, current_hs300=current_hs300))
+    missing = set(days) - available
+    if missing:
+        raise ValueError(f"本地{label}缺少 {min(missing)} 等 {len(missing)} 个交易日，请先同步数据或缩小回测区间。")
+    validate = getattr(
+        repo,
+        "validate_minute_market_sessions" if require_full_session else "validate_minute_partitions",
+        None,
+    )
+    if days and callable(validate):
+        validate(days, asset_type)
+    return days
+
+
 def validate_minute_backtest_coverage(
-    strategy: StrategyDef, repo, start: date, asset_type: str,
-) -> None:
-    """页面与 AI 工具共用分钟回测前置检查，不改变逐日回放的缺分区语义。"""
+    strategy: StrategyDef, repo, start: date, asset_type: str, end: date | None = None,
+    *, panel_days: Sequence[date] = (),
+) -> list[date]:
+    """在提交任务及实际回放前核验市场分区，返回本次回放使用的日期。"""
     if strategy.execution_backend != "minute_filter":
-        return
+        return []
     if asset_type not in {"stock", "etf"}:
         raise ValueError("分钟策略回测仅支持 A 股和 ETF")
     if asset_type == "etf" and "etf" not in getattr(strategy, "meta", {}).get("asset_types", ()):
         raise ValueError("该分钟策略未声明支持 ETF，请选择 ETF 分钟策略")
     if repo is None:
         raise ValueError("行情仓库未注入，无法检查分钟K覆盖范围")
+    if end is not None and callable(getattr(repo, "list_minute_dates", None)):
+        days = checked_minute_market_days(
+            repo, start, end, asset_type, panel_days=panel_days, require_full_session=True,
+        )
+        if not days:
+            raise ValueError("回测区间内无可回放的分钟K交易日")
+        return days
+    # 兼容未传终点或仅提供历史起点的旧调用方。
     if asset_type == "etf":
         dates = repo.list_minute_dates(date.min, date.max, "etf")
         if not dates or start < dates[0]:
             hint = f"最早到 {dates[0]}" if dates else "暂无数据"
             raise ValueError(f"本地 ETF 分钟K{hint}，无法覆盖回测起始日 {start}，请先同步 ETF 分钟K")
-        return
+        return []
     earliest = repo.earliest_minute_date()
     if earliest is None or start < earliest:
         have = f"最早到 {earliest}, " if earliest else ""
@@ -127,6 +170,7 @@ def validate_minute_backtest_coverage(
             f"本地分钟K{have}无法覆盖回测起始日 {start}。"
             "请先用「扩展分钟K历史」拉取更多数据, 或缩小回测区间"
         )
+    return []
 
 
 @dataclass(frozen=True)
@@ -3094,16 +3138,6 @@ class StrategyBacktestService:
                 max_exposure_pct=config.max_exposure_pct * capacity / config.max_positions,
             )
 
-        minute_days = self.engine.repo.list_minute_dates(config.start, config.end, config.asset_type)
-        if not minute_days and etf:
-            return _err("回测区间内无 ETF 分钟K数据，请先同步 ETF 分钟K")
-        if not minute_days:
-            earliest = self.engine.repo.earliest_minute_date()
-            hint = f"本地分钟K最早到 {earliest}, " if earliest else "本地无分钟K数据, "
-            return _err(
-                f"回测区间内无分钟K数据: {hint}请先用「扩展分钟K历史」拉取, 或开启盘中分钟增量"
-            )
-
         # 日线面板一次加载: 覆盖首个回测日的日线窗口 + 模拟区间 (含 full 模式尾部)。
         daily_bars = int(s.minute_daily_bars or 0)
         feature_plan = minute_replay_feature_plan(daily_bars, config.asset_type)
@@ -3149,6 +3183,10 @@ class StrategyBacktestService:
         if panel.is_empty():
             return _err("无日线数据, 请检查日期范围或先运行盘后管道")
         try:
+            minute_days = validate_minute_backtest_coverage(
+                s, self.engine.repo, config.start, config.asset_type, end=config.end,
+                panel_days=panel["date"].unique().to_list(),
+            )
             position_policy_compute, position_policy_params = _resolve_position_policy(config)
         except ValueError as exc:
             return _err(str(exc))
@@ -3224,7 +3262,7 @@ class StrategyBacktestService:
             if config.regime_filter:
                 from app.repository import enriched_partition_dates
 
-                # 停牌或缺分钟分区不改变市场的 T-1。全量模式尾部只卖出，不要求环境数据。
+                # 停牌不改变市场的 T-1。全量模式尾部只卖出，不要求环境数据。
                 data_dir = getattr(getattr(self.engine.repo, "store", None), "data_dir", None)
                 market_days = set(panel["date"].unique().to_list()) | set(minute_days)
                 if data_dir is not None:
@@ -3246,7 +3284,7 @@ class StrategyBacktestService:
                         signals = evaluate_day(day, history, current, daily_history)
                         if signals is None or day in allowed_dates:
                             return signals
-                        # 保留审计、日线卖点与缺失分区统计，仅移除当日开仓信号。
+                        # 保留审计、日线卖点与跳过日期统计，仅移除当日开仓信号。
                         return [], {}
 
                     replay_inputs["evaluate_day"] = filtered_day
@@ -3268,7 +3306,7 @@ class StrategyBacktestService:
         replay, result = run.replay, run.simulation
         if not replay.hits:
             skipped_hint = (
-                f" (区间内 {len(replay.skipped_days)} 个交易日缺分钟K分区被跳过)"
+                f" (区间内跳过了 {len(replay.skipped_days)} 个交易日)"
                 if replay.skipped_days else ""
             )
             return _err("在指定区间内未产生买入信号" + skipped_hint)

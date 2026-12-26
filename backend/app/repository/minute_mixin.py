@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -50,7 +51,7 @@ def read_minute_partition(path: Path, columns: list[str], pending: pl.DataFrame 
     return merge_minute_rows(pl.read_parquet(path, glob=False, columns=columns), live)
 
 
-def _validate_minute_partition(path: Path, day: date) -> None:
+def _validate_minute_partition(path: Path, day: date, *, full_session: bool = False) -> None:
     """Check the market partition before symbol pushdown can mask a missing session."""
     import pyarrow.parquet as pq
 
@@ -60,6 +61,11 @@ def _validate_minute_partition(path: Path, day: date) -> None:
             names = part.schema.names
             if not meta.num_rows or not set(MINUTE_BAR_COLUMNS[:6]).issubset(names):
                 raise ValueError("空分区或缺少分钟行情列")
+            if full_session:
+                # 全时段核验同时检查日期和空值，旧文件缺少统计量时也只扫描一次。
+                stat = path.stat()
+                _validate_minute_session_coverage(path, day, stat.st_mtime_ns, stat.st_size, stat.st_ino)
+                return
             idx = names.index("datetime")
             for group in range(meta.num_row_groups):
                 stats = meta.row_group(group).column(idx).statistics
@@ -71,8 +77,36 @@ def _validate_minute_partition(path: Path, day: date) -> None:
                     break
                 if stats.null_count or stats.min.date() != day or stats.max.date() != day:
                     raise ValueError("分钟时间与交易日不一致")
+
     except Exception as exc:
         raise ValueError(f"{day} 分钟 K 分区缺失或无效") from exc
+
+
+@lru_cache(maxsize=2048)
+def _validate_minute_session_coverage(
+    path: Path, day: date, modified_ns: int, size: int, inode: int,
+) -> None:
+    """Validate market-wide sessions once for each immutable partition revision."""
+    from app.services.minute_gaps import FULL_DAY_BARS, session_bars
+
+    stamp = pl.col("datetime")
+    # 全市场通常有上百万行，但只有约 240 个不同时间戳。
+    times = pl.scan_parquet(path, glob=False, hive_partitioning=False).select(stamp.unique())
+    summary = guarded_collect(times.select(
+        stamp.is_null().any().alias("has_null"),
+        (stamp != stamp.dt.truncate("1m")).any().alias("off_minute"),
+        stamp.dt.date().min().alias("first_day"),
+        stamp.dt.date().max().alias("last_day"),
+        session_bars(FULL_DAY_BARS).alias("covered"),
+    ), engine="streaming")
+    current = path.stat()
+    if (modified_ns, size, inode) != (current.st_mtime_ns, current.st_size, current.st_ino):
+        raise ValueError("分钟分区在核验过程中已更新，请重试")
+    row = summary.row(0, named=True)
+    if row["has_null"] or row["off_minute"] or row["first_day"] != day or row["last_day"] != day:
+        raise ValueError("分钟时间与交易日不一致")
+    if row["covered"] != FULL_DAY_BARS:
+        raise ValueError("分钟分区未覆盖完整早盘和午后交易时段")
 
 
 class MinuteQueryMixin:
@@ -149,6 +183,20 @@ class MinuteQueryMixin:
 
     def _minute_dir_for(self, asset_type: str) -> Path:
         return self.store.data_dir / ("kline_etf_minute" if asset_type == "etf" else "kline_minute")
+
+    def validate_minute_partitions(self, dates: list[date], asset_type: str) -> None:
+        """按市场分区预检回放日期，不受标的过滤或盘中未落盘数据影响。"""
+        base = self._minute_dir_for(asset_type)
+        for day in dates:
+            _validate_minute_partition(base / f"date={day.isoformat()}" / "part.parquet", day)
+
+    def validate_minute_market_sessions(self, dates: list[date], asset_type: str) -> None:
+        """严格回测前核实市场分区覆盖完整的早盘和午后交易时段。"""
+        base = self._minute_dir_for(asset_type)
+        for day in dates:
+            _validate_minute_partition(
+                base / f"date={day.isoformat()}" / "part.parquet", day, full_session=True,
+            )
 
     def _minute_glob_for(self, asset_type: str) -> str:
         return parquet_glob(self._minute_dir_for(asset_type))

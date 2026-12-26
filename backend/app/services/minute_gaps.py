@@ -109,7 +109,7 @@ def daily_dir_for(minute_dir: Path) -> Path:
     return minute_dir.parent / ("kline_etf_daily" if minute_dir.name == "kline_etf_minute" else "kline_daily")
 
 
-def _session_bars(expected: int) -> pl.Expr:
+def session_bars(expected: int) -> pl.Expr:
     """兼容开盘/收盘标记法。早午各自核对，两端都出现不能抵消中间缺口。"""
     stamp = pl.col("datetime")
     minute = stamp.dt.hour().cast(pl.Int32) * 60 + stamp.dt.minute()
@@ -137,7 +137,7 @@ def minute_groups(df: pl.DataFrame, day: _date, expected: int) -> pl.DataFrame:
         pl.col("symbol").is_not_null(), stamp.dt.date() == day, stamp == stamp.dt.truncate("1m"),
     ).group_by("symbol").agg(
         stamp.n_unique().alias("n"), stamp.min().alias("first"), stamp.max().alias("last"),
-        _session_bars(expected).alias("covered"), zero.alias("zero_activity"),
+        session_bars(expected).alias("covered"), zero.alias("zero_activity"),
     )
 
 

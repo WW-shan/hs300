@@ -318,9 +318,12 @@ def _daily_quotes(panel):
     return records
 
 
-def _day_bars(repo, day, symbols, quotes, format_time, evidence):
+def _day_bars(repo, day, symbols, quotes, format_time, evidence, *, strict):
+    from app.repository.minute_mixin import MinuteQueryMixin
+
     reader = getattr(repo, "get_minute_for_backtest", None)
-    frame = (reader or repo.get_minute_by_dates)(sorted(symbols), [day], "etf")
+    read_options = {"strict": True} if strict and isinstance(repo, MinuteQueryMixin) else {}
+    frame = (reader or repo.get_minute_by_dates)(sorted(symbols), [day], "etf", **read_options)
     events = defaultdict(dict)
     if frame.is_empty():
         return events
@@ -673,7 +676,7 @@ class _Portfolio:
             return
         lot.limit = LimitOrder.place(price, False, self.orders, books, s, hm, self.counts)
 
-    def start_day(self, index, day, signals, repo, evidence, format_time, actions, changes, root):
+    def start_day(self, index, day, signals, repo, evidence, format_time, actions, changes, root, *, strict):
         self.day, self.index = day, index
         # 按信号日提交的买单计数，分批成交只扣一次，撤单或 T+0 卖出不恢复名额。
         self.submitted_buys = 0
@@ -695,7 +698,7 @@ class _Portfolio:
             day, wanted, self.quotes, self.markets, self.policy
         )
         self.events = (
-            _day_bars(repo, day, set(self.refs), self.quotes, format_time, evidence)
+            _day_bars(repo, day, set(self.refs), self.quotes, format_time, evidence, strict=strict)
             if self.refs
             else {}
         )
@@ -963,6 +966,8 @@ def run_etf_minute(
             actions[day],
             changes,
             root,
+            # 区间内重新核验实际成交分区，全量模拟的退出尾部仍按可用行情处理。
+            strict=day <= end,
         )
         groups = defaultdict(list)
         for hit in signals[day]:

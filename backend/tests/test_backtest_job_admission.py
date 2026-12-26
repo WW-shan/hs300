@@ -102,7 +102,9 @@ def test_minute_fill_uses_the_same_coverage_check_before_post_or_stream_admissio
 
 
 @pytest.mark.parametrize("asset", ["stock", "etf"])
-@pytest.mark.parametrize("gap", ["middle", "tail", "incomplete", "empty", "compact", "none"])
+@pytest.mark.parametrize("gap", [
+    "middle", "tail", "incomplete", "empty", "compact", "corrupt", "zero_rows", "wrong_day", "missing_close", "none",
+])
 def test_precise_fill_requires_published_market_days_before_admission(
     tmp_path, monkeypatch, asset, gap,
 ):
@@ -132,7 +134,7 @@ def test_precise_fill_requires_published_market_days_before_admission(
         daily.mkdir(parents=True)
         pl.DataFrame({"symbol": [symbol], "date": [day]}).write_parquet(daily / "part-0.parquet")
         bars = tmp_path / minute / f"date={day}"
-        if day == missing:
+        if day == missing and gap in {"middle", "tail", "incomplete", "empty", "compact"}:
             if gap == "incomplete":
                 bars.mkdir(parents=True)
                 (bars / "part.parquet.tmp").touch()
@@ -145,9 +147,21 @@ def test_precise_fill_requires_published_market_days_before_admission(
                 (compact / "part.parquet").write_bytes(b"nonempty")
             continue
         bars.mkdir(parents=True)
-        pl.DataFrame({"symbol": [symbol], "datetime": [datetime.combine(day, time(9, 31))]}).write_parquet(
-            bars / "part.parquet"
-        )
+        part = bars / "part.parquet"
+        stamp = days[0] if day == missing and gap == "wrong_day" else day
+        frame = pl.DataFrame({
+            "symbol": [symbol], "datetime": [datetime.combine(stamp, time(9, 31))],
+            "open": [10.0], "high": [10.0], "low": [10.0], "close": [10.0],
+            "volume": [100.0], "amount": [1000.0],
+        })
+        if day == missing and gap == "corrupt":
+            part.write_bytes(b"truncated parquet")
+        elif day == missing and gap == "zero_rows":
+            frame.clear().write_parquet(part)
+        elif day == missing and gap == "missing_close":
+            frame.drop("close").write_parquet(part)
+        else:
+            frame.write_parquet(part)
 
     store = DataStore(tmp_path)
     try:
@@ -166,6 +180,38 @@ def test_precise_fill_requires_published_market_days_before_admission(
         assert not api._running_jobs
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("current_hs300", [False, True])
+def test_minute_fill_checks_the_same_post_cutoff_dates_as_the_daily_matrix(tmp_path, monkeypatch, current_hs300):
+    from datetime import date
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI, HTTPException
+    from fastapi.testclient import TestClient
+
+    def admitted(*args):
+        raise HTTPException(409, "admitted")
+
+    monkeypatch.setattr(api, "admit_request", admitted)
+    monkeypatch.setattr(api.settings, "backtest_range_guard", False)
+    app = FastAPI()
+    app.state.capabilities = SimpleNamespace(has=lambda _: True)
+    app.state.repo = SimpleNamespace(
+        store=SimpleNamespace(data_dir=tmp_path), list_minute_dates=lambda *_: [date(2026, 12, 1)],
+    )
+    app.include_router(api.router)
+    params = {"strategy_id": "demo", "start": "2026-12-01", "end": "2026-12-02",
+              "minute_fill": True, "hs300": current_hs300}
+    with TestClient(app) as client:
+        post = client.post("/api/backtest/strategy/run", json=params)
+        stream = client.get("/api/backtest/strategy/stream", params=params)
+    if current_hs300:
+        assert post.status_code == 400 and "2026-12-02" in post.json()["detail"]
+        assert "event: error" in stream.text and "2026-12-02" in stream.text
+    else:
+        assert post.status_code == stream.status_code == 409
+    assert not api._running_jobs
 
 
 def test_stream_sanitizes_non_finite_strategy_results_and_honors_cancel(monkeypatch):
