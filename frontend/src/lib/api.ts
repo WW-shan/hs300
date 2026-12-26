@@ -3324,12 +3324,10 @@ export const api = {
   reloadDataSources: () => request<DataSourcesResponse>('/api/settings/data-sources/reload', { method: 'POST' }),
   installPlugin: (name: string) => {
     // npm install 可能耗时较长, 用 6 分钟超时
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 360_000)
     return request<DataSourcesResponse & { install_ok: boolean; install_message: string }>(
       `/api/settings/plugins/${encodeURIComponent(name)}/install`,
-      { method: 'POST', signal: controller.signal },
-    ).finally(() => clearTimeout(timer))
+      { method: 'POST', timeoutMs: 360_000 },
+    )
   },
   uninstallPlugin: (name: string) =>
     request<DataSourcesResponse & { uninstall_ok: boolean; uninstall_message: string }>(

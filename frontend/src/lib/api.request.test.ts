@@ -52,6 +52,22 @@ it.each([
   expect(toast).toHaveBeenCalledTimes(quiet ? 0 : 1)
 })
 
+it('插件安装按 6 分钟超时等待响应正文', async () => {
+  delayedBody(30_001)
+  let settled = false
+  const outcome = api.installPlugin('example').then(
+    value => { settled = true; return value },
+    error => { settled = true; return error },
+  )
+
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(settled).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await outcome).toMatchObject({ detail: 'late' })
+  expect(settled).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('下载完成后保留服务端文件名并释放超时计时器', async () => {
   vi.stubGlobal('fetch', async () => new Response('archive', { headers: { 'Content-Disposition': 'attachment; filename="backup.zip"' } }))
   const result = await api.configBackupExport(['preferences'])
