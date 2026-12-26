@@ -28,6 +28,19 @@ def test_job_key_distinguishes_grid_and_objective():
     )
 
 
+def test_job_key_distinguishes_cancelled_run_ids():
+    bt = _opt_backtest_kwargs("open_t+1", 0.0002, None, None, 5.0, 10, 1.0, 1e6, "equal", "position", 5)
+    sig = _sig(bt)
+    base = _make_opt_job_key("s", None, None, None, '{"p":[1,2]}', "sortino", None, sig)
+    rerun = _make_opt_job_key(
+        "s", None, None, None, '{"p":[1,2]}', "sortino", None, sig, run_id="retry-1",
+    )
+    assert base != rerun
+    assert rerun != _make_opt_job_key(
+        "s", None, None, None, '{"p":[1,2]}', "sortino", None, sig, run_id="retry-2",
+    )
+
+
 def test_cancel_looks_up_job_by_echoed_key():
     """重构后: cancel 直接用 stream 回吐的 job_key 查表, 不再重算参数。
 

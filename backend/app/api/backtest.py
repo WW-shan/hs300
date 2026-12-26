@@ -1468,11 +1468,14 @@ def _make_opt_job_key(
     params=None,
     overrides=None,
     matrix_cache_max_mb=512,
+    run_id=None,
 ) -> str:
     raw = (
         f"OPT|{strategy_id}|{symbols}|{start}|{end}|{param_grid}|{objective}|"
         f"{direction}|{bt_sig}|{params}|{overrides}|cache={matrix_cache_max_mb}"
     )
+    if run_id:
+        raw += f"|run={run_id}"
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 
 
@@ -1636,6 +1639,7 @@ async def optimize_robust_stream(
     mode: Literal["position", "full"] = "position",
     holding_days: PositiveInt = 5,
     hs300: bool = False,
+    run_id: Annotated[str | None, Query(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] = None,
 ):
     """SSE 流式稳健优化: 每组参数在 K 个互不重叠验证段上评估, 按稳健分排名。
 
@@ -1691,7 +1695,7 @@ async def optimize_robust_stream(
         bt_sig += "|hs300=1"
     job_key = "robust:" + _make_opt_job_key(
         strategy_id, symbols, start, end, param_grid, objective, direction,
-        bt_sig, params, overrides, matrix_cache_max_mb,
+        bt_sig, params, overrides, matrix_cache_max_mb, run_id,
     ) + f"|k={int(k_segments)}|mt={int(min_trades_total)}|s2={int(stage2_top_n)}"
 
     if not guard_violated:
@@ -1805,11 +1809,14 @@ def _make_wf_job_key(
     params=None,
     overrides=None,
     matrix_cache_max_mb=512,
+    run_id=None,
 ) -> str:
     raw = (
         f"WF|{strategy_id}|{symbols}|{start}|{end}|{param_grid}|{objective}|"
         f"{direction}|{windows}|{bt_sig}|{params}|{overrides}|cache={matrix_cache_max_mb}"
     )
+    if run_id:
+        raw += f"|run={run_id}"
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 
 
@@ -1844,6 +1851,7 @@ async def walkforward_stream(
     mode: Literal["position", "full"] = "position",
     holding_days: PositiveInt = 5,
     hs300: bool = False,
+    run_id: Annotated[str | None, Query(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] = None,
 ):
     """SSE 流式 walk-forward: 每折训练区间网格优化 -> 测试区间 OOS 回测。
 
@@ -1905,6 +1913,7 @@ async def walkforward_stream(
         params,
         overrides,
         matrix_cache_max_mb,
+        run_id,
     )
 
     if not guard_error:

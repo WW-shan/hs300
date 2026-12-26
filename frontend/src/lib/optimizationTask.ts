@@ -28,6 +28,7 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
 ) {
   const queryKey = kind + '_reconnect'
   const jobKey = kind + '_job_key'
+  const freshRunKey = kind + '_fresh_runs'
   const listeners = new Set<() => void>()
   let generation = 0
   let active: Connection | null = null
@@ -36,6 +37,7 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
   // it reused this backend task. A set handles the rare same-key collision safely.
   const pendingReplacements = new Map<string, Set<Connection>>()
   const cancellingQueries = new Map<string, { qs: string; token: symbol }>()
+  const queriesNeedingFreshRun = new Set<string>()
   // Multiple cancellation responses and terminal events may interleave. Keep the
   // same bounded history as the server registry so a late adoption cannot resurrect it.
   const finishedQueries: { qs: string; at: number }[] = []
@@ -118,8 +120,76 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     return qs + '\0' + key
   }
 
+  function baseQuery(qs: string) {
+    const params = new URLSearchParams(qs)
+    params.delete('run_id')
+    params.sort()
+    return params.toString()
+  }
+
   function isQueryCancelling(qs: string) {
-    return [...cancellingQueries.values()].some(entry => entry.qs === qs)
+    const base = baseQuery(qs)
+    const runId = new URLSearchParams(qs).get('run_id')
+    return [...cancellingQueries.values()].some(entry =>
+      baseQuery(entry.qs) === base && new URLSearchParams(entry.qs).get('run_id') === runId,
+    )
+  }
+
+  function hasQueryCancellation(qs: string) {
+    const base = baseQuery(qs)
+    return [...cancellingQueries.values()].some(entry => baseQuery(entry.qs) === base)
+      || [...pendingConnections()].some(connection =>
+        baseQuery(connection.qs) === base
+        && (connection.cancelRequested || connection.replacementRequested || connection.cancelTimer !== undefined),
+      )
+  }
+
+  function pendingConnections() {
+    const connections = new Set<Connection>(retired)
+    if (active) connections.add(active)
+    for (const entries of pendingReplacements.values()) {
+      for (const connection of entries) connections.add(connection)
+    }
+    return connections
+  }
+
+  function createRunId() {
+    return globalThis.crypto?.randomUUID?.()
+      ?? (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14))
+  }
+
+  function storedFreshRuns() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(freshRunKey) ?? '[]')
+      return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : []
+    } catch { return [] }
+  }
+
+  function persistFreshRuns(values: string[]) {
+    try {
+      if (values.length) localStorage.setItem(freshRunKey, JSON.stringify(values.slice(-64)))
+      else localStorage.removeItem(freshRunKey)
+    } catch { /* Storage failure must not interrupt cancellation. */ }
+  }
+
+  function rememberFreshRun(qs: string) {
+    const base = baseQuery(qs)
+    queriesNeedingFreshRun.add(base)
+    persistFreshRuns([...new Set([...storedFreshRuns(), base])].slice(-64))
+  }
+
+  function forgetFreshRun(qs: string) {
+    const base = baseQuery(qs)
+    queriesNeedingFreshRun.delete(base)
+    persistFreshRuns(storedFreshRuns().filter(item => item !== base))
+  }
+
+  function hasFreshRun(qs: string) {
+    const base = baseQuery(qs)
+    const stored = storedFreshRuns()
+    const needed = queriesNeedingFreshRun.has(base) || stored.includes(base)
+    if (needed) queriesNeedingFreshRun.add(base)
+    return needed
   }
 
   function finishRegistry(connection: Connection) {
@@ -144,12 +214,18 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     const request = Symbol()
     const id = cancellationId(connection.qs, key)
     cancellingQueries.set(id, { qs: connection.qs, token: request })
+    // If the response is lost after the server sets cancel_event, a reloaded page
+    // must not start another run under this still-cancelled backend key.
+    rememberFreshRun(connection.qs)
     const result = await requestBacktestCancel(endpoint, { job_key: key })
     // A new run with the same query may have replaced this cancellation request.
     if (cancellingQueries.get(id)?.token !== request) return 'unknown'
     cancellingQueries.delete(id)
+    if (result !== 'unknown') removePending(connection)
+    if (result === 'inactive' && !hasQueryCancellation(connection.qs)) {
+      forgetFreshRun(connection.qs)
+    }
     if (result !== 'unknown') {
-      removePending(connection)
       finishRegistry(connection)
     }
     return result
@@ -183,6 +259,7 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
   }
 
   function retireForReplacement(connection: Connection) {
+    rememberFreshRun(connection.qs)
     connection.replacementRequested = true
     if (connection.jobKey) {
       addPending(connection)
@@ -254,6 +331,9 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
   }
 
   function connect(qs: string, label?: string) {
+    // A reconnect to the exact run being cancelled must wait. Explicit starts
+    // receive a fresh run_id so the old cancellation cannot target them.
+    if (isQueryCancelling(qs)) return
     const previous = active
     if (previous && previous.qs !== qs) retireForReplacement(previous)
     else if (previous && (previous.cancelRequested || previous.cancelTimer !== undefined)) {
@@ -379,6 +459,8 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     for (const [name, value] of Object.entries(params)) {
       if (value != null && value !== '') query.set(name, String(value))
     }
+    const qs = query.toString()
+    if (hasQueryCancellation(qs) || hasFreshRun(qs)) query.set('run_id', createRunId())
     connect(query.toString(), params.strategy_id)
   }
 
@@ -388,6 +470,7 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
     if (!active || !current?.isPending) return
     const connection = active
     connection.cancelRequested = true
+    rememberFreshRun(connection.qs)
     current = { ...current, isPending: false, error: '正在取消', reconnecting: false }
     if (connection.jobKey) cancelCurrent(connection, connection.jobKey)
     else if (connection.cancelTimer === undefined) {

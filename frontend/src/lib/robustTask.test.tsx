@@ -477,13 +477,24 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
     expect(localStorage.getItem(queryKey)).toBe(streams[0].url.split('?')[1])
     expect(localStorage.getItem(jobKey)).toBe('offline')
     expect(reportTaskFinished).not.toHaveBeenCalled()
+    act(() => clear())
+    vi.mocked(reportTaskFinished).mockClear()
     let reply!: (response: Response) => void
     vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))
     act(() => { start(params); streams[1].send('job', { key: 'previous' }); stop(); start(params) })
+    expect(streams).toHaveLength(3)
+    expect(new URL(streams[2].url, 'http://localhost').searchParams.get('run_id')).toMatch(/^[a-zA-Z0-9_-]{1,80}$/)
     await act(async () => { reply(Response.json({ ok: true })) })
+    expect(reportTaskFinished).toHaveBeenCalledExactlyOnceWith(kind, {
+      qs: streams[1].url.split('?')[1],
+    })
+    act(() => start(params))
+    expect(streams).toHaveLength(4)
     expect(task).toMatchObject({ isPending: true, error: null })
-    expect(localStorage.getItem(queryKey)).toBe(streams[2].url.split('?')[1])
-    expect(reportTaskFinished).not.toHaveBeenCalled()
+    expect(localStorage.getItem(queryKey)).toBe(streams[3].url.split('?')[1])
+    expect(reportTaskFinished).toHaveBeenCalledExactlyOnceWith(kind, {
+      qs: streams[1].url.split('?')[1],
+    })
   })
 
   it('断线恢复后可以接收结果，其他标签页的重连缓存和注册表项不受影响', () => {

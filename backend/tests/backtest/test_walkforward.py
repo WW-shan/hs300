@@ -754,6 +754,9 @@ def test_wf_job_key_distinguishes_windows():
     from app.api.backtest import _make_wf_job_key
     base = _make_wf_job_key("s", None, None, None, '{"p":[1]}', "sortino", None, "252/63/63", "sig")
     assert base != _make_wf_job_key("s", None, None, None, '{"p":[1]}', "sortino", None, "120/30/30", "sig")
+    assert base != _make_wf_job_key(
+        "s", None, None, None, '{"p":[1]}', "sortino", None, "252/63/63", "sig", run_id="retry-1",
+    )
 
 
 def test_wf_job_key_distinguishes_params_and_overrides():
