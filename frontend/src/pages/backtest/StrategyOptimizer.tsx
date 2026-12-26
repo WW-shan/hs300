@@ -87,16 +87,16 @@ export function StrategyOptimizer() {
 
   // 折预览: 运行前实时显示验证窗切分 (不回测)
   const preview = useQuery({
-    queryKey: ['robust-preview', start, end, kSegments],
+    queryKey: QK.robustOptimizePreview(start, end, kSegments),
     queryFn: () => api.robustOptimizePreview(start, end, kSegments),
     enabled: !!sweep.strategyId && start < end,
     retry: false,
     staleTime: 30_000,
   })
-  const windows = preview.data?.windows
+  const windows = preview.isSuccess ? preview.data.windows : undefined
   const previewWarnings = preview.data?.warnings ?? []
 
-  const canRun = sweep.selected && sweep.strategyId && preview.isSuccess && (windows?.length ?? 0) > 0
+  const canRun = sweep.selected && sweep.strategyId && preview.fetchStatus === 'idle' && (windows?.length ?? 0) > 0
     && !sweep.scopeBlocked && start < end && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
     && validMinTrades && !sweep.gridError && !task?.isPending
 

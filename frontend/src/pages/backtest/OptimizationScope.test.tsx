@@ -141,6 +141,40 @@ for (const [name, Page, start, stop] of [
 
       expect((await mount()).run.disabled).toBe(true)
     })
+
+    it('稳健优化重新校验时禁止提交，拒绝后隐藏缓存的验证窗，恢复后可重试', async () => {
+      const { run } = await mount()
+      expect(run.disabled).toBe(false)
+      expect(host.textContent).toContain('2024-01-02 ~ 2024-01-05')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      let rejectPreview!: (reason: Error) => void
+      vi.mocked(api.robustOptimizePreview).mockImplementationOnce(
+        () => new Promise((_, reject) => { rejectPreview = reject }),
+      )
+      const queryKey = QK.robustOptimizePreview(...vi.mocked(api.robustOptimizePreview).mock.lastCall!)
+      const refresh = () => client.invalidateQueries({ queryKey })
+      let pending!: Promise<void>
+      await act(async () => {
+        pending = refresh()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(run.disabled).toBe(true)
+      await act(async () => {
+        rejectPreview(new Error('回测区间超限'))
+        await pending
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(run.disabled).toBe(true)
+      expect(host.textContent).toContain('回测区间超限')
+      expect(host.textContent).not.toContain('2024-01-02 ~ 2024-01-05')
+      await act(async () => {
+        await refresh()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(run.disabled).toBe(false)
+      expect(host.textContent).toContain('2024-01-02 ~ 2024-01-05')
+      expect(host.textContent).not.toContain('回测区间超限')
+    })
   }
 
   if (Page === StrategyWalkForward) it('无可用折时禁止提交', async () => {

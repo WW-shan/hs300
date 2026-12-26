@@ -120,6 +120,8 @@ export const QK = {
 
   // Backtest
   backtestStatus:       ['backtest-status'] as const,
+  robustOptimizePreview: (start: string, end: string, segments: number) =>
+                          ['robust-preview', start, end, segments] as const,
   walkforwardPreview:   (start: string, end: string, train: string, test: string, step: string, hs300 = false) =>
                           ['wf-preview', start, end, train, test, step, hs300] as const,
   // 模拟盘使用独立响应结构，沿用候选方案前缀以接收增删改失效通知。

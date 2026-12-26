@@ -1528,6 +1528,8 @@ async def optimize_robust_preview(
         windows = split_validation_windows(start_date, end_date, int(k_segments))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    # 稳健优化按完整区间加载矩阵，预览和执行都受总跨度限制。
+    _guard_server_backtest_range(start_date, end_date)
     warnings: list[str] = []
     if len(windows) < 3:
         warnings.append(f"验证段数 {len(windows)} < 3, 稳健分统计意义不足, 建议扩大区间")

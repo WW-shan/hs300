@@ -201,6 +201,30 @@ def test_optimization_default_start_keeps_database_reads_off_event_loop(
     assert reads == ["worker"]
 
 
+@pytest.mark.parametrize("guard,end,allowed", [
+    (True, "2024-07-04", True),   # 186 日，含首尾
+    (True, "2024-07-05", False),  # 187 日，即使每个验证段都很短，整体仍超限
+    (False, "2024-07-05", True),
+])
+def test_robust_preview_matches_server_range_guard(client, stream_runs, monkeypatch, guard, end, allowed):
+    monkeypatch.setattr(settings, "backtest_range_guard", guard)
+    path, extra = STREAMS[1]
+    dates = {"start": "2024-01-01", "end": end, "k_segments": 4}
+    preview = client.get("/api/backtest/optimize-robust/preview", params=dates)
+    diagnostic = client.get(path, params={**extra, **dates, "validate_only": True})
+    assert not stream_runs and not api._running_jobs
+    if allowed:
+        assert preview.status_code == 200 and diagnostic.status_code == 204
+        assert preview.json()["windows"][-1]["end"] == end
+        assert _done(client, path, **extra, **dates)["run"] == 1
+    else:
+        assert preview.status_code == diagnostic.status_code == 400
+        assert preview.json()["detail"] == diagnostic.json()["detail"]
+        refused = client.get(path, params={**extra, **dates})
+        assert "event: error" in refused.text and preview.json()["detail"] in refused.text
+        assert not stream_runs and not api._running_jobs
+
+
 @pytest.mark.parametrize("field", ["start", "end"])
 def test_robust_result_cache_uses_resolved_dates(client, stream_runs, monkeypatch, field):
     path, extra = STREAMS[1]
