@@ -655,9 +655,6 @@ def launch_integrity_repair(
     job_id, is_new = job_store.create()
     if not is_new:
         return job_id, False
-
-    with contextlib.suppress(Exception):
-        _record_repair_attempt(repo.store.data_dir, start_date)
     qs = getattr(app_state, "quote_service", None)
 
     def progress(stage: str, pct: int, msg: str,
@@ -680,6 +677,11 @@ def launch_integrity_repair(
                 lookback_days=(queued_today - start_date).days, end_date=queued_today - timedelta(days=1),
             )
             if report["repairable_count"]:
+                # Capacity and the fresh scan must both succeed before starting
+                # the retry cooldown. A task rejected before work begins should
+                # not suppress the next automatic repair attempt for six hours.
+                with contextlib.suppress(Exception):
+                    _record_repair_attempt(repo.store.data_dir, start_date)
                 report = run_repair(repo, capset, report["id"], on_progress=progress, auto_scope=scope)
             return {"integrity_report": report}
 

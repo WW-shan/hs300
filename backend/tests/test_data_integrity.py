@@ -684,6 +684,52 @@ def test_boot_check_launches_repair_within_window(tmp_path, monkeypatch, enabled
     assert {p: p.read_bytes() for p in data_dir.rglob("*") if p.is_file()} == before
 
 
+@pytest.mark.parametrize("block_at", ["run_slot", "capacity"])
+def test_blocked_repair_does_not_start_backoff(tmp_path, monkeypatch, block_at):
+    import threading
+
+    from app.data_providers.capability_set import Cap
+    from app.services import data_integrity, pipeline_jobs
+
+    started = threading.Event()
+
+    class JobStoreStub:
+        @staticmethod
+        def create():
+            return "blocked-job", True
+
+        @staticmethod
+        def fail(*_args):
+            started.set()
+
+    monkeypatch.setattr(pipeline_jobs, "job_store", JobStoreStub())
+    monkeypatch.setattr(
+        pipeline_jobs, "try_acquire_run_slot", lambda _job_id: block_at != "run_slot",
+    )
+    if block_at == "capacity":
+        monkeypatch.setattr(
+            pipeline_jobs, "run_with_capacity", lambda _job_id, _fn: {"error": "busy"},
+        )
+    monkeypatch.setattr(pipeline_jobs, "release_run_slot", lambda _job_id: None)
+
+    today = datetime.now(CN_TZ).date()
+    state = SimpleNamespace(
+        repo=SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path)),
+        capabilities=SimpleNamespace(has=lambda cap: cap == Cap.KLINE_DAILY_BATCH),
+        quote_service=None,
+    )
+
+    job_id, is_new = data_integrity.launch_integrity_repair(
+        state, today - timedelta(days=1), "test", issues=[
+            IntegrityIssue(today - timedelta(days=1), "kline_daily", "snapshot"),
+        ],
+    )
+
+    assert (job_id, is_new) == ("blocked-job", True)
+    assert started.wait(timeout=2)
+    assert data_integrity.repair_backoff_remaining_s(tmp_path, today - timedelta(days=1)) == 0
+
+
 # ── 管道自愈端到端 (钩子3, 离线集成) ────────────────────────────────
 
 
