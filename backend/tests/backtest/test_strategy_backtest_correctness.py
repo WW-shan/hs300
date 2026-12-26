@@ -1043,10 +1043,28 @@ def filter_backtest(df, params):
 
     result = service.run(StrategyBacktestConfig(
         strategy_id="test", symbols=None, start=friday, end=tuesday, mode="position",
-        entry_fill="open_t", exit_fill="open_t+1", max_positions=1,
+        entry_fill="close_t", exit_fill="open_t+1", max_positions=1,
     ))
     assert result.error is None
     assert [(trade["entry_date"], trade["exit_date"], trade["exit_reason"]) for trade in result.trades] == [
         (str(friday), str(monday), "max_hold"),
     ]
     assert result.trades[0]["exit_price"] == pytest.approx(11.0)
+
+
+def test_ordinary_daily_strategy_cannot_fill_at_open_before_its_signal():
+    panel = pl.DataFrame([
+        {"symbol": "A", "date": date(2024, 1, 2), "open": 10.0, "high": 12.0,
+         "low": 9.0, "close": 11.0, "volume": 100_000, "amount": 1_100_000.0},
+    ])
+    service = StrategyBacktestService(
+        _EngineStub(panel), _StrategyEngineStub(_strategy()),
+    )
+
+    result = service.run(StrategyBacktestConfig(
+        strategy_id="test", symbols=None, start=date(2024, 1, 2), end=date(2024, 1, 2),
+        entry_fill="open_t", exit_fill="open_t+1",
+    ))
+
+    assert result.error is not None
+    assert "盘前执行策略" in result.error

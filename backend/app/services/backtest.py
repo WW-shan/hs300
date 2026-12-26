@@ -161,6 +161,9 @@ class BacktestService:
 
     def _run(self, config: BacktestConfig) -> BacktestResult:
         result = BacktestResult(uuid.uuid4().hex[:10], _config_to_dict(config), {}, [], [], [])
+        if config.matching == "open_t":
+            result.stats = {"error": "日线信号不能按当日开盘成交，请使用信号日收盘或次日开盘"}
+            return result
 
         panel = self._load_panel(config.symbols, config.start, config.end, config.asset_type)
         if panel.is_empty():

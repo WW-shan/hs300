@@ -1107,8 +1107,11 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
   const [start, setStart] = useState(snapshotInput?.start ?? saved?.start ?? monthsAgo(3))
   const [end, setEnd] = useState(snapshotInput?.end ?? saved?.end ?? today)
   // 成交口径: 建仓/清仓可独立配置。向后兼容老 matching (派生为 entry=exit=matching)。
-  const [matching, setMatching] = useState<'close_t' | 'open_t' | 'open_t+1'>(saved?.matching ?? 'open_t+1')
-  const [entryFill, setEntryFill] = useState<'close_t' | 'open_t' | 'open_t+1'>(saved?.entryFill ?? saved?.matching ?? 'open_t+1')
+  // 旧配置的当日开盘只对竞价策略有效，按策略详情单独指定。
+  const [matching, setMatching] = useState<'close_t' | 'open_t+1'>(saved?.matching === 'close_t' ? 'close_t' : 'open_t+1')
+  const [entryFill, setEntryFill] = useState<'close_t' | 'open_t+1'>(
+    (saved?.entryFill ?? saved?.matching) === 'close_t' ? 'close_t' : 'open_t+1',
+  )
   const [exitFill, setExitFill] = useState<'close_t' | 'open_t+1' | 'signal_next_minute'>(
     snapshotInput && saved?.exitFill === 'signal_next_minute'
       ? 'open_t+1'
@@ -1235,11 +1238,10 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
       setStart(cfg.start === undefined ? klineDateRange(3, defaultEnd).start : String(cfg.start ?? '').slice(0, 10))
       setEnd(nextEnd)
     }
-    const match = cfg.matching === 'close_t' || cfg.matching === 'open_t' ? cfg.matching : 'open_t+1'
-    const entry = cfg.entry_fill ?? match
+    const match = cfg.matching ?? 'open_t+1'
     const exit = cfg.exit_fill ?? match
-    setMatching(match)
-    setEntryFill(entry === 'close_t' || entry === 'open_t' ? entry : 'open_t+1')
+    setMatching(match === 'close_t' ? 'close_t' : 'open_t+1')
+    setEntryFill((cfg.entry_fill ?? match) === 'close_t' ? 'close_t' : 'open_t+1')
     setExitFill(exit === 'signal_next_minute' || exit === 'open_t+1' ? exit : 'close_t')
     setFees(String(scaleRate(cfg.commission_pct ?? cfg.fees_pct ?? 0.0002, 4)))
     if (nextAssetType !== 'etf') {
@@ -2554,8 +2556,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                   <span className="truncate text-secondary">{minuteEntry}</span>
                 </div>
               ) : (
-                <select value={entryFill} onChange={e => setEntryFill(e.target.value as 'close_t' | 'open_t' | 'open_t+1')} className={INPUT_CLS}>
-                  <option value="open_t">当日开盘（盘前信号）</option>
+                <select value={entryFill} onChange={e => setEntryFill(e.target.value as 'close_t' | 'open_t+1')} className={INPUT_CLS}>
                   <option value="open_t+1">次日开盘（推荐）</option>
                   <option value="close_t">信号日收盘</option>
                 </select>
@@ -3122,7 +3123,7 @@ export function StrategyBacktest({ loadCandidate, onLoadConsumed, snapshotInput 
                     <div>
                       <dt className="text-[10px] text-muted">成交口径</dt>
                       <dd className="mt-0.5 text-foreground">
-                        {isPostAuction ? '09:30 连续竞价限价' : isMinuteStrategy ? minuteEntry : entryFill === 'open_t' ? '当日开盘' : entryFill === 'close_t' ? '信号日收盘' : '次日开盘'}
+                        {isPostAuction ? '09:30 连续竞价限价' : isMinuteStrategy ? minuteEntry : entryFill === 'close_t' ? '信号日收盘' : '次日开盘'}
                         {' / '}
                         {isPostAuction ? '到期日开盘' : isEtfMinute ? (etfTimedExit ? `T+0 ${etfExitTime} 触发` : '风控或到期退出') : isMinuteLimit ? minuteExit : isMinuteStrategy ? minuteExpiry : exitFill === 'signal_next_minute' ? '分钟触发' : exitFill === 'open_t+1' ? '次日开盘' : '信号日收盘'}
                       </dd>

@@ -581,6 +581,10 @@ def audit_trade_timing(trades: list[dict], config: dict, backend: str, *, etf_po
     """检查已记录的信号日与成交日，不把期末估值记录当成次日信号成交。"""
     differences, compared, examples = 0, 0, []
     post_auction = config.get("entry_execution") == "post_auction"
+    unsupported_open = (
+        backend != "minute_filter" and not post_auction
+        and (config.get("entry_fill") or config.get("matching")) == "open_t"
+    )
     etf_intraday = (
         backend == "minute_filter" and config.get("asset_type") == "etf"
         and config.get("minute_exit") == "etf_intraday"
@@ -595,7 +599,7 @@ def audit_trade_timing(trades: list[dict], config: dict, backend: str, *, etf_po
             fill = trade.get(f"{side}_date")
             timed_exit = backend == "minute_filter" and bool(config.get("minute_exit"))
             if not signal or not fill:
-                if timed_exit:
+                if timed_exit or (side == "entry" and (post_auction or unsupported_open)):
                     differences += 1
                     compared += 1
                 continue
@@ -606,8 +610,10 @@ def audit_trade_timing(trades: list[dict], config: dict, backend: str, *, etf_po
             if side == "exit" and trade.get("exit_reason") != "signal":
                 next_open = False
             compared += 1
-            wrong_clock = post_auction and side == "entry" and (
-                signal != fill or trade.get("entry_signal_time") != "09:26" or trade.get("entry_fill_time") != "09:30"
+            wrong_clock = side == "entry" and (
+                unsupported_open or (post_auction and (
+                    signal != fill or trade.get("entry_signal_time") != "09:26" or trade.get("entry_fill_time") != "09:30"
+                ))
             )
             same_day_sale = post_auction and side == "exit" and fill <= str(trade.get("entry_date"))[:10]
             if timed_exit:

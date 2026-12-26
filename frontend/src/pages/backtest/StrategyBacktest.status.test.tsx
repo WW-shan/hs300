@@ -739,6 +739,17 @@ it.each([
   }
 })
 
+it('普通日线载入旧开盘口径时展示并提交次日开盘，保留独立清仓口径', async () => {
+  await loadStrategyCandidate({ matching: 'open_t', entry_fill: 'open_t', exit_fill: 'close_t' })
+  expect(host.querySelector('option[value="open_t"]')).toBeNull()
+  const selected = host.querySelector('option[value="open_t+1"]')?.closest('select')
+  expect(selected?.value).toBe('open_t+1')
+  await act(async () => runButton()!.click())
+  expect(startBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
+    matching: 'open_t+1', entry_fill: 'open_t+1', exit_fill: 'close_t',
+  }))
+})
+
 it('09:26 竞价策略展示并提交固定的连续竞价成交口径', async () => {
   const { api } = await import('@/lib/api')
   vi.mocked(api.dataStatus).mockResolvedValue(busy)

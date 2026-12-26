@@ -1700,6 +1700,12 @@ class StrategyBacktestService:
             return _err(str(e))
 
         opening_order = s.meta.get("entry_execution") == "post_auction"
+        if (
+            config.entry_fill == "open_t"
+            and not opening_order
+            and s.execution_backend != "minute_filter"
+        ):
+            return _err("当日开盘成交仅支持明确声明的盘前执行策略，普通日线信号请使用信号日收盘或次日开盘")
         if opening_order:
             from app.strategy_library import required_adapter
 

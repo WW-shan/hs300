@@ -520,6 +520,18 @@ def test_trade_timing_checks_future_dates_and_next_open_but_respects_minute_entr
     assert audit_trade_timing([trade], {"exit_fill": "open_t+1"}, "matrix_native")["status"] == "passed"
 
 
+@pytest.mark.parametrize("config", [{"entry_fill": "open_t"}, {"matching": "open_t"}])
+def test_trade_timing_rejects_same_open_without_preopen_contract(config):
+    trade = {
+        "symbol": "600000.SH", "entry_signal_date": "2024-01-05", "entry_date": "2024-01-05",
+        "entry_signal_time": "09:26", "entry_fill_time": "09:30",
+    }
+    assert audit_trade_timing([trade], config, "matrix_native")["status"] == "failed"
+    assert audit_trade_timing([trade], config, "minute_filter")["status"] == "passed"
+    opening = {**config, "entry_execution": "post_auction"}
+    assert audit_trade_timing([trade], opening, "matrix_native")["status"] == "passed"
+
+
 def test_trade_timing_validates_multi_stage_minute_exit_fills_per_leg():
     cfg = {"minute_exit": "staged_minute_exit", "exit_fill": "open_t+1"}
     base_trade = {
@@ -695,10 +707,10 @@ def test_minute_replay_checks_intraday_future_and_tracks_minute_inputs(tmp_path,
 
 def test_minute_backtest_with_fund_flow_preserves_daily_filter(service_factory, tmp_path):
     from dataclasses import replace
-    from datetime import datetime, time
 
     from app.services.ext_data import ExtConfig, ExtConfigStore, ExtField, write_ext_parquet
     from tests.backtest.test_minute_backtest import TEST_STRATEGY_SOURCE
+    from tests.minute_samples import minute_session
 
     service = service_factory("polars_expr")
     strategies = tmp_path / "strategies" / "custom"
@@ -725,18 +737,11 @@ def filter(df, params):
 
     flow_day, minute_day, end = date(2024, 1, 3), date(2024, 1, 4), date(2024, 1, 5)
     symbols = ["600000.SH", "000001.SZ"]
-    minute_path = tmp_path / "kline_minute" / f"date={minute_day}" / "part.parquet"
-    minute_path.parent.mkdir()
-    pl.DataFrame({
-        "symbol": [symbols[0]],
-        "datetime": [datetime.combine(minute_day, time(9, 35))],
-        "open": [12.8],
-        "high": [12.8],
-        "low": [12.8],
-        "close": [12.8],
-        "volume": [1000.0],
-        "amount": [12800.0],
-    }).write_parquet(minute_path)
+    for day, price in [(minute_day, 12.8), (end, 12.0)]:
+        minute_path = tmp_path / "kline_minute" / f"date={day}" / "part.parquet"
+        minute_path.parent.mkdir()
+        # 前四分钟保持前收，09:35 才首次超过前收的 105%。
+        minute_session(day, symbols[0], price, before_0935=12.0).write_parquet(minute_path)
     table = ExtConfig(
         "eastmoney_fund_flow", "东财每日资金流", "timeseries", [ExtField("main_net_inflow", "float")],
     )

@@ -65,6 +65,12 @@ def test_max_hold_uses_elapsed_trading_bars(run_signal, hold_days, exit_day):
     assert trade["duration"] == str(exit_day)
 
 
+def test_daily_signal_cannot_fill_before_macd_is_known(run_signal):
+    result = run_signal(bars(), matching="open_t", max_hold_days=1)
+    assert result["trades"] == []
+    assert "当日开盘" in result["stats"]["error"]
+
+
 def test_next_open_accounts_for_missing_bars_costs_and_idle_symbols(run_signal):
     panel = bars(
         open=[10.0, 10.0, 12.0, 13.0, 13.0],
