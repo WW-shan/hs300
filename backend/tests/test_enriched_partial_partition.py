@@ -111,12 +111,23 @@ def test_computed_partition_with_halt_is_preserved_on_repeated_checks(tmp_path, 
         assert target.read_bytes() == original
 
 
-@pytest.mark.parametrize("actual", [["a"], ["a", "a"], ["a", "extra"], ["a", "extra", "other"]])
+@pytest.mark.parametrize("actual", [
+    ["a"], ["a", "a"], ["a", "extra"], ["a", "extra", "other"], ["a", "b", "extra"],
+])
 def test_missing_active_symbol_is_not_hidden_by_counts(tmp_path, actual):
     daily = tmp_path / "daily"
     enriched = tmp_path / "enriched"
     _write_partition(daily, "2026-09-07", ["a", "b"])
     _write_partition(enriched, "2026-09-07", actual)
+
+    assert _partial_dates(daily, enriched) == ["2026-09-07"]
+
+
+def test_enriched_only_symbol_is_reported_for_removal(tmp_path):
+    daily = tmp_path / "daily"
+    enriched = tmp_path / "enriched"
+    _write_partition(daily, "2026-09-07", ["a", "b"])
+    _write_partition(enriched, "2026-09-07", ["a", "b", "delisted"])
 
     assert _partial_dates(daily, enriched) == ["2026-09-07"]
 
@@ -144,15 +155,48 @@ def test_missing_daily_required_column_does_not_delete(tmp_path, missing):
 
 
 @pytest.mark.parametrize("broken_kind", ["daily", "enriched"])
-def test_unreadable_partition_does_not_delete(tmp_path, broken_kind):
+def test_unreadable_daily_is_left_alone_but_corrupt_enriched_is_rebuilt(tmp_path, broken_kind):
     daily = tmp_path / "daily"
     enriched = tmp_path / "enriched"
     _write_partition(daily, "2026-09-07", ["a", "b"])
     _write_partition(enriched, "2026-09-07", ["a"])
     (tmp_path / broken_kind / "date=2026-09-07" / "broken.parquet").write_bytes(b"broken")
 
-    assert _partial_dates(daily, enriched) == []
+    assert _partial_dates(daily, enriched) == (["2026-09-07"] if broken_kind == "enriched" else [])
     assert (enriched / "date=2026-09-07" / "part.parquet").exists()
+
+
+def test_recompute_rejects_daily_rows_from_a_different_partition(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "_custom_signal_exprs", {})
+    daily = tmp_path / "kline_daily"
+    enriched = tmp_path / "kline_daily_enriched"
+    first, second = date(2026, 9, 7), date(2026, 9, 8)
+
+    def write_daily(day, symbol):
+        part = daily / f"date={day}"
+        part.mkdir(parents=True)
+        pl.DataFrame({
+            "symbol": [symbol], "date": [day], "open": [10.0], "high": [11.0],
+            "low": [9.0], "close": [10.0], "volume": [100.0], "amount": [1000.0],
+        }).write_parquet(part / "part.parquet")
+
+    write_daily(first, "600001.SH")
+    write_daily(second, "600002.SH")
+    pipeline.run_pipeline(data_dir=tmp_path)
+    before = {
+        part.name: (part / "part.parquet").read_bytes()
+        for part in date_partition_dirs(enriched)
+    }
+    first_part = daily / f"date={first}" / "part.parquet"
+    pl.read_parquet(first_part).with_columns(pl.lit(second).alias("date")).write_parquet(first_part)
+
+    with pytest.raises(RuntimeError, match="分区日期"):
+        pipeline.run_pipeline(data_dir=tmp_path, symbols=["600001.SH"])
+
+    assert {
+        part.name: (part / "part.parquet").read_bytes()
+        for part in date_partition_dirs(enriched)
+    } == before
 
 
 def test_partition_files_are_checked_together(tmp_path):
@@ -164,6 +208,85 @@ def test_partition_files_are_checked_together(tmp_path):
     pl.DataFrame({"symbol": ["b"]}).write_parquet(target)
 
     assert _partial_dates(daily, enriched) == []
+
+
+@pytest.mark.parametrize("incremental", [True, False])
+def test_partition_date_is_taken_from_immediate_directory_only(tmp_path, incremental):
+    root = tmp_path / "date=2026-09-01" / "restore"
+    day = date(2026, 9, 7)
+    daily = root / "kline_daily"
+    _write_partition(daily, str(day), ["a"])
+    part = daily / f"date={day}" / "part.parquet"
+    pl.read_parquet(part).with_columns(date=pl.lit(day), low=pl.lit(1.)).write_parquet(part)
+
+    assert pipeline.run_pipeline(root, new_dates_only=incremental) == 1
+    result = pl.read_parquet(root / "kline_daily_enriched" / f"date={day}" / "part.parquet")
+    assert result["date"].to_list() == [day]
+    assert "_daily_source_path" not in result.columns
+
+
+def test_bad_partition_name_cannot_publish_a_valid_row_date(tmp_path):
+    daily = tmp_path / "kline_daily"
+    _write_partition(daily, "2026-02-31", ["a"])
+    part = daily / "date=2026-02-31" / "part.parquet"
+    pl.read_parquet(part).with_columns(date=pl.lit(date(2026, 2, 27)), low=pl.lit(1.)).write_parquet(part)
+
+    with pytest.raises(RuntimeError, match="分区日期"):
+        pipeline.run_pipeline(tmp_path)
+    assert not date_partition_dirs(tmp_path / "kline_daily_enriched")
+
+
+def test_cross_day_shards_must_not_hide_a_misdated_row(tmp_path, monkeypatch):
+    from app.enriched_generation import get_enriched_generation
+
+    monkeypatch.setattr(pipeline, "_custom_signal_exprs", {})
+    daily = tmp_path / "kline_daily"
+    enriched = tmp_path / "kline_daily_enriched"
+    first, second = date(2026, 9, 7), date(2026, 9, 8)
+    for day in (first, second):
+        _write_partition(daily, str(day), ["600001.SH"])
+        main = daily / f"date={day}" / "part.parquet"
+        row = pl.read_parquet(main).with_columns(date=pl.lit(day), low=pl.lit(1.0))
+        row.write_parquet(main)
+        row.with_columns(high=pl.lit(2.0), close=pl.lit(2.0)).write_parquet(main.with_name("old.parquet"))
+
+    assert pipeline.run_pipeline(tmp_path) == 2
+    before = {p: p.read_bytes() for p in enriched.glob("date=*/*.parquet")}
+    assert len(before) == 2
+    assert all(pl.read_parquet(p)["raw_close"].to_list() == [1.0] for p in before)
+    generation = get_enriched_generation(tmp_path, "stock")
+
+    # 前日旧分片的错误键恰好与次日主文件重合，不能在校验前被后者覆盖。
+    old = daily / f"date={first}" / "old.parquet"
+    pl.read_parquet(old).with_columns(date=pl.lit(second)).write_parquet(old)
+    with pytest.raises(RuntimeError, match=r"600001.SH 2026-09-08.*分区日期 2026-09-07"):
+        pipeline.run_pipeline(tmp_path)
+    assert {p: p.read_bytes() for p in enriched.glob("date=*/*.parquet")} == before
+    assert get_enriched_generation(tmp_path, "stock") == generation
+
+
+def test_published_halt_supersedes_trading_row_in_old_shard(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "_custom_signal_exprs", {})
+    daily = tmp_path / "kline_daily"
+    enriched = tmp_path / "kline_daily_enriched"
+    day = "2026-09-07"
+    _write_partition(daily, day, ["a", "b"])
+    part = daily / f"date={day}"
+    main = part / "part.parquet"
+    rows = pl.read_parquet(main).with_columns(date=pl.lit(date.fromisoformat(day)), low=pl.lit(1.0))
+    rows.filter(pl.col("symbol") == "b").write_parquet(part / "stale.parquet")
+    rows.with_columns([
+        pl.when(pl.col("symbol") == "b").then(0.0).otherwise(pl.col(c)).alias(c)
+        for c in ("open", "high", "low", "volume", "amount")
+    ]).write_parquet(main)
+    originals = {p: p.read_bytes() for p in part.glob("*.parquet")}
+    pipeline.run_pipeline(data_dir=tmp_path)
+    target = enriched / f"date={day}" / "part.parquet"
+    assert pl.read_parquet(target)["symbol"].to_list() == ["a"]
+    for _ in range(2):
+        assert _partial_dates(daily, enriched) == []
+        assert daily_pipeline._find_stale_price_partitions(daily, enriched, {day}) == []
+    assert {p: p.read_bytes() for p in part.glob("*.parquet")} == originals
 
 
 @pytest.mark.parametrize("missing", ["volume", "amount"])
@@ -181,10 +304,93 @@ def test_all_halted_partition_does_not_require_active_rows(tmp_path):
     daily = tmp_path / "daily"
     enriched = tmp_path / "enriched"
     _write_partition(daily, "2026-09-07", ["a", "b"])
-    _write_partition(enriched, "2026-09-07", ["a"])
+    _write_partition(enriched, "2026-09-07", [])
     path = daily / "date=2026-09-07" / "part.parquet"
     pl.read_parquet(path).with_columns(pl.lit(0.0).alias("open"), pl.lit(0.0).alias("high")).write_parquet(path)
     assert _partial_dates(daily, enriched) == []
+
+
+def test_all_halted_partition_with_old_symbols_needs_repair(tmp_path):
+    daily = tmp_path / "daily"
+    enriched = tmp_path / "enriched"
+    _write_partition(daily, "2026-09-07", ["a", "b"])
+    _write_partition(enriched, "2026-09-07", ["a", "b", "previously_active"])
+    path = daily / "date=2026-09-07" / "part.parquet"
+    pl.read_parquet(path).with_columns(pl.lit(0.0).alias("open"), pl.lit(0.0).alias("high")).write_parquet(path)
+
+    assert _partial_dates(daily, enriched) == ["2026-09-07"]
+
+
+@pytest.mark.parametrize("mode", ["full", "repair", "append"])
+def test_confirmed_all_halted_day_publishes_empty_partition_once(tmp_path, mode):
+    daily = tmp_path / "kline_daily"
+    enriched = tmp_path / "kline_daily_enriched"
+    day = "2026-09-07"
+    _write_partition(daily, day, ["a", "b"])
+    path = daily / f"date={day}" / "part.parquet"
+    pl.read_parquet(path).with_columns(
+        date=pl.lit(date.fromisoformat(day)), low=pl.lit(0.0), open=pl.lit(0.0),
+        high=pl.lit(0.0), volume=pl.lit(0.0), amount=pl.lit(0.0),
+    ).write_parquet(path)
+    if mode != "append":
+        _write_partition(enriched, day, ["a", "previously_active"])
+    pipeline.run_pipeline(
+        data_dir=tmp_path, new_dates_only=mode != "full",
+        rebuild_from=date.fromisoformat(day) if mode == "repair" else None,
+    )
+    stored = pl.read_parquet(enriched / f"date={day}" / "part.parquet")
+    assert stored.is_empty()
+    assert {"date", "symbol", "raw_close"} <= set(stored.columns)
+    assert _partial_dates(daily, enriched) == []
+
+
+@pytest.mark.parametrize("mode", ["full", "append"])
+def test_unconfirmed_new_day_without_active_rows_is_rejected(tmp_path, mode):
+    daily = tmp_path / "kline_daily"
+    enriched = tmp_path / "kline_daily_enriched"
+    day = "2026-09-07"
+    _write_partition(daily, day, ["a", "b"])
+    raw_path = daily / f"date={day}" / "part.parquet"
+    pl.read_parquet(raw_path).with_columns(
+        date=pl.lit(date.fromisoformat(day)), low=pl.lit(1.0), open=pl.lit(1.0),
+        high=pl.lit(1.0), close=pl.lit(1.0), volume=pl.lit(0.0), amount=pl.lit(0.0),
+    ).write_parquet(raw_path)
+    original = raw_path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="缺少日K分区"):
+        pipeline.run_pipeline(data_dir=tmp_path, new_dates_only=mode == "append")
+
+    assert not (enriched / f"date={day}").exists()
+    assert raw_path.read_bytes() == original
+
+
+@pytest.mark.parametrize(("field", "reason"), [
+    ("volume", "缺少日K分区"), ("amount", "原始日K无效或重复"),
+    ("blank_symbol", "原始日K无效或重复"), ("inverted_prices", "原始日K无效或重复"),
+])
+def test_ambiguous_halt_preserves_published_history(tmp_path, field, reason):
+    day = "2026-09-07"
+    daily = tmp_path / "kline_daily"
+    enriched = tmp_path / "kline_daily_enriched"
+    for directory in (daily, enriched):
+        _write_partition(directory, day, ["a"])
+    raw = daily / f"date={day}" / "part.parquet"
+    changes = {"open": pl.lit(0.0), "high": pl.lit(0.0), "low": pl.lit(0.0),
+               "volume": pl.lit(0.0), "amount": pl.lit(0.0)}
+    if field == "blank_symbol":
+        changes["symbol"] = pl.lit("  ")
+    elif field == "inverted_prices":
+        changes["low"] = pl.lit(1.0)
+    else:
+        changes.pop("amount" if field == "volume" else "volume")
+    pl.read_parquet(raw).with_columns(
+        date=pl.lit(date.fromisoformat(day)), **changes,
+    ).write_parquet(raw)
+    existing = enriched / f"date={day}" / "part.parquet"
+    before = existing.read_bytes()
+    with pytest.raises(RuntimeError, match=reason):
+        pipeline.run_pipeline(data_dir=tmp_path)
+    assert existing.read_bytes() == before
 
 
 def test_partial_interior_date_is_rebuilt_without_new_daily_or_factors(tmp_path, monkeypatch):

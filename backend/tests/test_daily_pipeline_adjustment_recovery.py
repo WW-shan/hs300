@@ -1,13 +1,13 @@
 """盘中额外日期不掩盖历史缺口，除权合并后中断可恢复。全程使用本地合成行情。"""
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import polars as pl
 import pytest
 
 from app.data_providers import custom
-from app.data_providers.capability_set import CapabilitySet
+from app.data_providers.capability_set import Cap, CapabilitySet
 from app.enriched_generation import get_enriched_generation
 from app.indicators import pipeline
 from app.jobs import daily_pipeline
@@ -219,6 +219,40 @@ def test_failed_duckdb_refresh_cannot_confirm_adjustment_batch(tmp_path, market,
     assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
 
 
+def test_zero_live_quote_rows_is_reported_as_daily_sync_failure(market, monkeypatch):
+    market.caps.grant(Cap.QUOTE_POOL)
+    monkeypatch.setattr(daily_pipeline, "cn_today", lambda: DAYS[-1] + timedelta(days=1))
+    market.repo.latest_daily_date = lambda: DAYS[-1] + timedelta(days=1)
+    market.repo.symbols_lagging = lambda *_args, **_kwargs: []
+    monkeypatch.setattr(daily_pipeline._prefs, "get_pipeline_pull_a_share", lambda: True)
+    monkeypatch.setattr(daily_pipeline._prefs, "get_daily_data_provider", lambda: "tickflow")
+    monkeypatch.setattr(kline_sync, "sync_daily_by_quotes", lambda *_args, **_kwargs: 0)
+
+    events = []
+    with pytest.raises(daily_pipeline.PipelineStageError, match="实时日K同步未写入任何标的"):
+        daily_pipeline.run_now(market.repo, market.caps, on_progress=lambda *args, **kw: events.append(args))
+    daily_messages = [msg for stage, _, msg in events if stage == "sync_daily"]
+    assert "失败" in daily_messages[-1]
+    assert not any("日K 完成" in msg for msg in daily_messages)
+    assert events[-1][:2] == ("done", 100) and "失败" in events[-1][2]
+
+
+def test_repair_post_scan_exception_is_reported_as_stage_failure(market, monkeypatch):
+    monkeypatch.setattr(
+        kline_sync, "sync_and_persist_daily_batch", lambda *args, **kwargs: 1,
+    )
+    monkeypatch.setattr(
+        data_integrity, "scan_recent_integrity",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("scan unavailable")),
+    )
+
+    events = []
+    with pytest.raises(daily_pipeline.PipelineStageError, match=r"修复后完整性复验失败.*scan unavailable"):
+        daily_pipeline.run_now(market.repo, market.caps, override_start_date=DAYS[-1],
+                               on_progress=lambda *args, **kw: events.append(args))
+    assert events[-1][:2] == ("done", 100) and "失败" in events[-1][2]
+
+
 def test_concurrent_stock_update_is_not_acknowledged_by_previous_rebuild(tmp_path, market, monkeypatch):
     market.factors = _event()
     path = tmp_path / "adj_factor/all.parquet"
@@ -400,6 +434,51 @@ def _published(root):
     return {p: p.read_bytes() for p in (root / "kline_daily_enriched").glob("date=*/*.parquet")}
 
 
+@pytest.mark.parametrize("damage", ["duplicate", "nan", "infinite", "missing_close", "negative_amount", "null_symbol"])
+@pytest.mark.parametrize("mode", ["full", "repair", "append"])
+def test_invalid_daily_input_cannot_replace_published_history(tmp_path, market, damage, mode):
+    day = date(2024, 6, 6) if mode == "append" else DAYS[-1]
+    raw = _part(tmp_path, day, "kline_daily")
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    frame = pl.read_parquet(_part(tmp_path, DAYS[-1], "kline_daily")).with_columns(date=pl.lit(day))
+    if damage == "duplicate":
+        frame = pl.concat([frame, frame.head(1)])
+    elif damage == "missing_close":
+        frame = frame.drop("close")
+    else:
+        field, value = {
+            "nan": ("close", float("nan")), "infinite": ("volume", float("inf")),
+            "negative_amount": ("amount", -1.), "null_symbol": ("symbol", None),
+        }[damage]
+        frame = frame.with_columns(
+            pl.when(pl.col("symbol") == STOCK).then(pl.lit(value)).otherwise(pl.col(field)).alias(field)
+        )
+    frame.write_parquet(raw)
+    before = _published(tmp_path)
+    generation = get_enriched_generation(tmp_path, "stock")
+    original = raw.read_bytes()
+    with pytest.raises(RuntimeError, match="原始日K"):
+        pipeline.run_pipeline(tmp_path, new_dates_only=mode != "full", rebuild_from=day if mode == "repair" else None)
+    assert _published(tmp_path) == before
+    assert get_enriched_generation(tmp_path, "stock") == generation
+    assert raw.read_bytes() == original
+
+
+@pytest.mark.parametrize("incremental", [False, True])
+def test_invalid_later_symbol_batch_blocks_first_publication(tmp_path, market, monkeypatch, incremental):
+    monkeypatch.setattr(pipeline, "_adaptive_sym_batch", lambda *_: 1)
+    raw = _part(tmp_path, DAYS[-1], "kline_daily")
+    pl.read_parquet(raw).with_columns(
+        amount=pl.when(pl.col("symbol") == STOCK).then(250_000.).otherwise(float("inf")),
+    ).write_parquet(raw)
+    before = _published(tmp_path)
+    generation = get_enriched_generation(tmp_path, "stock")
+    with pytest.raises(RuntimeError, match="原始日K"):
+        pipeline.run_pipeline(tmp_path, symbols=[STOCK, OTHER], new_dates_only=incremental)
+    assert _published(tmp_path) == before
+    assert get_enriched_generation(tmp_path, "stock") == generation
+
+
 @pytest.mark.parametrize("manual", [False, True])
 def test_already_scheduled_repair_does_not_shorten_close_check(tmp_path, market, monkeypatch, manual):
     # 最后一天已计划重算，仍要核对它之前最近五个完整交易日的收盘价。
@@ -417,6 +496,120 @@ def test_already_scheduled_repair_does_not_shorten_close_check(tmp_path, market,
     daily_pipeline.run_now(market.repo, market.caps, override_start_date=DAYS[-1] if manual else None)
     assert pl.read_parquet(stale)["raw_close"].to_list() == [20.0, 20.0]
     assert pl.read_parquet(_part(tmp_path, DAYS[-1]))["symbol"].to_list() == [STOCK, OTHER]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("volume", 75.0), ("amount", 150_000.0), ("raw_high", 20.001), ("raw_low", 19.9),
+    ("open", 19.9), ("quote_ts", 1_717_516_800_000), ("raw_close", None),
+])
+def test_same_close_batch_replaces_stale_intraday_fields_once(tmp_path, market, field, value):
+    day = DAYS[-1]
+    raw_path = _part(tmp_path, day, "kline_daily")
+    path = _part(tmp_path, day)
+    if field == "quote_ts":
+        pl.read_parquet(raw_path).with_columns(pl.lit(None, dtype=pl.Int64).alias("quote_ts")).write_parquet(raw_path)
+        pl.read_parquet(path).with_columns(pl.lit(None, dtype=pl.Int64).alias("quote_ts")).write_parquet(path)
+    batch = raw_path.read_bytes()
+    expected = pl.read_parquet(path).sort("symbol")
+    expected.with_columns(
+        pl.when(pl.col("symbol") == STOCK).then(pl.lit(value)).otherwise(pl.col(field)).alias(field)
+    ).write_parquet(path)
+
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] > 0
+    assert pl.read_parquet(path).sort("symbol").equals(expected)
+    assert raw_path.read_bytes() == batch
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
+
+
+@pytest.mark.parametrize("missing", ["raw", "enriched"])
+def test_legacy_quote_stamp_mismatch_is_repaired_once(tmp_path, market, missing):
+    day = DAYS[-1]
+    raw_path = _part(tmp_path, day, "kline_daily")
+    path = _part(tmp_path, day)
+    timestamp = 1_717_516_800_000
+    for side, part in [("raw", raw_path), ("enriched", path)]:
+        frame = pl.read_parquet(part).drop("quote_ts", strict=False)
+        if side != missing:
+            frame = frame.with_columns(quote_ts=pl.lit(timestamp, dtype=pl.Int64))
+        frame.write_parquet(part)
+    batch = raw_path.read_bytes()
+
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] > 0
+    expected = None if missing == "raw" else timestamp
+    assert pl.read_parquet(path)["quote_ts"].to_list() == [expected, expected]
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
+    assert raw_path.read_bytes() == batch
+
+
+def test_repeated_enriched_symbol_is_repaired_once(tmp_path, market):
+    raw_path = _part(tmp_path, DAYS[-1], "kline_daily")
+    batch = raw_path.read_bytes()
+    path = _part(tmp_path, DAYS[-1])
+    expected = pl.read_parquet(path).sort("symbol")
+    pl.concat([expected, expected.head(1)]).write_parquet(path)
+
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] > 0
+    assert pl.read_parquet(path).sort("symbol").equals(expected)
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
+    assert raw_path.read_bytes() == batch
+
+
+@pytest.mark.parametrize("bad_date", [DAYS[1], None])
+@pytest.mark.parametrize("sharded", [False, True])
+def test_misdated_enriched_rows_rebuilt_even_outside_recent_price_window(tmp_path, market, bad_date, sharded):
+    for day in (date(2024, 6, 6), date(2024, 6, 7), date(2024, 6, 11)):
+        for table in ("kline_daily", "kline_daily_enriched"):
+            path = _part(tmp_path, day, table)
+            path.parent.mkdir()
+            pl.read_parquet(_part(tmp_path, DAYS[-1], table)).with_columns(date=pl.lit(day)).write_parquet(path)
+    target = _part(tmp_path, DAYS[0])
+    expected = pl.read_parquet(target).sort("symbol")
+    wrong = expected.head(1).with_columns(date=pl.lit(bad_date, dtype=pl.Date))
+    if sharded:
+        expected.tail(1).write_parquet(target)
+        wrong.write_parquet(target.with_name("part-1.parquet"))
+    else:
+        pl.concat([wrong, expected.tail(1)]).write_parquet(target)
+    before = _part(tmp_path, DAYS[0], "kline_daily").read_bytes()
+
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] > 0
+    assert pl.read_parquet(target).sort("symbol").equals(expected)
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
+    assert _part(tmp_path, DAYS[0], "kline_daily").read_bytes() == before
+
+
+def test_misdated_raw_row_cannot_pass_coverage_of_published_history(tmp_path, market):
+    raw = _part(tmp_path, DAYS[0], "kline_daily")
+    pl.read_parquet(raw).with_columns(date=pl.lit(date(2024, 5, 31))).write_parquet(raw)
+    before = _published(tmp_path)
+    with pytest.raises(RuntimeError, match="分区日期"):
+        daily_pipeline.run_now(market.repo, market.caps)
+    assert _published(tmp_path) == before
+
+
+@pytest.mark.parametrize("raw_close,stale", [(20.0, False), (25.0, True)])
+def test_legacy_enriched_without_close_still_checks_raw_prices(tmp_path, market, raw_close, stale):
+    day = DAYS[-1]
+    path = _part(tmp_path, day)
+    pl.read_parquet(path).drop("close").with_columns(raw_close=pl.lit(raw_close)).write_parquet(path)
+    assert daily_pipeline._find_stale_price_partitions(
+        tmp_path / "kline_daily", tmp_path / "kline_daily_enriched", {str(day)},
+    ) == ([str(day)] if stale else [])
+
+
+def test_adjusted_open_compared_in_raw_units(tmp_path, market):
+    market.factors = _event()
+    daily_pipeline.run_now(market.repo, market.caps)
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
+    path = _part(tmp_path, DAYS[0])
+    expected = pl.read_parquet(path).sort("symbol")
+    assert expected["open"].to_list() == [10.0, 20.0]
+    expected.with_columns(
+        pl.when(pl.col("symbol") == STOCK).then(9.9).otherwise(pl.col("open")).alias("open")
+    ).write_parquet(path)
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] > 0
+    assert pl.read_parquet(path).sort("symbol").equals(expected)
+    assert daily_pipeline.run_now(market.repo, market.caps)["enriched_days"] == 0
 
 
 @pytest.mark.parametrize("trigger,stage", [
@@ -472,7 +665,7 @@ def test_repair_rejects_missing_day_before_replacing_history(tmp_path, market, m
     raw = _part(tmp_path, day, "kline_daily")
     pl.read_parquet(raw).with_columns(volume=pl.lit(0.0), amount=pl.lit(0.0)).write_parquet(raw)
     monkeypatch.setattr(kline_sync, "sync_and_persist_daily_batch", lambda *a, **kw: 0)
-    with pytest.raises(RuntimeError, match="缺少已有日期分区"):
+    with pytest.raises(RuntimeError, match="缺少日K分区"):
         daily_pipeline.run_now(market.repo, market.caps, override_start_date=day)
     assert _published(tmp_path) == before
     assert get_enriched_generation(tmp_path, "stock") == generation

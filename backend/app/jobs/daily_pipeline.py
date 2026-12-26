@@ -33,7 +33,7 @@ from app.indicators.pipeline import (
     run_pipeline,
 )
 from app.market_time import CN_TZ, cn_now, cn_today
-from app.parquet import date_partition_dirs, parquet_glob, partition_files
+from app.parquet import date_partition_dirs, parquet_glob, partition_files, read_parquet_partition
 from app.repository import KlineRepository
 from app.services import etf_adjustment, index_sync, instrument_sync, kline_sync
 from app.services import preferences as _prefs
@@ -47,34 +47,62 @@ ProgressCb = Callable[..., None]
 def _find_partial_enriched_partitions(
     daily_dir: Path, enriched_dir: Path, common_dates: set[str],
 ) -> list[str]:
-    """找出 symbol 覆盖不完整的 enriched 日期分区 (#223)。
+    """找出日期错位或 symbol 覆盖不一致的 enriched 日期分区 (#223)。
 
     自选实时路径会在全市场 enriched 生成前提前创建当日分区 (只有几只自选),
     仅按日期目录计数比较会把它误判为完整分区而跳过计算, 造成日K缺失与
-    均线错误。按与加工相同的停牌过滤口径检查 symbol 覆盖, 不能直接比较
-    行数: 正常剔除停牌记录会让 enriched 少行, 导致每次管道都重算。
+    均线错误。按与加工相同的停牌过滤口径比较 symbol 集合, 不能直接比较
+    行数: 正常剔除停牌记录会让 enriched 少行, 而孤儿行也必须从 enriched 移除。
     """
     partial: list[str] = []
     for ds in sorted(common_dates):
         part = enriched_dir / f"date={ds}"
         daily_part = daily_dir / part.name
         try:
-            expected: set[str] = set()
-            # 每次只读单文件的停牌判定列, 不加载全历史或指标宽表。
-            for path in partition_files(daily_part):
-                schema = pl.scan_parquet(path, glob=False).collect_schema()
+            raw_files = partition_files(daily_part)
+            if not raw_files:
+                continue
+            for path in raw_files:
+                schema = pl.read_parquet_schema(path)
                 if not {"symbol", "open", "high"}.issubset(schema):
                     raise ValueError("daily 缺少 symbol/open/high, 无法判断有效标的覆盖")
-                columns = [c for c in ("symbol", "open", "high", "volume", "amount") if c in schema]
-                daily = pl.read_parquet(path, glob=False, columns=columns)
-                expected.update(filter_halt_days(daily)["symbol"].drop_nulls().to_list())
-            actual: set[str] = set()
-            for path in partition_files(part):
-                actual.update(pl.read_parquet(path, glob=False, columns=["symbol"])["symbol"].drop_nulls().to_list())
+            if len(raw_files) == 1:
+                # 只读日期和停牌判定列，兼容早期仅目录带日期的文件。
+                columns = [c for c in ("symbol", "date", "open", "high", "volume", "amount") if c in schema]
+                daily = pl.read_parquet(raw_files[0], glob=False, columns=columns)
+            else:
+                # 与加工链路一致，先让主文件覆盖旧分片中的同日记录，再判断停牌。
+                daily = read_parquet_partition(daily_part, files=raw_files)
+            if daily.is_empty():
+                continue
+            day = _date.fromisoformat(ds)
+            if "date" in daily.columns and daily["date"].cast(pl.Date, strict=False).ne_missing(day).any():
+                raise RuntimeError(f"原始日K与分区日期 {day} 不一致，请先修复")
+            expected = set(filter_halt_days(daily)["symbol"].drop_nulls().to_list())
+            files = partition_files(part)
+            if not files:
+                partial.append(ds)
+                continue
+            # 多分片沿用主文件优先规则，单文件内的重复行则必须修复。
+            try:
+                if len(files) == 1:
+                    columns = ["symbol", "date"] if "date" in pl.read_parquet_schema(files[0]) else ["symbol"]
+                    enriched = pl.read_parquet(files[0], glob=False, columns=columns)
+                else:
+                    enriched = read_parquet_partition(part, files=files)
+                if "date" in enriched.columns and enriched["date"].cast(pl.Date, strict=False).ne_missing(day).any():
+                    partial.append(ds)
+                    continue
+                rows = enriched["symbol"]
+            except (OSError, ValueError, pl.exceptions.PolarsError) as e:
+                logger.warning("enriched 分区不可读，安排重建 %s: %s", part.name, e)
+                partial.append(ds)
+                continue
+            actual = set(rows.drop_nulls().to_list())
         except (OSError, ValueError, pl.exceptions.PolarsError) as e:
             logger.warning("enriched 覆盖检查跳过 %s, 保留分区: %s", part.name, e)
             continue
-        if expected - actual:
+        if expected != actual or len(rows) != len(actual):
             partial.append(ds)
     return partial
 
@@ -82,29 +110,90 @@ def _find_partial_enriched_partitions(
 def _find_stale_price_partitions(
     daily_dir: Path, enriched_dir: Path, common_dates: set[str], max_dates: int = 5,
 ) -> list[str]:
-    """找出收盘价与官方日线不一致的 enriched 日期分区。
+    """找出与原始日线输入不一致的 enriched 日期分区。
 
     实时 flush 写入的当日分区行数与 daily 相同, 但收盘价可能停留在收盘集合
     竞价前的快照 (实测: TickFlow 实时端点收盘后仍长期返回旧价, 3392/5554 只
     股票当日收盘价与官方日线不符), #223 的行数校验识别不到。对最近若干交易日
-    做值级比对: enriched.raw_close 与 daily.close 任一标的差超过半个最小报价
-    单位时, 由后续增量重算按官方日线全市场重建。
+    做值级比对: 比较原始 OHLCV/成交额/报价时间, 以及按当行复权比例换算后的
+    enriched OHLC。任何字段过期时由后续增量重算按官方日线全市场重建。
     """
     stale: list[str] = []
     for ds in sorted(common_dates, reverse=True)[:max_dates]:
+        daily_part = daily_dir / f"date={ds}"
+        enriched_part = enriched_dir / f"date={ds}"
         try:
-            daily = pl.read_parquet(
-                parquet_glob(daily_dir / f"date={ds}", "*.parquet"), columns=["symbol", "close"]
-            )
-            enr = pl.read_parquet(
-                parquet_glob(enriched_dir / f"date={ds}", "*.parquet"), columns=["symbol", "raw_close"]
-            )
+            daily = read_parquet_partition(daily_part)
+            enr = read_parquet_partition(enriched_part)
         except (OSError, ValueError, pl.exceptions.PolarsError):
             continue  # 列缺失/不可读 → 交给既有完整性检查兜底
-        joined = enr.join(daily, on="symbol", how="inner").drop_nulls()
+        # 历史批量日线可能省略报价时间列，按存储契约等价于全空列。
+        if "quote_ts" not in daily.columns:
+            daily = daily.with_columns(quote_ts=pl.lit(None, dtype=pl.Int64))
+        if "quote_ts" not in enr.columns:
+            enr = enr.with_columns(quote_ts=pl.lit(None, dtype=pl.Int64))
+        daily_schema, enriched_schema = set(daily.columns), set(enr.columns)
+        if daily.is_empty() or enr.is_empty() or not {"symbol", "close"}.issubset(daily_schema) or not {
+            "symbol", "raw_close",
+        }.issubset(enriched_schema):
+            continue  # 旧 schema → 交给既有完整性检查兜底
+
+        raw_price_pairs = [
+            ("close", "raw_close"), ("high", "raw_high"), ("low", "raw_low"),
+        ]
+        raw_pairs = [
+            (source, target) for source, target in [
+                *raw_price_pairs, ("volume", "volume"), ("amount", "amount"),
+                ("quote_ts", "quote_ts"),
+            ]
+            if source in daily_schema and target in enriched_schema
+        ]
+        adjusted_pairs = [
+            (field, field) for field in ("open", "high", "low", "close")
+            if field in daily_schema and field in enriched_schema and "close" in enriched_schema
+        ]
+        daily_columns = sorted({"symbol", *(source for source, _ in raw_pairs),
+                                *(source for source, _ in adjusted_pairs)})
+        enriched_columns = sorted({"symbol", *(target for _, target in raw_pairs),
+                                   *(target for _, target in adjusted_pairs)})
+        daily = daily.select(daily_columns).rename(
+            {c: f"_daily_{c}" for c in daily_columns if c != "symbol"}
+        )
+        enr = enr.select(enriched_columns).rename(
+            {c: f"_enriched_{c}" for c in enriched_columns if c != "symbol"}
+        )
+        joined = enr.join(daily, on="symbol", how="inner")
         if joined.is_empty():
             continue
-        bad = joined.filter((pl.col("raw_close") - pl.col("close")).abs() > 0.005)
+        mismatches = []
+        for source, target in raw_pairs:
+            expected, actual = pl.col(f"_daily_{source}"), pl.col(f"_enriched_{target}")
+            null_mismatch = expected.is_null() != actual.is_null()
+            tolerance = 1e-6 if source in {"close", "high", "low"} else 0.0
+            value_mismatch = (
+                expected.is_not_null() & actual.is_not_null()
+                & ((expected - actual).abs() > tolerance)
+            )
+            mismatches.append(null_mismatch | value_mismatch)
+        # enriched OHLC is forward-adjusted. Its row-local close/raw_close ratio is the
+        # factor applied by compute_enriched, so compare open/high/low in matching units.
+        factor = pl.when(
+            (pl.col("_enriched_raw_close").abs() > 1e-12)
+            & pl.col("_enriched_close").is_not_null()
+        ).then(
+            pl.col("_enriched_close") / pl.col("_enriched_raw_close")
+        ).otherwise(1.0)
+        for source, target in adjusted_pairs:
+            expected = pl.col(f"_daily_{source}") * factor
+            actual = pl.col(f"_enriched_{target}")
+            mismatches.append(
+                (expected.is_null() != actual.is_null())
+                | (
+                    expected.is_not_null() & actual.is_not_null()
+                    & ((expected - actual).abs() > 1e-6)
+                )
+            )
+        bad = joined.filter(pl.any_horizontal(mismatches))
         if not bad.is_empty():
             stale.append(ds)
     return stale
@@ -304,15 +393,20 @@ def run_now(
         and capset.has(Cap.QUOTE_POOL)
         and _prefs.get_daily_data_provider() == "tickflow"
     ):
-        # 付费档:今天有数据(QuoteService 已落盘)→ 实时行情覆写,确保最新。
+        # 付费档: 今天有数据(QuoteService 已落盘) → 按标的合并本轮实时行情。
         # stale_day 非空时禁用本分支: "只刷今天"会让停机日的盘中快照永久留存,
         # 降级到下方 batch 路径从坏日起重拉。
         # free/none 档无 quote.pool 能力,即便今天已有数据(如从 expert 降级),
         # 也降级到下方 batch 路径刷新,避免调用无权限的实时行情接口。
         emit("sync_daily", 12, f"获取日K [{today} ~ {today}] 实时行情…")
         written_daily = kline_sync.sync_daily_by_quotes(repo)
-        new_daily_days = 1
-        emit("sync_daily", 45, f"日K 完成,{written_daily} 只标的")
+        if written_daily <= 0:
+            message = "实时日K同步未写入任何标的，保留现有数据并标记同步失败"
+            stage_errors.append(message)
+        else:
+            new_daily_days = 1
+            message = f"日K 完成,{written_daily} 只标的"
+        emit("sync_daily", 45, message)
         logger.info("sync_daily: [%s ~ %s] live quotes, %d symbols", today, today, written_daily)
     elif latest_daily or stale_day:
         # 有历史 → batch 补齐缺口。
@@ -838,7 +932,6 @@ def run_now(
     emit("refresh_views", 95, "刷新 DuckDB 视图…")
     _refresh_views(repo)
 
-    emit("done", 100, "完成")
     _invalidate(None)  # 兜底:全清
 
     result = {
@@ -886,8 +979,10 @@ def run_now(
                     len(remaining_issues), _di.describe_issues(remaining_issues),
                 )
         except Exception as e:  # noqa: BLE001
-            logger.warning("integrity: post-repair scan failed (soft): %s", e)
+            logger.warning("integrity: post-repair scan failed: %s", e)
+            stage_errors.append(f"数据修复后完整性复验失败: {e}")
 
+    emit("done", 100, "部分阶段失败，请查看同步日志" if stage_errors else "完成")
     # 有阶段软失败: 进度协议已走完(done/100, 前端进度条正常收尾), 但数据可能陈旧,
     # 抛出让上层 job_store 把终态标记为 failed —— 不再"部分失败却报成功"。
     if stage_errors:

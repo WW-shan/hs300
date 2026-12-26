@@ -281,9 +281,16 @@ def _scan_daily_partitions(source: Any, **kwargs: Any) -> pl.LazyFrame:
             singles = [paths[0] for paths in by_day.values() if len(paths) == 1]
             shards = [p for paths in by_day.values() if len(paths) > 1 for p in paths]
             shards.sort(key=lambda p: (p.name == "part.parquet", p.name))
-            recovered = scan_parquet_compat(shards, **kwargs).unique(
-                ["symbol", "date"], keep="last", maintain_order=True,
-            )
+            recovered = scan_parquet_compat(shards, **kwargs)
+            keys = ["symbol", "date"]
+            if path_column := kwargs.get("include_file_paths"):
+                # 校验需要保留错日行，不能让另一分区的同键主文件提前覆盖它。
+                directory = pl.col(path_column).str.replace(r"[/\\][^/\\]+$", "")
+                recovered = recovered.with_columns(directory.alias("_shard_directory"))
+                keys.append("_shard_directory")
+            recovered = recovered.unique(keys, keep="last", maintain_order=True)
+            if path_column:
+                recovered = recovered.drop("_shard_directory")
             if not singles:
                 return recovered
             return pl.concat([scan_parquet_compat(singles, **kwargs), recovered])

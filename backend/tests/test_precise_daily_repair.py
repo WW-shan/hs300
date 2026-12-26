@@ -500,6 +500,19 @@ def test_etf_and_index_repairs_never_write_stock_data(env, monkeypatch, asset, s
     assert all(p.read_bytes() == value for p, value in stock_before.items())
 
 
+def test_recompute_rejects_misdated_raw_rows_before_publication(env):
+    from app.indicators.pipeline import recompute_daily_symbols
+
+    raw = env.root / f"kline_daily/date={BAD_DAY}/part.parquet"
+    frame(BAD_DAY + timedelta(days=4)).write_parquet(raw)
+    enriched = env.root / "kline_daily_enriched"
+    before = {p: p.read_bytes() for p in enriched.glob("date=*/*.parquet")}
+
+    with pytest.raises(ValueError, match=r"2026-10-27.*日期与文件分区不符"):
+        recompute_daily_symbols(env.repo, "stock", start=BAD_DAY, symbols=[A])
+    assert {p: p.read_bytes() for p in enriched.glob("date=*/*.parquet")} == before
+
+
 def test_recompute_uses_full_raw_history_and_preserves_prior_dates_and_other_stock(env, monkeypatch):
     from polars.testing import assert_frame_equal
 
