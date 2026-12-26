@@ -736,7 +736,7 @@ def mark_live_partition(frame: pl.DataFrame) -> pl.DataFrame:
 
 
 def sync_daily_by_quotes(repo: KlineRepository) -> int:
-    """用实时行情接口拉全市场当日数据,覆写 kline_daily 今天分区。
+    """用实时行情接口拉全市场当日数据，按标的合并到 kline_daily 今天分区。
 
     一个请求覆盖 ~5500 只股票,比 batch K-line 快几个数量级。
     返回写入的行数。
@@ -781,7 +781,8 @@ def sync_daily_by_quotes(repo: KlineRepository) -> int:
         return 0
 
     with data_write_guard(repo.store.data_dir, revision):
-        repo.flush_live_daily(mark_live_partition(daily_df))
+        # 全市场接口可能只回一个交易所。不能让缺席或被过滤的报价删除已有日线。
+        repo.merge_live_daily_asset("stock", mark_live_partition(daily_df))
     logger.info("sync_daily_by_quotes: %d symbols flushed for %s", daily_df.height, today)
     return daily_df.height
 

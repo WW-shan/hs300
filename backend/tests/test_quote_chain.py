@@ -77,6 +77,7 @@ def intraday_round(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "_maybe_send_system_notifications", lambda *_: None)
     monkeypatch.setattr(service, "_maybe_send_webhook", lambda *_: None)
     repo = KlineRepository(DataStore(tmp_path))
+    repo._instruments_cache = pl.DataFrame({"symbol": ["600519.SH"]})
     repo.save_etf_instruments(pl.DataFrame({"symbol": ["510300.SH"], "name": ["ETF"]}))
     service.set_repo(repo)
     engine = MonitorRuleEngine()
@@ -113,6 +114,45 @@ def test_only_this_rounds_assets_and_symbols_may_alert_or_fill(intraday_round, s
     assert submitted == ([] if symbol == "000001.SH" else [{symbol: 11.}])
     # 历史报价依然可供展示。订阅补拉不应删掉未返回的标的。
     assert service.get_enriched_today()[0].height == 2
+
+
+@pytest.mark.parametrize("cold_start", [False, True])
+@pytest.mark.parametrize(("asset", "symbol", "other", "raw_table", "enriched_table"), [
+    ("stock", "600519.SH", "600000.SH", "kline_daily", "kline_daily_enriched"),
+    ("etf", "510300.SH", "159558.SZ", "kline_etf_daily", "kline_etf_enriched"),
+])
+def test_short_market_poll_keeps_unreturned_symbols(
+    intraday_round, tmp_path, cold_start, asset, symbol, other, raw_table, enriched_table,
+):
+    service, records, _ = intraday_round
+    second = dict(records[symbol], symbol=other)
+    service._process_full_market_records([records[symbol], second], t0=0., now_ts=0.)
+    assert service._flush_pending_to_disk(force=True)
+    if cold_start:
+        service = quote_service.QuoteService()
+        service.set_repo(KlineRepository(DataStore(tmp_path)))
+    snapshot = service._process_full_market_records([dict(records[symbol], last_price=10.5)], t0=0., now_ts=0.)
+    assert snapshot[-1].enriched[asset]["symbol"].to_list() == [symbol]
+    assert service._flush_pending_to_disk(force=True)
+    for table, price in ((raw_table, "close"), (enriched_table, "raw_close")):
+        path = tmp_path / table / "date=2026-11-06" / "part.parquet"
+        assert pl.read_parquet(path).select("symbol", price).sort("symbol").rows() == sorted([
+            (symbol, 10.5), (other, 11.),
+        ])
+
+
+def test_disjoint_market_polls_before_flush_preserve_both_updates(intraday_round, tmp_path):
+    service, records, submitted = intraday_round
+    for symbol, price in [("600519.SH", 10.5), ("600000.SH", 10.7)]:
+        snapshot = service._process_full_market_records([dict(records[symbol], last_price=price)], t0=0., now_ts=0.)
+        service._evaluate_monitors(*snapshot)
+    assert submitted == [{"600519.SH": 10.5}, {"600000.SH": 10.7}]
+    assert service._flush_pending_to_disk(force=True)
+    for table, price_col in (("kline_daily", "close"), ("kline_daily_enriched", "raw_close")):
+        path = tmp_path / table / "date=2026-11-06" / "part.parquet"
+        assert pl.read_parquet(path).select("symbol", price_col).sort("symbol").rows() == [
+            ("600000.SH", 10.7), ("600519.SH", 10.5),
+        ]
 
 
 def test_enrichment_failure_cannot_evaluate_with_previous_same_day_price(intraday_round, monkeypatch):
@@ -179,7 +219,9 @@ def test_failed_final_enrichment_keeps_previous_pending_raw_and_enriched_togethe
         [dict(row, last_price=9., timestamp=end)], t0=0., now_ts=0., final_boundary_ms=end,
     )
     raw = service._repo.store.data_dir / "kline_daily" / f"date={today}" / "part.parquet"
-    assert set(pl.read_parquet(path)["raw_close"]) == set(pl.read_parquet(raw)["close"]) == {10.5}
+    expected = [("600000.SH", 11.), ("600519.SH", 10.5)]
+    assert pl.read_parquet(path).select("symbol", "raw_close").sort("symbol").rows() == expected
+    assert pl.read_parquet(raw).select("symbol", "close").sort("symbol").rows() == expected
     assert service._last_final_confirmed is False
 
 
@@ -262,6 +304,7 @@ def test_live_quotes_read_from_memory_until_publication(tmp_path, monkeypatch, f
     monkeypatch.setattr(quote_service, "cn_today", lambda: today)
     monkeypatch.setattr(quote_service, "_persist_last_fetch", lambda *_: None)
     repo = KlineRepository(DataStore(tmp_path))
+    repo._instruments_cache = pl.DataFrame({"symbol": ["600519.SH"]})
     service = quote_service.QuoteService()
     service.set_repo(repo)
     symbol = "600519.SH"

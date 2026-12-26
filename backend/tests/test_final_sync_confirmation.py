@@ -48,6 +48,10 @@ class _StubRepo:
         import polars as pl
         return pl.DataFrame()
 
+    def get_instruments(self):
+        import polars as pl
+        return pl.DataFrame({"symbol": ["002084.SZ"]})
+
     def flush_live_daily(self, df) -> None:
         self.daily = df
         self.calls.append("daily")
@@ -56,6 +60,7 @@ class _StubRepo:
         self.calls.append(f"daily:{asset_type}")
 
     def merge_live_daily_asset(self, asset_type: str, df) -> None:
+        self.daily = df
         self.calls.append(f"merge:{asset_type}")
 
 
@@ -106,9 +111,151 @@ def test_final_snapshot_after_boundary_writes(service) -> None:
     )
 
     assert qs._last_final_confirmed is True
-    assert repo.calls == ["daily"]
+    assert repo.calls == ["merge:stock"]
     assert events["enriched"] == 1
     assert events["broadcast"] == 1
+
+
+def test_partial_full_market_final_snapshot_does_not_replace_daily_partition(service) -> None:
+    import polars as pl
+
+    qs, repo, events = service
+    repo.get_instruments = lambda: pl.DataFrame({
+        "symbol": ["600000.SH", "600001.SH"]
+    })
+    boundary = _beijing_ms(15, 0)
+
+    qs._process_full_market_records(
+        [{**_record(boundary + 30_000), "symbol": "600000.SH"}], t0=0.0, now_ts=0.0,
+        final_boundary_ms=boundary,
+    )
+
+    assert qs._last_final_confirmed is False
+    assert repo.calls == []
+    assert events["enriched"] == 0
+    assert events["broadcast"] == 1
+
+
+@pytest.mark.parametrize("missing_market", ["stale", "supplement", "absent"])
+def test_missing_market_cannot_be_masked_by_valid_large_exchange(service, missing_market):
+    import polars as pl
+
+    qs, repo, _ = service
+    symbols = [f"600{i:03d}.SH" for i in range(10)]
+    repo.get_instruments = lambda: pl.DataFrame({"symbol": [*symbols, "002084.SZ"]})
+    boundary = _beijing_ms(15, 0)
+    records = [dict(_record(boundary), symbol=symbol) for symbol in symbols]
+    if missing_market == "stale":
+        records.append(_record(boundary - 86_400_000))
+    elif missing_market == "supplement":
+        records.append(_record(boundary))
+    qs._process_full_market_records(
+        records, t0=0., now_ts=0., final_boundary_ms=boundary,
+        market_symbols=set(symbols) if missing_market == "supplement" else None,
+    )
+    assert qs._last_final_confirmed is False
+    assert repo.calls == []
+
+
+@pytest.mark.parametrize(("scope", "stock", "etf", "confirmed"), [
+    ("declared_etf", False, True, True), ("configured_etf", False, True, True),
+    ("both", True, False, False), ("both", True, True, True),
+    ("stock", False, True, False), ("stock", True, False, True),
+])
+def test_custom_market_final_honors_asset_scope(service, monkeypatch, scope, stock, etf, confirmed):
+    import polars as pl
+
+    qs, repo, _ = service
+    now = datetime(2026, 11, 6, 15, 1, tzinfo=CN_TZ)
+    monkeypatch.setattr(qs_module, "cn_now", lambda: now)
+    monkeypatch.setattr(qs_module, "cn_today", now.date)
+    monkeypatch.setattr(repo, "get_etf_instruments", lambda: pl.DataFrame({"symbol": ["510300.SH"]}))
+    monkeypatch.setattr("app.services.preferences.load", lambda: {
+        "realtime_data_provider": "custom", "realtime_pull_stock": scope != "configured_etf",
+        "realtime_pull_etf": scope in ("both", "configured_etf"),
+    })
+    monkeypatch.setattr("app.services.preferences.get_realtime_data_provider", lambda: "custom")
+    row = _record(int(now.timestamp() * 1000))
+    records = ([row] if stock else []) + ([dict(row, symbol="510300.SH")] if etf else [])
+    provider = SimpleNamespace(get_realtime=lambda: records)
+    if scope == "declared_etf":
+        provider.supports_asset_type = lambda dataset, asset: dataset == "realtime" and asset == "etf"
+    monkeypatch.setattr("app.data_providers.custom.provider_has_dataset", lambda *_: True)
+    monkeypatch.setattr("app.data_providers.custom.get_provider", lambda _: provider)
+    qs._fetch_full_market_quotes(final_boundary_ms=qs._final_boundary_ms("close_final"))
+    assert qs._last_final_confirmed is confirmed
+    assert qs._last_final_includes_stock is (confirmed and stock)
+    assert bool(repo.calls) is confirmed
+
+
+def test_final_snapshot_at_exchange_coverage_floor_is_accepted(service) -> None:
+    import polars as pl
+
+    qs, repo, _ = service
+    symbols = [f"600{i:03d}.SH" for i in range(10)]
+    repo.get_instruments = lambda: pl.DataFrame({"symbol": symbols})
+    boundary = _beijing_ms(15, 0)
+    records = [{**_record(boundary + 30_000), "symbol": symbol} for symbol in symbols[:9]]
+
+    qs._process_full_market_records(records, t0=0.0, now_ts=0.0, final_boundary_ms=boundary)
+
+    assert qs._last_final_confirmed is True
+    assert repo.calls == ["merge:stock"]
+
+
+def test_final_etf_snapshot_at_coverage_floor_merges_existing_partition(service) -> None:
+    import polars as pl
+
+    qs, repo, _ = service
+    symbols = [f"510{i:03d}.SH" for i in range(10)]
+    repo.get_etf_instruments = lambda: pl.DataFrame({"symbol": symbols})
+    boundary = _beijing_ms(15, 0)
+    records = [{**_record(boundary + 30_000), "symbol": symbol} for symbol in symbols[:9]]
+
+    qs._process_full_market_records(
+        records, t0=0.0, now_ts=0.0, final_boundary_ms=boundary,
+        require_stock=False, require_etf=True,
+    )
+
+    assert qs._last_final_confirmed is True
+    assert repo.calls == ["merge:etf"]
+
+
+def test_final_merge_policy_is_not_lost_when_a_live_write_is_already_pending(service) -> None:
+    import polars as pl
+
+    qs, repo, _ = service
+    frame = pl.DataFrame({
+        "symbol": ["002084.SZ"], "date": [cn_today()], "open": [7.0],
+        "high": [7.1], "low": [6.9], "close": [7.05], "volume": [100.0],
+        "amount": [705.0],
+    })
+    qs._stage_live_write("stock", frame, merge=False, enriched=False)
+    qs._stage_live_write("stock", frame.with_columns(pl.lit(7.06).alias("close")),
+                         merge=True, enriched=False)
+
+    qs._flush_pending_to_disk(force=True)
+
+    assert repo.calls == ["merge:stock"]
+
+
+def test_pending_merge_is_preserved_when_a_later_snapshot_requests_replace(service) -> None:
+    import polars as pl
+
+    qs, repo, _ = service
+    day = cn_today()
+    first = pl.DataFrame({"symbol": ["600000.SH"], "date": [day], "close": [10.0]})
+    second = pl.DataFrame({"symbol": ["600001.SH"], "date": [day], "close": [11.0]})
+    qs._stage_live_write("stock", first, merge=True, enriched=False)
+    qs._stage_live_write("stock", second, merge=False, enriched=False)
+
+    queued, merge = qs._pending_live_writes[(day, "stock", False)]
+    assert set(queued["symbol"].to_list()) == {"600000.SH", "600001.SH"}
+    assert merge is True
+
+    qs._flush_pending_to_disk(force=True)
+
+    assert repo.calls == ["merge:stock"]
 
 
 def test_snapshot_without_timestamp_never_confirmed(service) -> None:
@@ -135,7 +282,7 @@ def test_normal_poll_ignores_boundary(service) -> None:
     )
 
     assert qs._last_final_confirmed is None
-    assert repo.calls == ["daily"]
+    assert repo.calls == ["merge:stock"]
     assert events["enriched"] == 1
 
 
@@ -147,7 +294,7 @@ def test_normal_poll_keeps_untimed_current_quote_without_inventing_timestamp(ser
     daily, *_ = qs._process_full_market_records([{**record, **no_time}], t0=0., now_ts=0.)
     assert daily["date"].to_list() == [cn_today()]
     assert "quote_ts" not in daily.columns or daily["quote_ts"].to_list() == [None]
-    assert repo.calls == ["daily"]
+    assert repo.calls == ["merge:stock"]
     # 盘中报价没有有效时间，落盘时也不能被下一轮自检或模拟结算误认成批量日线。
     assert repo.daily["quote_ts"].to_list() == [_beijing_ms(0, 0)]
 
@@ -168,7 +315,7 @@ def test_missing_etf_instrument_never_routes_to_stock_partition(service):
     )
     assert stock.is_empty()
     assert etfs["symbol"].to_list() == ["588490.SH"]
-    assert repo.calls == ["daily:etf"]
+    assert repo.calls == ["merge:etf"]
 
 
 def test_untimed_stock_supplement_does_not_block_etf_only_close(service, monkeypatch):
@@ -178,11 +325,11 @@ def test_untimed_stock_supplement_does_not_block_etf_only_close(service, monkeyp
     boundary = _beijing_ms(15, 0)
     qs._process_full_market_records(
         [dict(_record(boundary), symbol="510300.SH"), dict(_record(0), timestamp=None)],
-        t0=0., now_ts=0., final_boundary_ms=boundary, require_stock=False,
+        t0=0., now_ts=0., final_boundary_ms=boundary, require_stock=False, require_etf=True,
         partial_assets={"stock"}, market_symbols={"510300.SH"},
     )
     assert qs._last_final_confirmed
-    assert repo.calls == ["daily:etf"]
+    assert repo.calls == ["merge:etf"]
 
 
 def test_refresh_final_status_is_shared_with_worker_and_expires_on_next_day(service, monkeypatch):
@@ -204,19 +351,19 @@ def test_refresh_final_status_is_shared_with_worker_and_expires_on_next_day(serv
     # 工作线程在手动刷新前已通过外层时段检查，等到取数锁时必须重验。
     qs._fetch_phase("close_final")
     qs.refresh()
-    assert repo.calls == ["daily"]
+    assert repo.calls == ["merge:stock"]
 
     now = now.replace(day=9)
     assert not qs.status()["final_sync_done"]
     assert not qs.status()["final_stock_confirmed"]
     assert qs.refresh()["final_sync_done"]
-    assert repo.calls == ["daily", "daily"]
+    assert repo.calls == ["merge:stock", "merge:stock"]
     assert qs._final_sync_done == {(now.date(), "close")}
     qs.clear_market_cache()
     assert not qs.status()["final_sync_done"] and not qs._final_sync_failed
 
 
-@pytest.mark.parametrize("has_market_etf", [True, False])
+@pytest.mark.parametrize("has_market_etf", [True, False, None])
 def test_etf_only_final_cannot_confirm_stocks_or_use_index_instead_of_etf(service, monkeypatch, has_market_etf):
     import polars as pl
 
@@ -224,7 +371,8 @@ def test_etf_only_final_cannot_confirm_stocks_or_use_index_instead_of_etf(servic
     monkeypatch.setattr(qs, "_market_phase", lambda: "close_final")
     monkeypatch.setattr(qs, "_holiday_gate", lambda: True)
     monkeypatch.setattr(qs, "realtime_mode", lambda: "full_market")
-    monkeypatch.setattr(repo, "get_etf_instruments", lambda: pl.DataFrame({"symbol": ["510300.SH"]}))
+    if has_market_etf is not None:  # None 表示 ETF 主表也未同步
+        monkeypatch.setattr(repo, "get_etf_instruments", lambda: pl.DataFrame({"symbol": ["510300.SH"]}))
     monkeypatch.setattr("app.services.preferences.load", lambda: {"realtime_data_provider": "tickflow"})
     monkeypatch.setattr("app.services.preferences.get_realtime_data_provider", lambda: "tickflow")
     monkeypatch.setattr("app.services.preferences.get_realtime_pull_stock", lambda: False)
@@ -234,7 +382,7 @@ def test_etf_only_final_cannot_confirm_stocks_or_use_index_instead_of_etf(servic
     quotes = SimpleNamespace(get_by_universes=lambda **kw: [etf] if has_market_etf else [], get=lambda **kw: [index])
     monkeypatch.setattr("app.tickflow.client.get_paid_realtime_client", lambda: SimpleNamespace(quotes=quotes))
     status = qs.refresh()
-    assert status["final_sync_done"] is has_market_etf
+    assert status["final_sync_done"] is bool(has_market_etf)
     assert not status["final_stock_confirmed"]
 
 
@@ -308,7 +456,7 @@ def test_valid_stock_does_not_publish_untimed_index_at_close(service):
     qs._process_full_market_records([_record(boundary), index], t0=0, now_ts=0, final_boundary_ms=boundary)
 
     assert qs._last_final_confirmed is True
-    assert repo.calls == ["daily"]
+    assert repo.calls == ["merge:stock"]
     assert events["enriched"] == 1
     assert not qs._pending_live_writes
 
@@ -344,7 +492,7 @@ def test_malformed_symbol_does_not_drop_remaining_quotes(service):
     rows = [dict(_record(boundary), symbol=123), dict(_record(boundary), symbol="  "), _record(boundary)]
     qs._process_full_market_records(rows, t0=0, now_ts=0, final_boundary_ms=boundary)
     assert qs._symbol_count == 1
-    assert repo.calls == ["daily"]
+    assert repo.calls == ["merge:stock"]
 
 
 def test_partial_close_snapshot_cannot_overwrite_missing_rows(service):

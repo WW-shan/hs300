@@ -1001,8 +1001,24 @@ class QuoteService:
                     records = provider.get_realtime()
                     partial_assets = set()
                     fetch_symbols = getattr(provider, "get_realtime_symbols", None)
-                    if callable(fetch_symbols):
+                    final_scope = {}
+                    if final_boundary_ms is not None or callable(fetch_symbols):
                         received = set(quotes_by_symbol(records))
+                    if final_boundary_ms is not None:
+                        # 旧插件不声明资产能力，按配置校验。单一资产插件的全市场接口
+                        # 只提供其声明的主表，不能让补拉标的代替它。
+                        stock = preferences.get_realtime_pull_stock()
+                        etf = preferences.get_realtime_pull_etf()
+                        supports = getattr(provider, "supports_asset_type", None)
+                        if callable(supports) and (stock or etf):
+                            has_stock = supports("realtime", "stock")
+                            has_etf = supports("realtime", "etf")
+                            if has_etf and not has_stock:
+                                stock, etf = False, True
+                            elif has_stock and not has_etf and stock:
+                                etf = False
+                        final_scope = {"require_stock": stock, "require_etf": etf, "market_symbols": received}
+                    if callable(fetch_symbols):
                         for asset in ("stock", "etf"):
                             missing = sorted(demand[asset] - received)
                             if missing:
@@ -1049,7 +1065,8 @@ class QuoteService:
                     now_ts=now_ts,
                     replace_index_cache=replace_index_cache,
                     final_boundary_ms=final_boundary_ms,
-                    **({"partial_assets": partial_assets, "market_symbols": received} if partial_assets else {}),
+                    **final_scope,
+                    **({"partial_assets": partial_assets} if partial_assets else {}),
                 )
             logger.warning("所选实时数据源不可用或未声明 realtime，保留已有行情")
             return None
@@ -1081,7 +1098,8 @@ class QuoteService:
             universes: list[str] = []
             if preferences.get_realtime_pull_stock():
                 universes.append("CN_Equity_A")
-            if preferences.get_realtime_pull_etf() and all_etf_symbols:
+            require_etf = preferences.get_realtime_pull_etf()
+            if require_etf and all_etf_symbols:
                 universes.append("CN_ETF")
 
             resp = []
@@ -1183,8 +1201,8 @@ class QuoteService:
         return self._process_full_market_records(
             records, t0=t0, now_ts=now_ts, final_boundary_ms=final_boundary_ms,
             require_stock="CN_Equity_A" in universes,
-            require_etf="CN_ETF" in universes,
-            **({"partial_assets": partial_assets, "market_symbols": received} if partial_assets else {}),
+            require_etf=require_etf,
+            market_symbols=received, partial_assets=partial_assets,
             **({"replace_index_cache": False} if not replace_index_cache else {}),
         )
 
@@ -1212,11 +1230,10 @@ class QuoteService:
         all_index_symbols.update(CORE_INDEX_SYMBOLS)
         all_index_symbols.update(BENCHMARK_INDEX_SYMBOLS)
         all_index_symbols.update(self._collect_monitor_index_symbols())
+        etf_inst = self._repo.get_etf_instruments() if self._repo else pl.DataFrame()
         all_etf_symbols = set()
-        if self._repo:
-            etf_inst = self._repo.get_etf_instruments()
-            if not etf_inst.is_empty() and "symbol" in etf_inst.columns:
-                all_etf_symbols = set(etf_inst["symbol"].cast(pl.Utf8).to_list())
+        if not etf_inst.is_empty() and "symbol" in etf_inst.columns:
+            all_etf_symbols = set(etf_inst["symbol"].cast(pl.Utf8).to_list())
 
         records = list(quotes_by_symbol(records).values())
         if not records:
@@ -1283,11 +1300,46 @@ class QuoteService:
             if not confirmed(index_daily_df):
                 index_daily_df = pl.DataFrame()
             if require_stock or require_etf:
-                # 股票关闭且仅拉 ETF 时，按码补拉的股票或指数不能代替 ETF 主表确认。
-                primary = daily_df if require_stock else etf_daily_df
-                self._last_final_confirmed = not primary.is_empty() and (
-                    market_symbols is None or not market_symbols.isdisjoint(primary["symbol"])
-                )
+                # 股票/ETF 主行情都必须各自覆盖充分。按码补拉的少数标的或指数不能替代
+                # 全市场响应，也不能让股票响应替 ETF 主表完成确认。
+                required = []
+                if require_stock:
+                    required.append(("stock", daily_df))
+                if require_etf:
+                    required.append(("etf", etf_daily_df))
+                universe_complete = True
+                for asset, frame in required:
+                    label = "股票" if asset == "stock" else "ETF"
+                    try:
+                        instruments = self._repo.get_instruments() if asset == "stock" else etf_inst
+                        expected_symbols = (
+                            set(instruments["symbol"].cast(pl.Utf8).drop_nulls().to_list())
+                            if not instruments.is_empty() and "symbol" in instruments.columns else set()
+                        )
+                        received_symbols = set(frame["symbol"]) if not frame.is_empty() else set()
+                        if market_symbols is not None:
+                            received_symbols.intersection_update(market_symbols)
+                        # 停牌等原因允许至多 10% 缺口，按交易所分别计算，防止小市场整批缺失。
+                        expected_by_market: dict[str, set[str]] = {}
+                        for symbol in expected_symbols:
+                            market = symbol.rsplit(".", 1)[-1]
+                            expected_by_market.setdefault(market, set()).add(symbol)
+                        coverage = {
+                            market: len(symbols & received_symbols) / len(symbols)
+                            for market, symbols in expected_by_market.items() if symbols
+                        }
+                        complete = bool(coverage) and all(ratio >= 0.90 for ratio in coverage.values())
+                        if not complete:
+                            universe_complete = False
+                            logger.warning(
+                                "收盘%s快照覆盖不完整: 主表 %d 只, 本轮收到 %d 只, 市场覆盖=%s",
+                                label, len(expected_symbols), len(received_symbols),
+                                {market: round(ratio, 3) for market, ratio in coverage.items()},
+                            )
+                    except Exception as exc:  # noqa: BLE001
+                        universe_complete = False
+                        logger.warning("无法校验收盘%s快照覆盖，跳过全量发布: %s", label, exc)
+                self._last_final_confirmed = universe_complete
             else:
                 self._last_final_confirmed = any(not frame.is_empty() for frame in (daily_df, etf_daily_df, index_daily_df))
             self._last_final_includes_stock = require_stock and self._last_final_confirmed
@@ -1305,6 +1357,8 @@ class QuoteService:
         quote_extra = self._build_quote_extra(stock_records)
         current: dict[str, pl.DataFrame] = {}
         if self._repo is not None:
+            if partial_assets:
+                logger.debug("本轮包含按码补拉的资产: %s", sorted(partial_assets))
             for asset, daily, extra in (
                 ("stock", daily_df, quote_extra),
                 ("etf", etf_daily_df, etf_extra),
@@ -1312,15 +1366,14 @@ class QuoteService:
             ):
                 if daily.is_empty():
                     continue
-                # 指数每轮按码拉取，不能覆盖未被查询的指数。
-                merge = asset == "index" or asset in (partial_assets or ())
-                # 先算完本轮指标，再替换待写的原始日 K。失败时保留上一轮匹配的两份分区。
-                frame = self._flush_live_enriched(daily, extra, asset_type=asset, merge=merge, persist=False)
+                # 全市场接口也可能漏回证券。仅合并更新本轮报价，保留其他行及其原始时间戳。
+                # 先算完本轮指标，再更新待写的原始日 K。失败时保留上一轮匹配的两份分区。
+                frame = self._flush_live_enriched(daily, extra, asset_type=asset, merge=True, persist=False)
                 if frame is None:
                     if final_boundary_ms is not None:
                         self._last_final_confirmed = False
                     continue
-                self._stage_live_write(asset, mark_live_partition(daily), merge=merge, enriched=False)
+                self._stage_live_write(asset, mark_live_partition(daily), merge=True, enriched=False)
                 current[asset] = frame
             self._flush_pending_to_disk(force=final_boundary_ms is not None)
 
@@ -1340,11 +1393,13 @@ class QuoteService:
     def _stage_live_write(self, asset: str, frame: pl.DataFrame, *, merge: bool, enriched: bool) -> None:
         key = (frame["date"][0], asset, enriched)
         previous = self._pending_live_writes.get(key)
-        if merge and previous is not None:
-            previous_frame, merge = previous
-            frame = pl.concat([previous_frame, frame], how="diagonal_relaxed").unique(
-                subset=["symbol", "date"], keep="last",
-            )
+        if previous is not None:
+            previous_frame, previous_merge = previous
+            merge = merge or previous_merge
+            if merge:
+                frame = pl.concat([previous_frame, frame], how="diagonal_relaxed").unique(
+                    subset=["symbol", "date"], keep="last",
+                )
         self._pending_live_writes[key] = (frame, merge)
 
     def _flush_pending_to_disk(self, *, force: bool = False) -> bool:

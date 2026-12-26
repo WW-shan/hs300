@@ -159,6 +159,7 @@ def test_quote_snapshot_cannot_repopulate_cleared_daily_data(tmp_path, monkeypat
     with pytest.raises(DataResetError):
         kline_sync.sync_daily_by_quotes(repo)
     repo.flush_live_daily.assert_not_called()
+    repo.merge_live_daily_asset.assert_not_called()
 
 
 @pytest.mark.parametrize("source", ["tickflow", "custom"])

@@ -750,10 +750,10 @@ def test_pipeline_self_heals_snapshot_day(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("timed", [True, False])
 def test_quotes_flush_partition_keeps_quote_ts_for_integrity_scan(tmp_path, monkeypatch, timed):
-    """实时行情覆写当日分区必须写 quote_ts, 否则停机后自检漏判盘中快照。
+    """实时行情合并到当日分区必须写 quote_ts, 否则停机后自检漏判盘中快照。
 
-    盘中手动触发盘后管道时, "今天已有数据 → 实时行情覆写"分支会用
-    tf.quotes.get_by_universes 整分区覆写。若覆写不带 quote_ts, 停机后次日
+    盘中手动触发盘后管道时, "今天已有数据 → 实时行情"分支会用
+    tf.quotes.get_by_universes 按标的更新。若更新不带 quote_ts, 停机后次日
     启动自检把这份半日数据当成 batch 权威历史, 停机时刻的 close/volume 永久
     留存并污染 lookback 指标 —— 正是本模块要拦的场景。
     """
@@ -925,6 +925,28 @@ def test_manual_live_path_ignores_malformed_symbols(tmp_path, monkeypatch):
     assert pl.read_parquet(part).select("symbol", "close").rows() == [("600001.SH", 11.)]
 
 
+def test_manual_live_refresh_keeps_missing_exchange(tmp_path, monkeypatch):
+    from contextlib import closing
+
+    from app.services import kline_sync
+    from app.tickflow import client as tf_client
+    from app.tickflow.repository import DataStore, KlineRepository
+
+    _write_daily_partition(tmp_path, "kline_daily", FRIDAY, None, symbols=("600001.SH", "000001.SZ"))
+    rows = [{"symbol": "000001.SZ", "open": 10., "high": 12., "low": 10., "last_price": 12.,
+             "volume": 100., "amount": 1200., "timestamp": _ts_ms(FRIDAY, time(11))}]
+    quotes = SimpleNamespace(get_by_universes=lambda **kw: rows)
+    monkeypatch.setattr(tf_client, "get_client", lambda: SimpleNamespace(quotes=quotes))
+    monkeypatch.setattr(kline_sync, "cn_today", lambda: FRIDAY)
+    monkeypatch.setattr(kline_sync, "cn_now", lambda: datetime.combine(FRIDAY, time(12), tzinfo=CN_TZ))
+    with closing(DataStore(tmp_path)) as store:
+        assert kline_sync.sync_daily_by_quotes(KlineRepository(store)) == 1
+    part = tmp_path / "kline_daily" / f"date={FRIDAY}" / "part.parquet"
+    assert pl.read_parquet(part).sort("symbol").select("symbol", "close", "quote_ts").rows() == [
+        ("000001.SZ", 12., _ts_ms(FRIDAY, time(11))), ("600001.SH", 10., None),
+    ]
+
+
 @pytest.mark.parametrize("all_stale", [False, True])
 def test_quotes_flush_only_writes_snapshots_from_current_beijing_day(tmp_path, monkeypatch, all_stale):
     from contextlib import closing
@@ -957,4 +979,6 @@ def test_quotes_flush_only_writes_snapshots_from_current_beijing_day(tmp_path, m
     if all_stale:
         assert target.read_bytes() == original
     else:
-        assert pl.read_parquet(target)["symbol"].to_list() == expected
+        stored = pl.read_parquet(target).sort("symbol")
+        assert stored["symbol"].to_list() == sorted([*expected, "600001.SH"])
+        assert stored.filter(pl.col("symbol") == "600001.SH")["quote_ts"].item() is None
