@@ -427,6 +427,33 @@ def test_walkforward_preview_uses_hs300_session_policy(wf_client, tmp_path):
                for fold in current_hs300.json()["folds"])
 
 
+def test_walkforward_stream_keeps_hs300_post_cutoff_sessions_in_worker(wf_client, tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    from app.backtest.walkforward import WalkForwardService
+    from app.data_quality.kline_partitions import POST_CUTOFF_UNIVERSE_PARTITIONS
+
+    excluded = {item.date for item in POST_CUTOFF_UNIVERSE_PARTITIONS}
+    boundary = min(excluded) - timedelta(days=1)
+    end = max(excluded) + timedelta(days=1)
+    _publish_dates(tmp_path, *(day.isoformat() for day in {boundary, end, *excluded}))
+    planned: list[tuple[date, ...] | None] = []
+
+    def run(self, cfg, *args):
+        planned.append(cfg.sessions)
+        return {"n_planned_folds": 1, "n_folds": 1}
+
+    monkeypatch.setattr(WalkForwardService, "run", run)
+    response = _wf_stream(wf_client, {
+        "start": boundary.isoformat(), "end": end.isoformat(),
+        "train_days": 1, "test_days": 1, "step_days": 1, "hs300": "true",
+    })
+
+    assert "event: done" in response.text
+    assert len(planned) == 1 and planned[0] is not None
+    assert excluded.issubset(set(planned[0]))
+
+
 def test_walkforward_preview_and_stream_guard_actual_fold_span(wf_client, tmp_path, monkeypatch):
     from app.api import backtest as api
 

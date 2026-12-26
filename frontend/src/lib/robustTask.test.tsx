@@ -397,6 +397,21 @@ for (const [kind, start, stop, clear, reconnect, useTask] of [
     expect(task).toMatchObject({ strategyId: 'new', isPending: true, error: null })
   })
 
+  it('清除替代任务页面状态时仍取消已知键的旧任务', async () => {
+    act(() => {
+      start(params)
+      streams[0].send('job', { key: 'old-job' })
+      start({ ...params, strategy_id: 'replacement' })
+    })
+    expect(streams[0].close).toHaveBeenCalledOnce()
+
+    await act(async () => { clear(); await Promise.resolve() })
+
+    expect(cancelledKeys()).toEqual(['old-job'])
+    expect(reportTaskFinished).toHaveBeenCalledOnce()
+    expect(streams[1].close).toHaveBeenCalledOnce()
+  })
+
   it('旧取消回执晚于新任务完成时，注册表的滞后记录不能重启任一任务', async () => {
     let reply!: (response: Response) => void
     vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))

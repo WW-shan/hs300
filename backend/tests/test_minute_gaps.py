@@ -50,6 +50,39 @@ def test_complete_day_reports_no_gap(tmp_path):
     assert r["complete_dates"] == ["2026-10-22"]
 
 
+def test_backtest_partition_full_session_validation_caches_each_file_revision(tmp_path):
+    from app.repository.minute_mixin import (
+        _validate_minute_partition,
+        _validate_minute_session_coverage,
+    )
+
+    day = _dt.date(2026, 10, 22)
+    minute_dir = tmp_path / "kline_minute"
+    _write_partition(minute_dir, day.isoformat(), _full_day("600519.SH"))
+    part = minute_dir / f"date={day}" / "part.parquet"
+    _validate_minute_session_coverage.cache_clear()
+    try:
+        before = _validate_minute_session_coverage.cache_info()
+        _validate_minute_partition(part, day, full_session=True)
+        _validate_minute_partition(part, day, full_session=True)
+        repeated = _validate_minute_session_coverage.cache_info()
+        assert repeated.misses - before.misses == 1
+        assert repeated.hits - before.hits == 1
+
+        old_stat = part.stat()
+        _write_partition(minute_dir, day.isoformat(), _full_day("600519.SH")[:180])
+        # Make revision change deterministic on filesystems with coarse mtime resolution.
+        import os
+
+        os.utime(part, ns=(old_stat.st_atime_ns, old_stat.st_mtime_ns + 1_000_000_000))
+        with pytest.raises(ValueError, match="缺失或无效"):
+            _validate_minute_partition(part, day, full_session=True)
+        changed = _validate_minute_session_coverage.cache_info()
+        assert changed.misses - repeated.misses == 1
+    finally:
+        _validate_minute_session_coverage.cache_clear()
+
+
 def test_partial_day_reported_with_time_range(tmp_path):
     minute_dir = tmp_path / "kline_minute"
     # 171 根, 截到 13:49 (复现 2026-10-20 的真实缺口形态: 午后中断)
