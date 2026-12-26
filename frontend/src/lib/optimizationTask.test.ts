@@ -45,6 +45,28 @@ it('never duplicates a stream that opened successfully', () => {
   act(() => { stream.onopen?.(); stream.dispatchEvent(new Event('error')) })
   expect(fetch).not.toHaveBeenCalled()
 })
+it('only validates after a refused stream and never stores the diagnostic flag for reconnects', async () => {
+  vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }))
+  const original = new URL(stream.url, location.origin)
+  await act(async () => { stream.dispatchEvent(new Event('error')) })
+  const diagnostic = new URL(String(vi.mocked(fetch).mock.calls[0][0]), location.origin)
+  expect(diagnostic.searchParams.get('validate_only')).toBe('true')
+  diagnostic.searchParams.delete('validate_only')
+  expect(diagnostic.href).toBe(original.href)
+  expect(state).toMatchObject({ isPending: false, result: null, error: '连接中断，请重试' })
+  act(() => task.start({ strategy_id: 'a' }))
+  expect(stream.url).not.toContain('validate_only')
+  expect(localStorage.getItem('walkforward_reconnect')).toBe('strategy_id=a')
+})
+it('aborts the diagnostic request on clear without bringing back the old error', async () => {
+  let reply!: (response: Response) => void
+  vi.mocked(fetch).mockImplementation(() => new Promise(resolve => { reply = resolve }))
+  act(() => { stream.dispatchEvent(new Event('error')); task.clear() })
+  const signal = vi.mocked(fetch).mock.calls[0][1]?.signal
+  await act(async () => { reply(Response.json({ detail: '旧任务' }, { status: 400 })) })
+  expect(signal?.aborted).toBe(true)
+  expect(state).toBeNull()
+})
 it('aborts the diagnostic request on replacement', () => {
   vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
   act(() => { stream.dispatchEvent(new Event('error')); task.start({ strategy_id: 'b' }) })

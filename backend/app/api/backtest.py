@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, PositiveInt, TypeAdapter, ValidationError, model_validator
 from tivelo_contracts.base import Digest
 
@@ -1640,11 +1640,13 @@ async def optimize_robust_stream(
     holding_days: PositiveInt = 5,
     hs300: bool = False,
     run_id: Annotated[str | None, Query(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] = None,
+    validate_only: bool = False,
 ):
     """SSE 流式稳健优化: 每组参数在 K 个互不重叠验证段上评估, 按稳健分排名。
 
     设计: docs/robust-optimizer-plan.md。事件类型与 /optimize/stream 同形:
       - job / progress(robust_optimizer_progress) / done / error
+    validate_only 仅校验输入与范围，成功返回 204，不创建或重连任务。
     """
     from app.backtest.robust_optimizer import RobustOptimizeConfig
     from app.backtest.worker import make_worker_task, run_worker_task
@@ -1656,7 +1658,7 @@ async def optimize_robust_stream(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"日期格式错误: {e}") from e
     if start_date is None:
-        earliest = request.app.state.repo.earliest_daily_date()
+        earliest = await asyncio.to_thread(request.app.state.repo.earliest_daily_date)
         start_date = earliest or _default_start(end_date, FACTOR_DEFAULT_DAYS)
 
     # 主目标白名单 (护栏): 稳健排名不容退化目标
@@ -1679,6 +1681,10 @@ async def optimize_robust_stream(
     direction = direction or None
     _validate_dates(start_date, end_date)
     grid, base_params, ov = _optimization_inputs(param_grid, params, overrides)
+    if validate_only:
+        if guard_violated:
+            raise HTTPException(400, BACKTEST_SERVER_GUARD_MESSAGE)
+        return Response(status_code=204)
     bt_kwargs = _opt_backtest_kwargs(
         matching, fees_pct, commission_pct, stamp_tax_pct, slippage_bps,
         max_positions, max_exposure_pct, initial_capital, position_sizing, mode, holding_days,
@@ -1694,7 +1700,7 @@ async def optimize_robust_stream(
     if hs300:
         bt_sig += "|hs300=1"
     job_key = "robust:" + _make_opt_job_key(
-        strategy_id, symbols, start, end, param_grid, objective, direction,
+        strategy_id, symbols, start_date, end_date, param_grid, objective, direction,
         bt_sig, params, overrides, matrix_cache_max_mb, run_id,
     ) + f"|k={int(k_segments)}|mt={int(min_trades_total)}|s2={int(stage2_top_n)}"
 
@@ -1852,10 +1858,12 @@ async def walkforward_stream(
     holding_days: PositiveInt = 5,
     hs300: bool = False,
     run_id: Annotated[str | None, Query(pattern=r"^[a-zA-Z0-9_-]{1,80}$")] = None,
+    validate_only: bool = False,
 ):
     """SSE 流式 walk-forward: 每折训练区间网格优化 -> 测试区间 OOS 回测。
 
     事件: job {key} / progress {type:walkforward_progress,done,total,fold} / done {result} / error {message}
+    validate_only 仅校验输入与窗口，成功返回 204，不创建或重连任务。
     """
     from app.backtest.walkforward import WalkForwardConfig
     from app.backtest.worker import make_worker_task, run_worker_task
@@ -1877,7 +1885,7 @@ async def walkforward_stream(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"日期格式错误: {e}") from e
     if start_date is None:
-        earliest = request.app.state.repo.earliest_daily_date()
+        earliest = await asyncio.to_thread(request.app.state.repo.earliest_daily_date)
         start_date = earliest or _default_start(end_date, STRATEGY_DEFAULT_DAYS)
 
     _validate_dates(start_date, end_date)
@@ -1899,6 +1907,10 @@ async def walkforward_stream(
     sessions, _, guard_error = await _walkforward_plan(
         request, start_date, end_date, train_days, test_days, step_days, current_hs300=hs300,
     )
+    if validate_only:
+        if guard_error:
+            raise HTTPException(400, guard_error)
+        return Response(status_code=204)
     windows = f"{train_days}/{test_days}/{step_days}|sessions=" + ",".join(map(str, sessions))
     job_key = _make_wf_job_key(
         strategy_id,

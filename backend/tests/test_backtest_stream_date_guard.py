@@ -74,6 +74,10 @@ def test_valid_dates_still_accepted(client, monkeypatch, path, extra):
     resp = client.get(path, params=params)
     assert resp.status_code == 200, resp.text
     assert "event: error" in resp.text
+    if "param_grid" in extra:
+        diagnostic = client.get(path, params={**params, "validate_only": True})
+        assert diagnostic.status_code == 400
+        assert diagnostic.json()["detail"] in resp.text
 
 
 @pytest.mark.parametrize("path,extra", STREAMS, ids=STREAM_IDS)
@@ -173,6 +177,62 @@ def _done(client, path, **params):
     resp = client.get(path, params={**_STREAM_DATES, **params})
     assert resp.status_code == 200 and "event: done" in resp.text, resp.text
     return json.loads(resp.text.strip().splitlines()[-1].removeprefix("data: "))
+
+
+@pytest.mark.parametrize("path,extra", STREAMS[1:], ids=STREAM_IDS[1:])
+def test_optimization_default_start_keeps_database_reads_off_event_loop(
+    client, path, extra, stream_runs, monkeypatch,
+):
+    import asyncio
+
+    reads = []
+
+    def earliest():
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            reads.append("worker")
+        else:
+            reads.append("event-loop")
+        return date(2022, 1, 1)
+
+    monkeypatch.setattr(client.app.state.repo, "earliest_daily_date", earliest)
+    assert _done(client, path, **extra, start="")["run"] == 1
+    assert reads == ["worker"]
+
+
+@pytest.mark.parametrize("field", ["start", "end"])
+def test_robust_result_cache_uses_resolved_dates(client, stream_runs, monkeypatch, field):
+    path, extra = STREAMS[1]
+    first_day, last_day = date(2022, 1, 1), date(2025, 1, 1)
+    monkeypatch.setattr(client.app.state.repo, "earliest_daily_date", lambda: first_day)
+    monkeypatch.setattr(api, "cn_today", lambda: last_day)
+    params = {**extra, field: ""}
+    assert _done(client, path, **params)["run"] == 1
+    assert _done(client, path, **params)["run"] == 1
+    if field == "start":
+        first_day = date(2021, 12, 31)
+    else:
+        last_day = date(2025, 1, 2)
+    assert _done(client, path, **params)["run"] == 2
+
+
+@pytest.mark.parametrize("path,extra", STREAMS[1:], ids=STREAM_IDS[1:])
+def test_diagnostic_probe_can_validate_but_never_admit_an_optimization(
+    client, path, extra, stream_runs, monkeypatch,
+):
+    admissions = []
+    monkeypatch.setattr(api, "admit_request", lambda *_: admissions.append(True))
+    params = {**_STREAM_DATES, **extra, "validate_only": True}
+    invalid = client.get(path, params={**params, "param_grid": "[]"})
+    assert invalid.status_code == 400 and "param_grid" in invalid.json()["detail"]
+    # The initial connection may have failed during a temporary outage. A later
+    # diagnostic request with valid parameters must not leave a worker running.
+    valid = client.get(path, params=params)
+    assert not admissions and not stream_runs and not api._running_jobs
+    assert valid.status_code == 204 and not valid.content
+    assert _done(client, path, **extra)["run"] == 1
+    assert len(admissions) == 1
 
 
 @pytest.mark.parametrize("path,extra", STREAMS, ids=STREAM_IDS)

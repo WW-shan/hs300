@@ -66,12 +66,15 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
 
   let probe: AbortController | null = null
   // EventSource 不提供 HTTP 状态和响应体。仅在首次连接被拒绝后查询错误详情。
-  async function explainFailure(id: number, url: string) {
+  async function explainFailure(id: number, qs: string) {
     const controller = new AbortController()
     probe = controller
     const timer = setTimeout(() => controller.abort(), 5000)
     try {
-      const response = await fetch(url, { signal: controller.signal })
+      // 首次拒绝可能是暂时的。诊断时只校验输入，不能重新提交已经放弃的计算。
+      const params = new URLSearchParams(qs)
+      params.set('validate_only', 'true')
+      const response = await fetch(endpoint + '/stream?' + params, { signal: controller.signal })
       if (response.ok) {
         await response.body?.cancel()
         return
@@ -436,7 +439,7 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
       } else if (source.readyState === EventSource.CLOSED || ++connection.retries > MAX_RECONNECT) {
         const rejected = !opened && source.readyState === EventSource.CLOSED
         finishActive(connection, '连接中断，请重试')
-        if (rejected) void explainFailure(id, url)
+        if (rejected) void explainFailure(id, qs)
       } else {
         current = { ...current, reconnecting: true }
         emit()
@@ -488,6 +491,7 @@ export function createOptimizationTask<Progress extends { type?: string; done: n
   }
 
   function clear() {
+    probe?.abort()
     ++generation
     const connection = active
     const activeQuery = connection?.qs
