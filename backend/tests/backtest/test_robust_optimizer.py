@@ -600,32 +600,42 @@ def test_robust_preview_rejects_bad_input():
     assert ei.value.status_code == 400
 
 
-def test_walkforward_preview_returns_folds():
+@pytest.fixture
+def wf_request(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services.etf_sync import trading_dates
+
+    monkeypatch.setattr("app.repository.enriched_partition_dates", lambda root, asset, a, b: list(trading_dates(a, b)))
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+
+
+def test_walkforward_preview_returns_folds(wf_request):
     from app.api.backtest import walkforward_preview
 
     out = _run(walkforward_preview(
-        start="2024-01-01", end="2024-12-31", train_days=90, test_days=30, step_days=30,
+        wf_request, start="2024-01-01", end="2024-12-31", train_days=90, test_days=30, step_days=30,
     ))
     assert out["n_folds"] == len(out["folds"]) > 3
     f0 = out["folds"][0]
-    assert f0["train_start"] == "2024-01-01" and f0["test_start"] > f0["train_end"]
+    assert f0["train_start"] == "2024-01-02" and f0["test_start"] > f0["train_end"]
     assert out["warnings"] == []
 
 
-def test_walkforward_preview_warns_and_rejects():
+def test_walkforward_preview_warns_and_rejects(wf_request):
     from fastapi import HTTPException
 
     from app.api.backtest import walkforward_preview
 
     out = _run(walkforward_preview(
-        start="2024-01-01", end="2024-06-30", train_days=120, test_days=30, step_days=90,
+        wf_request, start="2024-01-01", end="2024-08-30", train_days=120, test_days=30, step_days=90,
     ))
     assert out["n_folds"] < 3
     assert any("统计意义不足" in w for w in out["warnings"])
 
     with pytest.raises(HTTPException) as ei:  # 放不下一折
         _run(walkforward_preview(
-            start="2024-01-01", end="2024-02-01", train_days=90, test_days=30, step_days=30,
+            wf_request, start="2024-01-01", end="2024-02-01", train_days=90, test_days=30, step_days=30,
         ))
     assert ei.value.status_code == 400
 

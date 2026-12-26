@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { QK } from '@/lib/queryKeys'
+import { DAILY_DATA_QUERY_PREFIXES, QK } from '@/lib/queryKeys'
 import { api } from '@/lib/api'
 import { applyStrategyParams } from '@/lib/strategyOverrides'
 import { clearRobust, startRobust, stopRobust } from '@/lib/robustTask'
@@ -269,7 +269,12 @@ for (const [name, Page, start, stop] of [
     offline.value = true
     const { toggle, run } = await mount()
     expect(run.disabled).toBe(true)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await act(async () => toggle.click())
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    if (Page === StrategyWalkForward) {
+      expect(vi.mocked(api.walkforwardPreview).mock.lastCall?.[5]).toBe(false)
+    }
     expect(run.disabled).toBe(false)
     await act(async () => run.click())
     expect(new URL(streams[0].url, 'http://localhost').searchParams.get('hs300')).not.toBe('true')
@@ -290,6 +295,22 @@ for (const [name, Page, start, stop] of [
   })
 
   if (Page === StrategyWalkForward) {
+    it('训练、测试和步进按交易日提交，日K修订后重新校验窗口', async () => {
+      const { run } = await mount()
+      expect(run.disabled).toBe(false)
+      const labels = Array.from(host.querySelectorAll('label')).map(label => label.textContent)
+      expect(labels).toEqual(expect.arrayContaining(['训练(交易日)', '测试(交易日)', '步进(交易日)']))
+      expect(vi.mocked(api.walkforwardPreview).mock.lastCall?.[5]).toBe(true)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      vi.mocked(api.walkforwardPreview).mockRejectedValueOnce(new Error('本地日K缺少交易日'))
+      await act(async () => {
+        await client.invalidateQueries({ predicate: q => DAILY_DATA_QUERY_PREFIXES.has(String(q.queryKey[0])) })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(run.disabled).toBe(true)
+      expect(host.textContent).toContain('本地日K缺少交易日')
+    })
+
     it('收益区间重叠时显示原因及各折收益，正常复跑恢复复利和曲线', async () => {
       const { run } = await mount()
       const warning = '第 1 折与第 2 折的实际收益区间重叠，无法拼接复利。'

@@ -12,6 +12,7 @@ export const DAILY_DATA_QUERY_PREFIXES = new Set([
   'screener-cached', 'screener-kline-batch', 'screener-trading-dates', 'market-snapshot', 'overview-market',
   'index-quotes', 'index-daily', 'watchlist-enriched', 'kline-batch', 'kline', 'kline-latest', 'stock-levels',
   'regime-history', 'regime-latest', 'regime-states', 'regime-coverage', 'regime-phases', 'regime-mainline',
+  'wf-preview',
 ])
 
 /** 分钟落盘补拉后的体检与直接消费查询, 不影响日K/财务或独立的指数分钟数据。 */
@@ -119,6 +120,8 @@ export const QK = {
 
   // Backtest
   backtestStatus:       ['backtest-status'] as const,
+  walkforwardPreview:   (start: string, end: string, train: string, test: string, step: string, hs300 = false) =>
+                          ['wf-preview', start, end, train, test, step, hs300] as const,
   // 模拟盘使用独立响应结构，沿用候选方案前缀以接收增删改失效通知。
   backtestCandidates:   [...researchCandidates, 'backtest'] as const,
   factorColumns:        ['backtest-factor-columns'] as const,

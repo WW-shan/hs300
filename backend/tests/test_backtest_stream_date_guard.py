@@ -31,7 +31,11 @@ BAD_DATES = ["not-a-date", "2026-13-01", "2026/09/04"]
 
 
 @pytest.fixture()
-def client() -> TestClient:
+def client(monkeypatch) -> TestClient:
+    from app.services.etf_sync import trading_dates
+
+    # 这些用例只模拟任务执行，提供滚动检验预检所需的完整市场交易日。
+    monkeypatch.setattr("app.repository.enriched_partition_dates", lambda root, asset, a, b: list(trading_dates(a, b)))
     app = FastAPI()
     app.state.repo = SimpleNamespace(earliest_daily_date=lambda: date(2020, 1, 1))
     app.include_router(router)

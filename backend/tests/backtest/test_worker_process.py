@@ -400,15 +400,15 @@ def test_spawn_worker_returns_compact_result_and_memory_metrics(tmp_path):
 
 
 def test_spawn_walkforward_reuses_shared_matrix_across_folds(tmp_path):
-    start = date(2024, 1, 1)
+    start = date(2024, 1, 8)
     data_dir = tmp_path / "data"
     _write_worker_strategy(data_dir)
-    _write_market_data(data_dir, start, days=8)
+    _write_market_data(data_dir, start, days=5)
     config = WalkForwardConfig(
         strategy_id="worker_always_entry",
         symbols=["600000.SH"],
         start=start,
-        end=start + timedelta(days=7),
+        end=start + timedelta(days=4),
         param_grid={"gate": [1, 2]},
         objective="total_return",
         train_days=2,
@@ -428,6 +428,8 @@ def test_spawn_walkforward_reuses_shared_matrix_across_folds(tmp_path):
     result = run_worker_task(make_worker_task("walkforward", data_dir, config))
 
     assert result["n_folds"] == 2
+    assert [f["test_start"] for f in result["folds"]] == ["2024-01-10", "2024-01-12"]
+    assert all(f["test_start"] == f["test_end"] for f in result["folds"])
     assert result["shared_market_data"] is True
     assert result["shared_market_data_bytes"] > 0
     assert all(fold["oos_stats"]["shared_market_data"] for fold in result["folds"])
@@ -756,7 +758,7 @@ def test_worker_accepts_delivered_result_when_child_exit_is_slow(monkeypatch, tm
     assert process.exitcode == -15
 
 
-def test_spawn_walkforward_skips_folds_before_available_matrix_data(tmp_path):
+def test_spawn_walkforward_rejects_missing_market_sessions_before_optimization(tmp_path):
     configured_start = date(2024, 1, 1)
     market_start = configured_start + timedelta(days=4)
     data_dir = tmp_path / "data"
@@ -772,7 +774,7 @@ def test_spawn_walkforward_skips_folds_before_available_matrix_data(tmp_path):
         train_days=2,
         test_days=1,
         step_days=2,
-        min_trades_oos=0,  # 同上: 1 天 OOS 段交易数天然不足, 本测试关注数据缺口跳折
+        min_trades_oos=0,
         overrides={"basic_filter": {"enabled": False}},
         backtest_kwargs={
             "matching": "close_t",
@@ -782,13 +784,8 @@ def test_spawn_walkforward_skips_folds_before_available_matrix_data(tmp_path):
         },
     )
 
-    result = run_worker_task(make_worker_task("walkforward", data_dir, config))
-
-    assert result["n_planned_folds"] == 4
-    assert result["n_skipped"] == 1
-    assert result["skipped"][0]["reason"] == "训练区间无可用行情数据"
-    assert result["n_folds"] == 3
-    assert result["worker"]["worker_exitcode"] == 0
+    with pytest.raises(BacktestWorkerError, match="缺少交易日 2024-01-02"):
+        run_worker_task(make_worker_task("walkforward", data_dir, config))
 
 
 def _mining_runtime_services(data_dir):

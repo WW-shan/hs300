@@ -68,6 +68,18 @@ it('插件安装按 6 分钟超时等待响应正文', async () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('沪深300步进回测预览把当前成分范围发给后端', async () => {
+  let requestedUrl = ''
+  vi.stubGlobal('fetch', async (url: string | URL | Request) => {
+    requestedUrl = String(url)
+    return new Response(JSON.stringify({ n_folds: 1, folds: [], warnings: [] }))
+  })
+
+  await api.walkforwardPreview('2026-12-01', '2026-12-08', 1, 1, 1, true)
+
+  expect(new URL(requestedUrl, window.location.origin).searchParams.get('hs300')).toBe('true')
+})
+
 it('下载完成后保留服务端文件名并释放超时计时器', async () => {
   vi.stubGlobal('fetch', async () => new Response('archive', { headers: { 'Content-Disposition': 'attachment; filename="backup.zip"' } }))
   const result = await api.configBackupExport(['preferences'])

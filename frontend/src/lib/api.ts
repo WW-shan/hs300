@@ -5291,11 +5291,11 @@ export const api = {
     ),
 
   /** 滚动样本外检验折预览: 运行前查看折数/窗口切分与告警 (不回测)。 */
-  walkforwardPreview: (start: string, end: string, trainDays: number, testDays: number, stepDays: number) =>
+  walkforwardPreview: (start: string, end: string, trainDays: number, testDays: number, stepDays: number, hs300 = false) =>
     request<{ n_folds: number; folds: { index: number; train_start: string; train_end: string; test_start: string; test_end: string }[]; warnings: string[] }>(
       `/api/backtest/walkforward/preview?${new URLSearchParams({
         start, end,
-        train_days: String(trainDays), test_days: String(testDays), step_days: String(stepDays),
+        train_days: String(trainDays), test_days: String(testDays), step_days: String(stepDays), hs300: String(hs300),
       })}`,
     ),
 

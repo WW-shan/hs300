@@ -9,10 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
+from app.backtest.engine import PanelCache
 from app.backtest.walkforward import (
+    Fold,
     WalkForwardConfig,
     WalkForwardService,
     aggregate_oos,
@@ -24,16 +27,27 @@ from app.backtest.walkforward import (
 # ---------------------------------------------------------------
 
 def test_folds_rolling_windows():
-    # 1 年数据, 训练 90d / 测试 30d / 步进 30d
-    folds = generate_folds(date(2024, 1, 1), date(2024, 12, 31), train_days=90, test_days=30, step_days=30)
-    assert len(folds) > 0
-    f0 = folds[0]
-    assert f0.train_start == date(2024, 1, 1)
-    assert f0.train_end == date(2024, 3, 31)     # +90d (2024 闰年)
-    assert f0.test_start == date(2024, 4, 1)     # train_end + 1天 (隔断前视泄漏)
-    assert f0.test_end == date(2024, 5, 1)       # +30d
-    # 滚动: 下一折训练起点 +step
-    assert folds[1].train_start == date(2024, 1, 31)  # +30d
+    # 春节休市及周末均不进入窗口。最后一个交易日不足下一折。
+    folds = generate_folds(date(2024, 2, 3), date(2024, 2, 25), train_days=4, test_days=2, step_days=2)
+    assert folds == [
+        Fold(0, date(2024, 2, 5), date(2024, 2, 8), date(2024, 2, 19), date(2024, 2, 20)),
+        Fold(1, date(2024, 2, 7), date(2024, 2, 20), date(2024, 2, 21), date(2024, 2, 22)),
+    ]
+
+
+def test_folds_use_historical_exchange_closures_and_skip_registered_non_session():
+    assert generate_folds(date(2020, 1, 23), date(2020, 2, 3), 1, 1, 1) == [
+        Fold(0, date(2020, 1, 23), date(2020, 1, 23), date(2020, 2, 3), date(2020, 2, 3)),
+    ]
+    assert generate_folds(date(2026, 10, 14), date(2026, 10, 16), 1, 1, 1)[0].test_start == date(2026, 10, 16)
+
+
+@pytest.mark.parametrize("asset_type", ["etf", "index"])
+def test_folds_keep_stock_only_quarantine_dates_for_other_assets(asset_type):
+    from app.backtest.walkforward import plan_folds
+
+    _, folds = plan_folds(None, date(2026, 10, 14), date(2026, 10, 16), 1, 1, 1, asset_type=asset_type)
+    assert folds[0].test_start == date(2026, 10, 15)
 
 
 def test_folds_test_starts_day_after_train_end():
@@ -60,10 +74,12 @@ def test_folds_reject_nonpositive_windows():
         generate_folds(date(2024, 1, 1), date(2024, 12, 31), train_days=0, test_days=30, step_days=30)
 
 
-def test_folds_count_inclusive_calendar_days_and_do_not_overflow():
-    with pytest.raises(ValueError, match=r"122 个自然日.*121 个自然日"):
-        generate_folds(date(2024, 1, 1), date(2024, 4, 30), 90, 30, 30)
-    assert generate_folds(date(9999, 12, 28), date.max, 1, 1, 10**12)[0].test_end == date.max
+def test_folds_count_inclusive_sessions_and_do_not_overflow():
+    with pytest.raises(ValueError, match=r"3 个交易日.*2 个交易日"):
+        generate_folds(date(2024, 2, 8), date(2024, 2, 19), 2, 1, 1)
+    assert generate_folds(date(2024, 2, 8), date(2024, 2, 19), 1, 1, 10**12)[0].test_end == date(2024, 2, 19)
+    with pytest.raises(ValueError, match="交易日"):
+        generate_folds(date(9999, 12, 28), date.max, 1, 1, 10**12)
     with pytest.raises(ValueError, match="数据区间不足"):
         generate_folds(date.min, date.max, 10**12, 30, 30)
 
@@ -140,15 +156,12 @@ class _FakeOptimizer:
         self.train_ranges = []
         self.opt_kwargs = []  # 记录每折 IS 优化收到的 backtest_kwargs (验证 mode 强制)
 
-    def optimize(self, cfg, progress_cb=None, cancel_event=None):
+    def optimize(self, cfg, progress_cb=None, cancel_event=None, **kwargs):
         self.train_ranges.append((cfg.start, cfg.end))
         self.opt_kwargs.append(dict(cfg.backtest_kwargs))
         # best_params 随训练起点变化, best_score 固定
         return {"best_params": {"p": cfg.start.month}, "best_score": 2.0, "results": [], "n_completed": 1}
 
-
-# 从真实 PanelCache 取字段模板 —— 字段被重命名时本桩自动跟随, 避免 test 绿而生产 KeyError。
-from app.backtest.engine import PanelCache
 
 _ZERO_CACHE_STATS = {k: type(v)() for k, v in PanelCache().stats().items()}
 
@@ -170,7 +183,10 @@ class _FakeService:
         self.engine = _FakeEngine()
         self.n_trades = n_trades
 
-    def run(self, config, progress_cb=None, cancel_event=None):
+    def prepare_matrix_optimization(self, configs, **kwargs):
+        return SimpleNamespace(compute_cache=SimpleNamespace(close=lambda: None))
+
+    def run(self, config, progress_cb=None, cancel_event=None, prepared=None):
         self.calls.append({"start": config.start, "end": config.end,
                            "params": dict(config.params or {}), "mode": config.mode})
         return _FakeResult(stats={"total_return": 0.05, "sortino": 1.0, "n_trades": self.n_trades})
@@ -199,7 +215,273 @@ def test_walkforward_optimizes_train_applies_oos():
     first_fold = out["folds"][0]
     assert svc.calls[0]["params"] == first_fold["best_params"]
     # 训练区间与测试区间不重叠 (测试在训练之后)
-    assert svc.calls[0]["start"] >= opt.train_ranges[0][1]
+    assert svc.calls[0]["start"] > opt.train_ranges[0][1]
+
+
+def test_walkforward_uses_full_sessions_across_the_holiday_in_is_and_oos():
+    opt, svc = _FakeOptimizer(), _FakeService()
+    cfg = _wf_cfg(start=date(2024, 2, 3), end=date(2024, 2, 22), train_days=4, test_days=2, step_days=2)
+    result = WalkForwardService(opt, svc, strategy_engine=None).run(cfg)
+    assert result["n_planned_folds"] == 2
+    assert opt.train_ranges == [(date(2024, 2, 5), date(2024, 2, 8)), (date(2024, 2, 7), date(2024, 2, 20))]
+    assert [(c["start"], c["end"]) for c in svc.calls] == [
+        (date(2024, 2, 19), date(2024, 2, 20)), (date(2024, 2, 21), date(2024, 2, 22)),
+    ]
+
+
+def test_walkforward_excludes_quarantined_post_cutoff_stock_sessions():
+    from datetime import timedelta
+
+    from app.backtest.market_sessions import market_sessions
+    from app.data_quality.kline_partitions import POST_CUTOFF_UNIVERSE_PARTITIONS
+
+    excluded = {item.date for item in POST_CUTOFF_UNIVERSE_PARTITIONS}
+    start, end = min(excluded) - timedelta(days=1), max(excluded) + timedelta(days=1)
+    sessions = market_sessions(start, end, excluded | {start, end}, "stock")
+
+    assert excluded.isdisjoint(sessions)
+    assert start in sessions and end in sessions
+
+
+def test_current_hs300_walkforward_uses_the_same_post_cutoff_sessions_as_its_matrix():
+    from datetime import timedelta
+
+    from app.backtest.market_sessions import market_sessions
+    from app.data_quality.kline_partitions import POST_CUTOFF_UNIVERSE_PARTITIONS
+
+    dates = {item.date for item in POST_CUTOFF_UNIVERSE_PARTITIONS}
+    start, end = min(dates) - timedelta(days=1), max(dates) + timedelta(days=1)
+    sessions = market_sessions(start, end, dates | {start, end}, "stock", current_hs300=True)
+
+    assert dates.issubset(sessions)
+
+
+@pytest.mark.parametrize("scenario", ["halted", "active", "unknown", "wrong_day", "corrupt", "unrestricted", "partial"])
+def test_walkforward_requires_evidence_for_absent_matrix_date(tmp_path, scenario):
+    import polars as pl
+
+    opt, svc = _FakeOptimizer(), _FakeService()
+    svc.engine.repo = SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path))
+    wf = WalkForwardService(opt, svc, strategy_engine=None)
+    _publish_dates(tmp_path, "2024-02-05", "2024-02-06", "2024-02-07", "2024-02-08", "2024-02-19", "2024-02-20")
+    raw = tmp_path / "kline_daily" / "date=2024-02-07" / "part.parquet"
+    raw.parent.mkdir(parents=True)
+    if scenario == "corrupt":
+        raw.write_bytes(b"bad parquet")
+    elif scenario != "unknown":
+        pl.DataFrame({
+            "date": [date(2024, 2, 6 if scenario == "wrong_day" else 7)], "symbol": ["600000.SH"],
+            "open": [10.0], "high": [10.0], "low": [10.0], "close": [10.0],
+            "volume": [100 if scenario == "active" else 0], "amount": [1000 if scenario == "active" else 0],
+        }).write_parquet(raw)
+    wf._prepare_shared_matrix = lambda *_: SimpleNamespace(
+        market_data=SimpleNamespace(
+            timestamp_labels=("2024-02-05", "2024-02-06", "2024-02-08", "2024-02-19", "2024-02-20"),
+            nbytes=80, cache_status="hit",
+        ),
+        compute_cache=SimpleNamespace(close=lambda: None),
+    )
+    selected = ["600000.SH", "000001.SZ"] if scenario == "partial" else ["600000.SH"]
+    cfg = _wf_cfg(start=date(2024, 2, 5), end=date(2024, 2, 20), train_days=4, test_days=2,
+                  symbols=None if scenario == "unrestricted" else selected)
+    result = wf.run(cfg)
+    if scenario == "halted":
+        assert opt.train_ranges and svc.calls
+        assert result["n_skipped"] == 0
+    else:
+        assert not opt.train_ranges and not svc.calls
+        assert result["skipped"][0]["reason"] == "训练区间缺少交易日行情 (2024-02-07)"
+
+
+def test_walkforward_skips_matrix_without_any_oos_quotes():
+    opt, svc = _FakeOptimizer(), _FakeService()
+    wf = WalkForwardService(opt, svc, strategy_engine=None)
+    wf._prepare_shared_matrix = lambda *_: SimpleNamespace(
+        market_data=SimpleNamespace(timestamp_labels=("2024-02-05", "2024-02-06"), nbytes=32, cache_status="hit"),
+        compute_cache=SimpleNamespace(close=lambda: None),
+    )
+    cfg = _wf_cfg(start=date(2024, 2, 5), end=date(2024, 2, 8), train_days=2, test_days=2)
+    result = wf.run(cfg)
+    assert not opt.train_ranges and not svc.calls
+    assert result["skipped"][0]["reason"] == "测试区间无可用行情数据"
+
+
+def test_walkforward_skips_matrix_with_non_session_data_inside_fold_window():
+    opt, svc = _FakeOptimizer(), _FakeService()
+    wf = WalkForwardService(opt, svc, strategy_engine=None)
+    wf._prepare_shared_matrix = lambda *_: SimpleNamespace(
+        market_data=SimpleNamespace(
+            timestamp_labels=("2024-02-05", "2024-02-06", "2024-02-07", "2024-02-08",
+                              "2024-02-09", "2024-02-19", "2024-02-20"),
+            nbytes=112, cache_status="hit",
+        ),
+        compute_cache=SimpleNamespace(close=lambda: None),
+    )
+    cfg = _wf_cfg(
+        start=date(2024, 2, 5), end=date(2024, 2, 20), train_days=5, test_days=1,
+        sessions=tuple(date.fromisoformat(day) for day in (
+            "2024-02-05", "2024-02-06", "2024-02-07", "2024-02-08", "2024-02-19", "2024-02-20",
+        )),
+    )
+
+    result = wf.run(cfg)
+
+    assert not opt.train_ranges and not svc.calls
+    assert result["n_skipped"] == 1
+    assert result["skipped"][0]["reason"] == "训练区间存在非交易日行情 (2024-02-09)"
+
+
+@pytest.fixture
+def wf_client(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api import backtest as api
+    from app.backtest import worker
+
+    app = FastAPI()
+    app.state.repo = SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path))
+    app.include_router(api.router)
+    monkeypatch.setattr(api, "_running_jobs", {})
+    monkeypatch.setattr(api, "admit_request", lambda *_: None)
+    monkeypatch.setattr(api.settings, "backtest_range_guard", False)
+    monkeypatch.setattr(api, "_release_low_memory_parent_caches", lambda *a, **kw: None)
+    monkeypatch.setattr(api, "_start_job_thread", lambda job, run: run())
+
+    def run(task, *_):
+        service = _FakeService()
+        service.engine.repo = app.state.repo
+        cfg = worker._decode_walkforward_config(task["config"])
+        return WalkForwardService(_FakeOptimizer(), service, strategy_engine=None).run(cfg)
+
+    monkeypatch.setattr(worker, "run_worker_task", run)
+    with TestClient(app) as client:
+        yield client
+    for job in api._running_jobs.values():
+        if job.expiry_timer:
+            job.expiry_timer.cancel()
+
+
+def _publish_dates(root, *days):
+    for day in days:
+        part = root / "kline_daily_enriched" / f"date={day}"
+        part.mkdir(parents=True)
+        (part / "part.parquet").touch()
+
+
+def test_walkforward_internal_etf_request_requires_etf_sessions(tmp_path):
+    svc = _FakeService()
+    svc.engine.repo = SimpleNamespace(store=SimpleNamespace(data_dir=tmp_path))
+    wf = WalkForwardService(_FakeOptimizer(), svc, strategy_engine=None)
+    cfg = _wf_cfg(start=date(2024, 1, 2), end=date(2024, 1, 3), train_days=1, test_days=1,
+                  backtest_kwargs={"asset_type": "etf"})
+    _publish_dates(tmp_path, "2024-01-02", "2024-01-03")
+    with pytest.raises(ValueError, match="缺少交易日 2024-01-02"):
+        wf.run(cfg)
+    for day in ("2024-01-02", "2024-01-03"):
+        part = tmp_path / "kline_etf_enriched" / f"date={day}"
+        part.mkdir(parents=True)
+        (part / "part.parquet").touch()
+    assert wf.run(cfg)["n_folds"] == 1
+
+
+def _wf_stream(client, params):
+    return client.get("/api/backtest/walkforward/stream", params={
+        **params, "strategy_id": "s", "param_grid": '{"p":[1]}',
+    })
+
+
+def test_walkforward_preview_and_stream_require_complete_sessions_before_admission(wf_client, tmp_path):
+    from app.api.backtest import _running_jobs
+
+    params = dict(start="2024-02-07", end="2024-02-20", train_days=2, test_days=2, step_days=2)
+    _publish_dates(tmp_path, "2024-02-07", "2024-02-19", "2024-02-20")
+    preview = wf_client.get("/api/backtest/walkforward/preview", params=params)
+    stream = _wf_stream(wf_client, params)
+    assert preview.status_code == stream.status_code == 400
+    assert preview.json()["detail"] == stream.json()["detail"]
+    assert "2024-02-08" in preview.json()["detail"] and not _running_jobs
+
+
+def test_walkforward_preview_uses_hs300_session_policy(wf_client, tmp_path):
+    from datetime import timedelta
+
+    from app.data_quality.kline_partitions import POST_CUTOFF_UNIVERSE_PARTITIONS
+
+    excluded = {item.date for item in POST_CUTOFF_UNIVERSE_PARTITIONS}
+    start, end = min(excluded) - timedelta(days=1), max(excluded) + timedelta(days=1)
+    _publish_dates(tmp_path, *(day.isoformat() for day in {start, end, *excluded}))
+    params = {
+        "start": start.isoformat(), "end": end.isoformat(),
+        "train_days": 1, "test_days": 1, "step_days": 1,
+    }
+
+    regular = wf_client.get("/api/backtest/walkforward/preview", params=params)
+    current_hs300 = wf_client.get(
+        "/api/backtest/walkforward/preview", params={**params, "hs300": "true"},
+    )
+
+    assert regular.status_code == current_hs300.status_code == 200
+    assert current_hs300.json()["n_folds"] > regular.json()["n_folds"]
+    assert any(fold["test_start"] in {day.isoformat() for day in excluded}
+               for fold in current_hs300.json()["folds"])
+
+
+def test_walkforward_preview_and_stream_guard_actual_fold_span(wf_client, tmp_path, monkeypatch):
+    from app.api import backtest as api
+
+    monkeypatch.setattr(api.settings, "backtest_range_guard", True)
+    monkeypatch.setattr(api, "BACKTEST_MAX_SERVER_DAYS", 4)
+    _publish_dates(tmp_path, "2024-02-07", "2024-02-08", "2024-02-19", "2024-02-20")
+    params = dict(start="2024-02-07", end="2024-02-20", train_days=2, test_days=1, step_days=1)
+    # 第二折训练只有两个交易日，却因春节跨过 12 个自然日。
+    preview = wf_client.get("/api/backtest/walkforward/preview", params=params)
+    stream = _wf_stream(wf_client, params)
+    assert preview.status_code == 400 and "4 个自然日" in preview.json()["detail"]
+    assert "event: error" in stream.text and preview.json()["detail"] in stream.text
+    assert not api._running_jobs
+    # 春节只在训练和测试间隔内时，两段各自都足够短。
+    params["test_days"] = 2
+    assert wf_client.get("/api/backtest/walkforward/preview", params=params).json()["n_folds"] == 1
+    assert "event: done" in _wf_stream(wf_client, params).text
+
+
+def test_walkforward_cross_year_rejects_pending_publication(wf_client, tmp_path):
+    from app.api.backtest import _running_jobs
+    from app.parquet import PARTITION_PUBLICATION_PENDING
+
+    _publish_dates(tmp_path, "2004-12-31", "2005-01-04")
+    params = dict(start="2004-12-31", end="2005-01-04", train_days=1, test_days=1, step_days=1)
+    preview = wf_client.get("/api/backtest/walkforward/preview", params=params)
+    assert preview.json()["folds"] == [{
+        "index": 0, "train_start": "2004-12-31", "train_end": "2004-12-31",
+        "test_start": "2005-01-04", "test_end": "2005-01-04",
+    }]
+    (tmp_path / "kline_daily_enriched" / "date=2004-12-31" / PARTITION_PUBLICATION_PENDING).touch()
+    assert wf_client.get("/api/backtest/walkforward/preview", params=params).status_code == 409
+    assert _wf_stream(wf_client, params).status_code == 409 and not _running_jobs
+
+
+def test_walkforward_preview_stream_and_cache_use_published_sessions_outside_calendar(wf_client, tmp_path):
+    import json
+
+    params = dict(start="2004-01-05", end="2004-01-11", train_days=2, test_days=1, step_days=1)
+    _publish_dates(tmp_path, "2004-01-05", "2004-01-07", "2004-01-09")
+    keys = []
+    for count in (1, 2):
+        preview = wf_client.get("/api/backtest/walkforward/preview", params=params)
+        assert preview.status_code == 200 and preview.json()["n_folds"] == count
+        response = _wf_stream(wf_client, params)
+        assert response.status_code == 200 and "event: done" in response.text
+        data = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+        keys.append(data[0]["key"])
+        assert data[-1]["n_planned_folds"] == count
+        for fold, planned in zip(data[-1]["folds"], preview.json()["folds"], strict=True):
+            assert {k: fold[k] for k in planned} == planned
+        if count == 1:
+            assert preview.json()["folds"][0]["test_start"] == "2004-01-09"
+            _publish_dates(tmp_path, "2004-01-06")
+    assert keys[0] != keys[1]
 
 
 class _CountingEngine:
@@ -268,20 +550,22 @@ def _with_executions(windows, **options):
         return result
 
     service.run = run
-    cfg = _wf_cfg(end=date(2024, 5, 31), min_trades_oos=1, **options)
+    # 58 个训练交易日后，首个 20 日 OOS 区间为 4/1–4/30。默认与下一折共享 4/30。
+    cfg = _wf_cfg(end=date(2024, 5, 31), min_trades_oos=1, train_days=58, test_days=20,
+                  step_days=options.pop("step_days", 19), **options)
     return WalkForwardService(_FakeOptimizer(), service, strategy_engine=None).run(cfg)
 
 
 @pytest.mark.parametrize("mode, matching, first_exit, next_entry, blocked", [
-    ("position", "open_t+1", "2024-05-01", "2024-05-02", False),
-    ("position", "close_t", "2024-05-01", "2024-05-01", False),
-    ("position", "open_t", "2024-05-01", "2024-05-01", False),
-    ("full", "open_t+1", "2024-05-08", "2024-05-02", True),
+    ("position", "open_t+1", "2024-04-30", "2024-05-06", False),
+    ("position", "close_t", "2024-04-30", "2024-04-30", False),
+    ("position", "open_t", "2024-04-30", "2024-04-30", False),
+    ("full", "open_t+1", "2024-05-08", "2024-05-06", True),
     ("full", "open_t+1", "2024-05-08", "2024-05-08", False),
 ])
 def test_walkforward_compounds_only_disjoint_realized_windows(mode, matching, first_exit, next_entry, blocked):
     out = _with_executions(
-        iter([("2024-04-02", first_exit), (next_entry, "2024-05-31")]),
+        iter([("2024-04-02", first_exit), (next_entry, "2024-05-30")]),
         backtest_kwargs={"mode": mode, "matching": matching},
     )
     summary = out["summary"]
@@ -302,12 +586,12 @@ def test_walkforward_compounds_only_disjoint_realized_windows(mode, matching, fi
 
 
 def test_walkforward_ignores_skipped_folds_and_checks_actual_holding_dates():
-    windows = [("2024-04-02", "2024-04-22"), None, ("2024-05-02", "2024-05-31")]
-    out = _with_executions(iter(windows), step_days=15)
+    windows = [("2024-04-02", "2024-04-22"), None, ("2024-05-06", "2024-05-31")]
+    out = _with_executions(iter(windows), step_days=10)
     assert out["n_skipped"] == 1
     assert out["summary"]["compounded_oos_return"] == 0.1664
     windows[1] = ("2024-04-17", "2024-05-15")
-    out = _with_executions(iter(windows), step_days=15)
+    out = _with_executions(iter(windows), step_days=10)
     assert out["n_folds"] == 3
     assert out["summary"]["compounded_oos_return"] is None
 
@@ -316,14 +600,14 @@ def test_walkforward_includes_open_position_valuation_in_return_window():
     first = _FakeResult(
         stats={
             "n_trades": 1, "total_return": 0.08, "sortino": 1.0,
-            "terminal_valuations": [{"entry_date": "2024-04-15", "valuation_date": "2024-05-01"}],
+            "terminal_valuations": [{"entry_date": "2024-04-15", "valuation_date": "2024-04-30"}],
         },
         trades=[{"entry_date": "2024-04-02", "exit_date": "2024-04-10", "exit_reason": "signal"}],
     )
-    out = _with_executions(iter([first, ("2024-05-01", "2024-05-31")]))
+    out = _with_executions(iter([first, ("2024-04-30", "2024-05-30")]))
     assert out["summary"]["compounded_oos_return"] is None
-    assert "2024-05-01 收盘" in out["summary"]["compounding_warning"]
-    assert "2024-05-01 开盘" in out["summary"]["compounding_warning"]
+    assert "2024-04-30 收盘" in out["summary"]["compounding_warning"]
+    assert "2024-04-30 开盘" in out["summary"]["compounding_warning"]
 
 
 def test_walkforward_does_not_invent_exits_for_summary_only_results():

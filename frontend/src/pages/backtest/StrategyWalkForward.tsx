@@ -95,8 +95,8 @@ export function StrategyWalkForward() {
 
   // 折预览: 运行前实时显示折数/窗口切分 (不回测)
   const foldPreview = useQuery({
-    queryKey: ['wf-preview', start, end, trainDays, testDays, stepDays],
-    queryFn: () => api.walkforwardPreview(start, end, Number(trainDays), Number(testDays), Number(stepDays)),
+    queryKey: QK.walkforwardPreview(start, end, trainDays, testDays, stepDays, sweep.hs300),
+    queryFn: () => api.walkforwardPreview(start, end, Number(trainDays), Number(testDays), Number(stepDays), sweep.hs300),
     enabled: !!sweep.strategyId && start < end && validDays,
     retry: false,
     staleTime: 30_000,
@@ -107,7 +107,7 @@ export function StrategyWalkForward() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const canRun = sweep.selected && sweep.strategyId && !foldPreview.isError && (foldPreview.data?.n_folds ?? 0) > 0
+  const canRun = sweep.selected && sweep.strategyId && foldPreview.isSuccess && !foldPreview.isFetching && foldPreview.data.n_folds > 0
     && !sweep.scopeBlocked && start < end && sweep.combos > 0 && sweep.combos <= GRID_MAX_COMBINATIONS
     && !sweep.gridError && validDays && !task?.isPending
 
@@ -177,28 +177,29 @@ export function StrategyWalkForward() {
         {/* 滚动窗口 */}
         <div className="grid grid-cols-3 gap-1.5">
           <div>
-            <label className="mb-1 block text-[11px] text-secondary">训练(天)</label>
+            <label className="mb-1 block text-[11px] text-secondary">训练(交易日)</label>
             <input type="number" min={1} value={trainDays} onChange={e => setTrainDays(e.target.value)} className={INPUT_CLS} />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] text-secondary">测试(天)</label>
+            <label className="mb-1 block text-[11px] text-secondary">测试(交易日)</label>
             <input type="number" min={1} value={testDays} onChange={e => setTestDays(e.target.value)} className={INPUT_CLS} />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] text-secondary">步进(天)</label>
+            <label className="mb-1 block text-[11px] text-secondary">步进(交易日)</label>
             <input type="number" min={1} value={stepDays} onChange={e => setStepDays(e.target.value)} className={INPUT_CLS} />
           </div>
         </div>
 
         {!validDays && <div className="text-[11px] text-red-400">训练、测试和步进天数须为正整数</div>}
-        {foldPreview.data && foldPreview.data.folds.length > 0 && (
+        {foldPreview.isSuccess && foldPreview.data.folds.length > 0 && (
           <div className="rounded-input border border-border/60 bg-elevated/30 p-2">
             <div className="mb-1 text-[11px] font-medium text-secondary">折预览 (共 {foldPreview.data.n_folds} 折)</div>
             <div className="max-h-28 space-y-0.5 overflow-y-auto">
               {foldPreview.data.folds.map(f => (
-                <div key={f.index} className="flex justify-between text-[10px] text-muted">
-                  <span>#{f.index + 1} 训 {f.train_start}~{f.train_end}</span>
-                  <span>测 {f.test_start}~{f.test_end}</span>
+                <div key={f.index} className="grid grid-cols-[auto_1fr] gap-x-2 text-[10px] tabular-nums text-muted">
+                  <span className="row-span-2">#{f.index + 1}</span>
+                  <span>训练 {f.train_start} ~ {f.train_end}</span>
+                  <span>测试 {f.test_start} ~ {f.test_end}</span>
                 </div>
               ))}
             </div>

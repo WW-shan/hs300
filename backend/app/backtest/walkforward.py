@@ -12,9 +12,11 @@ import logging
 import time
 from bisect import bisect_left
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
+from pathlib import Path
 
 from app.backtest.guards import trades_ok
+from app.backtest.market_sessions import market_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -34,31 +36,48 @@ def generate_folds(
     train_days: int,
     test_days: int,
     step_days: int,
+    *,
+    sessions: tuple[date, ...] | None = None,
 ) -> list[Fold]:
-    """滚动窗口 fold 切分: 训练窗口固定长度, 测试窗口紧接其后, 按 step 前移。
+    """按交易日切分闭区间，训练和测试各含指定数量的交易日，按 step_days 前移。
 
     测试区间超出 end 即停止。数据区间放不下一折则抛错。
     """
     if train_days <= 0 or test_days <= 0 or step_days <= 0:
         raise ValueError("train_days / test_days / step_days 必须为正")
 
-    # 保留历史契约，两个参数都是起止日的间距，首尾均计入。先算可用偏移再构造日期，
-    # 避免超长输入或最后一折之后的步进越过 date.max。
-    available = (end - start).days + 1
-    required = train_days + test_days + 2
+    if sessions is None:
+        sessions = market_sessions(start, end, ())
+    available = len(sessions)
+    required = train_days + test_days
     if available < required:
-        raise ValueError(f"数据区间不足以切出至少一折，需 {required} 个自然日，实有 {max(0, available)} 个自然日")
+        raise ValueError(f"数据区间不足以切出至少一折，需 {required} 个交易日，实有 {available} 个交易日")
 
     folds: list[Fold] = []
     for i, offset in enumerate(range(0, available - required + 1, step_days)):
-        train_start = start + timedelta(days=offset)
-        train_end = train_start + timedelta(days=train_days)
-        # 测试区间从训练末日的次日开始: 回测区间是闭区间, 若 test_start==train_end 则
-        # 该日 K 线同时进训练优化与 OOS 首日, 构成前视泄漏。后移一天隔断。
-        test_start = train_end + timedelta(days=1)
-        test_end = test_start + timedelta(days=test_days)
-        folds.append(Fold(i, train_start, train_end, test_start, test_end))
+        # 闭区间各占 N 根，训练末日不能进入 OOS。
+        split = offset + train_days
+        folds.append(Fold(i, sessions[offset], sessions[split - 1], sessions[split], sessions[split + test_days - 1]))
     return folds
+
+
+def plan_folds(
+    data_dir: Path | None, start: date, end: date, train_days: int, test_days: int, step_days: int,
+    asset_type: str = "stock", current_hs300: bool = False,
+) -> tuple[tuple[date, ...], list[Fold]]:
+    """只查一次分区元数据。行情缺失不能隐式缩短已知交易日历。"""
+    from app.repository import enriched_partition_dates
+
+    published = set(enriched_partition_dates(data_dir, asset_type, start, end)) if data_dir is not None else set()
+    sessions = market_sessions(start, end, published, asset_type, current_hs300=current_hs300)
+    folds = generate_folds(start, end, train_days, test_days, step_days, sessions=sessions)
+    if data_dir is not None:
+        missing = sorted(set(sessions) - published)
+        for fold in folds:
+            index = bisect_left(missing, fold.train_start)
+            if index < len(missing) and missing[index] <= fold.test_end:
+                raise ValueError(f"本地日K缺少交易日 {missing[index]} 的行情，请先同步数据或调整窗口")
+    return sessions, folds
 
 
 def _norm(v: float, direction: str) -> float:
@@ -156,6 +175,32 @@ def aggregate_oos(
     }
 
 
+def _selected_symbols_halted(
+    data_dir: Path | None, asset_type: str, day: date, symbols: list[str] | None,
+) -> bool:
+    """仅在矩阵缺日时核实原始分区，缺行、错日或未知状态均不能证明停牌。"""
+    if not symbols or data_dir is None:
+        return False
+    import polars as pl
+    from tivelo_data.legacy.daily_validation import invalid_daily_rows
+    from tivelo_data.legacy.frame import halted_day
+
+    from app.parquet import read_parquet_partition
+    from app.repository import daily_dirname
+
+    try:
+        raw = read_parquet_partition(data_dir / daily_dirname(asset_type) / f"date={day}")
+        if raw.is_empty():
+            return False
+        rows = raw.filter(pl.col("symbol").is_in(symbols))
+        if rows.height != len(set(symbols)) or rows["symbol"].n_unique() != rows.height:
+            return False
+        return invalid_daily_rows(rows, day).is_empty() and rows.select(halted_day(rows).fill_null(False).all()).item()
+    except (OSError, ValueError, pl.exceptions.PolarsError):
+        logger.warning("无法核实 %s 的停牌记录，按缺失行情处理", day)
+        return False
+
+
 @dataclass
 class WalkForwardConfig:
     strategy_id: str
@@ -174,6 +219,8 @@ class WalkForwardConfig:
     overrides: dict | None = None
     backtest_kwargs: dict = field(default_factory=dict)
     matrix_cache_max_mb: int = 512
+    # API 入队时固定的交易日轴，直接运行的任务从自己的仓库解析。
+    sessions: tuple[date, ...] | None = None
 
 
 class WalkForwardService:
@@ -261,18 +308,31 @@ class WalkForwardService:
         from app.backtest.strategy import optimization_universe
 
         with optimization_universe(cfg) as symbols:
-            result = self._run_windows(cfg, progress_cb, cancel_event)
+            result = self._run_windows(cfg, progress_cb, cancel_event, symbols if symbols is not None else cfg.symbols)
             if symbols is not None:
                 result["resolved_symbols"] = symbols
             return result
 
-    def _run_windows(self, cfg, progress_cb, cancel_event) -> dict:
+    def _run_windows(self, cfg, progress_cb, cancel_event, selected_symbols) -> dict:
         from app.backtest.optimizer import OptimizeConfig, default_direction
         from app.backtest.strategy import StrategyBacktestConfig
 
         t0 = time.perf_counter()
         direction = cfg.direction or default_direction(cfg.objective)
-        folds = generate_folds(cfg.start, cfg.end, cfg.train_days, cfg.test_days, cfg.step_days)
+        windows = (cfg.start, cfg.end, cfg.train_days, cfg.test_days, cfg.step_days)
+        repo = getattr(self.service.engine, "repo", None)
+        data_dir = getattr(getattr(repo, "store", None), "data_dir", None)
+        asset_type = cfg.backtest_kwargs.get("asset_type", "stock")
+        if asset_type not in {"stock", "etf", "index"}:
+            raise ValueError(f"不支持的 walk-forward 资产类型: {asset_type}")
+        sessions = cfg.sessions
+        if sessions is None:
+            sessions, folds = plan_folds(
+                data_dir, *windows,
+                asset_type=asset_type, current_hs300=bool(cfg.backtest_kwargs.get("hs300")),
+            )
+        else:
+            folds = generate_folds(*windows, sessions=sessions)
         n_total = len(folds)
 
         from app.services.memory_budget import is_low_memory_budget, trim_native_heap
@@ -290,15 +350,28 @@ class WalkForwardService:
             shared_market_data.cache_status if shared_market_data is not None else "none"
         )
         has_shared_matrix = shared_prepared is not None
-        shared_date_labels = (
-            tuple(label[:10] for label in shared_market_data.timestamp_labels)
-            if shared_market_data is not None
-            else ()
-        )
+        if shared_market_data is not None:
+            labels = {date.fromisoformat(label[:10]) for label in shared_market_data.timestamp_labels}
+            ordered_labels = sorted(labels)
+            mismatches = sorted(labels.symmetric_difference(sessions))
+            halted: dict[date, bool] = {}
 
-        def _shared_window_has_data(window_start: date, window_end: date) -> bool:
-            index = bisect_left(shared_date_labels, window_start.isoformat())
-            return index < len(shared_date_labels) and shared_date_labels[index] <= window_end.isoformat()
+        def _window_error(start: date, end: date, name: str) -> str | None:
+            at = bisect_left(ordered_labels, start)
+            if at == len(ordered_labels) or ordered_labels[at] > end:
+                return f"{name}区间无可用行情数据"
+            at = bisect_left(mismatches, start)
+            while at < len(mismatches) and mismatches[at] <= end:
+                day = mismatches[at]
+                if day in labels:
+                    return f"{name}区间存在非交易日行情 ({day})"
+                # 重叠的训练、测试窗口共用同一天的核验结果，正常矩阵不重读日K。
+                if day not in halted:
+                    halted[day] = _selected_symbols_halted(data_dir, asset_type, day, selected_symbols)
+                if not halted[day]:
+                    return f"{name}区间缺少交易日行情 ({day})"
+                at += 1
+            return None
 
         def _release_between_folds() -> None:
             if not low_memory:
@@ -336,10 +409,9 @@ class WalkForwardService:
                 }
                 missing_window = None
                 if shared_market_data is not None:
-                    if not _shared_window_has_data(f.train_start, f.train_end):
-                        missing_window = "训练区间无可用行情数据"
-                    elif not _shared_window_has_data(f.test_start, f.test_end):
-                        missing_window = "测试区间无可用行情数据"
+                    missing_window = _window_error(f.train_start, f.train_end, "训练") or _window_error(
+                        f.test_start, f.test_end, "测试",
+                    )
                 if missing_window is not None:
                     skipped.append({**base, "reason": missing_window})
                     done += 1

@@ -49,6 +49,12 @@ def test_thread_exhaustion_does_not_leave_a_failed_task_in_the_queue(monkeypatch
     assert api._acquire_or_evict_job("no-thread", force=False)[1]
 
 
+def _stub_walkforward_market_days(monkeypatch):
+    from app.services.etf_sync import trading_dates
+
+    monkeypatch.setattr("app.repository.enriched_partition_dates", lambda root, asset, a, b: list(trading_dates(a, b)))
+
+
 @pytest.mark.parametrize("path", ["strategy", "optimize-robust", "walkforward"])
 def test_unread_response_cannot_hold_an_unstarted_job(monkeypatch, path):
     import asyncio
@@ -59,6 +65,8 @@ def test_unread_response_cannot_hold_an_unstarted_job(monkeypatch, path):
     monkeypatch.setattr(api, "_start_job_thread", lambda job, _: api._finish_job(job, result={}))
     route = getattr(api, path.replace("-", "_") + "_stream")
     kwargs = {} if path == "strategy" else {"param_grid": '{"p":[1]}'}
+    if path == "walkforward":
+        _stub_walkforward_market_days(monkeypatch)
 
     async def disconnect():
         response = await route(
@@ -445,6 +453,8 @@ def test_disconnect_after_job_id_does_not_leave_an_unstarted_job(monkeypatch, pa
     monkeypatch.setattr(api.settings, "backtest_range_guard", False)
     monkeypatch.setattr(api, "_start_job_thread", lambda job, _: api._finish_job(job, result={}))
     route = api.walkforward_stream if path == "walkforward" else api.optimize_robust_stream
+    if path == "walkforward":
+        _stub_walkforward_market_days(monkeypatch)
 
     async def disconnect():
         response = await route(

@@ -1538,17 +1538,42 @@ async def optimize_robust_preview(
     }
 
 
+async def _walkforward_plan(
+    request: Request, start: date, end: date, train_days: int, test_days: int, step_days: int,
+    *, current_hs300: bool = False,
+):
+    from app.backtest.walkforward import plan_folds
+
+    try:
+        sessions, folds = await asyncio.to_thread(
+            plan_folds, _request_data_dir(request), start, end, train_days, test_days, step_days,
+            current_hs300=current_hs300,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except OSError as e:
+        raise HTTPException(status_code=409, detail="本地日K交易日分区暂不可用，请稍后重试") from e
+    # 内存限制按每段实际的日期跨度核对，训练和测试分开加载。
+    guard_error = None
+    if settings.backtest_range_guard and any(
+        max((f.train_end - f.train_start).days, (f.test_end - f.test_start).days) + 1 > BACKTEST_MAX_SERVER_DAYS
+        for f in folds
+    ):
+        guard_error = f"单折训练或测试窗口跨度最多 {BACKTEST_MAX_SERVER_DAYS} 个自然日，请减小窗口或在更大内存环境运行。"
+    return sessions, folds, guard_error
+
+
 @router.get("/walkforward/preview")
 async def walkforward_preview(
+    request: Request,
     start: str,
     end: str,
     train_days: PositiveInt = 252,
     test_days: PositiveInt = 63,
     step_days: PositiveInt = 63,
+    hs300: bool = False,
 ):
-    """滚动样本外检验折预览: 运行前查看折数/窗口切分与告警 (不回测)。"""
-    from app.backtest.walkforward import generate_folds
-
+    """滚动样本外检验折预览，训练、测试和步进均按交易日计。"""
     try:
         start_date = date.fromisoformat(start)
         end_date = date.fromisoformat(end)
@@ -1556,10 +1581,11 @@ async def walkforward_preview(
         raise HTTPException(status_code=400, detail=f"日期格式错误: {e}") from e
     if end_date < start_date:
         raise HTTPException(status_code=400, detail="结束日期不能早于起始日期")
-    try:
-        folds = generate_folds(start_date, end_date, int(train_days), int(test_days), int(step_days))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    _, folds, guard_error = await _walkforward_plan(
+        request, start_date, end_date, train_days, test_days, step_days, current_hs300=hs300,
+    )
+    if guard_error:
+        raise HTTPException(400, guard_error)
     warnings: list[str] = []
     if len(folds) < 3:
         warnings.append(f"折数 {len(folds)} < 3, 聚合统计意义不足, 建议扩大区间或减小 step")
@@ -1862,12 +1888,15 @@ async def walkforward_stream(
         bt_sig += f"|max_new_positions_per_day={max_new_positions_per_day}"
     if hs300:
         bt_sig += "|hs300=1"
-    windows = f"{train_days}/{test_days}/{step_days}"
+    sessions, _, guard_error = await _walkforward_plan(
+        request, start_date, end_date, train_days, test_days, step_days, current_hs300=hs300,
+    )
+    windows = f"{train_days}/{test_days}/{step_days}|sessions=" + ",".join(map(str, sessions))
     job_key = _make_wf_job_key(
         strategy_id,
         symbols,
-        start,
-        end,
+        start_date,
+        end_date,
         param_grid,
         objective,
         direction,
@@ -1878,21 +1907,10 @@ async def walkforward_stream(
         matrix_cache_max_mb,
     )
 
-    # 切分采用闭区间，训练和测试之间前移一天，至少要够一折。
-    if (end_date - start_date).days < train_days + test_days + 1:
-        raise HTTPException(400, "数据区间不足以切出至少一折，请缩短训练或测试窗口")
-
-    # guard 作用于单折窗口 (每折训练/测试各是一次回测), 而非总区间 —— WF 总区间可长达数年,
-    # 按总区间拦会误杀; 真正的 OOM 风险在单折窗口过大。
-    wf_guard_violated = (
-        settings.backtest_range_guard
-        and max(int(train_days), int(test_days)) + 1 > BACKTEST_MAX_SERVER_DAYS
-    )
-
-    if not wf_guard_violated:
+    if not guard_error:
         job, _ = await _acquire_stream_job(request, job_key, force=False, hs300=hs300)
 
-    if not wf_guard_violated and _claim_job_start(job):
+    if not guard_error and _claim_job_start(job):
         wf_cfg = WalkForwardConfig(
             strategy_id=strategy_id,
             symbols=requested_symbols,
@@ -1904,6 +1922,7 @@ async def walkforward_stream(
             train_days=int(train_days),
             test_days=int(test_days),
             step_days=int(step_days),
+            sessions=sessions,
             max_workers=1 if _strategy_worker_slot_kind() == "exclusive" else int(max_workers),
             base_params=base_params,
             overrides=ov,
@@ -1944,10 +1963,9 @@ async def walkforward_stream(
         _start_job_thread(job, _run_wf)
 
     async def event_generator():
-        if wf_guard_violated:
-            msg = f"单折窗口最多 {BACKTEST_MAX_SERVER_DAYS} 天 (当前 train/test 更大), 请减小训练/测试窗口或在更大内存环境运行。"
+        if guard_error:
             yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
-            yield f"event: error\ndata: {json.dumps({'message': msg}, ensure_ascii=False)}\n\n"
+            yield f"event: error\ndata: {json.dumps({'message': guard_error}, ensure_ascii=False)}\n\n"
             return
 
         yield f"event: job\ndata: {json.dumps({'key': job_key}, ensure_ascii=False)}\n\n"
