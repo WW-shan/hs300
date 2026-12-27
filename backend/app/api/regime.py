@@ -166,10 +166,7 @@ def regime_recompute(request: Request, start: date | None = None, end: date | No
 
     mainline_rows = 0
     for kind in ("concept", "industry"):
-        rows = market_mainline.compute_mainline_range(repo, data_dir, start, end, kind=kind)
-        if not rows.is_empty():
-            market_mainline.upsert_mainline_history(data_dir, rows)
-            mainline_rows += rows.height
+        mainline_rows += market_mainline.recompute_mainline_range(repo, data_dir, start, end, kind)
 
     invalidate_regime_cache()
     return {
@@ -243,10 +240,8 @@ def regime_phases(
         seg["avg_height"] = round(seg.pop("_height") / n, 1)
         seg["avg_first_board"] = round(seg.pop("_first_board") / n, 1)
         seg["avg_ge2"] = round(seg.pop("_ge2") / n, 1)
-        seg["avg_promo"] = (
-            round(seg.pop("_promo_sum") / seg["_promo_n"], 3) if seg["_promo_n"] else None
-        )
-        seg.pop("_promo_n")
+        promo_sum, promo_n = seg.pop("_promo_sum"), seg.pop("_promo_n")
+        seg["avg_promo"] = round(promo_sum / promo_n, 3) if promo_n else None
         seg["avg_seal_rate"] = round(seg.pop("_seal") / n, 3)
         seg["top_mainlines"] = _segment_mainlines(
             mainline, date.fromisoformat(seg["start"]), date.fromisoformat(seg["end"])
@@ -272,7 +267,7 @@ def _segment_mainlines(mainline: pl.DataFrame, start: date, end: date, top: int 
             pl.col("max_boards").max().alias("max_boards"),
             pl.col("leader_symbol").first().alias("leader_symbol"),
         )
-        .sort(["top5_days", "score_sum"], descending=[True, True])
+        .sort(["top5_days", "score_sum", "member"], descending=[True, True, False])
         .head(top)
     )
     return [
@@ -301,14 +296,10 @@ def mainline_recompute(request: Request):
     earliest = regime_builder.earliest_enriched_date(repo)
     if earliest is None:
         return {"ok": True, "rows": 0}
+    end = cn_today()
     rows = 0
     for kind in ("concept", "industry"):
-        computed = market_mainline.compute_mainline_range(
-            repo, data_dir, earliest, cn_today(), kind=kind
-        )
-        if not computed.is_empty():
-            market_mainline.upsert_mainline_history(data_dir, computed)
-            rows += computed.height
+        rows += market_mainline.recompute_mainline_range(repo, data_dir, earliest, end, kind)
     return {"ok": True, "rows": rows}
 
 
@@ -349,7 +340,7 @@ def regime_mainline(
             pl.col("score").mean().round(1).alias("avg_score"),
             pl.col("max_boards").max().alias("max_boards"),
         )
-        .sort(["top1_days", "avg_score"], descending=[True, True])
+        .sort(["top1_days", "avg_score", "member"], descending=[True, True, False])
         .head(10)
     )
     return {

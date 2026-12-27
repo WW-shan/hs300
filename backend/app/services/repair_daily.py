@@ -212,8 +212,7 @@ def _refresh_market_statistics(repo, start: date, emit) -> None:
         regime_builder.refresh_phase_labels(root, start=start)
     for kind in ("concept", "industry"):
         if not market_mainline.load_mainline_history(root, kind).is_empty():
-            rows = market_mainline.compute_mainline_range(repo, root, start, end, kind=kind)
-            market_mainline.replace_mainline_range(root, start, end, kind, rows)
+            market_mainline.recompute_mainline_range(repo, root, start, end, kind)
 
 
 def run_repair_daily(

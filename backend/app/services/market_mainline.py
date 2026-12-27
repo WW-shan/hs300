@@ -21,7 +21,7 @@ from pathlib import Path
 
 import polars as pl
 
-from app.data_quality.kline_partitions import quarantine_filter
+from app.data_quality.kline_partitions import quarantine_filter, quarantined_dates
 from app.market_time import cn_today
 from app.parquet import parquet_glob
 from app.services.fs_utils import atomic_write_parquet
@@ -139,16 +139,35 @@ def compute_mainline_range(repo, data_dir: Path, start: date, end: date,
     返回列: date, kind, member, limit_up_count, ge2_count, max_boards,
     boards_sum, rungs_filled, leader_symbol, score, rank。空数据返回空表。
     """
+    result = _compute_mainline_range(repo, start, end, kind, filter_cfg, exclude_st)
+    return result if result is not None else pl.DataFrame()
+
+
+def recompute_mainline_range(repo, data_dir: Path, start: date, end: date, kind: str) -> int:
+    """重算指定区间。输入缺失时保留历史，过滤后没有入选项时清除旧排名。"""
+    from app.services.regime_builder import enriched_date_set
+
+    rows = _compute_mainline_range(repo, start, end, kind, None, None)
+    if rows is None:
+        return 0
+    # 只替换有行情依据的日期。隔离日按主线口径始终不应有排名。
+    covered = enriched_date_set(repo).union(quarantined_dates("kline_daily_enriched"))
+    replace_mainline_range(data_dir, start, end, kind, rows, covered=covered)
+    return rows.height
+
+
+def _compute_mainline_range(repo, start: date, end: date, kind: str, filter_cfg: dict | None,
+                            exclude_st: bool | None) -> pl.DataFrame | None:
     if start > end:
-        return pl.DataFrame()
+        return None
     enriched_dir = repo.store.data_dir / "kline_daily_enriched"
     if not enriched_dir.exists():
-        return pl.DataFrame()
+        return None
 
     # _load_concept_map_df 恒返回 (map_df, count), 命中缓存不再返回裸 DataFrame (#186)
     map_df, _ = _load_concept_map_df(repo, kind)
     if map_df.is_empty():
-        return pl.DataFrame()
+        return None
 
     cfg = _resolve_filter_config(filter_cfg)
     if cfg["min_members"] > 1 or cfg["max_members"] < 5000 or cfg["blacklist"]:
@@ -255,11 +274,18 @@ def compute_mainline_range(repo, data_dir: Path, start: date, end: date,
     return result
 
 
-def replace_mainline_range(data_dir: Path, start: date, end: date, kind: str, new_rows: pl.DataFrame) -> None:
+def replace_mainline_range(data_dir: Path, start: date, end: date, kind: str, new_rows: pl.DataFrame,
+                           *, covered: set[date] | None = None) -> None:
     """历史修正按范围替换: 新结果为空时, 也要移除该范围旧主线。"""
     path = mainline_path(data_dir)
     old = pl.read_parquet(path, glob=False) if path.exists() else pl.DataFrame()
-    kept = old.filter(~((pl.col("kind") == kind) & pl.col("date").is_between(start, end))) if not old.is_empty() else old
+    target = (pl.col("kind") == kind) & pl.col("date").is_between(start, end)
+    if covered is not None:
+        target &= pl.col("date").is_in(sorted(covered))
+    kept = old.filter(~target) if not old.is_empty() else old
+    if new_rows.is_empty() and kept.height == old.height:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
     combined = pl.concat([kept, new_rows], how="diagonal_relaxed").sort(["date", "kind", "rank"])
     atomic_write_parquet(combined, path)
 
