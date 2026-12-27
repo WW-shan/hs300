@@ -37,15 +37,16 @@ services:
     mem_limit: ${DOCKER_MEM_LIMIT:-4g}
     memswap_limit: ${DOCKER_MEMSWAP_LIMIT:-4g}
     restart: unless-stopped
-    # Keep the probe independent of the API sync-route worker pool. /health is
-    # an async endpoint and remains available while a long business request is
-    # running. A low-memory VPS can briefly delay process scheduling while a
-    # backtest is active, so leave enough headroom to avoid false unhealthy
-    # transitions while still detecting a genuinely stalled worker.
+    # The app completes synchronous lifespan initialization before Uvicorn
+    # starts accepting HTTP requests. Registering DuckDB views over a large
+    # Parquet data directory has taken about 4.5 minutes on the production VPS,
+    # so the startup grace period must cover that cold-start path. Once the app
+    # has passed its first probe, normal failures are still checked every 30s.
+    # /health stays independent of the API sync-route worker pool at runtime.
     healthcheck:
       test:
         ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3018/health', timeout=10).read()"]
       interval: 30s
       timeout: 15s
       retries: 3
-      start_period: 60s
+      start_period: 420s

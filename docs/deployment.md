@@ -12,7 +12,7 @@
 
 上游 Docker 工作流在推送到其 `main`、推送 `v*` 标签或手动运行时构建多架构镜像
 （`linux/amd64`、`linux/arm64`）。这些镜像是应用基线，不包含本仓库的 HS300 能力；
-本仓库必须从当前源码通过方式 B 的 `docker compose up --build -d` 构建。老 CPU（无 AVX2）请在 `.env` 中设置 `BACKEND_EXTRAS=legacy-cpu` 后自构建。
+本仓库必须从当前源码通过方式 B 的 `docker compose up --build -d --wait --wait-timeout 600` 构建并等待健康检查通过。老 CPU（无 AVX2）请在 `.env` 中设置 `BACKEND_EXTRAS=legacy-cpu` 后自构建。
 
 ---
 
@@ -26,13 +26,13 @@ docker compose up --build
 # 打开 http://localhost:3018
 ```
 
-Docker 采用两阶段构建,前端 dist 拷进后端镜像,**单容器**运行,数据完全在自己手里。
+Docker 采用两阶段构建,前端 dist 拷进后端镜像,**单容器**运行,数据完全在自己手里。包含大量 Parquet 历史数据的部署，冷启动会先同步注册 DuckDB 视图，完成前 HTTP 服务尚未开始监听。Compose 使用 420 秒启动宽限，升级命令最多等待 600 秒，以免启动完成前被判为不健康。容器首次变为 healthy 后，日常探针仍按 30 秒间隔检测。
 
 更新到新版本:
 
 ```bash
 git pull
-docker compose up --build -d
+docker compose up --build -d --wait --wait-timeout 600
 ```
 
 ---
@@ -116,7 +116,7 @@ BACKEND_EXTRAS=legacy-cpu          # 兼容老 CPU
 git pull
 ```
 
-> 使用本仓库 Compose 本地构建的用户，拉取代码后运行 `docker compose up --build -d`。不要用上游 tick-stock-panel 镜像替换本仓库构建出的镜像。
+> 使用本仓库 Compose 本地构建的用户，拉取代码后运行 `docker compose up --build -d --wait --wait-timeout 600`。不要用上游 tick-stock-panel 镜像替换本仓库构建出的镜像。
 
 `dev.sh` / `dev.ps1` 启动时会检查 `uv.lock`、`pyproject.toml`、`package.json` 和 `pnpm-lock.yaml`。依赖变化时会按需执行 `uv sync --frozen --inexact` 或 `pnpm install --frozen-lockfile`，不必手动删 `.venv` 或 `node_modules`。手动启动的用户仍需自行同步依赖。
 
