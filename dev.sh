@@ -167,9 +167,9 @@ free_port frontend "$FRONTEND_PORT"
 # macOS 自带的 Bash 3.2 在 set -u 下需要保护空数组展开。
 backend_env="$(
   cd "$BACKEND_DIR"
-  uv run --no-project --no-config --python 'cpython>=3.11,<3.15' \
+  uv run --no-project --no-config --python 'cpython>=3.11.5,<3.15' \
     python -I "$ROOT/scripts/dev_backend.py" ${backend_extras[@]+"${backend_extras[@]}"}
-)" || { err "后端环境准备失败，请检查 uv 和 CPython 3.11 至 3.14 的安装。"; exit 1; }
+)" || { err "后端环境准备失败，请检查 uv 和 CPython 3.11.5 至 3.14 的安装。"; exit 1; }
 BACKEND_VENV="$BACKEND_DIR/$backend_env"
 
 # 前端依赖变化时重新安装 node_modules。

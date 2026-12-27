@@ -165,7 +165,7 @@ async function flush() {
 async function render(element: ReactNode = <EngineResearch />, url = '/research/engines') {
   await act(async () =>
     root.render(
-      <MemoryRouter initialEntries={[url]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={[url]}>
         <QueryClientProvider client={client}>{element}</QueryClientProvider>
       </MemoryRouter>,
     ),

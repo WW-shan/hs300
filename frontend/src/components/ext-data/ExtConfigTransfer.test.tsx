@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { api, type ExtDataConfigPreview } from '@/lib/api'
 import { ExtConfigImportDialog } from './ExtConfigTransfer'
 
@@ -18,7 +18,7 @@ const preview: ExtDataConfigPreview = {
 let host: HTMLDivElement
 let root: Root
 let client: QueryClient
-let close: ReturnType<typeof vi.fn>
+let close: Mock<() => void>
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -28,7 +28,7 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host)
   root = createRoot(host)
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  close = vi.fn()
+  close = vi.fn<() => void>()
   vi.mocked(api.extDataConfigInspect).mockResolvedValue(preview)
   vi.mocked(api.extDataConfigImport).mockResolvedValue({ ...preview, created_at: '', updated_at: '' })
 })

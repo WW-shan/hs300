@@ -88,7 +88,9 @@ it('opens highest-streak and ladder stocks with the other displayed securities a
   expect(ctx.openStock).toHaveBeenLastCalledWith('ladder', unnamed.symbol, undefined, [
     first, second, unnamed, stocks[3],
   ])
-  expect(host.querySelector('a[href="/limit-ladder?direction=up&date=2026-11-18"]')).not.toBeNull()
+  expect([...host.querySelectorAll('a')].some(anchor =>
+    anchor.getAttribute('href') === '/limit-ladder?direction=up&date=2026-11-18'))
+    .toBe(true)
 })
 
 it('uses a native button across each stock ranking row', async () => {

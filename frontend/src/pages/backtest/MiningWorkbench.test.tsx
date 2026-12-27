@@ -43,7 +43,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 async function render() {
-  await act(async () => root.render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  await act(async () => root.render(<MemoryRouter>
     <QueryClientProvider client={client}><MiningWorkbench /></QueryClientProvider>
   </MemoryRouter>))
   await act(async () => { await vi.advanceTimersByTimeAsync(1) })

@@ -6,7 +6,7 @@
 
 **基于 [Tick Stock Panel](https://github.com/shy3130/tick-stock-panel) 二次开发的沪深 300 因子研究、日常回测与模拟执行工作台**
 
-[![TSP 工作台 MIT](https://img.shields.io/badge/TSP_Workbench-MIT-7C65A8?style=flat-square)](./LICENSE) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white "当前支持标准 CPython 3.11 至 3.14")](https://www.python.org/) [![Node 20+](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/) [![Polars 1.44](https://img.shields.io/badge/Polars-1.44-6f42c1?style=flat-square)](./backend/pyproject.toml)
+[![TSP 工作台 MIT](https://img.shields.io/badge/TSP_Workbench-MIT-7C65A8?style=flat-square)](./LICENSE) [![Python 3.11.5+](https://img.shields.io/badge/Python-3.11.5%2B-3776AB?style=flat-square&logo=python&logoColor=white "当前支持标准 CPython 3.11.5 至 3.14")](https://www.python.org/) [![Node 20+](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/) [![Polars 1.44](https://img.shields.io/badge/Polars-1.44-6f42c1?style=flat-square)](./backend/pyproject.toml)
 
 [为什么做 TSP](#why-tsp)　 [核心功能](#features)　 **[快速开始](#quick-start)**　 [界面预览](#screenshots)　 [整体架构](#architecture)　 [扩展与导入](#extensions)　 [AI 接入](./docs/ai-integration.md)
 
@@ -181,7 +181,7 @@ docker run -d --name tsp -p 127.0.0.1:3018:3018 --env-file .env \
 | :--- | :--- |
 | 桌面版 | 从 [Releases](https://github.com/shy3130/tick-stock-panel/releases/latest) 下载对应平台的安装包 |
 | Docker Compose | 在 `.env` 中预置 `AUTH_PASSWORD`，执行 `docker compose up --build`，按部署指南配置数据挂载 |
-| 源码运行 | 安装 Node.js 20+、uv 和 pnpm，运行 `./dev.sh` 或 `.\dev.ps1`。启动器自动选用标准 CPython 3.11 至 3.14 |
+| 源码运行 | 安装 Node.js 20+、uv 和 pnpm，运行 `./dev.sh` 或 `.\dev.ps1`。启动器自动选用标准 CPython 3.11.5 至 3.14 |
 
 [部署、升级与低配环境](./docs/deployment.md)　 [配置说明](./docs/configuration.md)　 [访问密码](./docs/deploy-password.md)
 
@@ -240,7 +240,7 @@ docker compose up --build
 | 方式                                  | 适合谁                      | 前置要求                                                                             |
 | :------------------------------------ | :-------------------------- | :----------------------------------------------------------------------------------- |
 | **A · Compose 本地构建**              | 多数用户，拿来即用 ⭐ 推荐  | Docker                                                                               |
-| **B · Dev 模式**                      | 二次开发                    | Python ≥ 3.11 · Node ≥ 20 · [uv](https://docs.astral.sh/uv/) · pnpm(`npm i -g pnpm`) |
+| **B · Dev 模式**                      | 二次开发                    | Python ≥ 3.11.5 · Node ≥ 20 · [uv](https://docs.astral.sh/uv/) · pnpm(`npm i -g pnpm`) |
 | **C · 本机 AI 代部署**                | 完全不想碰命令行            | 任一本机 AI 编程助手                                                                 |
 | **D · 桌面客户端**                    | 想要原生桌面窗口、免装环境  | Windows 10+ / macOS(Apple Silicon)                                                   |
 

@@ -38,7 +38,7 @@ it.each(['up', 'down'] as const)('keeps names, stock navigation and the requeste
   const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   try {
     await act(async () => root.render(<QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><LimitUpLadder /></MemoryRouter>
+      <MemoryRouter initialEntries={[path]}><LimitUpLadder /></MemoryRouter>
     </QueryClientProvider>))
     expect(host.querySelectorAll('[title="名称数据缺失，请同步标的信息"]')).toHaveLength(3)
     expect(host.textContent).toContain(direction === 'down' ? '连跌梯队' : '连板梯队')

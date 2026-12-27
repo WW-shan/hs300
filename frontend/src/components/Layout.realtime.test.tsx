@@ -166,7 +166,8 @@ it.each(['expanded', 'rail', 'mobile'])('shows the previous update affordance in
   if (mode === 'mobile') await act(async () => host.querySelector<HTMLButtonElement>('button[title="打开菜单"]')!.click())
 
   const settings = host.querySelector('aside a[href="/settings"]')!
-  const update = host.querySelector<HTMLAnchorElement>('aside a[href="/settings?tab=about&autoupdate=1"]')
+  const update = [...host.querySelectorAll<HTMLAnchorElement>('aside a')]
+    .find(anchor => anchor.getAttribute('href') === '/settings?tab=about&autoupdate=1') ?? null
   if (mode === 'rail') {
     expect(settings.querySelector('[title="发现新版本"]')).not.toBeNull()
     expect(update).toBeNull()

@@ -87,7 +87,7 @@ export function AuctionChart({ rows, source }: { rows: AuctionRow[]; source: Auc
       })),
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       tooltip: {
-        trigger: 'axis', triggerOn: 'mousemove|click', confine: true, renderMode: 'richText',
+        trigger: 'axis', triggerOn: 'mousemove|click|mousewheel', confine: true, renderMode: 'richText',
         backgroundColor: theme.tooltipBg, borderColor: theme.tooltipBorder, padding: [8, 10], borderRadius: 6,
         textStyle: {
           color: theme.tooltipText, fontSize: 12,

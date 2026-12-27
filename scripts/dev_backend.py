@@ -15,7 +15,7 @@ def compatible(python: Path) -> bool:
     check = (
         "import sys, sysconfig; "
         "sys.exit(not (sys.implementation.name == 'cpython' "
-        "and (3, 11) <= sys.version_info[:2] < (3, 15) "
+        "and (3, 11, 5) <= sys.version_info[:3] < (3, 15) "
         "and not sysconfig.get_config_var('Py_GIL_DISABLED')))"
     )
     try:

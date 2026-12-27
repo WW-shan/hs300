@@ -35,7 +35,7 @@ def test_launchers_request_the_project_python_range():
     requirement = tomllib.loads((ROOT / "backend/pyproject.toml").read_text("utf-8"))["project"][
         "requires-python"
     ]
-    assert requirement == ">=3.11,<3.15"
+    assert requirement == ">=3.11.5,<3.15"
     for name in ("dev.sh", "dev.ps1"):
         script = (ROOT / name).read_text("utf-8")
         assert f"cpython{requirement}" in script
@@ -130,7 +130,7 @@ def test_uv_setup_offline_with_broken_venv(tmp_path):
     helper = root / "scripts/dev_backend.py"
     shutil.copyfile(ROOT / "scripts/dev_backend.py", helper)
     (backend / "pyproject.toml").write_text(
-        '[project]\nname="launcher-test"\nversion="0.0.1"\nrequires-python=">=3.11,<3.15"\n'
+        '[project]\nname="launcher-test"\nversion="0.0.1"\nrequires-python=">=3.11.5,<3.15"\n'
     )
     env = {
         **os.environ,
