@@ -83,6 +83,34 @@ class TestComputeMainline:
         assert x_d2["leader_symbol"] == "S1.SH"   # 最高板且成交额大
         assert x_d2["rank"] == 1
 
+    def test_tied_members_keep_stable_top_30(self, tmp_path, monkeypatch):
+        day = date(2024, 1, 2)
+        names = [f"C{i:02d}" for i in range(31)]
+        symbols = ["S3.SH", "S2.SH", "S1.SH"]
+        _write_enriched(tmp_path, _mk_rows(day, [(s, 1, 1e8) for s in symbols]))
+        _patch_map(monkeypatch, {s: list(reversed(names)) for s in symbols})
+        out = market_mainline.compute_mainline_range(
+            _fake_repo(tmp_path), tmp_path, day, day,
+            filter_cfg={"min_members": 1}, exclude_st=False,
+        )
+        assert out["member"].to_list() == names[:30]
+        assert out["rank"].to_list() == list(range(1, 31))
+        assert out["score"].to_list() == [50.0] * 30
+
+    def test_leader_ties_use_symbol_after_boards_and_amount(self, tmp_path, monkeypatch):
+        first, second, third = date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 4)
+        symbols = ["S3.SH", "S2.SH", "S1.SH"]
+        rows = _mk_rows(first, [(s, 2, 1e8) for s in symbols])
+        rows += _mk_rows(second, [(s, 2, 1e8) for s in reversed(symbols)])
+        rows += _mk_rows(third, [("S1.SH", 1, 5e8), ("S2.SH", 2, 1e8), ("S3.SH", 2, 2e8)])
+        _write_enriched(tmp_path, rows)
+        _patch_map(monkeypatch, {s: ["行业-分组"] for s in symbols}, kind="industry")
+        out = market_mainline.compute_mainline_range(
+            _fake_repo(tmp_path), tmp_path, first, third, kind="industry",
+            filter_cfg={"min_members": 1}, exclude_st=False,
+        )
+        assert out["leader_symbol"].to_list() == ["S1.SH", "S1.SH", "S3.SH"]
+
     def test_blacklist_and_min_limit_up(self, tmp_path, monkeypatch):
         repo, d1, d2 = self._setup(tmp_path, monkeypatch)
         out = market_mainline.compute_mainline_range(
