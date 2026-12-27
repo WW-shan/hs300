@@ -213,8 +213,8 @@ def compute_mainline_range(repo, data_dir: Path, start: date, end: date,
               .alias("rungs_filled"),
             pl.col("symbol")
               .sort_by(
-                  pl.col("consecutive_limit_ups"), pl.col("amount"),
-                  descending=[True, True],
+                  pl.col("consecutive_limit_ups"), pl.col("amount"), pl.col("symbol"),
+                  descending=[True, True, False],
               )
               .first()
               .alias("leader_symbol"),
@@ -237,7 +237,8 @@ def compute_mainline_range(repo, data_dir: Path, start: date, end: date,
             )
         ).alias("score")
     )
-    agg = agg.with_columns(
+    # ordinal 同分时按输入顺序排名，先按成员名排序，避免分组顺序改变前 30 名。
+    agg = agg.sort(["date", "member"]).with_columns(
         pl.col("score").rank(method="ordinal", descending=True).over("date").alias("rank")
     )
     result = (
