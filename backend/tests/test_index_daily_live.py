@@ -164,3 +164,107 @@ def test_index_daily_default_end_is_beijing_today(monkeypatch) -> None:
     assert captured, "应查询指数日K"
     _start, end = captured[0]
     assert end == TODAY, f"窗口右端必须是北京日期 {TODAY}, 实际 {end} (服务器本地 {_date.today()})"
+
+
+def test_historical_index_request_excludes_todays_live_bar(monkeypatch):
+    from app.api import kline as kline_api
+
+    monkeypatch.setattr(indices, "cn_today", lambda: TODAY)
+    monkeypatch.setattr(kline_api, "cn_today", lambda: TODAY)
+    repo = _IndexRepo()
+    result = indices.get_index_daily(
+        _index_request(repo), symbol="000001.SH", days=10, start_date=None, end_date=YDAY.isoformat(),
+    )
+    assert [str(row["date"]) for row in result["rows"]] == [YDAY.isoformat()]
+    assert not repo.latest_calls
+
+
+def _daily_client(monkeypatch):
+    from app.data_providers.capability_set import Cap, CapabilityLimits, CapabilitySet
+
+    app = FastAPI()
+    app.include_router(indices.router)
+    app.state.repo = _IndexRepo()
+    app.state.repo.get_index_daily = MagicMock(return_value=pl.DataFrame())
+    app.state.capabilities = CapabilitySet({Cap.KLINE_DAILY_BATCH: CapabilityLimits(batch=100)})
+    monkeypatch.setattr(indices.preferences, "get_daily_data_provider", lambda: "tickflow")
+    monkeypatch.setattr(indices, "cn_today", lambda: TODAY)
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_index_miss_uses_index_and_requested_historical_range(monkeypatch):
+    from app.market_time import CN_TZ
+
+    client = _daily_client(monkeypatch)
+    day = date(2020, 1, 3)
+    bars = pl.DataFrame({
+        "symbol": ["000001.SH", "000300.SH", "000300.SH", "000300.SH"],
+        "date": [day, date(2020, 1, 2), day, TODAY],
+        "open": 10., "high": 11., "low": 9., "close": 10., "volume": 200., "amount": 200000.,
+    })
+    fetch = MagicMock(return_value=bars)
+    monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", fetch)
+    response = client.get("/api/index/daily", params={
+        "symbol": "000300.SH", "start_date": day.isoformat(), "end_date": day.isoformat(),
+    })
+    assert response.status_code == 200, response.text[:200]
+    assert [(r["symbol"], r["date"]) for r in response.json()["rows"]] == [("000300.SH", day.isoformat())]
+    fetch.assert_called_once()
+    opts = fetch.call_args.kwargs
+    assert opts["asset_type"] == "index"
+    assert opts["start_time"].tzinfo == opts["end_time"].tzinfo == CN_TZ
+    assert opts["start_time"].date() < day == opts["end_time"].date()
+
+
+@pytest.mark.parametrize("start,end", [("invalid", "2026-01-01"), ("2026-01-02", "2026-01-01")])
+def test_invalid_index_window_returns_client_error_before_query(monkeypatch, start, end):
+    client = _daily_client(monkeypatch)
+    fetch = MagicMock(return_value=pl.DataFrame())
+    monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", fetch)
+    response = client.get("/api/index/daily", params={"symbol": "000300.SH", "start_date": start, "end_date": end})
+    assert response.status_code == 400
+    client.app.state.repo.get_index_daily.assert_not_called()
+    fetch.assert_not_called()
+
+
+def test_index_miss_distinguishes_empty_and_failed_provider(monkeypatch):
+    client = _daily_client(monkeypatch)
+    params = {"symbol": "000300.SH", "end_date": "2024-01-01"}
+    monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", lambda *args, **kwargs: pl.DataFrame())
+    empty = client.get("/api/index/daily", params=params)
+    assert empty.status_code == 200 and empty.json()["source"] == "none"
+
+    def fail(symbols, **kwargs):
+        kwargs.get("failed_out", []).extend(symbols)
+        return pl.DataFrame()
+
+    monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", fail)
+    assert client.get("/api/index/daily", params=params).status_code == 502
+
+
+def test_index_miss_respects_plugin_capability_and_empty_window(monkeypatch):
+    from app.data_providers import custom
+    from app.data_providers.capability_set import CapabilitySet
+
+    client = _daily_client(monkeypatch)
+    client.app.state.capabilities = CapabilitySet()
+    native = MagicMock(return_value=pl.DataFrame())
+    monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", native)
+    params = {"symbol": "000001.SH", "start_date": YDAY.isoformat(), "end_date": YDAY.isoformat()}
+    assert client.get("/api/index/daily", params=params).json()["source"] == "none"
+    provider = SimpleNamespace(
+        supports_asset_type=lambda ds, asset: ds == "daily" and asset == "index",
+        get_daily=MagicMock(return_value=_live_index_frame(YDAY)),
+    )
+    monkeypatch.setattr(indices.preferences, "get_daily_data_provider", lambda: "custom")
+    monkeypatch.setattr(custom, "provider_has_dataset", lambda name, dataset: dataset == "daily")
+    monkeypatch.setattr(custom, "get_provider", lambda _: provider)
+    data = client.get("/api/index/daily", params=params).json()
+    assert data["source"] == "live" and data["rows"][0]["close"] == 3040.
+    assert provider.get_daily.call_args.kwargs["asset_type"] == "index"
+    provider.get_daily.return_value = pl.DataFrame()
+    assert client.get("/api/index/daily", params=params).json()["source"] == "none"
+    provider.get_daily.side_effect = RuntimeError("private diagnostic text")
+    error = client.get("/api/index/daily", params=params)
+    assert error.status_code == 502 and "private diagnostic text" not in error.text
+    native.assert_not_called()
