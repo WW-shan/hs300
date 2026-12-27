@@ -19,7 +19,6 @@ import pytest
 
 from app.api import backtest as backtest_api
 from app.api import factors as factors_api
-from app.api import kline as kline_api
 from app.api import regime as regime_api
 from app.services import market_mainline, regime_builder, repair_daily
 
@@ -31,7 +30,15 @@ class _DummyResult:
     status: str = "ok"
 
 
-def test_backtest_run_defaults_to_beijing_today(monkeypatch) -> None:
+@pytest.fixture
+def backtest_request(tmp_path):
+    # 回测会在数据目录初始化行情版本锁，不能让 MagicMock 在当前目录落盘。
+    repo = MagicMock()
+    repo.store.data_dir = tmp_path
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(repo=repo)))
+
+
+def test_backtest_run_defaults_to_beijing_today(monkeypatch, backtest_request) -> None:
     captured_cfg = []
 
     class DummyService:
@@ -46,15 +53,13 @@ def test_backtest_run_defaults_to_beijing_today(monkeypatch) -> None:
     monkeypatch.setattr(backtest_api, "BacktestService", DummyService)
 
     req_data = backtest_api.BacktestRequest(symbols=["600000.SH"])
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(repo=MagicMock())))
-
-    backtest_api.run(req_data, request)
+    backtest_api.run(req_data, backtest_request)
     assert captured_cfg, "应该调用 BacktestService.run"
     assert captured_cfg[0].end == BJ
     assert captured_cfg[0].start == BJ - timedelta(days=365 * 3)
 
 
-def test_backtest_factor_run_defaults_to_beijing_today(monkeypatch) -> None:
+def test_backtest_factor_run_defaults_to_beijing_today(monkeypatch, backtest_request) -> None:
     captured_cfg = []
 
     class DummyFactorService:
@@ -71,9 +76,7 @@ def test_backtest_factor_run_defaults_to_beijing_today(monkeypatch) -> None:
     monkeypatch.setattr("app.factors.registry.factor_columns_view", lambda: [{"id": "mom_20d"}])
 
     req_data = backtest_api.FactorBacktestRequest(factor_name="mom_20d")
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(repo=MagicMock())))
-
-    backtest_api.factor_run(req_data, request)
+    backtest_api.factor_run(req_data, backtest_request)
     assert captured_cfg
     assert captured_cfg[0].end == BJ
 
