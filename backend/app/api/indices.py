@@ -5,16 +5,15 @@ import logging
 import math
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
 import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from app.data_providers.capability_set import Cap
 from app.indicators.pipeline import compute_enriched
-from app.market_time import cn_now, cn_today
+from app.market_time import CN_TZ, cn_now, cn_today
 from app.services import (
     index_equal_weight,
     index_sync,
@@ -22,6 +21,7 @@ from app.services import (
     preferences,
     trading_day,
 )
+from app.services.data_integrity import invalid_daily_rows
 
 logger = logging.getLogger(__name__)
 
@@ -57,26 +57,49 @@ def get_index_daily(
     repo = request.app.state.repo
     # 未传 end_date 时用北京今天。实时注入只在内存缓存命中时补当日 K,
     # 缓存冷时 parquet 当日行能否进结果取决于这个窗口右端。
-    end = date.fromisoformat(end_date) if end_date else cn_today()
-    start = date.fromisoformat(start_date) if start_date else end - timedelta(days=days)
+    today = cn_today()
+    try:
+        end = date.fromisoformat(end_date) if end_date else today
+        start = date.fromisoformat(start_date) if start_date else end - timedelta(days=days)
+        # 与仓库 get_index_daily 的指标预热窗口一致。
+        warmup = start - timedelta(days=150)
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(400, "指数日K日期无效，请使用 YYYY-MM-DD") from exc
+    if start > end:
+        raise HTTPException(400, "指数日K起始日期不能晚于截止日期")
     info = _index_info(repo, symbol)
 
     df = repo.get_index_daily(symbol, start, end)
     if not df.is_empty():
-        from app.api.kline import _maybe_inject_live_candle
-        rows = _maybe_inject_live_candle(request, symbol, df.to_dicts(), "index")
+        rows = df.to_dicts()
+        if start <= today <= end:
+            from app.api.kline import _maybe_inject_live_candle
+            rows = _maybe_inject_live_candle(request, symbol, rows, "index")
         return {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": rows, "source": "index_enriched"}
 
     capset = request.app.state.capabilities
-    if not capset.has(Cap.KLINE_DAILY_BATCH):
-        return {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": [], "source": "none"}
-
+    empty = {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": [], "source": "none"}
+    if not kline_sync.daily_batch_available(capset):
+        return empty
     try:
-        raw = kline_sync.sync_daily_batch([symbol], count=days + 150)
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"TickFlow fetch failed: {e}") from e
-    if raw.is_empty():
-        return {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": [], "source": "none"}
+        frames = list(kline_sync.iter_daily_frames(
+            [symbol], capset, asset_type="index", history=True,
+            start_time=datetime.combine(warmup, datetime.min.time(), CN_TZ),
+            end_time=datetime.combine(end, datetime.max.time(), CN_TZ),
+        ))
+        if not frames:
+            return empty
+        raw = kline_sync._normalize_daily(pl.concat(frames, how="diagonal_relaxed"))
+        if raw.is_empty():
+            return empty
+        raw = raw.filter((pl.col("symbol") == symbol) & pl.col("date").is_between(warmup, end))
+        if raw.is_empty() or raw["date"].max() < start:
+            return empty
+        if not invalid_daily_rows(raw).is_empty():
+            raise kline_sync.ProviderRequestError("指数日K校验失败")
+        raw = raw.unique(["symbol", "date"], keep="last").sort("date")
+    except Exception as exc:
+        raise HTTPException(502, "指数日K获取失败，请检查数据源或稍后重试") from exc
 
     enriched = compute_enriched(raw, factors=None, instruments=None)
     rows = enriched.filter((pl.col("date") >= start) & (pl.col("date") <= end)).to_dicts()

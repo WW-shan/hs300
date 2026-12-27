@@ -147,7 +147,7 @@ export function ActiveJobCard({ job }: { job: PipelineJob }) {
           if (coverage?.missing_symbol_days) {
             pills.push({ label: `${asset}日 K 待核实`, value: `${coverage.missing_symbol_days} 条，最早 ${coverage.earliest_gap}` })
           }
-          if (coverage?.missing) pills.push({ label: `${asset} 自定义源返回`, value: `${coverage.received}/${coverage.requested} 只` })
+          if (coverage?.missing) pills.push({ label: `${asset}日 K 返回`, value: `${coverage.received}/${coverage.requested} 只` })
         }
         if (job.result.minute_added != null) {
           pills.push({ label: '新增分钟', value: `${job.result.minute_added} 根` })

@@ -387,6 +387,26 @@ def test_incomplete_index_snapshot_is_reported_while_local_daily_sync_continues(
     assert any("沿用本地指数列表" in msg for msg in messages)
 
 
+def test_pipeline_reports_index_gaps_without_assuming_a_custom_source(market, monkeypatch):
+    monkeypatch.setattr(preferences, "get_pipeline_pull_index", lambda: True)
+    monkeypatch.setattr(kline_sync, "daily_batch_available", lambda *_: True)
+    monkeypatch.setattr(daily_pipeline.index_sync, "sync_index_instruments", lambda *a, **kw: 2)
+
+    def sync(*args, coverage, retry_gaps, **kwargs):
+        assert retry_gaps
+        coverage.update(requested=2, received=1, missing=1, missing_examples=["000300.SH"],
+                        status="partial", missing_symbol_days=1, earliest_gap="2024-06-05")
+        return 1
+
+    monkeypatch.setattr(daily_pipeline.index_sync, "sync_and_persist_index_daily", sync)
+    messages = []
+    result = daily_pipeline.run_now(market.repo, market.caps, on_progress=lambda s, p, msg, **kw: messages.append(msg))
+    assert result["index_custom_coverage"]["missing_symbol_days"] == 1
+    assert any("2024-06-05" in msg for msg in messages)
+    assert any("未返回 1 只" in msg for msg in messages)
+    assert all("自定义" not in msg for msg in messages if "指数" in msg)
+
+
 def test_index_and_etf_sync_start_at_last_published_partition(tmp_path, market, monkeypatch):
     for table in ("kline_index_enriched", "kline_etf_enriched"):
         target = _part(tmp_path, DAYS[0], table)
