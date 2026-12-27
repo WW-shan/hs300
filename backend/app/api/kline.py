@@ -63,6 +63,17 @@ def _reject_over_limit(symbols: list, kind: str) -> None:
     )
 
 
+def _batch_symbols(body: dict, kind: str) -> list[str]:
+    symbols = body.get("symbols", [])
+    if not isinstance(symbols, list):
+        raise HTTPException(422, "symbols 必须是标的代码列表")
+    if symbols:
+        _reject_over_limit(symbols, kind)
+        if any(not isinstance(s, str) or not s.strip() for s in symbols):
+            raise HTTPException(422, "标的代码必须是非空字符串")
+    return symbols
+
+
 def _json_safe(obj):
     """把 nan/inf 换成 None, 保证 JSON 合法。
 
@@ -523,13 +534,22 @@ def get_daily(
     """
     import polars as pl
 
-    repo = request.app.state.repo
-    revision = reset_revision(repo.store.data_dir)
     # 未传 end_date 时用北京今天: 实时注入只在内存缓存命中时补当日 K,
     # 缓存冷时 parquet 当日行能否进结果取决于这个窗口右端。
-    end = date.fromisoformat(end_date) if end_date else cn_today()
-    start = date.fromisoformat(start_date) if start_date else end - timedelta(days=days)
+    today = cn_today()
+    try:
+        end = date.fromisoformat(end_date) if end_date else today
+        start = date.fromisoformat(start_date) if start_date else end - timedelta(days=days)
+        # 冷缓存补齐至少一年，仓库还需 150 天指标预热。
+        if min(start, end - timedelta(days=365)) < date.min + timedelta(days=150):
+            raise ValueError
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(400, "日K日期无效，请使用 YYYY-MM-DD") from exc
+    if start > end:
+        raise HTTPException(400, "日K起始日期不能晚于截止日期")
 
+    repo = request.app.state.repo
+    revision = reset_revision(repo.store.data_dir)
     asset_type = repo.resolve_asset_type(symbol)
     stock_info = _get_stock_info(repo, symbol) if asset_type == "stock" else _get_asset_info(repo, symbol, asset_type)
     stock_name = stock_info.get("name")
@@ -549,7 +569,7 @@ def get_daily(
         capset = getattr(request.app.state, "capabilities", None) or CapabilitySet()
         try:
             qs = getattr(request.app.state, "quote_service", None)
-            enriched = daily_bootstrap.ensure_history(
+            enriched = pl.DataFrame() if start > today else daily_bootstrap.ensure_history(
                 repo, capset, symbol, asset_type, start, end,
                 on_updated=qs.notify_data_updated if qs else None, revision=revision,
             )
@@ -578,7 +598,7 @@ def get_daily(
             selected = selected.select(c for c in _COMPACT_DAILY_COLUMNS if c in selected.columns)
         rows = selected.to_dicts()
         # 即使 live 模式也尝试追加实时蜡烛
-        if end >= cn_today():
+        if start <= today <= end:
             rows = _maybe_inject_live_candle(request, symbol, rows, asset_type)
         resp = {"symbol": symbol, "asset_type": asset_type, "name": stock_name, "stock_info": stock_info, "rows": rows, "source": "live"}
         resp["quote_freshness"] = _daily_freshness(request, rows, end)
@@ -591,7 +611,7 @@ def get_daily(
     rows = df.to_dicts()
 
     # 追加/覆盖今日实时蜡烛
-    if end >= cn_today():
+    if start <= today <= end:
         rows = _maybe_inject_live_candle(request, symbol, rows, asset_type)
 
     resp = {"symbol": symbol, "asset_type": asset_type, "name": stock_name, "stock_info": stock_info, "rows": rows, "source": "enriched"}
@@ -781,13 +801,10 @@ def get_daily_batch(request: Request, body: dict):
     按交易日语义取「最近 N 根」: 停牌/断档股在窗口内凑不满时向更早窗口回补,
     跳过停牌空档取复牌前的 K, 而不是把迷你K截成只剩复牌后几根。
     """
-    symbols = body.get("symbols", [])
+    symbols = _batch_symbols(body, "daily")
     days = body.get("days", 12)
     if not symbols:
         return {"data": {}}
-    # 大自选整表直发会构造千只级响应 (百万行 dict 峰值); 前端已按视口/分块
-    # 收敛, 上限挡住旧客户端或异常调用的一次性全量请求 (值可配置)。
-    _reject_over_limit(symbols, "daily")
     if type(days) is not int:
         raise HTTPException(status_code=422, detail="days 必须为整数")
     days = max(1, min(60, days))
@@ -808,6 +825,10 @@ def get_daily_batch(request: Request, body: dict):
                 raise ValueError
         except (ValueError, TypeError):
             raise HTTPException(status_code=422, detail="as_of 必须是 YYYY-MM-DD 格式的日期") from None
+    pads = (120, 480)
+    # 最深一轮停牌回补也必须能安全读到指标预热区间。
+    if end < date.min + timedelta(days=days * 2 + max(pads) + 150):
+        raise HTTPException(422, "as_of 过早，无法回溯日K")
     start = end - timedelta(days=days * 2)  # 多取一些确保交易日够
 
     cols = ["symbol", "date", "open", "high", "low", "close", "volume"]
@@ -869,7 +890,7 @@ def get_daily_batch(request: Request, body: dict):
     # 第二轮 +480 自然日 (约回看一年) 兜更长停牌, 兜不着的极端停牌按可得分量返回。
     backlog: set[str] = {s for s, sub in result.items() if sub.height < days}
     backlog |= {s for s in symbols if s not in result}
-    for pad in (120, 480):
+    for pad in pads:
         if not backlog:
             break
         wider = _read_range(sorted(backlog), start - timedelta(days=pad))
@@ -904,7 +925,7 @@ def get_minute_batch(request: Request, body: dict):
 
     from app.data_providers.capability_set import Cap
 
-    symbols: list[str] = body.get("symbols", [])
+    symbols = _batch_symbols(body, "minute")
     trade_date_str: str | None = body.get("date")
     # 增量响应: since (ISO datetime) 之前的K不回传, 客户端本地缓存合并。
     # since 应传客户端已持有的最后一根时间 — 形成中的动态K >= since, 每轮覆盖。
@@ -917,7 +938,7 @@ def get_minute_batch(request: Request, body: dict):
             # 否则与行里的 naive 北京时间比较会 TypeError 且差 8 小时
             if since_dt.tzinfo is not None:
                 since_dt = since_dt.astimezone(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
-        except ValueError:
+        except (ValueError, OverflowError):
             since_dt = None
     # 自选分时本地优先标志: 全量分钟服务健康时, 股票缺口不再批量补拉
     # (本地分区由服务按间隔持续写入, 下一轮自然补全; 停牌/临停票补拉也是空, 无损)。
@@ -925,8 +946,6 @@ def get_minute_batch(request: Request, body: dict):
     prefer_local = bool(body.get("prefer_local", False))
     if not symbols:
         return {"data": {}}
-    # 同 daily-batch: 前端分块/视口化后单请求远低于此, 上限只挡异常规模 (可配置)
-    _reject_over_limit(symbols, "minute")
 
     repo = request.app.state.repo
     capset = request.app.state.capabilities
@@ -942,7 +961,10 @@ def get_minute_batch(request: Request, body: dict):
         if svc is None or not svc.is_healthy():
             raise HTTPException(status_code=403, detail="需要 Pro+ 权限 (kline.minute.batch)")
 
-    trade_date = date.fromisoformat(trade_date_str) if trade_date_str else cn_today()
+    try:
+        trade_date = date.fromisoformat(trade_date_str) if trade_date_str is not None else cn_today()
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(422, "date 必须是 YYYY-MM-DD 格式的日期") from exc
 
     # 非交易日(周末/节假日)才回退到最近有数据的交易日; 否则盘中会显示昨天而非今天。
     # 判据: 周末必回退; 工作日收盘后(>=15:30)仍无今日日K → 节假日, 回退。
@@ -1193,7 +1215,10 @@ def get_minute_range(
 
     today = cn_today()
     end = min(as_of, today) if as_of else today
-    start = end - timedelta(days=days * 3 + 20)
+    try:
+        start = end - timedelta(days=days * 3 + 20)
+    except OverflowError as exc:
+        raise HTTPException(422, "as_of 过早，无法回溯分钟K") from exc
     minute = repo.get_minute_range([symbol], start, end, asset_type=asset_type)
     if minute.is_empty() or "datetime" not in minute.columns:
         return _gzip_payload(
@@ -1254,6 +1279,8 @@ def get_minute(
       盘中分钟增量落盘的本地分区按 ≥60s 轮次更新, 90% 完整度启发式会让
       详情分时图停在上一增量轮, 与行情列表的节奏脱节
     """
+    if trade_date is not None and trade_date < date.min + timedelta(days=45):
+        raise HTTPException(422, "date 过早，无法回溯昨收")
     repo = request.app.state.repo
     capset = request.app.state.capabilities
     raw_basis = minute_adjust.minute_basis_is_raw(repo.store.data_dir)
