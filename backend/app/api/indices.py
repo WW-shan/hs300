@@ -68,6 +68,9 @@ def get_index_daily(
     if start > end:
         raise HTTPException(400, "指数日K起始日期不能晚于截止日期")
     info = _index_info(repo, symbol)
+    empty = {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": [], "source": "none"}
+    if start > today:
+        return empty
 
     df = repo.get_index_daily(symbol, start, end)
     if not df.is_empty():
@@ -78,7 +81,6 @@ def get_index_daily(
         return {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": rows, "source": "index_enriched"}
 
     capset = request.app.state.capabilities
-    empty = {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": [], "source": "none"}
     if not kline_sync.daily_batch_available(capset):
         return empty
     try:

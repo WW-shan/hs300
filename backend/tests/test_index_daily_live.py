@@ -216,6 +216,20 @@ def test_index_miss_uses_index_and_requested_historical_range(monkeypatch):
     assert opts["start_time"].date() < day == opts["end_time"].date()
 
 
+def test_future_index_window_does_not_request_warmup_bars(monkeypatch):
+    client = _daily_client(monkeypatch)
+    fetch = MagicMock(side_effect=RuntimeError("unavailable provider"))
+    monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", fetch)
+    response = client.get("/api/index/daily", params={
+        "symbol": "000001.SH", "start_date": "2026-03-03", "end_date": "2026-03-04",
+    })
+    assert response.status_code == 200
+    assert response.json()["rows"] == [] and response.json()["source"] == "none"
+    assert response.json()["name"] == "上证指数"
+    client.app.state.repo.get_index_daily.assert_not_called()
+    fetch.assert_not_called()
+
+
 @pytest.mark.parametrize("start,end", [("invalid", "2026-01-01"), ("2026-01-02", "2026-01-01")])
 def test_invalid_index_window_returns_client_error_before_query(monkeypatch, start, end):
     client = _daily_client(monkeypatch)
