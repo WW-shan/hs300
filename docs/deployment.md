@@ -2,7 +2,7 @@
 
 本项目的几种运行方式，按推荐程度排序。配置项详解见 [configuration.md](./configuration.md)。
 
-> 方式 D 需要 Node.js 20 以上版本、[`uv`](https://docs.astral.sh/uv/) 和 `pnpm`（`npm i -g pnpm`）。启动器通过 uv 选用标准 CPython 3.11 至 3.14。
+> 方式 D 需要 Node.js 20.19.x、22.12+ 或 24+、[`uv`](https://docs.astral.sh/uv/) 和 `pnpm`（`npm i -g pnpm`）。启动器会预检 Node.js 版本，并通过 uv 选用标准 CPython 3.11.5 至 3.14。
 
 ---
 
@@ -64,7 +64,7 @@ cp .env.example .env       # 按需填 TICKFLOW_API_KEY(留空 = None 模式)
 
 ### Python 版本和已有环境
 
-Windows x64、macOS Apple Silicon、Linux x64 和 Linux ARM64 支持标准 CPython 3.11 至 3.14。每个平台的回测引擎安装包可跨这四个版本使用。自由线程版（例如 `3.14t`）不在支持范围内。
+Windows x64、macOS Apple Silicon、Linux x64 和 Linux ARM64 支持标准 CPython 3.11.5 至 3.14。每个平台的回测引擎安装包可跨这四个版本使用。自由线程版（例如 `3.14t`）不在支持范围内。
 
 - 首次启动时，uv 优先使用本机合适的解释器。没有合适的版本时，默认自动下载，不替换系统 Python。禁用了自动下载时，可先运行 `uv python install 3.14`。
 - 已有兼容的 `backend/.venv` 时，继续使用该环境。启动器按锁文件更新依赖，并保留额外安装且无冲突的数据源 SDK。

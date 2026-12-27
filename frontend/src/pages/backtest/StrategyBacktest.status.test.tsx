@@ -65,6 +65,7 @@ beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   sessionStorage.clear()
   localStorage.clear()
+  vi.mocked(startBacktest).mockClear()
   const { api } = await import('@/lib/api')
   vi.mocked(api.strategyPatchConfig).mockClear()
   vi.mocked(api.enginePriceViews).mockResolvedValue([])

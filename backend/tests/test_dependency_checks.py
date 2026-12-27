@@ -108,6 +108,10 @@ def test_frozen_installs_have_no_unlocked_fallback():
         assert "pnpm install --frozen-lockfile" in (ROOT / script).read_text(encoding="utf-8")
 
 
+def test_wheel_matrix_includes_the_minimum_minor_when_a_patch_is_required(check):
+    assert list(check.supported_minors(">=3.11.5,<3.15")) == [11, 12, 13, 14]
+
+
 def test_wheel_matrix_follows_bounds_and_checks_every_target(check, tmp_path, monkeypatch):
     assert list(check.supported_minors(">=3.12, <3.14")) == [12, 13]
     for invalid in (">=3.11", ">=3.14,<3.14", ">=3.15,<3.12"):

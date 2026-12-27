@@ -113,15 +113,18 @@ jobs:
         with:
           version: 9
 
-      - name: 设置 Node 20
+      - name: 设置最低支持的 Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '20.19.0'
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
+
+      - name: Node.js 版本契约测试
+        run: node ../scripts/check_node_version.test.mjs
 
       - name: 前端测试
         run: pnpm exec vitest run

@@ -53,7 +53,7 @@ it('keeps existing financial data visible and identifies the table whose update 
 describe.each([['财务概况', Financials], ['数据页弹窗', FinancialSyncPanel]] as const)('%s', (_, Component) => {
   async function render() {
     await act(async () => root.render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Component /></MemoryRouter>,
+      <MemoryRouter><Component /></MemoryRouter>,
     ))
   }
 

@@ -116,7 +116,9 @@ async function request<T>(path: string, init?: RequestOptions): Promise<T> {
     if (responseType === 'blobWithHeaders') return { blob: await res.blob(), headers: res.headers } as T
     return await (responseType === 'blob' ? res.blob() : res.json()) as T
   } catch (err) {
-    if (timedOut && err instanceof DOMException && err.name === 'AbortError') {
+    // AbortController may reject with a DOMException from another realm (for example,
+    // a jsdom Request consuming a Node-created abort signal). Match the stable name.
+    if (timedOut && typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError') {
       const msg = `请求超时（${timeoutSeconds}s）· ${path.split('?')[0]}`
       if (!quiet) toast(msg, 'error')
       throw new ApiError(msg, 0)

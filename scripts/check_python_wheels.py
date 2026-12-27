@@ -23,7 +23,8 @@ PURE_PYTHON_SDISTS = {("jsonpath", "0.82.2")}
 
 
 def supported_minors(requirement: str) -> range:
-    match = re.fullmatch(r">=3\.(\d+),\s*<3\.(\d+)", requirement)
+    # A patch-level minimum still includes that CPython minor in the wheel matrix.
+    match = re.fullmatch(r">=3\.(\d+)(?:\.\d+)?,\s*<3\.(\d+)", requirement)
     if not match or int(match[1]) >= int(match[2]):
         raise ValueError(f"Expected a bounded CPython 3 range, got {requirement!r}")
     return range(int(match[1]), int(match[2]))

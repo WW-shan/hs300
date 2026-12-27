@@ -2,7 +2,7 @@
 import { act, useState, type ComponentProps } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import type { StrategyBacktestResult, StrategyBacktestTrade } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import type { TradeNavItem } from '../tradeNav'
@@ -28,12 +28,12 @@ const first: StrategyBacktestTrade = {
 }
 let root: Root
 let host: HTMLDivElement
-let close: ReturnType<typeof vi.fn>
+let close: Mock<() => void>
 let client: QueryClient
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-  close = vi.fn()
+  close = vi.fn<() => void>()
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
 })
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); host.remove() })

@@ -118,6 +118,9 @@ function Require-Cmd($cmd, $hint) {
     }
 }
 
+Require-Cmd 'node' 'https://nodejs.org/'
+& node (Join-Path $Root 'scripts/check_node_version.mjs')
+if ($LASTEXITCODE -ne 0) { exit 1 }
 Require-Cmd 'uv'   'powershell -c "irm https://astral.sh/uv/install.ps1 | iex"   OR   winget install --id=astral-sh.uv'
 Require-Cmd 'pnpm' 'npm i -g pnpm   OR   corepack enable; corepack prepare pnpm@9 --activate'
 
@@ -193,10 +196,10 @@ if (-not (Test-Path Env:BACKEND_EXTRAS)) {
 $BackendExtraArgs = @($BackendExtras -split '\s+' | Where-Object { $_ })
 Push-Location $BackendDir
 try {
-    $BackendEnv = & uv run --no-project --no-config --python 'cpython>=3.11,<3.15' `
+    $BackendEnv = & uv run --no-project --no-config --python 'cpython>=3.11.5,<3.15' `
         python -I (Join-Path $Root 'scripts\dev_backend.py') @BackendExtraArgs
     if ($LASTEXITCODE -ne 0) {
-        Log-Err 'Backend setup failed. Check uv and standard CPython 3.11 through 3.14.'
+        Log-Err 'Backend setup failed. Check uv and standard CPython 3.11.5 through 3.14.'
         exit 1
     }
 } finally {
