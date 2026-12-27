@@ -234,7 +234,7 @@ def non_trading_day_filter(table: str = "kline_daily_enriched") -> pl.Expr:
           regime ``above_ma20_pct`` 从存档的 0.6667 退化为 None
 
     因此：非交易日整日丢弃；快照日保留日期、再用
-    :func:`normalize_snapshot_universe` 把宇宙收敛到 HS300 口径。
+    :func:`normalize_snapshot_universe` 按相邻正常分区收敛代码集合。
 
     2026-12-10 补充：``POST_CUTOFF_UNIVERSE_PARTITIONS`` 是截止日后的全市场或
     扩展成员宇宙，不属于冻结 HS300 研究历史，因此也在此整日排除。回测引擎和
@@ -270,8 +270,9 @@ def snapshot_dates(table: str = "kline_daily_enriched") -> tuple[date, ...]:
 def normal_universe_symbols(
     table: str, data_dir: Path, *, anchor: date
 ) -> tuple[str, ...]:
-    """取距 ``anchor`` 最近的「正常分区」的 symbol 全集（HS300 口径宇宙）。
+    """取 ``anchor`` 之前最近的正常分区代码集合，无可用分区时再向后查找。
 
+    补数后同一分区可包含已调出的股票。当前 HS300 名单由成分服务独立解析。
     正常分区 = 不在隔离清单内、且行数落在 :data:`NORMAL_ROW_BOUNDS`。
     从 ``anchor`` 出发逐日向外走（先向前、再向后），只读少数分区的 parquet
     元数据 —— 不做全表 2163 次 ``partition_rows``。小样本夹具里若没有任何
@@ -330,7 +331,7 @@ def normalize_snapshot_universe(
     table: str,
     data_dir: Path,
 ) -> pl.DataFrame:
-    """把全市场快照日的宇宙收敛到 HS300 口径：保留日期，只裁 symbol。
+    """按相邻正常分区裁剪全市场快照日的 symbol，保留交易日期。
 
     非快照日原样保留。``data_dir`` 是扩展数据根（``.../data``），
     必须由调用方提供 —— 该函数不猜测目录。

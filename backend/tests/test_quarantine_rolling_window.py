@@ -11,7 +11,7 @@
 
 正确语义：``2026-10-15``（非交易日）整日丢弃；5 个全市场快照日
 （``2026-10-16/19/20/21/22``，``kline_index_daily`` 有对应分区）**保留日期**，
-只把宇宙收敛到 HS300 口径（取最近正常分区的 symbol 集合）。
+按最近正常分区的代码集合裁剪。历史行情可包含现已调出的股票。
 """
 from __future__ import annotations
 
@@ -149,11 +149,17 @@ def test_normal_universe_falls_back_when_no_partition_in_bounds(tmp_path: Path) 
 
 
 @pytest.mark.skipif(not ENRICHED.exists(), reason="real enriched data absent")
-def test_normal_universe_on_real_data_is_hs300_sized() -> None:
+def test_real_snapshot_uses_exact_previous_normal_symbols() -> None:
+    previous = pl.read_parquet(ENRICHED / "date=2026-10-14/part.parquet", columns=["symbol"])
+    expected = sorted(previous["symbol"].to_list())
+    assert 300 <= len(expected) <= 400
     symbols = normal_universe_symbols(
         "kline_daily_enriched", DATA, anchor=date(2026, 10, 19)
     )
-    assert len(symbols) == 300, f"HS300 口径应为 300，实际 {len(symbols)}"
+    assert list(symbols) == expected
+    snapshot = pl.read_parquet(ENRICHED / "date=2026-10-19/part.parquet", columns=["date", "symbol"])
+    actual = normalize_snapshot_universe(snapshot, "kline_daily_enriched", DATA)
+    assert sorted(actual["symbol"].to_list()) == sorted(set(expected).intersection(snapshot["symbol"]))
 
 
 @pytest.mark.skipif(not ENRICHED.exists(), reason="real enriched data absent")
