@@ -38,10 +38,11 @@ services:
     memswap_limit: ${DOCKER_MEMSWAP_LIMIT:-4g}
     restart: unless-stopped
     # The app completes synchronous lifespan initialization before Uvicorn
-    # starts accepting HTTP requests. Registering DuckDB views over a large
-    # Parquet data directory has taken about 4.5 minutes on the production VPS,
-    # so the startup grace period must cover that cold-start path. Once the app
-    # has passed its first probe, normal failures are still checked every 30s.
+    # starts accepting HTTP requests. A large-data production cold start has
+    # taken about 4.5 minutes, with DuckDB view registration among the measured
+    # startup phases. The grace period must cover the full cold-start path.
+    # Once the app passes its first probe, normal failures are still checked
+    # every 30s.
     # /health stays independent of the API sync-route worker pool at runtime.
     healthcheck:
       test:
