@@ -665,7 +665,7 @@ def run_now(
                 if index_coverage.get("missing_symbol_days"):
                     emit("sync_index", 88, f"指数还有 {index_coverage['missing_symbol_days']} 条日 K 待核实，最早 {index_coverage['earliest_gap']}")
                 if index_coverage.get("missing"):
-                    emit("sync_index", 88, f"自定义指数日 K 未返回 {index_coverage['missing']} 只，请核实覆盖范围")
+                    emit("sync_index", 88, f"指数日 K 数据源未返回 {index_coverage['missing']} 只，请核实覆盖范围")
             except Exception as e:  # noqa: BLE001 — 指数异常不能阻断 ETF 阶段
                 logger.warning("index sync failed: %s", e)
                 emit("sync_index", 88, f"指数同步失败：{e}")

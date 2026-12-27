@@ -205,6 +205,185 @@ def test_tickflow_provider_keeps_original_path(harness):
     assert repo.index_rows == []
 
 
+@pytest.fixture
+def native_index_history(tmp_path, monkeypatch):
+    """The intraday feed publishes a subset of the historical index universe."""
+    from contextlib import closing
+
+    from app.data_providers.capability_set import Cap, CapabilityLimits, CapabilitySet
+    from app.indicators.pipeline import compute_enriched
+    from app.repository import DataStore, KlineRepository
+
+    monkeypatch.setattr(preferences, "get_daily_data_provider", lambda: "tickflow")
+    monkeypatch.setattr(preferences, "get_index_daily_batch_size", lambda: 100)
+    symbols = ["000001.SH", "000300.SH"]
+    days = [date(2026, 12, d) for d in (21, 22, 23)]
+    bars = pl.DataFrame({
+        "date": days * 2, "symbol": [s for s in symbols for _ in days],
+        "open": 10., "high": 11., "low": 9., "close": 10., "volume": 200., "amount": 200000.,
+    })
+    before = bars.filter((pl.col("symbol") == symbols[0]) | (pl.col("date") == days[0]))
+    with closing(DataStore(tmp_path)) as store:
+        repo = KlineRepository(store)
+        repo.save_index_instruments(pl.DataFrame({"symbol": symbols, "name": ["上证指数", "沪深300"]}))
+        repo.append_index_daily(before)
+        repo.append_index_enriched(compute_enriched(before, factors=None, instruments=None))
+        yield repo, CapabilitySet({Cap.KLINE_DAILY_BATCH: CapabilityLimits(batch=100)}), bars
+
+
+def test_native_index_recovers_only_the_missing_historical_keys(native_index_history, monkeypatch):
+    repo, caps, bars = native_index_history
+    last = datetime(2026, 12, 23, tzinfo=CN_TZ)
+    requests = []
+
+    def fetch(symbols, *, start_time, end_time, asset_type, provider_name=None, **kwargs):
+        requests.append((symbols, start_time.date(), end_time.date(), asset_type, provider_name))
+        if start_time.date() == last.date():
+            return bars.filter(pl.col("date") == last.date())
+        # An overbroad reply must not change any already published index or day.
+        return bars.with_columns(high=pl.lit(12.))
+
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", fetch)
+    coverage = {"missing_symbol_days": 123, "earliest_gap": "2026-01-01"}
+    for attempt in range(2):
+        written = index_sync.sync_and_persist_index_daily(
+            repo, caps, start_date=last, end_date=last, coverage=coverage, retry_gaps=True,
+        )
+        assert written == (3 if attempt == 0 else 2)
+        assert not coverage.get("missing_symbol_days") and not coverage.get("earliest_gap")
+        for table, field in (("kline_index_daily", "high"), ("kline_index_enriched", "raw_high")):
+            rows = repo.execute_all(f"SELECT symbol, date, {field} FROM {table} ORDER BY symbol, date")
+            assert len(rows) == 6
+            assert [r for r in rows if r[2] != 11.] == [("000300.SH", date(2026, 12, 22), 12.)]
+    assert len(requests) == 3
+    assert requests[1] == (["000300.SH"], date(2026, 12, 22), date(2026, 12, 22), "index", "tickflow")
+
+
+def test_empty_native_index_update_does_not_hide_or_block_yesterdays_gap(native_index_history, monkeypatch):
+    repo, caps, bars = native_index_history
+    last = datetime(2026, 12, 23, tzinfo=CN_TZ)
+
+    def fetch(symbols, *, start_time, **kwargs):
+        if start_time.date() == last.date():
+            return pl.DataFrame()
+        return bars.filter(pl.col("symbol").is_in(symbols))
+
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", fetch)
+    coverage = {}
+    with pytest.raises(kline_sync.ProviderRequestError, match="2026-12-23"):
+        index_sync.sync_and_persist_index_daily(
+            repo, caps, start_date=last, end_date=last, coverage=coverage, retry_gaps=True,
+        )
+    assert coverage["missing_symbol_days"] == 1 and coverage["earliest_gap"] == "2026-12-23"
+    assert repo.execute_all("SELECT date FROM kline_index_enriched WHERE symbol = '000300.SH' ORDER BY date") == [
+        (date(2026, 12, 21),), (date(2026, 12, 22),),
+    ]
+
+
+@pytest.mark.parametrize("failure", ["unavailable", "bad_price"])
+def test_native_gap_failure_preserves_current_and_historical_bars(native_index_history, monkeypatch, failure):
+    repo, caps, bars = native_index_history
+    last = datetime(2026, 12, 23, tzinfo=CN_TZ)
+
+    def fetch(symbols, *, start_time, failed_out, **kwargs):
+        if start_time.date() == last.date():
+            return bars.filter(pl.col("date") == last.date())
+        if failure == "unavailable":
+            failed_out.extend(symbols)
+            return pl.DataFrame()
+        return bars.with_columns(high=pl.lit(1.))
+
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", fetch)
+    root = repo.store.data_dir
+    before = {p: p.read_bytes() for p in root.glob("kline_index_*/date=*/*.parquet")}
+    with pytest.raises(kline_sync.ProviderRequestError):
+        index_sync.sync_and_persist_index_daily(repo, caps, start_date=last, end_date=last, retry_gaps=True)
+    assert {p: p.read_bytes() for p in root.glob("kline_index_*/date=*/*.parquet")} == before
+
+
+def test_native_index_preserves_legacy_shard_and_handles_closed_market(native_index_history, monkeypatch):
+    repo, caps, bars = native_index_history
+    day = date(2026, 12, 22)
+    root = repo.store.data_dir
+    shard = root / "kline_index_daily" / f"date={day}" / "part-1.parquet"
+    prior = bars.filter((pl.col("symbol") == "000300.SH") & (pl.col("date") == day))
+    prior.write_parquet(shard)
+    repo.append_index_enriched(prior.with_columns(raw_high=pl.col("high"), raw_close=pl.col("close")))
+    calls = []
+
+    def fetch(symbols, *, start_time, **kwargs):
+        calls.append(start_time.date())
+        if start_time.weekday() >= 5:
+            return pl.DataFrame()
+        return bars.filter(pl.col("symbol").is_in(symbols)).with_columns(high=pl.lit(12.))
+
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", fetch)
+    weekend = datetime(2026, 12, 26, tzinfo=CN_TZ)
+    assert index_sync.sync_and_persist_index_daily(
+        repo, caps, start_date=weekend, end_date=weekend, retry_gaps=True,
+    ) == 1
+    assert calls == [weekend.date(), date(2026, 12, 23)]
+    assert shard.exists() and pl.read_parquet(shard).equals(prior)
+
+
+@pytest.mark.parametrize("damage", ["symbol", "date", "bad_price", "missing_volume"])
+def test_native_index_rejects_invalid_primary_batches(native_index_history, monkeypatch, damage):
+    repo, caps, bars = native_index_history
+    last = datetime(2026, 12, 23, tzinfo=CN_TZ)
+    raw = bars.filter(pl.col("date") == last.date())
+    corrupt = {"symbol": {"symbol": "600000.SH"}, "date": {"date": date(2026, 12, 22)}, "bad_price": {"low": 99.}}
+    if damage == "missing_volume":
+        raw = raw.drop("volume")
+    else:
+        raw = raw.with_columns(**{k: pl.lit(v) for k, v in corrupt[damage].items()})
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", lambda *a, **kw: raw)
+    with pytest.raises(kline_sync.ProviderRequestError):
+        index_sync.sync_and_persist_index_daily(repo, caps, start_date=last, end_date=last, retry_gaps=True)
+
+
+def test_native_index_limits_each_repair_batch_to_its_own_window(native_index_history, monkeypatch):
+    repo, caps, bars = native_index_history
+    extra = bars.filter((pl.col("symbol") == "000001.SH") & (pl.col("date") < date(2026, 12, 23)))
+    repo.append_index_daily(extra.with_columns(symbol=pl.lit("399001.SZ")))
+    monkeypatch.setattr(preferences, "get_index_daily_batch_size", lambda: 1)
+    weekend = datetime(2026, 12, 26, tzinfo=CN_TZ)
+    calls = []
+
+    def fetch(symbols, *, start_time, end_time, **kwargs):
+        calls.append((symbols, start_time.day, end_time.day))
+        return pl.DataFrame()
+
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", fetch)
+    coverage = {}
+    index_sync.sync_and_persist_index_daily(
+        repo, caps, start_date=weekend, end_date=weekend, retry_gaps=True, coverage=coverage,
+        symbols_override=["000300.SH", "399001.SZ"],
+    )
+    assert len(calls) == 4
+    assert sorted(calls[2:]) == [(["000300.SH"], 22, 23), (["399001.SZ"], 23, 23)]
+    assert coverage["missing_symbol_days"] == 3
+
+
+def test_native_index_respects_manual_range_and_plugin_only_capability(native_index_history, monkeypatch):
+    from app.data_providers.capability_set import Cap, CapabilitySet
+
+    repo, caps, bars = native_index_history
+    last = datetime(2026, 12, 23, tzinfo=CN_TZ)
+    calls = []
+
+    def fetch(symbols, *, start_time, **kwargs):
+        calls.append(start_time.date())
+        return bars.filter(pl.col("date") == last.date())
+
+    monkeypatch.setattr(kline_sync, "sync_daily_batch", fetch)
+    plugin_only = CapabilitySet()
+    plugin_only.grant(Cap.KLINE_DAILY_BATCH)
+    assert index_sync.sync_and_persist_index_daily(repo, plugin_only, start_date=last, end_date=last) == 0
+    assert index_sync.sync_and_persist_index_daily(repo, caps, start_date=last, end_date=last) == 2
+    assert calls == [last.date()]
+    assert repo.execute_one("SELECT count(*) FROM kline_index_daily WHERE symbol = '000300.SH'") == (2,)
+
+
 # ---------------------------------------------------------------- ETF 日K
 def test_custom_provider_takes_over_etf_daily(harness):
     provider = _FakeProvider(frames=[_etf_df()])

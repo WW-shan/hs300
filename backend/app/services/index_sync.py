@@ -12,16 +12,17 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import polars as pl
 
-from app.data_providers.capability_set import Cap, CapabilitySet
+from app.data_providers.capability_set import Cap, CapabilitySet, has_native_capability
 from app.data_providers.rate_limits import chunked, min_batch, resolve_limit, sleep_between_batches
 from app.indicators.pipeline import compute_enriched
 from app.market_time import CN_TZ, cn_now
-from app.parquet import parquet_glob, scan_daily_parquet
+from app.parquet import date_partition_dirs, parquet_glob, partition_files, scan_daily_parquet
 from app.repository import KlineRepository
 from app.services import etf_adjustment, kline_sync, preferences
 from app.services.instrument_sync import missing_instrument_markets
@@ -246,23 +247,33 @@ def _daily_gaps(
     if start > end:
         return gaps
     # 起点前最后一份已发布行情可证明标的此前已存在。
-    files = {}
-    for path in folder.glob("date=*/part.parquet"):
-        try:
-            day = date.fromisoformat(path.parent.name[5:])
-        except ValueError:
-            continue
-        if day <= end:
-            files[day] = path
-    first = max((day for day in files if day < start), default=start)
-    for day in sorted(day for day in files if day >= first):
-        path = files[day]
-        present = universe.intersection(pl.read_parquet(path, columns=["symbol"], glob=False)["symbol"])
+    parts = date_partition_dirs(folder, end=end)
+    before = [p for p in parts if p.name[5:] < start.isoformat()]
+    for part in parts[max(0, len(before) - 1):]:
+        day = date.fromisoformat(part.name[5:])
+        # 旧分片中已有的标的也属于正式行情，不能被当作缺口覆盖。
+        present: set[str] = set()
+        for path in partition_files(part):
+            present.update(universe.intersection(pl.read_parquet(path, columns=["symbol"], glob=False)["symbol"]))
         missing = seen - present
         if missing and day >= start:
             gaps[day] = missing
         seen.update(present)
     return gaps
+
+
+def _report_daily_coverage(coverage: dict | None, symbols: list[str], received: set[str]) -> None:
+    if coverage is None:
+        return
+    requested = set(symbols)
+    missing = requested - received
+    coverage.pop("missing_symbol_days", None)
+    coverage.pop("earliest_gap", None)
+    coverage.update(
+        requested=len(requested), received=len(received), missing=len(missing),
+        missing_examples=sorted(missing)[:10],
+        status=("partial" if missing else "full") if received else "empty",
+    )
 
 
 def _report_daily_gaps(coverage: dict | None, gaps: dict[date, set[str]]) -> None:
@@ -274,7 +285,9 @@ def _report_daily_gaps(coverage: dict | None, gaps: dict[date, set[str]]) -> Non
 
 
 def _retry_daily_gaps(
-    provider, gaps: dict[date, set[str]], *, asset_type: str, on_chunk_done, stage: Callable[[pl.DataFrame], int],
+    gaps: dict[date, set[str]], *,
+    fetch: Callable[[list[str], datetime, datetime], Iterator[pl.DataFrame]],
+    stage: Callable[[pl.DataFrame], int],
 ) -> int:
     """补拉已确认日期上缺少的键。上游即使返回整个窗口也不覆盖其余历史。"""
     keys = pl.DataFrame(
@@ -284,9 +297,7 @@ def _retry_daily_gaps(
     start = datetime.combine(min(gaps), datetime.min.time(), CN_TZ)
     end = datetime.combine(max(gaps), datetime.max.time(), CN_TZ)
     received = 0
-    for frame in _iter_custom_daily_frames(
-        provider, sorted(set(keys["symbol"])), asset_type, start, end, on_chunk_done,
-    ):
+    for frame in fetch(sorted(set(keys["symbol"])), start, end):
         if frame is None or frame.is_empty():
             continue
         frame = frame.with_columns(pl.col("date").cast(pl.Date)).join(keys, on=["symbol", "date"], how="semi")
@@ -347,14 +358,7 @@ def _sync_custom_daily(
         del raw
         gc.collect()
     missing = set(symbols) - received
-    if coverage is not None:
-        coverage.pop("missing_symbol_days", None)
-        coverage.pop("earliest_gap", None)
-        coverage.update(
-            requested=len(set(symbols)), received=len(received), missing=len(missing),
-            missing_examples=sorted(missing)[:10],
-            status=("partial" if missing else "full") if received else "empty",
-        )
+    _report_daily_coverage(coverage, symbols, received)
     if total_rows > 0:
         if retry_gaps:
             gaps = _daily_gaps(
@@ -362,7 +366,10 @@ def _sync_custom_daily(
             )
             if gaps:
                 total_rows += _retry_daily_gaps(
-                    provider, gaps, asset_type=asset_type, on_chunk_done=on_chunk_done, stage=persist_frame,
+                    gaps, stage=persist_frame,
+                    fetch=lambda codes, start, end: _iter_custom_daily_frames(
+                        provider, codes, asset_type, start, end, on_chunk_done,
+                    ),
                 )
         if missing:
             logger.warning("自定义%s日K仅返回 %d/%d 只", asset_label, len(received), len(set(symbols)))
@@ -376,6 +383,68 @@ def _sync_custom_daily(
         provider_name, asset_label,
     )
     return -1
+
+
+def _stage_native_index_daily(
+    symbols: list[str], capset: CapabilitySet, *, start_time: datetime, end_time: datetime,
+    count: int | None, on_chunk_done: Callable[[int, int], None] | None,
+    folder: Path, retry_gaps: bool, stage: Callable[[pl.DataFrame], int],
+) -> tuple[int, set[str]]:
+    """先取本轮行情，再补实时分区曾经漏掉的指数，所有批次成功后才发布。"""
+    from app.services import data_integrity
+
+    limit = resolve_limit(capset, Cap.KLINE_DAILY_BATCH)
+    batch_size = min_batch(preferences.get_index_daily_batch_size(), limit)
+    batch_number = 0
+
+    def fetch(
+        codes: list[str], start: datetime, end: datetime, *, repair: dict[date, set[str]] | None = None,
+    ) -> Iterator[pl.DataFrame]:
+        nonlocal batch_number
+        if repair:
+            # 按首次缺失日聚集，少数旧缺口不应扩大整轮请求的日期范围。
+            codes = list(dict.fromkeys(s for day in sorted(repair) for s in sorted(repair[day])))
+        chunks = chunked(codes, batch_size)
+        for i, chunk in enumerate(chunks, 1):
+            if repair:
+                dates = [day for day, missing in repair.items() if not missing.isdisjoint(chunk)]
+                start = datetime.combine(min(dates), datetime.min.time(), CN_TZ)
+                end = datetime.combine(max(dates), datetime.max.time(), CN_TZ)
+            sleep_between_batches(batch_number, limit.rpm)
+            batch_number += 1
+            failures: list[str] = []
+            raw = kline_sync.sync_daily_batch(
+                chunk, count=count, batch_size=None, start_time=start, end_time=end,
+                asset_type="index", provider_name="tickflow", failed_out=failures,
+            )
+            if failures:
+                raise kline_sync.ProviderRequestError(f"指数日K获取失败，涉及 {len(failures)} 只标的")
+            if not raw.is_empty():
+                if not set(data_integrity.DAILY_REQUIRED).issubset(raw.columns):
+                    raise kline_sync.ProviderRequestError("指数日K字段不完整")
+                if repair:
+                    raw = raw.filter(pl.col("symbol").is_in(chunk))
+                elif (
+                    not data_integrity.invalid_daily_rows(raw).is_empty()
+                    or not raw["symbol"].is_in(chunk).all()
+                    or not raw["date"].is_between(start.date(), end.date()).all()
+                ):
+                    raise kline_sync.ProviderRequestError("指数日K校验失败，请核对标的、日期和行情数据")
+                yield raw
+            if on_chunk_done:
+                on_chunk_done(i, len(chunks))
+
+    received: set[str] = set()
+    rows = 0
+    for raw in fetch(symbols, start_time, end_time):
+        received.update(raw["symbol"].unique())
+        rows += stage(raw)
+    if retry_gaps:
+        # 本轮即使空返回，前几天的指数日线也可能已经可用。
+        gaps = _daily_gaps(folder, symbols, end_time.date() - _GAP_LOOKBACK, start_time.date() - timedelta(days=1))
+        if gaps:
+            rows += _retry_daily_gaps(gaps, fetch=partial(fetch, repair=gaps), stage=stage)
+    return rows, received
 
 
 def sync_and_persist_index_daily(
@@ -414,11 +483,6 @@ def sync_and_persist_index_daily(
     end_time = end_date or cn_now()
     start_time = start_date or (end_time - timedelta(days=365))
 
-    def _persist_index_frame(raw: pl.DataFrame) -> int:
-        repo.append_index_daily(raw)
-        repo.append_index_enriched(compute_enriched(raw, factors=None, instruments=None))
-        return raw.height
-
     folder = repo.store.data_dir / "kline_index_daily"
     with _daily_staging(repo.store.data_dir, "index") as (paths, stage):
         custom_rows = _sync_custom_daily(
@@ -426,50 +490,37 @@ def sync_and_persist_index_daily(
             on_chunk_done=on_chunk_done, persist_frame=stage, coverage=coverage, folder=folder,
             retry_gaps=retry_gaps,
         )
-        if custom_rows >= 0:
-            try:
-                for path in paths:
-                    _persist_index_frame(pl.read_parquet(path, glob=False))
-            finally:
-                repo.refresh_index_views()
-            if coverage is not None:
-                since = end_time.date() - _GAP_LOOKBACK if retry_gaps else start_time.date()
-                _report_daily_gaps(coverage, _daily_gaps(folder, symbols, since, end_time.date()))
-            return custom_rows
-
-    if not capset.has(Cap.KLINE_DAILY_BATCH):
-        kline_sync._log_cap_unavailable("daily", "指数日K同步")
-        return 0
-    limit = resolve_limit(capset, Cap.KLINE_DAILY_BATCH)
-    batch_size = min_batch(preferences.get_index_daily_batch_size(), limit)
-
-    total_rows = 0
-    chunks = chunked(symbols, batch_size)
-    for i, chunk in enumerate(chunks):
-        sleep_between_batches(i, limit.rpm)
-        failures: list[str] = []
-        raw = kline_sync.sync_daily_batch(
-            chunk,
-            count=count,
-            batch_size=None,
-            start_time=start_time,
-            end_time=end_time,
-            asset_type="index",
-            failed_out=failures,
-        )
-        if failures:
-            raise kline_sync.ProviderRequestError(f"指数 日K获取失败，涉及 {len(failures)} 只标的")
-        if raw.is_empty():
-            continue
-
-        total_rows += _persist_index_frame(raw)
-        logger.info("index daily synced: %d/%d chunks, +%d rows", i + 1, len(chunks), raw.height)
-        if on_chunk_done:
-            on_chunk_done(i + 1, len(chunks))
-        del raw
-        gc.collect()
-    repo.refresh_index_views()
-    return total_rows
+        total_rows = custom_rows
+        empty_native = False
+        if custom_rows < 0:
+            if not has_native_capability(capset, Cap.KLINE_DAILY_BATCH):
+                kline_sync._log_cap_unavailable("daily", "指数日K同步")
+                return 0
+            total_rows, received = _stage_native_index_daily(
+                symbols, capset, start_time=start_time, end_time=end_time, count=count,
+                on_chunk_done=on_chunk_done, folder=folder, retry_gaps=retry_gaps, stage=stage,
+            )
+            if retry_gaps:
+                empty_native = not received
+                _report_daily_coverage(coverage, symbols, received)
+        try:
+            for path in paths:
+                raw = pl.read_parquet(path, glob=False)
+                enriched = compute_enriched(raw, factors=None, instruments=None)
+                repo.append_index_daily(raw)
+                repo.append_index_enriched(enriched)
+        finally:
+            repo.refresh_index_views()
+        if retry_gaps or (custom_rows >= 0 and coverage is not None):
+            since = end_time.date() - _GAP_LOOKBACK if retry_gaps else start_time.date()
+            remaining = _daily_gaps(folder, symbols, since, end_time.date())
+            _report_daily_gaps(coverage, remaining)
+            if empty_native:
+                # 空响应可能是休市。只有已有行情证明当日缺少曾发布过的指数时才报错。
+                incomplete = [day for day in remaining if day >= start_time.date()]
+                if incomplete:
+                    raise kline_sync.ProviderRequestError(f"指数日K未返回数据，{min(incomplete)} 起仍有缺口")
+        return total_rows
 
 
 def _load_etf_factors(repo: KlineRepository) -> pl.DataFrame:
