@@ -84,6 +84,8 @@ require_cmd() {
   fi
 }
 
+require_cmd node "https://nodejs.org/"
+node "$ROOT/scripts/check_node_version.mjs"
 require_cmd uv   "curl -LsSf https://astral.sh/uv/install.sh | sh"
 require_cmd pnpm "npm i -g pnpm   或   corepack enable && corepack prepare pnpm@9 --activate"
 

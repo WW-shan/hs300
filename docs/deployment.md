@@ -2,7 +2,7 @@
 
 本项目的几种运行方式，按推荐程度排序。配置项详解见 [configuration.md](./configuration.md)。
 
-> 方式 D 需要 Node.js 20 以上版本、[`uv`](https://docs.astral.sh/uv/) 和 `pnpm`（`npm i -g pnpm`）。启动器通过 uv 选用标准 CPython 3.11.5 至 3.14。
+> 方式 D 需要 Node.js 20.19.x、22.12+ 或 24+、[`uv`](https://docs.astral.sh/uv/) 和 `pnpm`（`npm i -g pnpm`）。启动器会预检 Node.js 版本，并通过 uv 选用标准 CPython 3.11.5 至 3.14。
 
 ---
 

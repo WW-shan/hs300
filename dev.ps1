@@ -118,6 +118,9 @@ function Require-Cmd($cmd, $hint) {
     }
 }
 
+Require-Cmd 'node' 'https://nodejs.org/'
+& node (Join-Path $Root 'scripts/check_node_version.mjs')
+if ($LASTEXITCODE -ne 0) { exit 1 }
 Require-Cmd 'uv'   'powershell -c "irm https://astral.sh/uv/install.ps1 | iex"   OR   winget install --id=astral-sh.uv'
 Require-Cmd 'pnpm' 'npm i -g pnpm   OR   corepack enable; corepack prepare pnpm@9 --activate'
 

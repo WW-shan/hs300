@@ -11,11 +11,13 @@ ARG NODE_MAX_OLD_SPACE_SIZE=1024
 
 # === Stage 1: 前端构建 ===
 # 只向运行镜像复制静态 dist，在构建机上编译一次，避免用 QEMU 运行 pnpm。
-FROM --platform=$BUILDPLATFORM node:20-alpine AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 ARG USE_CN_MIRROR=1
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 ARG NODE_MAX_OLD_SPACE_SIZE=1024
 WORKDIR /build
+COPY scripts/check_node_version.mjs ./scripts/check_node_version.mjs
+RUN node ./scripts/check_node_version.mjs
 # 关键:corepack 不读 npm 的 registry 配置,且跨 RUN 不保留环境变量,
 # 因此国内网络下最稳的做法是直接用 npm 安装 pnpm(npm 会读取 .npmrc 镜像源),
 # 彻底绕开 corepack 再次联网下载 pnpm 的问题。
@@ -31,7 +33,7 @@ RUN pnpm build
 
 # === Stage 1c: Codex CLI ===
 # 固定版本保证镜像可复现；只复制安装产物到运行镜像，不保留 npm。
-FROM node:20-bookworm-slim AS codex-builder
+FROM node:22-bookworm-slim AS codex-builder
 ARG USE_CN_MIRROR=1
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 # 版本由顶层 ARG CODEX_CLI_VERSION 提供, 这里仅声明以继承, 不再重复默认值。
