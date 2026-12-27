@@ -131,3 +131,22 @@ def test_non_stock_pool_and_empty_intersection_are_rejected(monkeypatch):
         with pytest.raises(HTTPException) as error:
             screener_api._scope_pool(pool, True, asset_type)
         assert error.value.status_code == 422
+
+
+def test_cached_preset_rechecks_members_for_each_request(monkeypatch, tmp_path):
+    import pytest
+    from fastapi import HTTPException
+
+    from app.hs300 import current
+
+    _prepare(monkeypatch, tmp_path)
+    request = _request(tmp_path)
+    req = screener_api.PresetRequest(strategy_id="s1", hs300=True, ensure=True)
+    original = ["600519.SH"]
+    snapshots = iter([original, original, original, ["600000.SH"]])
+    monkeypatch.setattr(current, "current_symbols", lambda: next(snapshots))
+    assert screener_api.run_preset(req, request)["total"] == 0
+    with pytest.raises(HTTPException) as error:
+        screener_api.run_preset(req, request)
+    assert error.value.status_code == 503
+    assert strategy_cache.read_cache(tmp_path)["results"]["s1"]["total"] == 300

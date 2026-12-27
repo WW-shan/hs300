@@ -94,6 +94,19 @@ def _scope_pool(pool: list[str] | None, hs300: bool, asset_type: str = "stock") 
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _recheck_members(pool: list[str] | None, selected: list[str] | None, asset_type: str) -> None:
+    """用请求原池复核交集，避免调入的新成员被首次筛选结果挡掉。"""
+    try:
+        latest = _scope_pool(pool, True, asset_type)
+    except HTTPException as exc:
+        if exc.status_code != 422:
+            raise
+        # 初次校验已通过，计算后交集变空也属于名单变更。
+        latest = []
+    if latest != selected:
+        raise HTTPException(status_code=503, detail="当前沪深300成分已更新，请重新运行筛选")
+
+
 def _safe(result_dict: dict) -> dict:
     """sanitize for JSON(NaN / Inf → None)."""
     rows = result_dict.get("rows", [])
@@ -665,6 +678,8 @@ def run_custom(req: CustomRequest, request: Request):
             return _safe(asdict(result))
 
     safe_data = copy.deepcopy(screener_work.custom_work.run(key, compute))
+    if req.hs300:
+        _recheck_members(req.pool, scoped_pool, req.asset_type)
     warnings = _coverage_warnings(svc, as_of, scoped_pool=scoped_pool)
     if warnings:
         safe_data["warnings"] = warnings
@@ -722,14 +737,12 @@ def run_preset(req: PresetRequest, request: Request):
                        if req.as_of is None and _requires_current_members(engine, req.strategy_id, overrides)
                        else {}),
                 )
-                if req.hs300 or implicit_hs300:
-                    latest_scope = _scope_pool(req.pool, True, req.asset_type)
-                    if latest_scope != scoped_pool:
-                        raise CurrentMembersError("当前沪深300成分已更新，请重新运行筛选")
                 screener_work.assert_current(repo, engine, req.asset_type, identity)
                 return result
 
         result = copy.deepcopy(screener_work.single_work.run(key, compute, ttl_s=6 if req.ensure else 0))
+        if req.hs300 or implicit_hs300:
+            _recheck_members(req.pool, scoped_pool, req.asset_type)
     except CurrentMembersError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
@@ -1256,7 +1269,9 @@ def run_all(request: Request, body: dict | None = None):
         sid for sid in all_ids
         if _requires_current_members(engine, sid, all_overrides.get(sid, {}))
     }
-    hs300_pool = _scope_pool(scoped_pool, True, asset_type) if implicit_ids else None
+    hs300_pool = scoped_pool
+    if implicit_ids and not body.get("hs300"):
+        hs300_pool = _scope_pool(pool, True, asset_type)
     pools = {sid: hs300_pool if sid in implicit_ids else scoped_pool for sid in all_ids}
     scope_key = tuple((sid, tuple(pools[sid]) if pools[sid] is not None else None) for sid in sorted(all_ids))
 
@@ -1319,10 +1334,6 @@ def run_all(request: Request, body: dict | None = None):
                         overrides_map=overrides_map, strategy_ids=ids,
                         **current_members_kwargs,
                     ))
-            if implicit_ids:
-                latest_hs300_pool = _scope_pool(scoped_pool, True, asset_type)
-                if latest_hs300_pool != hs300_pool:
-                    raise CurrentMembersError("当前沪深300成分已更新，请重新运行筛选")
             screener_work.assert_current(repo, engine, asset_type, identity)
             return result
 
@@ -1331,6 +1342,8 @@ def run_all(request: Request, body: dict | None = None):
             (identity, asset_type, timeframe, str(as_of), tuple(sorted(all_ids)), version, scope_key, revision), compute,
             ttl_s=6 if body.get("ensure") is True else 0,
         )
+        if body.get("hs300") or implicit_ids:
+            _recheck_members(pool, hs300_pool, asset_type)
     except CurrentMembersError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:

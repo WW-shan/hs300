@@ -161,6 +161,33 @@ def test_current_members_change_during_screener_run_discards_result(tmp_path, mo
     assert "成分已更新" in str(excinfo.value.detail)
 
 
+@pytest.mark.parametrize("endpoint", ["custom", "batch"])
+@pytest.mark.parametrize("pool", [None, ["000001.SZ"], ["000001.SZ", "000002.SZ"]])
+def test_explicit_hs300_rechecks_original_pool_after_calculation(tmp_path, monkeypatch, endpoint, pool):
+    from app.hs300 import current
+
+    request = _request(tmp_path)
+    members = ["000001.SZ"]
+    monkeypatch.setattr(current, "current_symbols", lambda: list(members))
+
+    def run(*args, **kwargs):
+        # 既覆盖原成员全部调出，也覆盖只调入新成员、旧交集未减少。
+        members[:] = ["000002.SZ"] if pool == ["000001.SZ"] else ["000001.SZ", "000002.SZ"]
+        return _FakeResult() if endpoint == "custom" else {"s1": _FakeResult()}
+
+    monkeypatch.setattr(_FakeService, "run", run, raising=False)
+    monkeypatch.setattr(request.app.state.strategy_engine, "run_all", run)
+    with pytest.raises(HTTPException) as error:
+        if endpoint == "custom":
+            req = screener_api.CustomRequest(conditions=["close > 0"], hs300=True, pool=pool)
+            screener_api.run_custom(req, request)
+        else:
+            screener_api.run_all(request, {**_body(AS_OF), "hs300": True, "pool": pool})
+    assert error.value.status_code == 503
+    assert "成分已更新" in error.value.detail
+    assert not (strategy_cache.read_cache(tmp_path) or {}).get("results")
+
+
 def test_undated_minute_run_reports_the_minute_partition_it_actually_uses(tmp_path):
     req = _request(tmp_path)
     req.app.state.repo.latest_minute_date_global = lambda: date(2026, 9, 3)
