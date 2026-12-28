@@ -6,13 +6,33 @@
 
 ---
 
-## 方式 A:上游 GHCR 镜像说明
+## 方式 A · 使用本仓库的 GHCR 镜像
 
-本仓库当前不假设存在与 HS300 功能匹配的已发布镜像。`shy3130/tick-stock-panel` 的 GHCR 镜像是上游基线，不含本仓库的 HS300 动态成分 API、AkShare provider 与筛选器改造，不能用于部署此项目。请使用方式 B 的 `docker compose up --build` 从当前源码构建。
+本仓库的 [Docker 构建工作流](https://github.com/WW-shan/hs300/actions/workflows/docker.yml) 为 Linux AMD64 和 ARM64 发布 `ghcr.io/ww-shan/hs300` 镜像，包含 HS300 功能和旧 CPU 兼容依赖。`shy3130/tick-stock-panel` 的上游镜像不包含本仓库的 HS300 功能。需要构建未发布的本地修改时，使用方式 B。
 
-上游 Docker 工作流在推送到其 `main`、推送 `v*` 标签或手动运行时构建多架构镜像
-（`linux/amd64`、`linux/arm64`）。这些镜像是应用基线，不包含本仓库的 HS300 能力；
-本仓库必须从当前源码通过方式 B 的 `docker compose up --build -d --wait --wait-timeout 600` 构建并等待健康检查通过。老 CPU（无 AVX2）请在 `.env` 中设置 `BACKEND_EXTRAS=legacy-cpu` 后自构建。
+先检出目标提交中的 Compose 配置。首次部署需从 `.env.example` 创建 `.env` 并设置 `AUTH_PASSWORD`。升级前备份数据和配置，并沿用原来的 `.env`、Compose 项目名和数据目录。生产部署建议从目标提交的成功构建记录取镜像摘要，以固定实际部署的制品。
+
+```bash
+# 将 DIGEST 设置为构建记录中的 sha256:…，EXPECTED_REVISION 设置为完整提交 SHA。
+(
+  set -eu
+  image="ghcr.io/ww-shan/hs300@${DIGEST:?}"
+  compose_image=$(docker compose config --images app)
+  docker pull "$image"
+  test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "${EXPECTED_REVISION:?}"
+  previous_container=$(docker compose ps -q app)
+  if [ -n "$previous_container" ]; then
+    previous_image=$(docker inspect -f '{{.Image}}' "$previous_container")
+    rollback_image="hs300-rollback:$(date -u +%Y%m%dT%H%M%SZ)"
+    docker image tag "$previous_image" "$rollback_image"
+    printf 'Rollback image %s\n' "$rollback_image"
+  fi
+  docker image tag "$image" "$compose_image"
+  docker compose up -d --no-deps --no-build --pull never --wait --wait-timeout 600 app
+)
+```
+
+记录上一步输出的回滚标签。切换后检查容器健康、登录和核心数据接口。如果新镜像无法通过验收，先恢复上次使用的 Compose 配置，再把回滚镜像标记为该配置返回的服务镜像名，用相同的 Compose 命令重新启动。
 
 ---
 
@@ -120,7 +140,7 @@ git pull
 
 `dev.sh` / `dev.ps1` 启动时会检查 `uv.lock`、`pyproject.toml`、`package.json` 和 `pnpm-lock.yaml`。依赖变化时会按需执行 `uv sync --frozen --inexact` 或 `pnpm install --frozen-lockfile`，不必手动删 `.venv` 或 `node_modules`。手动启动的用户仍需自行同步依赖。
 
-> ⚠️ **方式 A 重建容器时必须保留 `-e DATA_DIR=/app/data` 与原有的宿主机数据目录挂载。** 更换启动目录时,相对的 `${PWD}/data` 也会指向另一份数据;建议使用固定宿主机绝对路径。自定义容器数据目录时,环境变量和挂载目标须一致。
+> **使用镜像重建容器时，应保留原来的数据目录挂载。** 本仓库的 Compose 配置将宿主机的 `./data` 映射到容器的 `/app/data`。更换 Compose 文件目录会改变相对路径实际指向的宿主机目录。如需自定义挂载，确保 `DATA_DIR` 指向容器内的挂载位置。
 
 升级后先查看「设置 → 导入与备份 → 已安装扩展」的运行状态，再确认已有页面、数据源和资源可用。对第三方包可使用该包的原始安装文件做预检。[扩展升级步骤](./extension-packages.md#升级与迁移)
 
