@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -80,6 +80,23 @@ def test_ext_factor_frame_takes_latest_session_after_merge(data_dir):
     value_col = next(c for c in frame.columns if c not in ("symbol", "_ext_date") and c.endswith("v"))
     assert frame.height == N_SYMBOLS
     assert set(frame[value_col].to_list()) == {3.0}
+
+
+def test_ext_factor_frame_keeps_fields_added_after_the_first_partition(data_dir):
+    cfg = _config()
+    for offset in range(8):
+        part = data_dir / "ext_data" / cfg.id / "timeseries" / f"date={DAY + timedelta(days=offset)}"
+        part.mkdir(parents=True)
+        data = {"symbol": ["000001.SZ"], "v": [float(offset)]}
+        if offset == 7:
+            data["ts"] = [SESSIONS[-1]]
+        pl.DataFrame(data).write_parquet(part / "part.parquet")
+
+    fields = [field for field in cfg.fields if field.name in {"v", "ts"}]
+    frame = ext_factors._timeseries_frame(data_dir, cfg, fields).sort("_ext_date")
+
+    assert frame["ext_auction_ts"].to_list() == [None] * 7 + [SESSIONS[-1]]
+    assert frame["ext_auction_v"].to_list() == list(map(float, range(8)))
 
 
 def test_sector_flow_takes_latest_session_after_merge(data_dir):

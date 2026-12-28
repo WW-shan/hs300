@@ -465,8 +465,10 @@ class EntryInputData:
                             glob=False,
                             hive_partitioning=False,
                             include_file_paths="_fp",
-                            extra_columns="ignore",
-                            missing_columns="insert",
+                            # Schema changes must fall back to per-partition reads.
+                            # A later file can introduce fields or publication times.
+                            extra_columns="raise",
+                            missing_columns="raise",
                         )
                         schema = lf.collect_schema()
                         if "symbol" in schema and "available_at" not in schema:

@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -503,6 +503,48 @@ def test_entry_input_data_alt_hs300_v9_live_redirect_and_fallback(data_dir: Path
     replay_inputs.set_scope(DATES[0], DATES[-1], list(SYMS))
     m_replay = attach_matrix_ext_fields(market, data_dir, [col], inputs=replay_inputs)
     assert m_replay.field(col)[i0, j0] == pytest.approx(9.75)
+
+
+@pytest.mark.parametrize("publication", [None, "2026-01-12T16:00:00+08:00", "invalid"])
+def test_entry_input_data_captures_columns_added_in_later_partitions(tmp_path, publication):
+    from app.backtest.entry_inputs import EntryInputData
+
+    table = "evolving"
+    _write_ext_config(tmp_path, table, "timeseries", [
+        {"name": "rank", "dtype": "int"}, {"name": "label", "dtype": "string"},
+    ])
+    start = date(2026, 1, 5)
+    end = start + timedelta(days=7)
+    for offset in range(8):
+        part = tmp_path / "ext_data" / table / "timeseries" / f"date={start + timedelta(days=offset)}"
+        part.mkdir(parents=True)
+        data = {"symbol": [SYMS[0]], "rank": [offset]}
+        if offset == 7:
+            data["label"] = ["新标签"]
+            if publication is not None:
+                data["available_at"] = [publication]
+        pl.DataFrame(data).write_parquet(part / "part.parquet")
+
+    inputs = EntryInputData(tmp_path)
+    inputs.set_scope(start, end, [SYMS[0]])
+    fields = frozenset({"rank", "label"})
+    if publication == "invalid":
+        with pytest.raises(ValueError, match="可知时间无效"):
+            inputs.table(table, market=False, field_names=fields)
+        return
+
+    _, frame = inputs.table(table, market=False, field_names=fields)
+    frame = frame.sort("_ext_date")
+    assert frame["ext_evolving_label"].to_list() == [None] * 7 + ["新标签"]
+    assert frame["ext_evolving_rank"].to_list() == list(map(float, range(8)))
+    if publication is not None:
+        assert frame["_available_at"].to_list() == [None] * 7 + [datetime(2026, 1, 12, 8, tzinfo=UTC)]
+    version = inputs.freeze()
+    assert version is not None
+    replay = EntryInputData(tmp_path, version)
+    replay.set_scope(start, end, [SYMS[0]])
+    _, replayed = replay.table(table, market=False, field_names=fields)
+    assert replayed.sort("_ext_date").equals(frame)
 
 
 def test_entry_input_data_low_memory_spill_projects_columns_and_cleans_orphans(
