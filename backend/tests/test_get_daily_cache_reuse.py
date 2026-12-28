@@ -94,6 +94,61 @@ def test_get_daily_cache_path_matches_scan_path():
     )
 
 
+def test_index_signals_keep_generic_and_available_extension_inputs(monkeypatch, caplog):
+    from app.factors import ext_factors
+    from app.factors.registry import FactorSpec, isolated_registry, register_factor
+    from app.indicators import pipeline
+
+    missing_ext = "ext_stocks_industry_strength"
+    index_ext = "ext_indices_breadth"
+    stock_factor = "uf_strength_change"
+    signals = {
+        "csg_generic": pl.col("ma5_bias") > 0,
+        "csg_index_breadth": pl.col(index_ext) > 0,
+        "csg_stock_strength": pl.col(stock_factor) < 0,
+    }
+    monkeypatch.setattr(pipeline, "_get_custom_signal_exprs", lambda: signals)
+    index = _raw_frame().with_columns(pl.lit("000300.SH").alias("symbol"))
+    monkeypatch.setattr(
+        ext_factors, "attach_ext_columns", lambda frame, **_: frame.with_columns(pl.lit(1.0).alias(index_ext)),
+    )
+
+    with isolated_registry():
+        register_factor(FactorSpec(
+            id=stock_factor, label="行业强度变化", group="自定义", kind="custom",
+            formula_text=f"{missing_ext} - LAG({missing_ext}, 5)", dependencies=frozenset({missing_ext}),
+        ))
+        repo, _ = _bare_repo(index)
+        for result in (
+            repo._compute_index_enriched_range(index),
+            pipeline.compute_enriched(index, available_signals_only=True),
+        ):
+            assert "csg_stock_strength" not in result.columns
+            assert result["csg_generic"].drop_nulls().len() > 0
+            assert result["csg_index_breadth"].all()
+        assert "csg_stock_strength missing dependencies" not in caplog.text
+
+        pipeline.compute_signals(
+            pipeline.compute_indicators(index), needed={"csg_stock_strength"}, available_only=True,
+        )
+        assert "csg_stock_strength missing dependencies" in caplog.text
+
+
+def test_index_storage_only_matches_enriched_storage_columns(monkeypatch):
+    from app.indicators import pipeline
+
+    raw = _raw_frame().with_columns(pl.lit("000300.SH").alias("symbol")).reverse()
+    monkeypatch.setattr(pipeline, "_get_custom_signal_exprs", lambda: {})
+    full = pipeline.compute_enriched(raw)
+    expected = full.select(c for c in pipeline.ENRICHED_STORAGE_COLS if c in full.columns)
+
+    def unexpected_indicators(*args, **kwargs):
+        pytest.fail("Index sync should not compute indicators that it does not persist")
+
+    monkeypatch.setattr(pipeline, "compute_indicators", unexpected_indicators)
+    assert_frame_equal(pipeline.compute_enriched(raw, storage_only=True), expected)
+
+
 @pytest.mark.parametrize("columns", [None, ["date", "close"]])
 def test_get_daily_reads_local_rows_in_normal_job_with_cold_cache(tmp_path, columns):
     raw = _raw_frame(days=3)

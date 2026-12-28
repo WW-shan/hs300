@@ -103,7 +103,7 @@ def get_index_daily(
     except Exception as exc:
         raise HTTPException(502, "指数日K获取失败，请检查数据源或稍后重试") from exc
 
-    enriched = compute_enriched(raw, factors=None, instruments=None)
+    enriched = compute_enriched(raw, available_signals_only=True)
     rows = enriched.filter((pl.col("date") >= start) & (pl.col("date") <= end)).to_dicts()
     return {"symbol": symbol, "name": info.get("name"), "index_info": info, "rows": rows, "source": "live"}
 

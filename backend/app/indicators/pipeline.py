@@ -671,10 +671,12 @@ def compute_signals(
     *,
     attach_extensions: bool = True,
     ext_names: frozenset[str] | None = None,
+    available_only: bool = False,
 ) -> pl.DataFrame:
     """注入自定义信号布尔列 (含迁移自内置的 signal_* 定义)。
 
     输入必须包含 compute_indicators() 产出的指标列。
+    available_only 用于指数图表的自动信号，显式请求仍会报告缺失依赖。
     """
     if df.is_empty():
         return df
@@ -693,6 +695,12 @@ def compute_signals(
     # 此处只注入指标列可满足的部分 (避免每帧告警缺列)。
     pre, _post = _split_custom_exprs_by_limit_deps(exprs)
     df = custom_signals.materialize_factor_columns(df, pre, needed=needed)
+    if available_only and needed is None:
+        columns = set(df.columns)
+        needed = {
+            name for name, roots in custom_signals.expression_dependencies(pre).items()
+            if roots <= columns
+        }
     df = custom_signals.inject(df, pre, needed=needed)
 
     return df
@@ -1030,13 +1038,15 @@ def compute_all(
     df: pl.DataFrame,
     instruments: pl.DataFrame | None = None,
     historical_shares: pl.DataFrame | None = None,
+    *,
+    available_signals_only: bool = False,
 ) -> pl.DataFrame:
     """从 OHLCV 计算全套指标 + 信号。一站式调用。
 
     输入: symbol, date, open, high, low, close, volume, amount, raw_close
     """
     df = compute_indicators(df)
-    df = compute_signals(df)
+    df = compute_signals(df, available_only=available_signals_only)
     if instruments is not None and not instruments.is_empty():
         df = compute_limit_signals(df, instruments, historical_shares=historical_shares)
 
@@ -1063,12 +1073,16 @@ def compute_enriched(
     factors: pl.DataFrame | None = None,
     instruments: pl.DataFrame | None = None,
     historical_shares: pl.DataFrame | None = None,
+    *,
+    available_signals_only: bool = False,
+    storage_only: bool = False,
 ) -> pl.DataFrame:
     """对原始日 K 应用前复权 + 全量计算指标 + 信号, 产出完整 enriched (含全部指标列)。
 
     输入应包含至少: symbol, date, open, high, low, close, volume (可选 amount)。
     如果提供了 factors, 先应用前复权再算指标。
     如果提供了 instruments, 计算涨跌停信号和换手率。
+    storage_only 用于无需股本和涨跌停状态的指数写盘路径。
     """
     if raw.is_empty():
         return raw
@@ -1092,12 +1106,15 @@ def compute_enriched(
 
     # 排序
     df = raw.sort(["symbol", "date"])
+    if storage_only:
+        return _select_storage_cols(df)
 
     # 全量计算指标 + 信号
     df = compute_all(
         df,
         instruments=instruments,
         historical_shares=historical_shares,
+        available_signals_only=available_signals_only,
     )
 
     return df

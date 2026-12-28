@@ -313,7 +313,7 @@ class DailyQueryMixin:
             return df
         try:
             df = compute_indicators(df)
-            df = compute_signals(df)
+            df = compute_signals(df, available_only=True)
         except Exception as e:  # noqa: BLE001
             logger.warning("index on-demand compute failed: %s", e)
         return df

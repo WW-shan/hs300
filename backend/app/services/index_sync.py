@@ -506,7 +506,7 @@ def sync_and_persist_index_daily(
         try:
             for path in paths:
                 raw = pl.read_parquet(path, glob=False)
-                enriched = compute_enriched(raw, factors=None, instruments=None)
+                enriched = compute_enriched(raw, storage_only=True)
                 repo.append_index_daily(raw)
                 repo.append_index_enriched(enriched)
         finally:

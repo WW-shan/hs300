@@ -192,7 +192,8 @@ def _daily_client(monkeypatch):
     return TestClient(app, raise_server_exceptions=False)
 
 
-def test_index_miss_uses_index_and_requested_historical_range(monkeypatch):
+def test_index_miss_uses_index_and_requested_historical_range(monkeypatch, caplog):
+    from app.indicators import pipeline
     from app.market_time import CN_TZ
 
     client = _daily_client(monkeypatch)
@@ -204,11 +205,20 @@ def test_index_miss_uses_index_and_requested_historical_range(monkeypatch):
     })
     fetch = MagicMock(return_value=bars)
     monkeypatch.setattr(indices.kline_sync, "sync_daily_batch", fetch)
+    monkeypatch.setattr(pipeline, "_get_custom_signal_exprs", lambda: {
+        "csg_close": pl.col("close") > 0,
+        "csg_stock_only": pl.col("ext_stock_only") > 0,
+    })
     response = client.get("/api/index/daily", params={
         "symbol": "000300.SH", "start_date": day.isoformat(), "end_date": day.isoformat(),
     })
     assert response.status_code == 200, response.text[:200]
-    assert [(r["symbol"], r["date"]) for r in response.json()["rows"]] == [("000300.SH", day.isoformat())]
+    assert response.json()["source"] == "live"
+    rows = response.json()["rows"]
+    assert [(r["symbol"], r["date"]) for r in rows] == [("000300.SH", day.isoformat())]
+    assert rows[0]["csg_close"] is True
+    assert "csg_stock_only" not in rows[0]
+    assert "csg_stock_only missing dependencies" not in caplog.text
     fetch.assert_called_once()
     opts = fetch.call_args.kwargs
     assert opts["asset_type"] == "index"
